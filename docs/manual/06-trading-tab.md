@@ -1,16 +1,26 @@
 # System Architecture and Features Catalogue
 
-Acervator features a semi-modular / layered design that nests a hyper-vigilant trading engine capable of operating in multiple investment domains simultaneously and all from one terminal. The Main Window contains all of the various subsections found in each subsystem tab. As it stands the existing and planned subsystem tabs are: Simulator, Paper Trading, Trading (Live), Market Inspector, Bot Swarm, Asset Charts, History, Console, Proof of Accumulation (PoA), and System Status. Most of these subsystems interact with each other to some degree with key isolations existing between the three trading tabs and their wiring to Market Inspector, Bot Swarm, and History.
+Acervator features a semi-modular / layered design that nests a hyper-vigilant trading engine capable of operating in multiple investment domains simultaneously and all from one terminal. The Main Window contains all of the various subsections found in each subsystem tab. As it stands, the existing and planned subsystem tabs are: Simulator, Paper Trading, Trading (Live), Market Inspector, Bot Swarm, Asset Charts, History, Console, Proof of Accumulation (PoA), and System Status. Most of these subsystems interact with each other to some degree. Key isolations exist between the three trading tabs and their wiring to Market Inspector, Bot Swarm, and History.
 
-Now: the bar draws eleven tabs, and PoA and Quint open no screen, as [Tab bar](08-tabs.md#tab-bar) lists (`src/gui/main_tabs/main_window_surface.py, in BAR_TAB_ORDER`).
+Now: the tab bar shows eleven tabs, and the PoA and Quint tabs open no screen. [Tab bar](08-tabs.md#tab-bar) lists every tab in its order.
+
+Code: `src/gui/main_tabs/main_window_surface.py, in BAR_TAB_ORDER`
 
 ## The mark
 
 ![The Acervator mark, the sigil the splash screen paints at launch.](splash-mark.png)
 
-The splash screen paints this mark at launch. `main.py, in SplashScreen.paintEvent` replays the paint list, and the mark's calls in it come from `src/gui/main_tabs/splash_screen_surface.py, in sigil_ops`.
+The splash screen draws this mark when the application starts. It plays back a list of drawing steps, and one function writes the mark's steps.
 
-Under the mark and the ACERVATOR name, the splash screen shows the Latin epigraph of the [title page](01-title.md). Then it fades to the English translation from the same page, which stays until the screen fades out. One line shows at a time, and both builds draw it from one list (`src/gui/main_tabs/splash_screen_surface.py, in phrase_line`). Each fade in the block below is the second it starts and the seconds it takes.
+Code: `main.py, in SplashScreen.paintEvent`; `src/gui/main_tabs/splash_screen_surface.py, in sigil_ops`
+
+Under the mark and the ACERVATOR name, the splash screen shows the Latin phrase from the [title page](01-title.md). Then it fades to the English translation from the same page. The English line stays until the splash screen fades out. One line shows at a time, and both builds take the line from one list.
+
+Code: `src/gui/main_tabs/splash_screen_surface.py, in phrase_line`
+
+Each fade below holds two numbers: the second the fade starts, and how many seconds it lasts.
+
+Code: `src/gui/main_tabs/splash_screen_surface.py, in LATIN_FADE`
 
 ```python
 LATIN_FADE = (1.5, 0.8)
@@ -20,16 +30,15 @@ ENGLISH_FADE = (4.15, 0.4)
 
 ## Trading Tab
 
-Here you see the first subsystem we are going to cover and this will primarily be due to familiarizing the prospective investor or user with the core trading philosophy and strategies that drive Acervator. To begin, the platform runs locally on whichever hardware is selected. A single authorization phase requiring a purchased license key will be the only non-exchange communication the application will ever need. The user’s keys and secrets are stored locally and encrypted after API handshake verification passes which allows the chosen exchange to be initialized. At a later development stage, I have plans for dedicated hardware that uses a hardware key for quick boot into a given user’s account and also allows the platform to run in isolation under Linux.
+Here you see the first subsystem we are going to cover. This order will primarily be due to familiarizing the prospective investor or user with the core trading philosophy and strategies that drive Acervator. To begin, the platform runs locally on whichever hardware is selected. A single authorization phase requiring a purchased license key will be the only non-exchange communication the application will ever need. The user’s keys and secrets are stored locally and encrypted after API handshake verification passes, which allows the chosen exchange to be initialized. At a later development stage, I have plans for dedicated hardware that uses a hardware key for quick boot into a given user’s account. This hardware also allows the platform to run in isolation under Linux.
 
-Now: no license check exists, and beyond the exchanges the app calls news feeds, CoinGecko and Yahoo Finance, plus AI, alert and posting services when you switch them on (`src/gui/crypto_news_ticker.py, in fetch_one`).
+Now: the application has no license check. Beyond the exchanges, it calls news feeds, CoinGecko and Yahoo Finance. It also calls AI, alert and posting services when you turn them on.
+
+Code: `src/gui/crypto_news_ticker.py, in fetch_one`
 
 ### Download and open the application
 
-Every build is on the
-[Releases page](https://github.com/Acervator-LLC/ACERVATOR/releases). The
-newest release holds six files, two for each system, and nothing needs
-installing. Pick one file by how its name ends.
+Every build is on the [Releases page](https://github.com/Acervator-LLC/ACERVATOR/releases). The newest release holds six files, two for each system, and nothing needs installing. Pick one file by how its name ends.
 
 | the file ends with | your computer | interface |
 |---|---|---|
@@ -40,30 +49,19 @@ installing. Pick one file by how its name ends.
 | `-qt.AppImage` | Linux | Qt |
 | `-react.AppImage` | Linux | React |
 
-On Windows, right-click the zip, choose Extract All, open the folder it makes,
-and double-click the program inside. Windows says *Windows protected your PC*
-the first time, because the program carries no paid code-signing certificate.
-Click More info, then Run anyway.
+On Windows, right-click the zip, choose Extract All, open the folder it makes, and double-click the program inside. The first time, Windows says *Windows protected your PC*, because the program carries no paid code-signing certificate. Click More info, then Run anyway.
 
-On macOS, double-click the disk image and drag Acervator to the Applications
-folder. macOS refuses the first launch, because the application carries no
-Apple Developer signature. On macOS 15 and later, open System Settings, choose
-Privacy & Security, click Open Anyway, then confirm. On macOS 14 and earlier,
-right-click the application, choose Open, then choose Open again.
+On macOS, double-click the disk image and drag Acervator to the Applications folder. Then macOS refuses the first launch, because the application carries no Apple Developer signature. On macOS 15 and later, open System Settings, choose Privacy & Security, click Open Anyway, then confirm. On macOS 14 and earlier, right-click the application, choose Open, then choose Open again.
 
-On Linux, the file is for a standard 64-bit PC (x86_64). Right-click it and
-choose Properties to mark it as runnable. In GNOME Files, turn on Executable as
-Program. In other file managers, open Permissions and tick the box that lets
-the file run as a program. In a terminal, `chmod +x` on the file does the same.
-Then double-click it.
+On Linux, the file is for a standard 64-bit PC (x86_64). Right-click it and choose Properties to mark it as runnable. In GNOME Files, turn on Executable as Program. In other file managers, open Permissions and tick the box that lets the file run as a program. In a terminal, `chmod +x` on the file does the same. Then double-click it.
 
-An AppImage opens through FUSE, which the `fuse3` package installs. Where FUSE
-is not available, start the file from a terminal with
-`--appimage-extract-and-run` after its name.
+An AppImage opens through FUSE, which the `fuse3` package installs. Where FUSE is not available, start the file from a terminal with `--appimage-extract-and-run` after its name.
 
 You take each of these first-launch steps once per download.
 
-`.github/workflows/release.yml, in PLATFORM`
+The release page names each file's system and interface from these two tables.
+
+Code: `.github/workflows/release.yml, in PLATFORM`
 
 ```python
 PLATFORM = {".zip": "Windows", ".dmg": "macOS", ".AppImage": "Linux"}
@@ -72,39 +70,55 @@ INTERFACE = {"qt": "Qt", "react": "React"}
 
 ![The Trading tab, with Privacy Mode on.](p15-i0.png)
 
-1 - Add Exchange - User provides valid API key and secret for target exchange - Platforms validates with an API handshake - Exchange Initializes
+1 - Add Exchange - User provides valid API key and secret for target exchange - Platform validates with an API handshake - Exchange Initializes
 
-Now: the Exchanges page of Settings stores the key, checking it first where the venue has a check, and the exchange's tab appears when that window closes, as [Settings > Exchanges](08-tabs/settings.md#settings--exchanges) says (`src/gui/settings_dialog.py, in SettingsDialog._add_exchange`).
+Now: you add the key on the Exchanges page of Settings. Where the exchange offers a key check, the page checks the key before it stores it. The exchange's tab appears when the Settings window closes. [Settings > Exchanges](08-tabs/settings.md#settings--exchanges) gives the steps.
 
-After an exchange is connected to the platform, bots can be added to target entire or portions of existing positions as well as using standing liquidity to enter positions for the first time. The two primary bots used by Acervator are known as Scrumming and Extractor with the conceptual Modulus Bot to be added later. The first two are the active traders that continuously interact with the market whereas the Modulus Bot will be a macro-strategic interface designed to trigger portfolio-scale shifts in response to custom market signals and it can best be visualized as a modular synthesizer with investment and market-specific functions.
+Code: `src/gui/settings_dialog.py, in SettingsDialog._add_exchange`
+
+After an exchange is connected to the platform, bots can be added to target entire or portions of existing positions. Bots can also use standing liquidity to enter positions for the first time. The two primary bots used by Acervator are known as Scrumming and Extractor, with the conceptual Modulus Bot to be added later. The first two are the active traders that continuously interact with the market. The Modulus Bot, by contrast, will be a macro-strategic interface designed to trigger portfolio-scale shifts in response to custom market signals. It can best be visualized as a modular synthesizer with investment and market-specific functions.
 
 ### Scrumming Bot
 
-If Acervator has a crown jewel, this is it. The scrumming bot is what houses and executes the harvest-fold method and the harvest-fold method is what leads to the creation of the platform itself. All else stems from this origin point and the simple revelation that allowed the method to be discovered (or probably rediscovered) by nonmathematical eyes. Instead of paying attention to what my entire portfolio was doing, I opted to start focusing on a single position until I had found a strategy that was more reliable than Grid Bots or standard speculation. I was convinced such a method existed and thought it absurd that price charts could not be played better when there was obviously so much room for improvement. You do not have to predict the market. You flow and mold your portfolio to it as time goes. Scrumming allows profits to be shaved off, held and re-investment in a cyclical, reliable manner that sizes its trades in direct proportion to actual market movement as it relates to position value drift. Trading in this manner allows a fixed balance for a position to be maintained and asserts the truth that “Position X is Y value. Any deviation from Y is a Target Delta and is subject to a Scrum (Sell) or Fold (Buy).” The primary weaknesses to this strategy are not have an equal amount of liquidity to the position value (a $500 Scrumming Bot should be supported by $500 of liquidity when initialized) and severe market downturns will little or no short term upside which can lock most liquidity for the position into the Target Asset. Scrumming is a survival strategy and is directionally agnostic but also depends on the market to cycle. I also refer to this simply as Accumulation Trading.
+If Acervator has a crown jewel, this bot is it. The scrumming bot is what houses and executes the harvest-fold method, and the harvest-fold method is what led to the creation of the platform itself. All else stems from this origin point and the simple revelation that allowed the method to be discovered (or probably rediscovered) by nonmathematical eyes. Instead of paying attention to what my entire portfolio was doing, I opted to start focusing on a single position until I had found a strategy that was more reliable than Grid Bots or standard speculation. I was convinced such a method existed. I thought it absurd that price charts could not be played better when there was obviously so much room for improvement. You do not have to predict the market. You flow and mold your portfolio to it as time goes. Scrumming allows profits to be shaved off, held and reinvested in a cyclical, reliable manner. It sizes its trades in direct proportion to actual market movement as it relates to position value drift. Trading in this manner allows a fixed balance for a position to be maintained and asserts the truth that “Position X is Y value. Any deviation from Y is a Target Delta and is subject to a Scrum (Sell) or Fold (Buy).” The primary weaknesses to this strategy are not having an equal amount of liquidity to the position value (a $500 Scrumming Bot should be supported by $500 of liquidity when initialized) and severe market downturns with little or no short-term upside. Such downturns can lock most liquidity for the position into the Target Asset. Scrumming is a survival strategy and is directionally agnostic but also depends on the market to cycle. I also refer to this simply as Accumulation Trading.
 
 ### Scrumming Bot Terms
 
 Target Balance - The initial value of the position to be taken or controlled by the Scrumming Bot. The bot will monitor the market for bullish or bearish conditions, check for Target Balance deviations (Target Delta), and re-zero back to the set point. It will repeat this until stopped by the user or some other market condition.
 
-Target Delta - The amount by which a position value has drifted from the Target Balance. The Target Delta is denoted by the Ammo column under the Scrumming Bot list of the Trading Tab. This is the amount of value that will be fired during the appropriate market conditions.
+Target Delta - The amount by which a position value has drifted from the Target Balance. The Target Delta is denoted by the Ammo column under the Scrumming Bot list of the Trading Tab. This Target Delta is the amount of value that will be fired during the appropriate market conditions.
 
-Now: a scrum and every fold the gate chain arms trade the whole Target Delta once it is past the Scrumming Interval, only the Position Ceiling taper and, while Hedge Rebalance Active is ticked, the hedge budget below the bot's average entry price size a fold down, and no queued Fold Tranche changes that size, as [How a fold pays Fold Tranches](05-novel-concepts.md#how-a-fold-pays-fold-tranches) states (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`). On a Whole Unit Scrumming bot, each trades the whole units the Target Delta holds, as [Whole Unit Scrumming](05-novel-concepts.md#whole-unit-scrumming-and-its-single-unit-tolerance) states, and a fold the taper leaves under one whole unit holds and names position-ceiling(fold-taper) (`src/trading/scrumming/sizing.py, in tolerance_units`).
+Now: once the Target Delta is past the Opposing Trade Interval, a scrum sells the whole Target Delta. A fold that the gates allow buys the whole Target Delta too. Only two things make a fold smaller. One is the Position Ceiling taper. The other is the hedge budget below the bot's average entry price, while Hedge Rebalance Active is ticked. A queued Fold Tranche never changes the size. [How a fold pays Fold Tranches](05-novel-concepts.md#how-a-fold-pays-fold-tranches) gives the rule.
 
-Scrum - To sell an amount from an investment position that allows it to return to its initial price level. This never closes the position. This is the first half of the infinitely divisible circle that can persist for such positions in a healthy market.
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`
 
-Fold - To buy an amount for an investment position that allows it to return to its initial price level. This also drives Compounding Growth based on Local Volatility and is restricted by the Maximum Growth Per Cycle setting which has been set to a conservative 1% globally for Acervator’s live test and development run.
+A Whole Unit Scrumming bot trades only the whole units the Target Delta holds, as [Whole Unit Scrumming](05-novel-concepts.md#whole-unit-scrumming-and-its-single-unit-tolerance) states. When the taper leaves a fold under one whole unit, the fold holds. Its gate row then reads position-ceiling(fold-taper).
 
-Now: a fold pays each queued Fold Tranche its price reaches, as [How a fold pays Fold Tranches](05-novel-concepts.md#how-a-fold-pays-fold-tranches) states. Only the Fold Tranches whose Min rebuy $ sits below the position's venue VWAP, and no Standing Tranche, grow the Target (`src/trading/scrumming/sizing.py, in surplus_share_below_vwap`). They grow it by their share of the Surplus past the fold's cost and fee, and a Standing Tranche's share goes to Standing Profits, as [Standing Tranches and Standing Profits](05-novel-concepts.md#standing-tranches-and-standing-profits) states. The bot's own Max Target Growth %, 1% at the start, caps that growth, as [Growth below the venue VWAP](05-novel-concepts.md#growth-below-the-venue-vwap) states.
+Code: `src/trading/scrumming/sizing.py, in tolerance_units`
 
-A buy goes out only when the venue's free balance of its quote currency, read just before the send, covers the buy's price times its amount. Otherwise nothing is sent, and the log names both figures. The fee is not counted, so a buy that fits only without its fee still reaches the venue, which refuses it (`src/exchange/ccxt_connector.py, in CCXTConnector.place_order`). Every venue call of a fold's buy, from its open-orders read to its send, waits its turn in the venue's call queue, and a full queue does not refuse it. A balance the venue does not confirm still refuses the buy (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`).
+Scrum - To sell an amount from an investment position that allows it to return to its initial price level. This never closes the position. This Scrum is the first half of the infinitely divisible circle that can persist for such positions in a healthy market.
+
+Fold - To buy an amount for an investment position that allows it to return to its initial price level. This also drives Compounding Growth based on Local Volatility and is restricted by the Maximum Growth Per Cycle setting. That setting has been set to a conservative 1% globally for Acervator’s live test and development run.
+
+Now: a fold pays each queued Fold Tranche whose price it reaches, as [How a fold pays Fold Tranches](05-novel-concepts.md#how-a-fold-pays-fold-tranches) states. Only the Fold Tranches whose Min rebuy $ sits below the position's venue VWAP grow the Target. The venue VWAP is the exchange's own average entry price for the coin, across the whole account. A Standing Tranche never grows the Target. Each Fold Tranche that grows it adds its share of the Surplus left after the fold's cost and fee. A Standing Tranche's share goes to Standing Profits, as [Standing Tranches and Standing Profits](05-novel-concepts.md#standing-tranches-and-standing-profits) states. The bot's own Max Target Growth % caps that growth, and a new bot starts at 1%. [Growth below the venue VWAP](05-novel-concepts.md#growth-below-the-venue-vwap) gives the rule.
+
+Code: `src/trading/scrumming/sizing.py, in surplus_share_below_vwap`
+
+A buy goes out only when the free balance of the currency it spends covers the price times the amount. The exchange connection reads that balance just before the send. If the balance falls short, nothing is sent, and the log names both figures. This last check leaves out the fee. A buy that fits only without its fee still reaches the exchange, and the exchange refuses it.
+
+Code: `src/exchange/ccxt_connector.py, in CCXTConnector.place_order`
+
+Each exchange call of a buy goes ahead of the price reads in the exchange's call queue. That holds for every call, from the open-orders read to the send. A full queue never refuses these calls. When the exchange cannot confirm the bot's holding of the coin, the bot refuses the buy.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`; `src/exchange/ccxt_connector.py, in SyncCall.to_venue`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._verify_buy_safe_or_refuse`
 
 ![The wizard's first page: Trading Mode, with Scrumming selected.](p16-i0.png)
 
-When the +New Bot button is pressed, the above window appears. Currently there are two “trading mode”
+When the +New Bot button is pressed, the above window appears. Currently there are two “trading mode” options (this name will be changed to Strategies). We are only interested in the Scrumming Bot at this point.
 
-options (this will be change to Strategies). We are only interested in the Scrumming Bot at this point.
+Now: the button reads +Bot. The first page offers the options that [Trading Mode page](#trading-mode-page) lists for each asset class.
 
-Now: the button reads +Bot, and the first page offers the options [Trading Mode page](#trading-mode-page) lists for each class (`src/gui/main_tabs/exchange_tab_surface.py, in ADD_BOT_LABEL`).
+Code: `src/gui/main_tabs/exchange_tab_surface.py, in ADD_BOT_LABEL`
 
 ![The wizard's asset page: exchange, base currency and target asset.](p17-i0.png)
 
@@ -114,33 +128,59 @@ Exchange - A privately and federally licensed financial platform that allows API
 
 Base Currency - This will be a National Currency, Stable Coin, or High Volume Crypto (A15, A14, BNB) for which multiple trading pairs are available on the selected exchange.
 
-Now: the list also offers a currency the venue quotes in one market alone, as the Base Currency row of [Select Asset Pair page](#select-asset-pair-page) says (`src/gui/main_tabs/bot_wizard_surface.py, in base_items_for`).
+Now: the list also offers a currency that the exchange quotes in only one market. The Base Currency row of [Select Asset Pair page](#select-asset-pair-page) explains it.
+
+Code: `src/gui/main_tabs/bot_wizard_surface.py, in base_items_for`
 
 Target Asset - This is the asset in which the scrumming bot bases its position. If $50 and A05 are selected, it will strive to maintain and compound against a balance of $50 in A05 until it is shut down or some other adverse market condition occurs.
 
 ### Trading Parameters
 
-Next we come to the combined Scrumming Bot configuration page which has several sections for fine tuning how the specific instance behaves. Given that Acervator, at the time of this writing, is still in active development the description for each setting should be seen as a design intention should any issues be encountered.
+Next, we come to the combined Scrumming Bot configuration page, which has several sections for fine-tuning how the specific instance behaves. Given that Acervator, at the time of this writing, is still in active development, the description for each setting should be seen as a design intention should any issues be encountered.
 
 ![The Trading Parameters group of the wizard's parameter page.](p18-i0.png)
 
 Order Visibility - Trades are listed on the order books or tracked internally to the platform.
 
-Now: Order Book sends limit orders, listed on the venue's book, and Internal sends market orders, and a Stack Tranche keeps no open order in either, as the Order Visibility row of [Trading Parameters rows](#trading-parameters-rows) says (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_sell`).
+Now: Order Book sends limit orders, which show on the exchange's order book. Internal sends market orders. With either choice, a Stack Tranche keeps no open order of its own.
 
-Aggressive Trading - Trades are priced so that they fill immediately. Trading like this is a bit like guerilla warfare. In and out before anyone notices.
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_sell`
 
-Now: no bot offers this setting, so no wizard or settings tab draws it in either build, and a saved bot that holds it loads without it (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
+Aggressive Trading - Trades are priced so that they fill immediately. Trading this way is a bit like guerrilla warfare. In and out before anyone notices.
+
+Now: no bot offers this setting, so no wizard or settings tab shows it in either build. A saved bot that holds it loads without it.
+
+Code: `src/trading/container/config.py, in _sanitize_deprecated_kwargs`
 
 Stack Mode - Stack Mode enables Stack Tranches which operate on the Sell or Scrum side. This forms the “upside” of the organic ladder structure whereas Fold Tranches form its “downside”.
 
-Now: every filled buy, whether the venue reports the fill in its first answer or at a later read, opens Stack Tranches above its fill, each sized to the units above the Target at its own price, unless a scrum left a Stack Tranche unfilled, and a buy that opens none writes one bot log line that names why, as [Stack Tranches](05-novel-concepts.md#stack-tranches) states (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`). A scrum or a distribution sale sells the units above the Target less the units in every open sale this bot sent, as one order, and where those open sales leave it no units, or fewer than the venue's minimum order, its SCRUM HELD or DIST HELD line names the open sale with the highest price (`src/trading/scrumming_bot.py, in ScrummingBot._trade_room_units`). On a Whole Unit Scrumming bot, each Stack Tranche holds whole units at the higher of its ladder price and the lowest price that sells them, as [Stack Tranches](05-novel-concepts.md#stack-tranches) states.
+Now: every filled buy opens Stack Tranches above its fill price. That holds whether the exchange reports the fill in its first answer or at a later read. Each Stack Tranche holds the units that sit above the Target at its own price. A buy opens none while a scrum has left a Stack Tranche unfilled. A buy that opens none writes one line in the bot log that says why. [Stack Tranches](05-novel-concepts.md#stack-tranches) gives the rule.
 
-A buy grows the lowest-priced Stack Tranche a scrum left, held to the units above the Target, and one that still holds a venue order does not grow until the venue closes that order. On a Whole Unit Scrumming bot it grows none. The bot log names why (`src/trading/scrumming_bot.py, in ScrummingBot._grow_unfilled_stack`). Each settled piece of a scrum spends the pending Stack Tranches at or under its price, lowest price first. One it spends in full reads filled, and one it spends in part keeps its open units (`src/trading/scrumming_bot.py, in ScrummingBot._spend_rungs_by_sale`).
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`
 
-The holdings audit, the start-up read and the boot handshake book each filled piece of a Stack Tranche order before they read the balance, and they adopt nothing while an order cannot be read (`src/trading/scrumming_bot.py, in ScrummingBot._reconcile_resting_orders`).
+A scrum or a distribution sale goes out as one order. It sells the units above the Target, less the units in every open sale this bot sent. Sometimes those open sales leave no units, or fewer than the exchange's minimum order. Then the SCRUM HELD or DIST HELD line names the open sale with the highest price.
 
-`src/trading/scrumming_bot.py, in ScrummingBot._trade_room_units`
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._trade_room_units`
+
+On a Whole Unit Scrumming bot, each Stack Tranche holds whole units. Its price is the higher of two prices: its ladder price, and the lowest price that sells those units. [Stack Tranches](05-novel-concepts.md#stack-tranches) gives the rule.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`
+
+A buy grows the lowest-priced Stack Tranche that a scrum left unfilled. It grows that Stack Tranche no further than the units above the Target. A Stack Tranche that still holds an order at the exchange waits until the exchange closes that order. On a Whole Unit Scrumming bot, a buy grows none. The bot log says why.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._grow_unfilled_stack`
+
+Each settled piece of a scrum uses up the waiting Stack Tranches at or under its price, lowest price first. A Stack Tranche used up in full reads filled. One used up in part keeps its open units.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._spend_rungs_by_sale`
+
+Three reads check the bot's holdings against the exchange: the holdings audit, the start-up read and the boot handshake. Each one first books every filled piece of a Stack Tranche order. Only then does it read the balance. While an order cannot be read, none of them adopts any units.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._reconcile_resting_orders`
+
+The size of a sale comes from this step: the holdings less the units in this bot's open sales, measured against the Target.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._trade_room_units`
 
 ```python
         return units_above_target(
@@ -153,53 +193,137 @@ The holdings audit, the start-up read and the boot handshake book each filled pi
 
 Split Distance - This setting determines the spacing between tranches if Tranche Spread (not available yet) is being used.
 
-Now: Split Distance sets the percent gap between Stack Tranches while Stack Mode is on, and no Tranche Spread row exists (`src/trading/stack_math.py, in ladder_offsets_pct`).
+Now: Split Distance sets the percent gap between Stack Tranches while Stack Mode is on. No Tranche Spread row exists.
+
+Code: `src/trading/stack_math.py, in ladder_offsets_pct`
 
 Tranche Spread - This allows a given Scrum or Fold to divide its result X# of times across multiple incremented (as dictated by Split Distance) positions.
 
-Now: no Tranche Spread row exists; Stack Mode splits a buy's units across rising prices, and a scrum goes out as one order (`src/trading/stack_math.py, in split_scrum_into_tranches`).
+Now: no Tranche Spread row exists. Stack Mode splits a buy's units across rising prices, and a scrum goes out as one order.
 
-Tranche Count - This can also be referred to as Spread Count. It determines how pieces a given Scrum or Fold is split into and distributed across incremented tranches as opposed to just one.
+Code: `src/trading/stack_math.py, in split_scrum_into_tranches`
 
-Now: Tranche Count is the number of Stack Tranches one ladder aims for, 2 to 20, and a fold buys in one order (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`).
+Tranche Count - This can also be referred to as Spread Count. It determines how many pieces a given Scrum or Fold is split into and distributed across incremented tranches as opposed to just one.
 
-Spacing - This adds a scaling factor Split Distance and works in conjunction with Tranche Spread and Tranche Count to induce curves and more aggressive growth within the ladder structure.
+Now: Tranche Count is the number of Stack Tranches one ladder aims for, from 2 to 20. A fold still buys in one order.
 
-Now: Spacing multiplies Split Distance tranche by tranche: Linear 1, 2, 3; Quadratic 1, 4, 9; Exponential 1, 2, 4 (`src/trading/stack_math.py, in level_multipliers`). Each Spacing entry names its first four figures from that function, the same on the wizard and on a running bot's Settings tab in both builds (`src/gui/main_tabs/live_settings_tab_surface.py, in spacing_items`).
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`
+
+Spacing - This adds a scaling factor to Split Distance. It works in conjunction with Tranche Spread and Tranche Count to induce curves and more aggressive growth within the ladder structure.
+
+Now: Spacing multiplies Split Distance tranche by tranche. Linear gives 1, 2, 3; Quadratic gives 1, 4, 9; Exponential gives 1, 2, 4. Each Spacing choice names its first four figures, in the wizard and on a running bot's Settings tab, in both builds.
+
+Code: `src/trading/stack_math.py, in level_multipliers`; `src/gui/main_tabs/live_settings_tab_surface.py, in spacing_items`
 
 Personal Hold - Setting to be removed.
 
-Now: no Personal Hold row or config field exists, and the bot drops a saved value when it loads (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
+Now: no Personal Hold row or setting exists. The bot drops a saved value when it loads.
+
+Code: `src/trading/container/config.py, in _sanitize_deprecated_kwargs`
 
 ![The Scrumming Settings group.](p19-i0.png)
 
-Scrolling down we next find the first block of Scrumming Settings. These are the core or basic metrics for a Scrumming Bot.
+Scrolling down, we next find the first block of Scrumming Settings. These settings are the core or basic metrics for a Scrumming Bot.
 
-Opposing Trade Interval - Establishes the minimum travel distance required by price action from the point a given trade in order the next trade of the opposite type to occur.
+Opposing Trade Interval - Establishes the minimum travel distance required by price action from the point of a given trade in order for the next trade of the opposite type to occur.
 
-Now: a scrum and a fold each need this share of target as Target Delta, and an opposing trade also waits for the Minimum Opposing Trade Distance from the previous Scrum or Fold, this interval plus the fee and never under two fees, as [The distance rule](05-novel-concepts.md#the-distance-rule) states (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`). A Fold Tranche's rebuy price sits that distance plus Band Travel under its sale price, and a fold pays each one its price reaches (`src/trading/scrumming/sizing.py, in eligible_fold_tranches`).
+Now: a scrum or a fold needs a Target Delta of at least this share of the Target. An opposing trade also waits for price to move the Minimum Opposing Trade Distance from the last Scrum or Fold. That distance is this interval plus the fee, and never less than two fees. [The distance rule](05-novel-concepts.md#the-distance-rule) gives the rule.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`
+
+A Fold Tranche's rebuy price sits under its sale price by that distance plus Band Travel. A fold pays each Fold Tranche whose rebuy price it reaches.
+
+Code: `src/trading/scrumming/sizing.py, in eligible_fold_tranches`
 
 BB Tolerance - Determines the minimum distance of the Bollinger Band extent price action must be in order for a trade action to occur.
 
-Now: BB Tolerance sets how close to a band, as a percent of price, price must sit to count as at that band, on the side the Target Delta points to, and it also sets the Landing Strip (`src/trading/indicators/bb_proximity.py, in band_zone`). Inside that zone the vote sets when the bot trades, never whether, as [What a trade needs from the vote](05-novel-concepts.md#what-a-trade-needs-from-the-vote) states, and at the band itself a touch re-zeroes the whole Target Delta in one trade, whatever the vote reads (`src/trading/band_touch.py, in touch_read`).
+Now: BB Tolerance sets how close price must sit to a Bollinger Band to count as at that band. It is a percent of price, on the band the Target Delta points to. The same figure also sets the Landing Strip. That stretch near the band is the band zone.
 
-The touch reads the panel's own Bollinger Bands over the candles the bot holds, with the read price as the close of the forming candle, so it adds no venue read. It counts at the first read where price, or the highest or lowest price read inside the forming candle, sits at or past the band on the Target Delta's side, so a wick between two reads counts. It is a fold at the lower band and a scrum at the upper band. A continuing trend holds it while the two newest closed candles both touched that band and the newer closed the move's way with a larger body than the older. A touching candle with a smaller body or the other colour ends the hold, so the next touch re-zeroes (`src/trading/band_touch.py, in band_walk`).
+Code: `src/trading/indicators/bb_proximity.py, in band_zone`
 
-On the fold side, a band that moves faster than its normal pace marks a large candle, and the fold waits for a read where the band steadies. The normal pace is the median move of that band edge over the last 20 closed candles. The hold stands while the edge's move since the last read, scaled to one candle, is more than 4.58 times that pace (`src/trading/band_touch.py, in BAND_PACE_MULTIPLE`). A scrum at the upper band is never held for the band's pace (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
+Inside the band zone, the vote decides when the bot trades, never whether it trades. [What a trade needs from the vote](05-novel-concepts.md#what-a-trade-needs-from-the-vote) gives the rule. When price touches the band itself, one trade re-zeroes the whole Target Delta, whatever the vote reads.
 
-The vote reads the same candles as the live band, and the Z-Score also reads the 200 before them (`src/trading/ta_engine.py, in VotingEngine.compute_all`). After a stop, the Z-Score also reads the candles the stop left. The bot asks its venue for 300 candles of its TA timeframe once per candle, in one request (`src/trading/candle_feed.py, in READ_CANDLES`). Its first read after a stop also asks for the stop's candles. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the read price closes the forming candle. A forming candle the venue has not sent yet opens at the first price the bot read inside it, the open New Trading Rule 1 reads (`src/trading/band_touch.py, in vote_candles`).
+Code: `src/trading/band_touch.py, in touch_read`
 
-The Z-Score also reads the turns its chart remembers from earlier reads, the newest 25 a side. Each read adds every turn it finds whose next candle has closed (`src/trading/indicators/zscore.py, in chart_turns`). After a stop, the first read asks the venue for the candles no read saw and adds their turns too (`src/trading/candle_feed.py, in StopRead`).
+The touch uses the same Bollinger Bands as the voting panel, over the candles the bot already holds. The latest price read stands as the close of the forming candle, so the touch asks the exchange for nothing extra. A touch counts at the first read where price sits at or past the band on the Target Delta's side. The highest and lowest prices read inside the forming candle count too, so a wick between two reads still counts. A touch at the lower band is a fold, and a touch at the upper band is a scrum.
 
-Inside the zone, the zone timing counts four readings as a vote for the turn: the Vortex line of the move at its ceiling, the MACD histogram turning back toward zero, the Stochastic RSI %K saturated at that band, and a falling ADX with the DI of the move on top (`src/trading/vote_boost.py, in radar_signals`). On the first bar of a new MACD histogram colour, the panel, Net, Comp and every gate read the MACD as a momentum reversal, inside the zone and out. A rising bar votes bullish and a falling bar votes bearish, at the larger of the MACD's own reading that way and how near price stands to the band on that side (`src/trading/vote_boost.py, in colour_turn_signals`). The panel, Net, Comp and every gate outside the zone keep every other indicator's own vote.
+Code: `src/trading/band_touch.py, in touch_read`
 
-Inside the zone the band_zone rule lets a trade through the TA gate, ADX, the efficiency ratio and the z-score on either side, and through trend hold on a scrum, the one side that holds it. At the band the band_touch rule lets a trade through those gates, the zone timing and the higher-timeframe defer too, so only the continuing-trend gate reads the trend. Each light a rule passes reads overridden by that rule's name, as [The zone release](07-indicators.md#the-zone-release) sets out (`src/trading/gate_chain.py, in GateChain.releases`).
+A continuing trend holds the touch back. The hold stands while the two newest closed candles both touched that band. The newer one must also close the move's way, with a larger body than the older one. A touching candle with a smaller body or the other colour ends the hold. Then the next touch re-zeroes.
 
-The phantom lock, the Minimum Opposing Trade Distance and its two-fee floor, New Trading Rule 1, a circuit breaker, the Price Age Limit, the Target Balance on either side, the venue's minimum and size step, the cash for a fold, an open order on the same side and the position ceiling still hold a trade inside the zone and at the band. The higher-timeframe defer still holds it inside the zone, and the bot's log names each hold in one line. A sale then passes the slippage check, as [A sale and the venue's book spread](#a-sale-and-the-venues-book-spread) sets out (`src/trading/gate_chain.py, in HysteresisGate`).
+Code: `src/trading/band_touch.py, in band_walk`
 
-A visit opens when price enters the zone on the Target Delta's side with the Target Delta past the interval, and a fill on that side closes it. A visit with no fill stays open for the first read after price leaves the zone. On that read, with the Target Delta still past the interval, the bot takes the re-zeroing trade unless a safety hold stops it, and the log reads LATE TURN (`src/trading/vote_boost.py, in zone_visit`).
+On the fold side, a band that moves faster than its normal pace marks a large candle. The fold then waits for a read where the band steadies. The normal pace is the middle value of that band edge's moves over the last 20 closed candles. The hold stands while the edge's move since the last read, scaled to one candle, is over 4.58 times that pace.
 
-`src/trading/gate_chain.py, in ZONE_RELEASED_GATES`
+Code: `src/trading/band_touch.py, in BAND_PACE_MULTIPLE`
+
+A scrum at the upper band never waits for the band's pace, because only the fold side holds this check.
+
+Code: `src/trading/gate_chain.py, in build_scrumming_fold_chain`
+
+The vote reads the same candles as the live band, and the Z-Score also reads the 200 candles before them. After a stop, the Z-Score also reads the candles from the time the bot was stopped.
+
+Code: `src/trading/ta_engine.py, in VotingEngine.compute_all`
+
+Once per candle, the bot asks for the newest 300 candles of its TA Timeframe, in one request. Its first read after a stop also asks for the candles of the stopped time. A Robinhood bot builds its candles from Robinhood's own prices instead, as [Robinhood's candles](#robinhoods-candles) describes.
+
+Code: `src/trading/candle_feed.py, in READ_CANDLES`; `src/exchange/price_minutes.py, in PriceMinutes`
+
+Sometimes the exchange sends no candle for a span with no trades. That span then reads at the close before it, with volume 0. The latest price read closes the forming candle. When the exchange has not sent the forming candle yet, it opens at the first price the bot read inside it. New Trading Rule 1 reads that open.
+
+Code: `src/trading/band_touch.py, in vote_candles`
+
+The Z-Score also reads the turning points its chart remembers from earlier reads, the newest 25 on each side. Each read adds every turning point it finds whose next candle has closed.
+
+Code: `src/trading/indicators/zscore.py, in chart_turns`
+
+After a stop, the first read asks the exchange for the candles that no read saw. It adds their turning points too.
+
+Code: `src/trading/candle_feed.py, in StopRead`
+
+Inside the zone, four readings count as a vote for the turn:
+
+- the Vortex line of the move, at its ceiling
+- the MACD histogram, turning back toward zero
+- the Stochastic RSI %K, pinned at that band
+- a falling ADX, with the move's DI line on top
+
+Code: `src/trading/vote_boost.py, in radar_signals`
+
+On the first bar of a new MACD histogram colour, the MACD reads as a momentum reversal. The panel, Net, Comp and every gate read it that way, inside the zone and out. A rising bar votes bullish, and a falling bar votes bearish. Its strength is the larger of two figures: the MACD's own reading that way, and how near price stands to that band. Outside the zone, the panel, Net, Comp and every gate keep every other indicator's own vote.
+
+Code: `src/trading/vote_boost.py, in colour_turn_signals`
+
+Inside the zone, the band_zone rule lets a trade past four gates on either side: the TA gate, ADX, the efficiency ratio and the Z-Score. On a scrum, it also lets the trade past trend hold, the gate only the scrum side holds. At the band, the band_touch rule lets a trade past those gates, the zone timing and the higher-timeframe defer as well. At the band, only the continuing-trend gate then reads the trend. Each light a rule clears reads overridden, with that rule's name. [The zone release](07-indicators.md#the-zone-release) sets out the rule.
+
+Code: `src/trading/gate_chain.py, in GateChain.releases`
+
+Some checks still hold a trade, inside the zone and at the band alike:
+
+- the phantom lock
+- the Minimum Opposing Trade Distance and its two-fee floor
+- New Trading Rule 1
+- a circuit breaker
+- the Price Age Limit
+- the Target Balance, on either side
+- the exchange's minimum order and size step
+- the cash for a fold
+- an open order on the same side
+- the position ceiling
+
+Code: `src/trading/gate_chain.py, in HysteresisGate`
+
+Inside the zone, the higher-timeframe defer still holds a trade as well. The bot log names each hold in one line. A sale must then clear the slippage check, as [A sale and the venue's book spread](#a-sale-and-the-venues-book-spread) sets out.
+
+Code: `src/trading/gate_chain.py, in GateChain.releases`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale`
+
+A zone visit opens when price enters the zone on the Target Delta's side, with the Target Delta past the interval. A fill on that side closes the visit. A visit with no fill stays open for the first read after price leaves the zone. On that read, the bot takes the re-zeroing trade if the Target Delta is still past the interval. A safety hold can still stop it, and the log then reads LATE TURN.
+
+Code: `src/trading/vote_boost.py, in zone_visit`
+
+The gates the zone lets a trade past, for each side:
+
+Code: `src/trading/gate_chain.py, in ZONE_RELEASED_GATES`
 
 ```python
 ZONE_RELEASED_GATES: dict[str, tuple[str, ...]] = {
@@ -219,35 +343,59 @@ ZONE_RELEASED_GATES: dict[str, tuple[str, ...]] = {
 }
 ```
 
-Landing Strip Candles - Determines the strictness of Landing Strip detection. Minimum is three candles. Longer Landing Strips are historically more likely to indicate an impending market reversal than shorter ones assuming the taper remains intact or grows tighter.
+Landing Strip Candles - Determines the strictness of Landing Strip detection. Minimum is three candles. Longer Landing Strips are historically more likely to indicate an impending market reversal than shorter ones, assuming the taper remains intact or grows tighter.
 
-Now: the box runs 2 to 10 and opens at 3; the band check reads it, and the shrinking-body check keeps its own fixed 3 (`src/trading/indicators/bb_proximity.py, in detect_bb_proximity`).
+Now: the box runs from 2 to 10 candles and starts at 3. The bot reads it in two places. The band check uses it for the Landing Strip beside the band. Inside the band zone, a run of shrinking candle bodies adds to the vote only when it is at least this long.
+
+Code: `src/trading/indicators/bb_proximity.py, in bb_tolerance_reading`; `src/trading/vote_boost.py, in landing_strip_steps`
 
 TA Timeframe - This is the timeframe at which the bot operates and denotes the price chart it will monitor for trade decisions.
 
 Target Balance - This is the intended starting and locked value for the investment position that the Scrumming Bot is controlling.
 
-Now: Target Balance is the starting value and the anchor, and Apply Changes can move both. Only the Surplus of Fold Tranches below the position's venue VWAP grows the live Target above it (`src/trading/scrumming_bot.py, in ScrummingBot._apply_surplus_growth`). A Fold Tranche's Fire buys with that tranche's own sale dollars. It leaves Surplus only when it fills under its order price by more than the fee. It also leaves Surplus when the tranche holds a chunk's profit that a sale sent back. A Manual Fire buy pays the Fold Tranches its price reaches, a marked one among them. It adds to its order the growth that the Surplus of those below the venue VWAP books (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`).
+Now: Target Balance is the starting value and the anchor, and Apply Changes can move both. Only the Surplus of Fold Tranches below the position's venue VWAP grows the live Target above the anchor.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_surplus_growth`
+
+A Fold Tranche's Fire buys with that tranche's own sale dollars. It leaves Surplus in two cases. One is when it fills under its order price by more than the fee. The other is when the tranche holds a chunk's profit that a sale sent back. A Manual Fire buy pays the Fold Tranches whose price it reaches, a marked one among them. It adds to its order the growth that the Surplus of those below the venue VWAP books.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`
 
 Max Entry Price - If the new bot does not detect the requisite amount (as dictated by Target Balance) of the Target Asset, this price threshold sets a limit at which it will attempt to perform the initiating Fold.
 
-Now: every fold, hedge and entry buy refuses above this price; sells and a bot row's Fire never read it, and 0 means no ceiling (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`).
+Now: every fold, hedge buy and entry buy is refused above this price. Sales and a bot row's Fire never read it, and 0 means no ceiling.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`
 
 Min Entry (Should Be Exit) Price - If the new bot detects a requisite amount (as dictated by the Target Balance) of the Target Asset, this price threshold sets a limit at which it will attempt to perform the initiating Scrum.
 
-Now: every fold, hedge and entry buy refuses below this price; no sell reads it, and 0 means no floor (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`).
+Now: every fold, hedge buy and entry buy is refused below this price. No sale reads it, and 0 means no floor.
 
-Trading Fee % - This allows the trading fee for the target exchange to be set. This is added to Minimum Opposing Trade Distance to further ensure buys / sells are properly distant and that a given bot is not losing an excessive amount to fee chop in volatile but overly tight market regimes.
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`
 
-Now: the distance adds the larger of this box and the highest fee the venue has charged this bot, a box of 0 reads as 0.6, and it never falls under two fees (`src/trading/otd_math.py, in trading_fee_pct_from_config`).
+Trading Fee % - This allows the trading fee for the target exchange to be set. This fee is added to Minimum Opposing Trade Distance to further ensure buys / sells are properly distant. It also ensures that a given bot is not losing an excessive amount to fee chop in volatile but overly tight market regimes.
 
-Max Target Growth % - This determines the maximum amount of growth the Target Balance can increase in a given Market Cycle with a cycle being a Fold / Scrum / Fold sequence. Essentially any Fold preceded by a Scrum will be allowed to Fold an amount of profit back in and, if Surplus remains after the Target Delta is re-zero’d, it can be used to increase Target Balance up to this hard limit for that cycle. This is the organic compounding mechanic.
+Now: the distance adds the larger of two fees: this box, and the highest fee the exchange has charged this bot. A box of 0 reads as 0.6, and the distance never falls under two fees.
 
-Now: this figure caps only the Surplus that grows the Target in one cycle. Surplus past the cap waits as standing surplus until a cycle with room adds it (`src/trading/scrumming/sizing.py, in target_growth_applied`). Only the Surplus of the Fold Tranches whose Min rebuy $ sits below the position's venue VWAP grows the Target or drains the standing surplus. A bot with no venue VWAP read grows none, as [Growth below the venue VWAP](05-novel-concepts.md#growth-below-the-venue-vwap) states. A cycle ends at a plain scrum fill or at the opposite band extreme, and only a fold spends wire credits (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_scrum_fill`).
+Code: `src/trading/otd_math.py, in trading_fee_pct_from_config`
 
-A Fold Tranche a fold leaves partially filled stays queued. A later sale that sells the chunk at or past its MOTD + BBEx transit sends the chunk's dollars back to that Fold Tranche, and their profit grows it, as [How a partially filled Fold Tranche grows](05-novel-concepts.md#how-a-partially-filled-fold-tranche-grows) states. A later fold or Fire that pays that Fold Tranche counts the profit in its Surplus, so this figure caps that Surplus after the chunk's profit (`src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`).
+Max Target Growth % - This determines the maximum amount of growth the Target Balance can increase in a given Market Cycle. A cycle is a Fold / Scrum / Fold sequence. Essentially, any Fold preceded by a Scrum will be allowed to Fold an amount of profit back in. If Surplus remains after the Target Delta is re-zero’d, it can be used to increase Target Balance up to this hard limit for that cycle. This growth is the organic compounding mechanic.
 
-`src/trading/scrumming/sizing.py, in target_growth_applied`
+Now: this figure caps only the Surplus that grows the Target in one cycle. Surplus past the cap waits as standing surplus, until a cycle with room adds it.
+
+Code: `src/trading/scrumming/sizing.py, in target_growth_applied`
+
+Only the Surplus of Fold Tranches whose Min rebuy $ sits below the position's venue VWAP grows the Target or drains the standing surplus. A bot with no venue VWAP reading grows none, as [Growth below the venue VWAP](05-novel-concepts.md#growth-below-the-venue-vwap) states. A cycle ends at a plain scrum fill, or at the opposite band extreme. Only a fold spends wire credits.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_scrum_fill`
+
+A Fold Tranche that a fold leaves partly filled stays queued. A later sale may sell that chunk at or past its transit price. Then the sale sends the chunk's dollars back to that Fold Tranche, and their profit grows it. [How a partially filled Fold Tranche grows](05-novel-concepts.md#how-a-partially-filled-fold-tranche-grows) gives the rule and the transit price. A later fold or Fire that pays that Fold Tranche counts the profit in its Surplus. This figure caps that Surplus too, the chunk's profit included.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`
+
+The cap adds the cycle's Surplus to the standing surplus, and applies no more than the room left in the cycle.
+
+Code: `src/trading/scrumming/sizing.py, in target_growth_applied`
 
 ```python
     available = surplus + standing
@@ -255,19 +403,25 @@ A Fold Tranche a fold leaves partially filled stays queued. A later sale that se
     return applied, max(0.0, available - applied)
 ```
 
-Scrum Fold Ratio - This precedes Surplus calculation as described under Max Target Growth %. It determines how much of a given trade’s profits will be redistributed to directly contribute to its own organic compounding. Note that this does not interfere with normal Target Delta re-zeroing and is intended to only serve as a “cushion” to slow runaway compounding when Wire Credits are being received from multiple sources.
+Scrum Fold Ratio - This precedes Surplus calculation as described under Max Target Growth %. It determines how much of a given trade’s profits will be redistributed to directly contribute to its own organic compounding. Note that this ratio does not interfere with normal Target Delta re-zeroing. It is intended to only serve as a “cushion” to slow runaway compounding when Wire Credits are being received from multiple sources.
 
-Now: no screen offers the Scrum Fold Ratio, so a sale's Fold Tranche carries every unit it sold and every dollar the sale leaves after the wires, and a saved bot that holds a figure loads as if it read 100% (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
+Now: no screen offers the Scrum Fold Ratio. A sale's Fold Tranche therefore carries every unit it sold, and every dollar the sale leaves after the wires. A saved bot that holds a figure loads as if it read 100%.
+
+Code: `src/trading/container/config.py, in _sanitize_deprecated_kwargs`
 
 ![The Advanced Scrumming and Hedge Rebalance groups.](p20-i0.png)
 
-Next are the “advanced” Scrumming settings which primarily affect when the bot is allowed to fire a trade. These can be thought of as “calibrating the scope”.
+Next are the “advanced” Scrumming settings, which primarily affect when the bot is allowed to fire a trade. These settings can be thought of as “calibrating the scope”.
 
 Detect Threshold - Intended as the point at which the bot “takes the safety off” and starts looking for a shot. To be re-evaluated.
 
-Now: no bot offers Detect Threshold, and a saved bot that holds a figure loads without it (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
+Now: no bot offers Detect Threshold, and a saved bot that holds a figure loads without it.
 
-`src/trading/container/config.py, in _DEPRECATED_KWARGS`
+Code: `src/trading/container/config.py, in _sanitize_deprecated_kwargs`
+
+Among the retired settings the bot drops when it loads a saved bot are these four.
+
+Code: `src/trading/container/config.py, in _DEPRECATED_KWARGS`
 
 ```python
 "scrum_detect_pct",
@@ -278,17 +432,29 @@ Now: no bot offers Detect Threshold, and a saved bot that holds a figure loads w
 
 Fire Threshold - The final Bollinger Band approach metric. Once satisfied, the bot can fire a trade.
 
-Now: no bot offers Fire Threshold. BB Tolerance is the one test of at the band, and the ramp reads FIRE while price sits inside the zone on the Target Delta's side, TRACK while the Target Delta is at or past Max Cartridge Size, and SEARCH otherwise (`src/trading/scrumming/target_ramp.py, in zone_ramp_mode`).
+Now: no bot offers Fire Threshold, and BB Tolerance is the one test of being at the band. The ramp reads FIRE while price sits inside the zone on the Target Delta's side. It reads TRACK while the Target Delta is at or past Max Cartridge Size, and SEARCH otherwise.
 
-BB Midline Gate - This is another, perhaps redundant layer, of Bollinger Band travel protection. It is different in that it is concerned with distance from the midline instead of the entire local width.
+Code: `src/trading/scrumming/target_ramp.py, in zone_ramp_mode`
 
-Now: no bot offers BB Midline Gate, and the midline gate holds a scrum or a fold only while a phantom lock is set, inside the zone and out (`src/trading/gate_chain.py, in MidlineGate.evaluate`).
+BB Midline Gate - This is another, perhaps redundant, layer of Bollinger Band travel protection. It is different in that it is concerned with distance from the midline instead of the entire local width.
+
+Now: no bot offers BB Midline Gate. The midline gate holds a scrum or a fold only while a phantom lock is set, inside the zone and out.
+
+Code: `src/trading/gate_chain.py, in MidlineGate.evaluate`
 
 Read Rate - To be re-evaluated.
 
-Now: Read Rate offers one size, the size a bot's TA-IVP refreshes on outside the band zone: 1m for 5m, 5m for 30m, 30m for 1h and 1h for 1d. For another TA Timeframe it is the longest size the exchange serves below it, such as 5m for 15m, 1h for 2h and 2h for 6h. Outside the zone the bot runs its full check once per candle of that size, at the candle's start on the UTC clock, and inside the zone at each 5-second block, in every ramp mode (`src/exchange/timeframes.py, in refresh_timeframe`). A venue that serves no candle offers no Read Rate in either build, and its bot runs that check once per candle of its TA Timeframe. Where a saved size is one the venue does not serve, the settings page in both builds names the venue, the saved size and the size the bot reads, until a new pick clears the line (`src/exchange/timeframes.py, in read_rate_notice`).
+Now: Read Rate offers one candle size: the size the bot's voting panel refreshes on outside the band zone. It is 1m for 5m, 5m for 30m, 30m for 1h and 1h for 1d. For another TA Timeframe, it is the longest size below it that the exchange serves. Examples are 5m for 15m, 1h for 2h and 2h for 6h. Outside the zone, the bot runs its full check once per candle of that size, at the candle's start on the UTC clock. Inside the zone, it runs the check at each 5-second block, in every ramp mode.
 
-`src/exchange/timeframes.py, in REFRESH_BELOW`
+Code: `src/exchange/timeframes.py, in refresh_timeframe`
+
+An exchange that serves no candles offers no Read Rate in either build. Its bot runs the full check once per candle of its TA Timeframe. Sometimes a saved size is one the exchange does not serve. Then the settings page in both builds names the exchange, the saved size and the size the bot reads. The line stays until a new pick clears it.
+
+Code: `src/exchange/timeframes.py, in read_rate_notice`
+
+The sizes the voting panel refreshes on, for the four TA Timeframes that have a fixed pair:
+
+Code: `src/exchange/timeframes.py, in REFRESH_BELOW`
 
 ```python
 REFRESH_BELOW: dict[str, str] = {"5m": "1m", "30m": "5m", "1h": "30m", "1d": "1h"}
@@ -298,99 +464,187 @@ Band Travel - Previously described. To be re-evaluated.
 
 BB Bullseye Check - If current price and Bollinger Band thresholds are equal, the user can opt to perform a double-sized trade.
 
-Now: no bot offers BB Bullseye Check, a saved bot that holds it loads without it, and no trade doubles (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`). The touch it named counts on every bot: a close within 0.5% of the band, or a wick within 0.2%, reads as the band edge for BB Proximity Boost, and price at or past the live band fires one trade that re-zeroes the Target Delta (`src/trading/vote_boost.py, in zone_side_boost`).
+Now: no bot offers BB Bullseye Check. A saved bot that holds it loads without it, and no trade doubles.
+
+Code: `src/trading/container/config.py, in _sanitize_deprecated_kwargs`
+
+The touch the setting was named for now counts on every bot. For BB Proximity Boost, a close within 0.5% of the band, or a wick within 0.2%, reads as the band edge. Price at or past the live band fires one trade that re-zeroes the Target Delta.
+
+Code: `src/trading/vote_boost.py, in zone_side_boost`
 
 Wire Inflow Stack - To be re-evaluated.
 
-Now: no Wire Inflow Stack row or config field exists. Incoming wire credits land on the open Fold Tranches whose Min rebuy $ sits below the position's venue VWAP, and never on a Standing Tranche (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin.apply_wire_income`). They wait in the bucket until one does, as [Provenance](05-novel-concepts.md#provenance) states.
+Now: no Wire Inflow Stack row or setting exists. Incoming wire credits land on the open Fold Tranches whose Min rebuy $ sits below the position's venue VWAP. They never land on a Standing Tranche. They wait in the bucket until such a Fold Tranche is open, as [Provenance](05-novel-concepts.md#provenance) states.
+
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin.apply_wire_income`
 
 Hedge Rebalance Active - Determines if Current Price drifting below Initial Entry Price will have a limited amount of funds that can be used to keep re-zeroing the Target Delta at key bearish thresholds or areas of possible reversal.
 
-Now: while ticked, each buy this bot books below its average entry price takes its dollars off the hedge budget, each sale it books adds its dollars back up to the Hedge Balance, and once the budget reads $0.01 or less no fold or hedge buy of this bot's own goes out, the fold's gate row naming hedge-budget-spent(fold) (`src/trading/scrumming_bot.py, in ScrummingBot._book_hedge_budget`). The hedge buy reads the same average entry price and buys only below it, from 1% under target, with band position under 0.40 and no bullish vote, and New Trading Rule 1 holds it while the candle is green (`src/trading/scrumming_bot.py, in ScrummingBot._tick_hedge_replenish`). A hedge buy the venue holds open writes HEDGE PLACED, and while this bot has any open buy order the hedge sends none and writes HEDGE HELD (`src/trading/scrumming_bot.py, in ScrummingBot._tick_hedge_replenish`). With the box clear, the budget is frozen and only the venue's free cash limits a fold (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._buy_exceeds_free_cash`). A bot that owes its first buy waits for the first-buy read, which clears at or past the live lower band whatever the vote reads, as [The first buy](05-novel-concepts.md#the-first-buy) states (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
+Now: while the box is ticked, each buy this bot books below its average entry price takes its dollars off the hedge budget. Each sale it books adds its dollars back, up to the Hedge Balance. Once the budget reads $0.01 or less, no fold or hedge buy of this bot's own goes out. The fold's gate row then reads hedge-budget-spent(fold).
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._book_hedge_budget`
+
+The hedge buy reads the same average entry price and buys only below it, from 1% under the Target. It also needs a band position under 0.40 and no bullish vote. New Trading Rule 1 holds it while the candle is green. A hedge buy that the exchange holds open writes HEDGE PLACED. While this bot has any open buy order, the hedge sends none and writes HEDGE HELD.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._tick_hedge_replenish`
+
+With the box clear, the budget is frozen, and only the exchange's free cash limits a fold. Before every buy, the bot takes the free cash the exchange reports. It subtracts the orders sent and not yet answered, and the sales not yet settled. The buy and its fee must fit in what is left.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._buy_exceeds_free_cash`
+
+A bot that owes its first buy waits for the first-buy read. That read clears at or past the live lower band, whatever the vote reads, as [The first buy](05-novel-concepts.md#the-first-buy) states.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`
 
 Hedge Balance - Sets a limit on the amount of additional liquidity a given bot is allowed to absorb when Current Price drifts below Initial Entry Price.
 
-Now: Hedge Balance caps the hedge budget, and a lower Hedge Balance lowers a budget above it (`src/trading/scrumming_bot.py, in ScrummingBot.set_hedge_balance_live`). A restart restores the budget and the average entry price the bot saved, the budget held at or under the Hedge Balance (`src/trading/scrumming/state_io.py, in StateSerializerMixin.import_scrumming_state`). Below the average entry price one fold spends at most the budget left (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`). Each hedge buy spends up to half of the budget, which leaves the budget when the fill books, not when the order goes out (`src/trading/scrumming_bot.py, in ScrummingBot._tick_hedge_replenish`). A Manual Fire or Fold Tranche Fire press is never held or shrunk by the budget, and its buy below the average entry price still takes its dollars off (`src/trading/scrumming_bot.py, in ScrummingBot._announce_fill`). The average entry price is the unit-weighted buy price of this bot's lots. It is read again only when a trade books, and saved with the bot (`src/trading/scrumming/sizing.py, in average_entry_price`). The Status tab's Avg Entry (exchange) is the venue's figure for the whole account. Once the venue answers in a run, Target growth and Wire Credits read it as the venue VWAP (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.venue_vwap`). The growth a Manual Fire adds to its order reads it too. A hedge or an entry holds its dollars on the in-flight ledger until its send ends, so a second buyer cannot pass on them, and every venue call of a hedge buy waits its turn in the venue's call queue, which a full queue does not refuse (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`).
+Now: Hedge Balance caps the hedge budget. Lowering the Hedge Balance also lowers a budget that sits above it.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.set_hedge_balance_live`
+
+A restart restores the budget and the average entry price the bot saved. The restored budget stays at or under the Hedge Balance.
+
+Code: `src/trading/scrumming/state_io.py, in StateSerializerMixin.import_scrumming_state`
+
+Below the average entry price, one fold spends at most the budget that is left.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`
+
+Each hedge buy spends up to half of the budget. The dollars leave the budget when the fill books, not when the order goes out.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._tick_hedge_replenish`
+
+The budget never holds back or shrinks a Manual Fire or Fold Tranche Fire press. When that buy books below the average entry price, it still takes its dollars off the budget.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._announce_fill`
+
+The average entry price is the unit-weighted buy price of this bot's lots. The bot works it out again only when a trade books, and saves it with the bot.
+
+Code: `src/trading/scrumming/sizing.py, in average_entry_price`
+
+The Status tab's Avg Entry (exchange) is the exchange's own figure for the whole account. Once the exchange answers during a run, Target growth and Wire Credits read that figure as the venue VWAP. The growth a Manual Fire adds to its order reads it too.
+
+Code: `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.venue_vwap`
+
+A hedge buy or an entry buy holds its dollars as in flight until its send ends, so a second buy cannot spend them. Each exchange call of a hedge buy goes ahead of the price reads, and a full queue never refuses it.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`
 
 ![The Circuit Breakers group.](p21-i0.png)
 
-Now we arrive at some safety controls. Circuit Breakers are designed to fully inhibit trade actions for a given period should an extreme volatility (pump and dump) event occur. Soft Circuit Breakers have a candle-count based timer whereas Hard Circuit Breakers require the user to clear the bot to continue trading.
+Now we arrive at some safety controls. Circuit Breakers are designed to fully inhibit trade actions for a given period should an extreme volatility (pump and dump) event occur. Soft Circuit Breakers have a candle-count based timer, whereas Hard Circuit Breakers require the user to clear the bot to continue trading.
 
-Now: an up candle stops scrums and a down candle stops folds for the cooldown, and a hard breaker stops every order until you press Reset All Breakers (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
+Now: a soft breaker that trips on an up candle stops scrums for the cooldown. One that trips on a down candle stops folds. A hard breaker stops every order until you press Reset All Breakers.
+
+Code: `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._check_circuit_breakers`; `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin.order_hold_reason`; `src/trading/bot_container.py, in BotContainer.guarded_place_order`
 
 Soft CB Threshold - The amount of instantaneous, single-candle price action required for the bot to pause trading for a number of candles denoted by Soft CB Cooldown.
 
-Now: each breaker reads a candle once, when the shared candles first show it, and takes the high-to-low range it has reached by then against its open; a move later in that candle is not read, and the soft breaker shuts only that candle's side (`src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._check_circuit_breakers`).
+Now: each breaker reads a candle once, when the shared candles first show it. It takes the high-to-low range the candle has reached by then, against its open. A move later in that candle is not read. The soft breaker shuts only that candle's side.
 
-Hard CB Threshold - The amount of instantaneous, single-candle price action required for the bot to be hard stopped at which point the user must re-authorize trading.
+Code: `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._check_circuit_breakers`
 
-Now: a trip refuses every order until you press Reset All Breakers: the bot reads HELD and sends one alert, and an order already at the venue can still fill and books. Fire and Self-Destruct say they were refused, keep nothing, and must be pressed again after the reset, and a trip that lands while one of them waits refuses it even when the reset comes first. A detonation, an expiry close and a first entry decide again on the first tick after it (`src/trading/bot_container.py, in BotContainer.order_refusal`).
+Hard CB Threshold - The amount of instantaneous, single-candle price action required for the bot to be hard stopped. At that point the user must re-authorize trading.
+
+Now: a trip refuses every order until you press Reset All Breakers. The bot reads HELD and sends one alert. An order already at the exchange can still fill, and the bot books it. Fire and Self-Destruct say they were refused, and they keep nothing. Press them again after the reset. A trip that lands while one of them waits refuses it, even when the reset comes first. A detonation, an expiry close and a first entry decide again on the first tick after the reset.
+
+Code: `src/trading/bot_container.py, in BotContainer.order_refusal`
 
 Soft CB Cooldown - This is the number of candles that must close before the Soft Circuit Breaker opens again.
 
-Now: the count falls by one each time the shared candles show a new newest candle, which means the one before it has closed, and the side opens at zero; no count falls while the hard breaker holds (`src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._read_breaker_candle`).
+Now: the count falls by one each time the shared candles show a new newest candle, which means the one before it has closed. The side opens again at zero. No count falls while the hard breaker holds.
 
-Max Cartridge Size - This is the maximum amount of deviation allowed for the Target Delta. At this threshold the bot is actively and aggressively looking for a trade opportunity.
+Code: `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._read_breaker_candle`
 
-Now: at this share of Target Balance Cartridge Boost is full and the ramp reads TRACK, while the gate chain decides every trade and no order goes out on a cartridge path (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._note_cartridge_reach`). The bot reads at its Read Rate outside the band zone and each 5 seconds inside it, as at any other share (`src/exchange/fleet_clock.py, in block_runs_full`).
+Max Cartridge Size - This is the maximum amount of deviation allowed for the Target Delta. At this threshold, the bot is actively and aggressively looking for a trade opportunity.
+
+Now: at this share of the Target Balance, Cartridge Boost is full and the ramp reads TRACK. The gate chain still decides every trade, and no order goes out on a cartridge path.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._note_cartridge_reach`
+
+The bot reads at its Read Rate outside the band zone, and every 5 seconds inside it. That holds at this share as at any other.
+
+Code: `src/exchange/fleet_clock.py, in block_runs_full`
 
 Smart Cartridge - This allows the Max Cartridge Size to organically resize in response to current price range as defined by the current-candle Bollinger Band reading.
 
 Smart Ceiling - To be re-evaluated.
 
-Now: Smart Ceiling caps the Smart Cartridge figure, and it sells nothing (`src/trading/container/config.py, in smart_cartridge_ceiling_pct`).
+Now: Smart Ceiling caps the Smart Cartridge figure, and it sells nothing.
+
+Code: `src/trading/container/config.py, in smart_cartridge_ceiling_pct`
 
 ![The Risk Controls and Strategy Gate Flags groups.](p22-i0.png)
 
-After Circuit Breakers, which help defend against extreme volatility, we come to Risk Controls. These are designed to cap the amount of profit or growth a given bot can earn before performing a full position exit.
+After Circuit Breakers, which help defend against extreme volatility, we come to Risk Controls. These controls are designed to cap the amount of profit or growth a given bot can earn before performing a full position exit.
 
-Now: Risk Controls cap accumulation: folds taper toward the ceiling and stop, and a detonation sells what sits above the anchor while the bot keeps trading (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_detonation`).
+Now: Risk Controls cap accumulation. Folds taper toward the ceiling and stop at it. A detonation sells what sits above the anchor, and the bot keeps trading.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_detonation`
 
 Enable Position Ceiling - Enables a growth cap for a given position.
 
-Ceiling Multiple - This setting caps the maximum amount of growth a position at a multiple of the Target Balance (anchor) and, once reached (and under higher timeframe bullish conditions with Detonation enabled) will allow the entire position to be sold and the corresponding bot will pause all further operations. Without Detonation enabled, this becomes a user notification.
+Ceiling Multiple - This setting caps the maximum amount of growth of a position at a multiple of the Target Balance (anchor). Once reached (and under higher timeframe bullish conditions with Detonation enabled), it will allow the entire position to be sold. The corresponding bot will pause all further operations. Without Detonation enabled, this becomes a user notification.
 
-Now: folds taper from half the ceiling and stop at it, which the log records, and a detonation ignores the ceiling while the bot runs on (`src/trading/scrumming_bot.py, in ScrummingBot._check_detonation_trigger`).
+Now: folds taper from half the ceiling and stop at the ceiling, and the log records it. A detonation ignores the ceiling, and the bot runs on.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._check_detonation_trigger`
 
 Enable Detonation - Enables an entire remaining position to be sold after the Ceiling Multiple growth threshold is crossed.
 
-Now: a detonation sells only the units above the anchor, less the units in the open sales this bot sent, on a new bullish higher-timeframe turn, whether or not any ceiling is set or crossed, as [Detonation](05-novel-concepts.md#detonation) states. Where those open sales leave it no units, or fewer than the venue's minimum order, nothing is sold, and the DETONATION HELD line names the open sale with the highest price (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_detonation`).
+Now: a detonation sells only the units above the anchor, less the units in this bot's open sales. It fires on a new bullish turn of the higher timeframe, whether or not any ceiling is set or crossed, as [Detonation](05-novel-concepts.md#detonation) states. Sometimes those open sales leave no units, or fewer than the exchange's minimum order. Then nothing is sold, and the DETONATION HELD line names the open sale with the highest price.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_detonation`
 
 Detonation TF - Selects the timeframe for the chart that is being evaluated for bullish conditions that will allow the detonation to occur.
 
 Min Confidence - This is the minimum technical analysis confidence index (via the Indicator Voting Panel) that will allow the detonation to occur.
 
-Now: a detonation also needs three agreeing indicators, so a vote that only two indicators could reach waits at any bar (`src/trading/scrumming_bot.py, in ScrummingBot._check_detonation_trigger`).
+Now: a detonation also needs three agreeing indicators. A vote that only two indicators could reach waits, at any bar.
 
-Next we use the Strategy Gate Flags which allows top-level trade restrictions to be enabled or disabled thus relaxing or restricting the conditions under which a trade action can occur. The settings, in this case, are self-descriptive.
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._check_detonation_trigger`
 
-Now: in the wizard and on a running Scrumming bot this group also holds a Hunger tick box and a Hunger Pace box, which ease the scrum and fold vote floor over idle candles, and an Accumulation Shadow tick box, which sends a bearish fold's extra units to a Shadow Tranche (`src/gui/main_tabs/bot_wizard_surface.py, in DETAILS_OPTIONS`, `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._add_hunger_rows`).
+Next, we use the Strategy Gate Flags. These flags allow top-level trade restrictions to be enabled or disabled, thus relaxing or restricting the conditions under which a trade action can occur. The settings, in this case, are self-descriptive.
+
+Now: in the wizard and on a running Scrumming bot, this group also holds three more controls. A Hunger tick box and a Hunger Pace box ease the scrum and fold vote floor over idle candles. An Accumulation Shadow tick box sends a bearish fold's extra units to a Shadow Tranche.
+
+Code: `src/gui/main_tabs/bot_wizard_surface.py, in DETAILS_OPTIONS`; `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._add_hunger_rows`
 
 ![The Profit Routing group.](p22-i1.png)
 
-Moving onto the final section, we have Profit Routing which was intended to allow profits to be routed differently during initial set-up. This will be re-evaluated and potentially removed.
+Moving on to the final section, we have Profit Routing, which was intended to allow profits to be routed differently during initial setup. This group will be re-evaluated and potentially removed.
 
-Now: the wizard carries no Profit Routing group, and you route profit with Smart Wires on the Swarm tab, by dragging between bot tiles or through Quick Routing (`src/gui/bot_wizard.py, in TradingParamsPage.set_mode`).
+Now: the wizard has no Profit Routing group. You route profit with Smart Wires on the Swarm tab, by dragging between bot tiles or through Quick Routing.
+
+Code: `src/gui/bot_wizard.py, in TradingParamsPage.set_mode`
 
 Route - Destination for profits.
 
-Now: no Route row exists, and each Smart Wire names its target bot and the percent it carries (`src/trading/smart_wire.py, in SmartWireManager.register_wire`).
+Now: no Route row exists. Each Smart Wire names its target bot and the percent of profit it carries.
 
-Target bot ID - Field for manually a bot ID which was intended to create a Smart Wire under the Bot Swarm tab.
+Code: `src/trading/smart_wire.py, in SmartWireManager.register_wire`
 
-Now: no Target bot ID row exists, and dragging from one bot tile to another opens the box that sets the wire's percent (`src/gui/bot_visualizer.py, in BotVisualizationTab._show_wire_config`).
+Target bot ID - Field for manually entering a bot ID, which was intended to create a Smart Wire under the Bot Swarm tab.
+
+Now: no Target bot ID row exists. Dragging from one bot tile to another opens the box that sets the wire's percent.
+
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab._show_wire_config`
 
 ![The Phantom Bots page.](p23-i0.png)
 
-Lastly we have the selection for the Phantom (Balance) Bots. These are intended to provide trade action overrides from higher timeframe charts and indicator sets which, in turn, may result in an improved trade or prevent a premature one.
+Lastly, we have the selection for the Phantom (Balance) Bots. These bots are intended to provide trade action overrides from higher timeframe charts and indicator sets. These overrides, in turn, may result in an improved trade or prevent a premature one.
 
-Now: a phantom is a read-only observer on one higher timeframe that feeds the Composite Net and the defer gates, so it can refuse a trade and never places one (`src/trading/scrumming_bot.py, in ScrummingBot.tick`).
+Now: a phantom watches one higher timeframe and only reads it. It feeds the Composite Net and the defer gates, so it can refuse a trade but never places one.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`
 
 ### Extractor Bot (Partially Built; Untested)
 
-The second type of bot offered within Acervator is the Extractor. These operate quite differently from Scrumming Bots and actually operate as Siblings of them. In fact, an Extractor Bot cannot even be called unless a corresponding Base Currency Scrumming Bot (i.e. A15:USD or A14:USD) is already active. This is due to the core operating principle of the Extractor bot to acquire more of these base currencies by performing trades against available alternate currency pairings. It does this by using and blocking off a portion of the Parent’s position within an Extractor Tranche that represents an active position taken against one of the available alternate pairs. The Extractor Tranche remains open until its opposing accumulating (or Short Position if preferred by the user) or profit taking trade is filled. Extractor Tranches can be of any size but should generally be a relatively small fraction of the Parent’s total position which will allow the Extractor to take multiple positions if available and allowed by the specific user.
+The second type of bot offered within Acervator is the Extractor. These operate quite differently from Scrumming Bots and actually operate as Siblings of them. In fact, an Extractor Bot cannot even be called unless a corresponding Base Currency Scrumming Bot (e.g. A15:US dollars or A14:US dollars) is already active. This requirement is due to the core operating principle of the Extractor bot to acquire more of these base currencies by performing trades against available alternate currency pairings. It does this by using and blocking off a portion of the Parent’s position within an Extractor Tranche that represents an active position taken against one of the available alternate pairs. The Extractor Tranche remains open until its opposing accumulating (or Short Position if preferred by the user) or profit-taking trade is filled. Extractor Tranches can be of any size but should generally be a relatively small fraction of the Parent’s total position. A small fraction will allow the Extractor to take multiple positions if available and allowed by the specific user.
 
-Now: creation stops unless exactly one Scrumming Bot on that exchange holds the base currency; the bot then claims its chunk, buys fixed Artillery rounds and never shorts (`src/gui/main_window.py, in MainWindow._extractor_parent_refusal`).
+Now: the bot is created only when exactly one Scrumming Bot on that exchange holds the base currency. The Extractor then claims its chunk and buys fixed Artillery rounds. It never shorts.
+
+Code: `src/gui/main_window.py, in MainWindow._extractor_parent_refusal`
 
 ![The Trading Mode page with the Extractor selected.](p24-i0.png)
 
@@ -398,51 +652,69 @@ Now: creation stops unless exactly one Scrumming Bot on that exchange holds the 
 
 ![The Extractor group of the parameter page, first nine rows.](p25-i0.png)
 
-Chunk size (USD) - This determines the maximum amount of the parent’s pool that the Extractor can use.
+Chunk size (US dollars) - This determines the maximum amount of the parent’s pool that the Extractor can use.
 
-Artillery size (USD) - This determines the individual size of Extractor Tranches.
+Artillery size (US dollars) - This determines the individual size of Extractor Tranches.
 
-Watch list top-N - The determines the number of Alternate Currency pairs the bot will scan for potential extraction.
+Watch list top-N - This determines the number of Alternate Currency pairs the bot will scan for potential extraction.
 
-Watch list refresh - This determines the rate at which the Extractor will scan its watched markets. This is the equivalent of a Timeframe for the Extractor but covers multiple pairs.
+Watch list refresh - This determines the rate at which the Extractor will scan its watched markets. This rate is the equivalent of a Timeframe for the Extractor but covers multiple pairs.
 
-Now: this row sets how many candles pass before the bot ranks its list again, and the bot reads the listed pairs about every five seconds (`src/trading/extractor_bot.py, in ExtractorBot._refresh_interval_seconds`).
+Now: this row sets how many candles pass before the bot ranks its list again. The bot reads the listed pairs about every five seconds.
+
+Code: `src/trading/extractor_bot.py, in ExtractorBot._refresh_interval_seconds`
 
 Pool Reserve - To be re-evaluated.
 
-Now: no Pool Reserve row exists; a round fires while the free chunk, which exits refill with their gains, still holds its size (`src/trading/extractor_bot.py, in ExtractorBot._has_chunk_capacity`).
+Now: no Pool Reserve row exists. A round fires while the free chunk still holds a round's size, and each exit refills the chunk with its gains.
+
+Code: `src/trading/extractor_bot.py, in ExtractorBot._has_chunk_capacity`
 
 Exit % - To be re-evaluated.
 
 Max compounding tier - Allows the Extractor to attempt a number of compounding Swing Trades with a given Extractor Tranche with subsequent re-entries based upon the Parent Scrumming Bot’s Minimum Opposing Trade Distance + Trade Fee + Bollinger Band extension settings.
 
-Now: no Max compounding tier row exists; each exit returns its base currency to the pool, and the pair enters again only on a later bearish signal (`src/trading/extractor_bot.py, in ExtractorBot._book_exit`).
+Now: no Max compounding tier row exists. Each exit returns its base currency to the pool, and the pair enters again only on a later bearish signal.
+
+Code: `src/trading/extractor_bot.py, in ExtractorBot._book_exit`
 
 Max cost-basis multiple - To be re-evaluated.
 
-Now: no Max cost-basis multiple row exists; the bot holds one position per pair and adds no round while that pair stays open (`src/trading/extractor_bot.py, in ExtractorBot.tick`).
+Now: no Max cost-basis multiple row exists. The bot holds one position per pair, and it adds no round while that pair stays open.
+
+Code: `src/trading/extractor_bot.py, in ExtractorBot.tick`
 
 Direction - To be re-evaluated.
 
-Now: no Direction row exists; the Extractor buys an alternate pair on a bearish signal and sells on a bullish one only when the sale nets more base after fees (`src/trading/extractor_bot.py, in ExtractorBot._evaluate_open_position`).
+Now: no Direction row exists. The Extractor buys an alternate pair on a bearish signal. It sells on a bullish signal, but only when the sale nets more base currency after fees.
+
+Code: `src/trading/extractor_bot.py, in ExtractorBot._evaluate_open_position`
 
 ![The Extractor group, remaining five rows.](p26-i0.png)
 
 Standing alt units (inverted) - To be re-evaluated.
 
-Now: no Standing alt units row exists; every position starts from a bought round, and the bot keeps no alternate units outside a position (`src/trading/extractor_bot.py, in ExtractorBot._book_artillery`).
+Now: no Standing alt units row exists. Every position starts from a bought round, and the bot keeps no alternate units outside a position.
+
+Code: `src/trading/extractor_bot.py, in ExtractorBot._book_artillery`
 
 Correction skip candles - To be re-evaluated.
 
-Now: no Correction skip candles row exists; the bot adds no correction buys to an open position and only waits for its exit (`src/trading/extractor_bot.py, in ExtractorBot._evaluate_open_position`).
+Now: no Correction skip candles row exists. The bot adds no correction buys to an open position, and it only waits for the exit.
+
+Code: `src/trading/extractor_bot.py, in ExtractorBot._evaluate_open_position`
 
 Drawdown threshold - To be re-evaluated.
 
-Now: no Drawdown threshold row exists; a position reads drawdown whenever its dollar value sits below its entry value, by any amount (`src/trading/extractor_bot.py, in ExtractorBot._is_in_drawdown`).
+Now: no Drawdown threshold row exists. A position reads drawdown whenever its dollar value sits below its entry value, by any amount.
+
+Code: `src/trading/extractor_bot.py, in ExtractorBot._is_in_drawdown`
 
 Trend Strength Threshold - To be re-evaluated.
 
-Now: no Trend Strength Threshold row exists; the Extractor reads only the bullish or bearish consensus and ignores trend strength (`src/trading/extractor_bot.py, in ExtractorBot._entry_signal_matched`).
+Now: no Trend Strength Threshold row exists. The Extractor reads only the bullish or bearish consensus, and it ignores trend strength.
+
+Code: `src/trading/extractor_bot.py, in ExtractorBot._entry_signal_matched`
 
 ### Additional Main Window > Trading Tab Features
 
@@ -452,23 +724,35 @@ This spool displays the trading logic and gate activity.
 
 ![The Trading Gate Activity pane.](p26-i1.png)
 
-Now: the pane's title reads Trading Gate Activity on the Live, Sim and Paper tabs in both builds, and an empty pane reads Trading Gate Activity... (`src/gui/main_tabs/trading_tab_surface.py, in ACTIVITY_LABEL_TEXT`). On the React build, each tab's page keeps every line sent to it while the page loads (`src/gui/main_tabs/status_log_surface.py, in waiting_models`).
+Now: the pane's title reads Trading Gate Activity on the Live, Sim and Paper tabs, in both builds. An empty pane reads Trading Gate Activity... instead.
+
+Code: `src/gui/main_tabs/trading_tab_surface.py, in ACTIVITY_LABEL_TEXT`; `src/gui/main_tabs/status_log_surface.py, in PLACEHOLDER_TEXT`
+
+In the React build, each tab's page keeps every line sent to it while the page loads.
+
+Code: `src/gui/main_tabs/status_log_surface.py, in waiting_models`
 
 #### API Interaction Log
 
 This spool displays API handshake information and data transfer speeds for these messages.
 
-Now: this spool lists each API entry with its reason, endpoint, result, the venue's answer time in milliseconds, any wait for a worker and a data usage note (`src/gui/main_tabs/main_window_surface.py, in api_event_block`). Every line wraps inside the pane on the Live, Paper and Sim tabs in both builds, so no line runs past its right edge (`src/gui/main_tabs/trading_tab_surface.py, in API_LOG_VIEW`).
+Now: this spool lists each call to the exchange with its reason, its endpoint and its result. Each line also holds the exchange's answer time in milliseconds, any wait for a worker, and a note on data use. Every line wraps inside the pane on the Live, Paper and Sim tabs, in both builds, and no line runs past the pane's right edge.
+
+Code: `src/gui/main_tabs/main_window_surface.py, in api_event_block`; `src/gui/main_tabs/trading_tab_surface.py, in API_LOG_VIEW`
 
 ![The API Interaction Log pane.](p26-i2.png)
 
 ### Add Crypto Exchange Button (to be changed - Add Exchange)
 
-Now: the button reads +Exchange on each venue's row, as [One sub-tab per exchange](#one-sub-tab-per-exchange) places it, the Get Started card's button reads + Add, the active class name, then Exchange or Broker, and the Exchange menu item reads Add Exchange (`src/gui/main_tabs/exchange_tab_surface.py, in ADD_EXCHANGE_LABEL`, `src/gui/main_tabs/asset_class_surface.py, in add_exchange_label`).
+Now: the button reads +Exchange on each exchange's row, where [One sub-tab per exchange](#one-sub-tab-per-exchange) places it. The Get Started card's button reads + Add, then the active class name, then Exchange or Broker. The Exchange menu item reads Add Exchange.
 
-While the initial set up of Acervator requires at least one valid exchange API, additional exchanges can be added and have their own bot swarms. The current upper operational limit of Acervator is unknown. Multi-exchange testing has yet to be attempted as of 8/25/26 with API compatibility work pending. This button also currently opens the Settings Panel but on the incorrect ‘User’ Tab when it should be ‘Exchanges’.
+Code: `src/gui/main_tabs/exchange_tab_surface.py, in ADD_EXCHANGE_LABEL`; `src/gui/main_tabs/asset_class_surface.py, in add_exchange_label`
 
-Now: the button and the Exchange menu open Settings on the Exchanges page, as [How the window opens](08-tabs/settings.md#how-the-window-opens) lists, and a first launch opens with no exchange (`src/gui/main_window.py, in MainWindow._run_settings_window`).
+While the initial setup of Acervator requires at least one valid exchange API, additional exchanges can be added and have their own bot swarms. The current upper operational limit of Acervator is unknown. Multi-exchange testing has yet to be attempted as of 8/25/26 with API compatibility work pending. This button also currently opens the Settings Panel but on the incorrect ‘User’ Tab when it should be ‘Exchanges’.
+
+Now: the button and the Exchange menu open Settings on the Exchanges page, as [How the window opens](08-tabs/settings.md#how-the-window-opens) lists. A first launch opens with no exchange.
+
+Code: `src/gui/main_window.py, in MainWindow._run_settings_window`
 
 ![The Add Crypto Exchange button.](p27-i0.png)
 
