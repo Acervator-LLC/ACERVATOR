@@ -178,7 +178,6 @@ _NAMED_RULES: dict[str, Rule] = {
     "scrum_read_timeframe": _choice_rule(("", *ALL_TIMEFRAMES)),
     "own_ta_weights": _weights,
     "hunger_skew_max": _floor_rule(0.0),
-    "whole_unit_opening_units": _whole_rule(*_box_span("whole_unit_open_units")),
     "enable_phantoms": _flag,
     "phantom_timeframes": _timeframes,
     "lock_candle_count": _whole_rule(*_box_span("lock_candles")),

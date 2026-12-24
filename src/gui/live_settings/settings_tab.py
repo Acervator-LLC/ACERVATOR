@@ -468,6 +468,27 @@ class SettingsTabMixin:
         )
         rf.addRow("Expiry Horizon:", self._expiry_horizon)
 
+    def _add_whole_unit_row(self, rf: Any, cfg: Any) -> None:
+        """Add the ``WHOLE_UNIT_CONTROL`` row ``spec_for`` declares to the Risk
+        Controls form ``rf``, holding ``whole_unit_opening_units`` of ``cfg``."""
+        from ...trading.container.config import whole_unit_opening_units
+        from ..main_tabs.live_settings_tab_surface import (
+            TOOLTIPS,
+            WHOLE_UNIT_CONTROL,
+            spec_for,
+        )
+
+        spec = spec_for(WHOLE_UNIT_CONTROL)
+        self._whole_unit_open_units = QSpinBox()
+        self._whole_unit_open_units.setRange(*spec["range"])
+        self._whole_unit_open_units.setSuffix(spec["suffix"])
+        self._whole_unit_open_units.setValue(whole_unit_opening_units(cfg))
+        set_description(self._whole_unit_open_units, TOOLTIPS[WHOLE_UNIT_CONTROL])
+        self._whole_unit_open_units.valueChanged.connect(
+            lambda v: self._mark_changed(spec["field"], int(v))
+        )
+        rf.addRow(spec["row_label"], self._whole_unit_open_units)
+
     def _add_hunger_rows(self, gf: Any, cfg: Any) -> None:
         """Add the Hunger tick box and the Hunger Pace box to the Strategy Gate
         Flags form ``gf``."""
@@ -583,11 +604,11 @@ class SettingsTabMixin:
         )
         mf.addRow("Tranche Count:", self._stack_count)
 
+        from ..main_tabs.live_settings_tab_surface import SPACING_ITEMS
+
         self._stack_spacing = QComboBox()
-        # Each sequence is level_multipliers(mode, 4) from stack_math.
-        self._stack_spacing.addItem("Linear (1, 2, 3, 4…)", "linear")
-        self._stack_spacing.addItem("Quadratic (1, 4, 9, 16…)", "quadratic")
-        self._stack_spacing.addItem("Exponential (1, 2, 4, 8…)", "exponential")
+        for _words, _mode in SPACING_ITEMS:
+            self._stack_spacing.addItem(_words, _mode)
         _cur_spacing = getattr(cfg, "stack_spacing_mode", "linear")
         _idx = self._stack_spacing.findData(_cur_spacing)
         if _idx >= 0:
@@ -1109,8 +1130,13 @@ class SettingsTabMixin:
         )
         rf.addRow("Min Confidence:", self._deto_conf)
 
-        from ..main_tabs.live_settings_tab_surface import bot_market_expires
+        from ..main_tabs.live_settings_tab_surface import (
+            bot_market_expires,
+            bot_market_whole_units,
+        )
 
+        if bot_market_whole_units(self._bot):
+            self._add_whole_unit_row(rf, cfg)
         if bot_market_expires(self._bot):
             self._add_expiry_rows(rf, cfg)
 
