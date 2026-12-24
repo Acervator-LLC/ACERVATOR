@@ -4,7 +4,7 @@ Reference. One chart for each of the 3 Python modules in `src/`, read as [Progra
 
 ### src/__init__.py
 
-Imported by 208. Imports 1.
+Imported by 209. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -18,6 +18,7 @@ flowchart LR
     n_dev_harness_harness_decision_diff_py["dev_harness/harness/decision_diff.py"] --> n_src___init___py
     n_dev_harness_harness_gui_archetype_py["dev_harness/harness/gui_archetype.py"] --> n_src___init___py
     n_main_py["main.py"] --> n_src___init___py
+    n_quarantine_bot_manager_start_all_py["quarantine/bot_manager_start_all.py"] --> n_src___init___py
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src___init___py
     n_src_core_instance_guard_py["src/core/instance_guard.py"] --> n_src___init___py
     n_src_core_logging_engine_py["src/core/logging_engine.py"] --> n_src___init___py

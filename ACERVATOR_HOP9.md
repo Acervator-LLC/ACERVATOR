@@ -1026,6 +1026,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   read one table per fleet (`src/trading/container/config.py, in LIVE_FLEET_STATES`),
   and one function writes every tab's words
   (`src/gui/main_tabs/exchange_tab_surface.py, in command_tooltips`).
+  Row 103 is built: the Start All window states the waits of the fleet sequence
+  a press runs, from the values that sequence reads, and that no bot starts
+  twice. Each window holds its own run, and its Cancel stops that run alone
+  (`src/gui/main_tabs/start_all_progress_surface.py, in SequenceRun`). The bot
+  manager's own start-all routine, which nothing called, waits in quarantine
+  (`quarantine/bot_manager_start_all.py, in BotManagerStartAll`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list

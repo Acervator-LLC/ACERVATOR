@@ -98,11 +98,12 @@ SUBLINE_TEXT = (
     "Bots start one at a time. Each bot has up to "
     f"{FLEET_SEQUENCE_VERIFY_TIMEOUT_S:g} seconds to start after its exchange "
     "answers. A bot that has not started by then is listed as timed out, and "
-    "it is not started again. After a bot starts, is held or times out, the "
-    f"next bot starts {FLEET_SEQUENCE_MIN_GAP_MS / MS_PER_SECOND:g} seconds "
-    "later. A bot whose exchange has no stored API keys is listed as held, and "
-    "the next bot starts at once. Cancel stops the start before the next bot. "
-    "Bots already started keep running."
+    "it is not started again. After a bot starts, times out or is held by a "
+    "hard breaker, the next bot starts "
+    f"{FLEET_SEQUENCE_MIN_GAP_MS / MS_PER_SECOND:g} seconds later. A bot whose "
+    "exchange has no stored API keys is listed as held, and the next bot "
+    "starts at once. Cancel stops the start before the next bot. Bots already "
+    "started keep running."
 )
 SUBLINE_WORD_WRAP = True
 
