@@ -1007,6 +1007,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   as on a scrum (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
   Band pace stays on the fold side by his ruling. `--twins` replays the chains
   with and without the fold twins (`src/simulator/holding_replay.py, in TWIN_CHANGES`).
+  Row 96 is built: Volume, Stochastic RSI and Vortex read both sides of the
+  market by their published methods. Volume scores the buying climax and the
+  weak decline as the twins of the capitulation and the weak rally
+  (`src/trading/indicators/volume.py, in VolumeAnalysis.compute`). Stochastic
+  RSI votes at Chande and Kroll's 20 and 80, with 50 the centerline
+  (`src/trading/indicators/stochastic_rsi.py, in OVERSOLD_K`). Vortex reads
+  the side VI+ stands on at a gap of any size, and either line at 1.30 caps
+  its vote (`src/trading/indicators/vortex.py, in VortexIndicator.compute`).
   Row 101 is built: a tie a published formula states reads on the decimals
   the venue quoted, at every price scale. ADX gives a tied up and down move to
   neither side, the Money Flow Index credits neither flow on an unchanged

@@ -168,7 +168,7 @@ class VortexIndicator:
         vim_at_ceiling = vi_minus >= VX_CEILING
         vip_at_floor = vi_plus <= VX_FLOOR
         vim_at_floor = vi_minus <= VX_FLOOR
-        both_converging = abs(separation) < 0.08
+        both_converging = abs(separation) < abs(prev_sep)
 
         bullish_cross = prev_sep <= 0 and separation > 0
         bearish_cross = prev_sep >= 0 and separation < 0
@@ -202,14 +202,14 @@ class VortexIndicator:
         elif bear_accel:
             direction = SignalDirection.BEARISH
             confidence = max(0.0, min(1.0, abs(separation) * 2 + 0.55))
-        elif separation > 0.05:
+        elif separation > 0.0:
             direction = SignalDirection.BULLISH
             confidence = max(0.0, min(0.6, abs(separation) * 2))
-        elif separation < -0.05:
+        elif separation < 0.0:
             direction = SignalDirection.BEARISH
             confidence = max(0.0, min(0.6, abs(separation) * 2))
 
-        if vip_at_ceiling:
+        if vip_at_ceiling or vim_at_ceiling:
             confidence = max(0.0, min(confidence, 0.45))
 
         return Signal(
