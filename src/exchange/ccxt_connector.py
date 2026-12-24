@@ -1845,6 +1845,12 @@ EQUITY_FLAGS_KEY = "equity_trading_flags"
 #: The flag naming whether any buy or sell flow is enabled on the product.
 EQUITY_TRADABLE_FLAG = "tradable"
 
+#: The field Coinbase's List Public Products page, read 2026-12-24, gives as "Whether the product supports fractional-share trading".
+EQUITY_FRACTIONABLE_FLAG = "fractionable"
+
+#: The size step of an equity product whose own ``EQUITY_FRACTIONABLE_FLAG`` reads False: one whole share.
+WHOLE_SHARE_STEP = 1.0
+
 #: The flag each buy shape is published under, read in ``equity_size_shapes``.
 EQUITY_BUY_FLAGS = (
     "buy_whole_shares",
@@ -2196,6 +2202,15 @@ def market_view_only(market: Any, keys: MarketRecordKeys) -> Optional[bool]:
     return held if type(held) is bool else None
 
 
+def equity_size_step(market: Any, published_step: Optional[float]) -> Optional[float]:
+    """``WHOLE_SHARE_STEP`` where an equity record's ``EQUITY_FRACTIONABLE_FLAG`` reads False, else ``published_step``."""
+    raw = (market or {}).get("info") or {}
+    detail = raw.get(EQUITY_DETAILS_KEY) if isinstance(raw, dict) else None
+    if isinstance(detail, dict) and detail.get(EQUITY_FRACTIONABLE_FLAG) is False:
+        return WHOLE_SHARE_STEP
+    return published_step
+
+
 def equity_size_shapes(market: Any) -> tuple:
     """The size shapes one loaded market record permits on a buy and on a sell,
     off ``EQUITY_FLAGS_KEY`` under ``EQUITY_DETAILS_KEY``.
@@ -2343,8 +2358,8 @@ def market_rules(
         order_types=market_order_types(market, keys) or order_types,
         min_amount=limit_to_float((limits.get("amount") or {}).get("min")),
         min_cost=limit_to_float((limits.get("cost") or {}).get("min")),
-        amount_increment=precision_to_increment(
-            precision.get("amount"), precision_mode
+        amount_increment=equity_size_step(
+            market, precision_to_increment(precision.get("amount"), precision_mode)
         ),
         # CCXT maps Coinbase's price_increment, else its quote_increment, here.
         price_increment=precision_to_increment(precision.get("price"), precision_mode),

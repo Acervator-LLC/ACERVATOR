@@ -1091,8 +1091,15 @@ base currency NINE   base_increment 0.00001    product id 64 hex characters
 base currency ATR    base_increment 0.00001    product id 64 hex characters
 ```
 
-So the whole-share rule is not the product's step. It is a session rule that
-overrides the step, and it binds only outside the normal trading session.
+The product's own `fractionable` field decides which step the recording keeps.
+Coinbase's List Public Products page, read 2026-12-24, gives it as "Whether the
+product supports fractional-share trading". Where it reads False, the recorded
+step is one whole share, so a share that costs more than the excess trades under
+Whole Unit Scrumming. Where it reads True, the recording keeps the published
+step, and the whole-share rule is a session rule that binds only outside the
+normal trading session.
+
+Code: `src/exchange/ccxt_connector.py, in equity_size_step`
 
 Equities take a further set of rules. Read from the venue's create-order
 reference and **not confirmed by any call this page made**, because confirming

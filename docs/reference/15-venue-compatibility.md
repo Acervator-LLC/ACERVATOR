@@ -2718,10 +2718,24 @@ page's default and the only session the order path sends in.
 The equity products come from the products route's equity page, which the
 library's own market load never asks for. `get_markets` adds each one to the
 library's market map, so an order resolves the product's own id. Driven through
-the order path with no request sent: 6 of 6 equity orders went out in these
+the order path with no request sent: 10 of 10 equity orders went out in these
 shapes, and 2 orders outside regular hours were held.
 
 Code: `src/exchange/ccxt_connector.py, in COINBASE_EQUITY_ORDERS`; `src/exchange/ccxt_connector.py, in equity_order`; `src/exchange/ccxt_connector.py, in CCXTConnector._join_sector_records`
+
+### A product that supports no fraction of a share
+
+Coinbase's List Public Products page, read 2026-12-24, gives
+`equity_product_details.fractionable` as "Whether the product supports
+fractional-share trading". Where it reads False, the product's recorded size
+step is one whole share in place of its published 0.00001, so a share that costs
+more than the excess trades under Whole Unit Scrumming. Where it reads True, the
+product keeps its published step. Driven through the order path with no request
+sent: a $500 product reading False read Whole Unit Scrumming and sent whole
+shares, and a $500 product reading True read Stock Scrumming and sent 2.5
+shares.
+
+Code: `src/exchange/ccxt_connector.py, in equity_size_step`
 
 ### An absent permission is not a refusal
 
