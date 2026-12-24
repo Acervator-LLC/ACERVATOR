@@ -20,6 +20,7 @@ from typing import Any, Optional
 
 from ..exchange.base import MarketRules
 from ..trading.scrumming.sizing import (
+    CLASS_CRYPTO,
     ORDER_TYPES_LIMIT_ONLY,
     ORDER_TYPES_WITH_MARKET,
     SESSION_US_EQUITY,
@@ -37,6 +38,10 @@ from .broker_base import (
 )
 
 logger = logging.getLogger("acervator.stocks.ibkr")
+
+#: The security type ``SEARCH_ROUTE`` names each class's contract under; a class
+#: absent here is asked by contract id.
+CLASS_SECURITY_TYPES: dict[str, str] = {CLASS_CRYPTO: "CRYPTO"}
 
 #: The venue id this broker registers under, which ``BROKER_CONNECTORS`` keys,
 #: ``IbkrConnector.exchange_id`` answers and the sector tables in
@@ -78,6 +83,15 @@ HISTORY_ROUTE = "/iserver/marketdata/history"
 SECDEF_ROUTE = "/trsrv/secdef"
 CONIDS_ROUTE = "/trsrv/all-conids"
 CURRENCY_PAIRS_ROUTE = "/iserver/currency/pairs"
+SEARCH_ROUTE = "/iserver/secdef/search"
+
+#: The ``secType`` values the ``SEARCH_ROUTE`` schema's own enum holds; any other
+#: type is matched in ``sections``.
+SEARCH_SECURITY_TYPES = frozenset({"STK", "IND", "BOND"})
+
+#: The separator a held crypto symbol carries between its base and its quote, as
+#: in ``BTC/USD``.
+CRYPTO_SYMBOL_SEPARATOR = "/"
 
 #: The Step Size table of the venue's Historical Market Data page: each period,
 #: its shortest bar and its longest.
@@ -513,6 +527,36 @@ def asset_rules(asset: Any) -> MarketRules:
         order_types=asset_order_types(asset),
         expiry_ms=asset_expiry_ms(asset),
     )
+
+
+def symbol_class(symbol: Any) -> str:
+    """``CLASS_CRYPTO`` for a held symbol carrying ``CRYPTO_SYMBOL_SEPARATOR``, and
+    "" for every other symbol."""
+    return CLASS_CRYPTO if CRYPTO_SYMBOL_SEPARATOR in str(symbol or "") else ""
+
+
+def contract_text(value: Any) -> str:
+    """``value`` as the whole contract id text ``SECDEF_ROUTE`` takes, and "" where
+    it names none."""
+    held = rule_number(value)
+    if held is None or held != int(held):
+        return ""
+    return str(int(held))
+
+
+def search_contract_id(answered: Any, security_type: str) -> str:
+    """The contract id of the first ``SEARCH_ROUTE`` row whose ``sections`` name
+    ``security_type``, and "" for none."""
+    rows = answered if isinstance(answered, list) else []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        for section in row.get("sections") or []:
+            if not isinstance(section, dict):
+                continue
+            if str(section.get("secType") or "").strip().upper() == security_type:
+                return contract_text(section.get("conid") or row.get("conid"))
+    return ""
 
 
 def published_time_in_force(asset: Any, order_type: Any, time_in_force: Any) -> Any:
@@ -981,22 +1025,46 @@ class IbkrConnector(BrokerBase):
         """Every contract record ``SECDEF_ROUTE`` publishes for the held
         ``scan_symbols``, kept for ``held_assets`` and ``record_markets``.
 
-        The venue publishes no one route listing every market it serves — its own
-        document names a per-exchange stock route, a per-symbol futures route and
-        a per-currency pairs route — and ``scan_symbols`` is the contract id set
-        this connector is given.
+        A ``CLASS_SECURITY_TYPES`` symbol is resolved through ``_contract_id`` and
+        named on its record; any other is asked as a contract id.
         """
         del status
-        names = sorted(self._scan_symbols)
-        if not names:
+        asked: list[str] = []
+        named: dict[str, str] = {}
+        for name in sorted(self._scan_symbols):
+            security_type = CLASS_SECURITY_TYPES.get(symbol_class(name), "")
+            if not security_type:
+                asked.append(name)
+                continue
+            conid = await self._contract_id(name, security_type)
+            if conid:
+                named[conid] = name
+                asked.append(conid)
+        if not asked:
             self._assets = []
             return []
         answered = await self._request(
-            "GET", f"{SECDEF_ROUTE}?conids={','.join(names)}"
+            "GET", f"{SECDEF_ROUTE}?conids={','.join(asked)}"
         )
         rows = answered.get("secdef") if isinstance(answered, dict) else None
-        self._assets = [row for row in rows or [] if isinstance(row, dict)]
+        held: list[dict] = []
+        for row in rows or []:
+            if not isinstance(row, dict):
+                continue
+            name = named.get(contract_text(row.get("conid")))
+            held.append({**row, "symbol": name} if name else row)
+        self._assets = held
         return list(self._assets)
+
+    async def _contract_id(self, symbol: str, security_type: str) -> str:
+        """The contract id ``SEARCH_ROUTE`` names for ``symbol``'s base under
+        ``security_type``, and "" where it names none."""
+        base = str(symbol).partition(CRYPTO_SYMBOL_SEPARATOR)[0].strip().upper()
+        query = f"symbol={base}"
+        if security_type in SEARCH_SECURITY_TYPES:
+            query = f"{query}&secType={security_type}"
+        answered = await self._request("GET", f"{SEARCH_ROUTE}?{query}")
+        return search_contract_id(answered, security_type)
 
     async def list_fills(
         self,
@@ -1208,11 +1276,13 @@ __all__ = [
     "API_PREFIX",
     "ASSET_CLASS_SECTORS",
     "CANCEL_ROUTE",
+    "CLASS_SECURITY_TYPES",
     "CONIDS_ROUTE",
     "CONTRACT_ASSET_CLASSES",
     "CRYPTO_ASSET_CLASS",
     "CRYPTO_MARKET_TIME_IN_FORCE",
     "CRYPTO_MIN_ORDER_SIZE",
+    "CRYPTO_SYMBOL_SEPARATOR",
     "CRYPTO_TIMES_IN_FORCE",
     "CURRENCY_LEGS",
     "CURRENCY_PAIRS_ROUTE",
@@ -1249,6 +1319,8 @@ __all__ = [
     "QUOTE_FIELD_ASK",
     "QUOTE_FIELD_BID",
     "QUOTE_FIELD_LAST",
+    "SEARCH_ROUTE",
+    "SEARCH_SECURITY_TYPES",
     "SECDEF_ROUTE",
     "SNAPSHOT_ROUTE",
     "TRADES_ROUTE",
@@ -1265,6 +1337,7 @@ __all__ = [
     "asset_sector",
     "asset_session",
     "bar_moment",
+    "contract_text",
     "currency_pair_symbol",
     "fill_days",
     "fill_moment",
@@ -1274,6 +1347,8 @@ __all__ = [
     "order_body",
     "published_time_in_force",
     "rule_number",
+    "search_contract_id",
     "size_increment",
     "span_seconds",
+    "symbol_class",
 ]
