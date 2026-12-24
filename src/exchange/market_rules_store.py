@@ -51,6 +51,9 @@ FLAG_RULE_FIELDS = ("view_only",)
 #: ``recorded_shapes`` answers None for and no sizing path reads as a refusal.
 SHAPE_RULE_FIELDS = ("buy_size_shapes", "sell_size_shapes")
 
+#: The tiered price rules ``MarketRules`` carries, each recorded as ``[below price, step]`` pairs.
+TIER_RULE_FIELDS = ("price_tiers",)
+
 #: The asset class a row records beside its rules, so one venue's recording can
 #: be read one class at a time. A row recorded before it holds no such key and
 #: ``recorded_classes`` answers an empty class for it.
@@ -174,6 +177,28 @@ def recorded_shapes(value: Any) -> Optional[frozenset]:
     return frozenset(str(one) for one in value)
 
 
+def rule_tiers(value: Any) -> Optional[list]:
+    """``value`` as ``[below price, step]`` pairs of positive finite numbers, else None."""
+    if not isinstance(value, (list, tuple)):
+        return None
+    pairs = [
+        [rule_value(one[0]), rule_value(one[1])]
+        for one in value
+        if isinstance(one, (list, tuple)) and len(one) == 2
+    ]
+    if not pairs or len(pairs) != len(value):
+        return None
+    if any(number is None or number <= 0.0 for pair in pairs for number in pair):
+        return None
+    return pairs
+
+
+def recorded_tiers(value: Any) -> Optional[tuple]:
+    """``rule_tiers`` of a recorded ``value`` as a tuple of ``(below price, step)`` pairs, else None."""
+    pairs = rule_tiers(value)
+    return None if pairs is None else tuple((below, step) for below, step in pairs)
+
+
 def rules_row(rules: Any) -> dict[str, Any]:
     """``rules`` as one row, each unpublished rule None."""
     row: dict[str, Any] = {
@@ -185,6 +210,8 @@ def rules_row(rules: Any) -> dict[str, Any]:
         row[name] = rule_flag(getattr(rules, name, None))
     for name in SHAPE_RULE_FIELDS:
         row[name] = rule_shapes(getattr(rules, name, None))
+    for name in TIER_RULE_FIELDS:
+        row[name] = rule_tiers(getattr(rules, name, None))
     return row
 
 
@@ -316,9 +343,7 @@ def recorded_rules(
 ) -> MarketRules:
     """The ``MarketRules`` recorded for ``symbol`` on ``venue``, its ``row_key`` row of ``asset_class`` first, ``read`` False with no row.
 
-    Every name of ``RULE_FIELDS``, ``TEXT_RULE_FIELDS``, ``FLAG_RULE_FIELDS``
-    and ``SHAPE_RULE_FIELDS`` is read back here, so a rule ``rules_row`` writes
-    never goes unread.
+    Every rule field ``rules_row`` writes is read back here, so none goes unread.
     """
     rows = load_document(path).get(str(venue or "")) or {}
     row = rows.get(row_key(symbol, asset_class)) if asset_class else None
@@ -331,6 +356,7 @@ def recorded_rules(
         min_cost=rule_value(row.get("min_cost")),
         amount_increment=rule_value(row.get("amount_increment")),
         price_increment=rule_value(row.get("price_increment")),
+        price_tiers=recorded_tiers(row.get("price_tiers")),
         quote_increment=rule_value(row.get("quote_increment")),
         contract_size=rule_value(row.get("contract_size")),
         expiry_ms=rule_value(row.get("expiry_ms")),
@@ -417,6 +443,7 @@ __all__ = [
     "STORE_NAME",
     "SYMBOL_SEPARATOR",
     "TEXT_RULE_FIELDS",
+    "TIER_RULE_FIELDS",
     "WRITTEN_KEY",
     "base_currency",
     "class_rows",
@@ -430,9 +457,11 @@ __all__ = [
     "recorded_product_ids",
     "recorded_rules",
     "recorded_shapes",
+    "recorded_tiers",
     "rule_flag",
     "rule_shapes",
     "rule_text",
+    "rule_tiers",
     "row_key",
     "rule_value",
     "rules_row",

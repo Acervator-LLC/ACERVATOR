@@ -2695,8 +2695,47 @@ fractions only               outside them        nothing; refused
 ```
 
 The finest count comes first so a product that allows a fraction keeps the step
-the venue published for it. A whole-unit order on this venue rides on a limit
-order, because a market buy here names a cash amount and not a count.
+the venue published for it. The engine turns a whole-unit market buy into an
+immediate-or-cancel limit, because a spot market buy here names a cash amount.
+An equity product takes a market order that names whole shares, so that order
+reaches it as the equity market order below.
+
+### The equity fields an order carries
+
+Coinbase's create-order page, read 2026-12-24, names `equity_order_metadata` as
+the field that selects "the trading session and time in force" for an equity,
+and pairs them: "Use MARKET_GFD with market_market_ioc, or LIMIT_GFD/LIMIT_GTC
+with limit_limit_gtc." It names no immediate-or-cancel limit for an equity.
+Every equity order carries the field with the normal session, which is the
+page's default and the only session the order path sends in.
+
+| the order the engine names | what Coinbase receives |
+| --- | --- |
+| a limit order | `limit_limit_gtc` with `LIMIT_GTC` |
+| a market order | `market_market_ioc` with `MARKET_GFD` |
+| an immediate-or-cancel limit | `market_market_ioc` with `MARKET_GFD`, sized in whole shares |
+
+The equity products come from the products route's equity page, which the
+library's own market load never asks for. `get_markets` adds each one to the
+library's market map, so an order resolves the product's own id. Driven through
+the order path with no request sent: 10 of 10 equity orders went out in these
+shapes, and 2 orders outside regular hours were held.
+
+Code: `src/exchange/ccxt_connector.py, in COINBASE_EQUITY_ORDERS`; `src/exchange/ccxt_connector.py, in equity_order`; `src/exchange/ccxt_connector.py, in CCXTConnector._join_sector_records`
+
+### A product that supports no fraction of a share
+
+Coinbase's List Public Products page, read 2026-12-24, gives
+`equity_product_details.fractionable` as "Whether the product supports
+fractional-share trading". Where it reads False, the product's recorded size
+step is one whole share in place of its published 0.00001, so a share that costs
+more than the excess trades under Whole Unit Scrumming. Where it reads True, the
+product keeps its published step. Driven through the order path with no request
+sent: a $500 product reading False read Whole Unit Scrumming and sent whole
+shares, and a $500 product reading True read Stock Scrumming and sent 2.5
+shares.
+
+Code: `src/exchange/ccxt_connector.py, in equity_size_step`
 
 ### An absent permission is not a refusal
 
@@ -7408,8 +7447,45 @@ BTC/USD  gtc -> gtc    AAPL  gtc -> gtc
 BTC/USD  ioc -> ioc    AAPL  ioc -> ioc
 ```
 
-An equity order is unchanged, which is the control: the substitution fires only
-where the venue publishes a refusal.
+A whole-share equity order is unchanged, which is the control: the substitution
+fires only where the venue publishes a refusal.
+
+### A fraction of a share goes as a day order
+
+Alpaca's Fractional Trading page, read 2026-12-24, supports "market, limit, stop
+& stop limit orders" "by setting `time_in_force` to `day`". A limit order comes
+in as `gtc`, so `published_time_in_force` names `day` for an equity quantity
+that carries a fraction. Driven through the order path with no request sent:
+
+```
+equity, 1.5 shares   limit   gtc -> day
+equity, 2 shares     limit   gtc -> gtc
+```
+
+Code: `src/stocks/alpaca_connector.py, in published_time_in_force`; `src/stocks/alpaca_connector.py, in fractional_quantity`
+
+### An equity limit price on the venue's decimals
+
+Quoted from Alpaca's Orders at Alpaca page, read 2026-12-24:
+
+> "Limit price >=$1.00: Max Decimals= 2"
+>
+> "Limit price <$1.00: Max Decimals = 4"
+>
+> "Orders received in excess of the minimum price variance will be rejected."
+
+The asset record gives `price_increment` as "Field available for crypto only",
+so the step comes from that page. An equity record carries a 0.01 step, and a
+0.0001 step below $1.00. The order path moves each limit price onto the step its
+own price takes:
+
+```
+20.123456    ->  20.12
+0.51234567   ->  0.5123
+500.123456   ->  500.12
+```
+
+Code: `src/stocks/alpaca_connector.py, in asset_rules`; `src/exchange/base.py, in MarketRules.price_step`
 
 ### The broker fill ledger
 
@@ -7957,6 +8033,24 @@ for them: `secType`, `price`, `auxPrice` and `manualIndicator`.
 `src/stocks/ibkr_connector.py, in order_body` composes all nine and raises
 `ValueError` for a side or an order type the document does not name.
 
+### The reply message an order can answer with
+
+The order route can answer with an order reply message in place of an order id.
+The document's own example carries message id `o354`: "You are submitting an
+order without market data." Its "Confirm Order Reply Message" route,
+`POST /v1/api/iserver/reply/{replyId}`, takes `{"confirmed": true}`, which
+"proceeds with order submission". The connector confirms each reply message it
+is answered with until an order id comes back. A message id it has already
+confirmed ends the loop, and the answer then raises, naming the message.
+
+```
+o354, then an order id            2 requests   order placed
+o354, then o163, then an order id 3 requests   order placed
+o354, then o354 again             2 requests   raises
+```
+
+Code: `src/stocks/ibkr_connector.py, in IbkrConnector.place_order`; `src/stocks/ibkr_connector.py, in reply_prompt`
+
 ### The field that would have cost every futures order
 
 Quoted whole from `manualIndicator`'s own description in that document:
@@ -8027,7 +8121,14 @@ contract id. The connector asks the search route for the base's contract whose
 sections name `CRYPTO`. It then reads that contract's record and names it with
 the symbol.
 
-Code: `src/stocks/ibkr_connector.py, in IbkrConnector.list_assets`; `src/stocks/ibkr_connector.py, in search_contract_id`
+A stock bot names its market as a bare code, which is how the venue writes a
+company. The connector asks the same route with `secType=STK`, the first value
+of the route's own enum, and takes the first row whose sections name `STK`. The
+route's own example answers `IBM` with its NYSE listing first. Driven with no
+request sent: `XYZ` went out as `symbol=XYZ&secType=STK` and its record was
+held.
+
+Code: `src/stocks/ibkr_connector.py, in IbkrConnector.list_assets`; `src/stocks/ibkr_connector.py, in search_contract_id`; `src/stocks/ibkr_connector.py, in symbol_class`
 
 ### A defect this reading found in a shared function
 
@@ -8572,24 +8673,22 @@ through `src/trading/ata_spm.py, in contract_class`.
 invented word names 0. The baseline control is the venue's own 404 page, which
 carries "futures" 11 from its site navigation alone.
 
-### The fractional rule is per market, and the venue publishes it
+### An equity order carries whole shares
 
-OVERTAKEN, quoted whole:
+Quoted whole:
 
 > "tastytrade does not carry a fractional quantity for automated trading."
 
-True today: tastytrade publishes the answer **per equity**, not per venue.
-`Equity.is-fractional-quantity-eligible` is "Whether the equity can be traded in
-fractional share quantities", and `GET /instruments/quantity-decimal-precisions`
-publishes the step itself: "The `value` defines how many decimal places a
-quantity may use; for example BTC/USD has a precision of 8, so `0.12345678` is
-valid but `0.123456789` is not. **A value of 0 means the instrument must trade
-in whole numbers.**" Its own pricing table names "Fractional Shares" as a
-product line at $0 to open and $0 to close, and its own stocks page reads "full
-or fractional shares, it's your choice". So `recorded_unit_rule` reads the
-venue's own answer per symbol, and
-`src/trading/scrumming/sizing.py, in CITED_UNIT_RULES` holds `WHOLE_UNITS` for
-stocks as the fallback a market the recording carries no step for falls to.
+True today for a quantity order. The Orders page, read 2026-12-24, gives a leg's
+quantity as "Whole number, or decimal for crypto". A fraction of a share comes
+only through a `Notional Market` order, which names a dollar value, and this
+platform sizes a count of shares. So every equity takes a whole-share step,
+whatever its own `is-fractional-quantity-eligible` reads, and a market whose
+share costs more than the excess trades under Whole Unit Scrumming. Driven
+through the order path with no request sent: a 3.5-share order went out as 3
+shares, and the $500 market read Whole Unit Scrumming.
+
+Code: `src/stocks/tastytrade_connector.py, in size_increment`
 
 OVERTAKEN, quoted whole:
 
@@ -8601,19 +8700,29 @@ True today: a connector exists.
 `src/stocks/tastytrade_connector.py, in TastytradeConnector` answers `BrokerBase`
 and `src/stocks/alpaca_connector.py, in BROKER_CONNECTORS` holds its id, so
 `broker_connector_class` answers it and a Start press builds it through
-`BrokerExchange`. The fractional half is overtaken above.
+`BrokerExchange`. The fractional half stands, as above.
 
 OVERTAKEN, quoted whole:
 
 > "Schwab, tastytrade and E\*TRADE take the whole-share order that shape
 > produces."
 
-True today: a whole-share order is what tastytrade takes for an equity whose own
-`is-fractional-quantity-eligible` reads False, and a fractional order is what it
-takes for one that reads True. The cash amount that sentence describes is a
-separate order type on this venue — `Notional Market`, with `value` and
-`value-effect` — and it is the alternative rather than the only route to a
-fraction.
+True today for tastytrade: it takes a whole-share order for every equity, as
+above. The cash amount that sentence describes is a separate order type on this
+venue — `Notional Market`, with `value` and `value-effect` — and it is the only
+route to a fraction.
+
+### A price on the equity's own tick
+
+The venue's Instruments schema, read 2026-12-24, describes an equity's
+`tick-sizes` as "Tick sizes for the equity. Each entry gives a tick value and,
+when the tick applies only below a price level, a threshold." The row with no
+threshold sets the price step, and each row with one adds a lower step below its
+threshold. On the schema's own example, a price under $1.00 steps by 0.0001 and
+every other price by 0.01. Driven through the order path: 20.123456 went out as
+20.12 and 500.123456 as 500.12.
+
+Code: `src/stocks/tastytrade_connector.py, in tick_rows`; `src/stocks/tastytrade_connector.py, in tier_rule`
 
 ### The sectors, and the one the screen was missing
 

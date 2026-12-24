@@ -137,6 +137,15 @@ CRYPTO_TIMES_IN_FORCE = (TimeInForce.GTC, TimeInForce.IOC)
 #: the first of ``CRYPTO_TIMES_IN_FORCE``.
 CRYPTO_DEFAULT_TIME_IN_FORCE = TimeInForce.GTC
 
+#: The one time in force Alpaca's Create Order reference takes with a fractional equity ``qty``.
+FRACTIONAL_TIME_IN_FORCE = TimeInForce.DAY
+
+#: The equity limit price step Alpaca's Orders page states at and above $1.00: two decimals.
+EQUITY_PRICE_INCREMENT = 0.01
+
+#: The equity limit price step Alpaca's Orders page states below $1.00: four decimals.
+EQUITY_PRICE_TIERS = ((1.0, 0.0001),)
+
 #: The activity type Alpaca's account-activities route lists one filled trade
 #: under, first of the 42 words its own ``ActivityType`` enum holds.
 FILL_ACTIVITY_TYPE = "FILL"
@@ -193,6 +202,11 @@ def size_increment(asset: dict) -> Optional[float]:
     return None
 
 
+def class_sector(asset: dict) -> Optional[str]:
+    """The sector ``ASSET_CLASS_SECTORS`` names for one asset record's own ``class`` word."""
+    return ASSET_CLASS_SECTORS.get(str(asset.get("class") or "").strip().lower())
+
+
 def asset_sector(asset: Any) -> Optional[str]:
     """The sector one Alpaca asset record names, and None where its own class
     word names none.
@@ -213,7 +227,7 @@ def asset_sector(asset: Any) -> Optional[str]:
     cited = venue_base_sector(VENUE_ID, base)
     if cited:
         return str(cited)
-    return ASSET_CLASS_SECTORS.get(str(asset.get("class") or "").strip().lower())
+    return class_sector(asset)
 
 
 def crypto_symbol(symbol: Any) -> bool:
@@ -225,16 +239,21 @@ def crypto_symbol(symbol: Any) -> bool:
     return CRYPTO_SYMBOL_SEPARATOR in str(symbol or "")
 
 
-def published_time_in_force(symbol: Any, time_in_force: Any) -> Any:
-    """The time in force Alpaca publishes for ``symbol``: ``time_in_force``
-    where the venue takes it, and ``CRYPTO_DEFAULT_TIME_IN_FORCE`` where a
-    crypto pair does not.
+def fractional_quantity(quantity: Any) -> bool:
+    """True where ``quantity`` lies farther than ``WHOLE_UNIT_GRAIN`` from a whole share."""
+    from ..trading.scrumming.sizing import WHOLE_UNIT_GRAIN
 
-    ``place_order`` calls this before composing the body, so a market order
-    carrying the equity default reaches a crypto market under a value the
-    venue's own order spec names.
-    """
+    held = rule_number(quantity)
+    return held is not None and abs(held - round(held)) > WHOLE_UNIT_GRAIN
+
+
+def published_time_in_force(
+    symbol: Any, time_in_force: Any, quantity: Any = WHOLE_SHARE_INCREMENT
+) -> Any:
+    """The time in force Alpaca takes for ``symbol`` at ``quantity``, under its crypto and fractional equity rules."""
     if not crypto_symbol(symbol):
+        if fractional_quantity(quantity):
+            return FRACTIONAL_TIME_IN_FORCE
         return time_in_force
     if time_in_force in CRYPTO_TIMES_IN_FORCE:
         return time_in_force
@@ -368,15 +387,23 @@ def fill_page_size(limit: Any, ceiling: Optional[int] = FILL_PAGE_SIZE_MAX) -> i
 def asset_rules(asset: Any) -> MarketRules:
     """The ``MarketRules`` one Alpaca asset record publishes.
 
-    ``read`` is False for anything that is not a record, and a rule the record
-    does not name is None rather than zero.
+    ``read`` is False for a non-record, an equity takes the Orders page's price
+    steps, and an unnamed rule is None.
     """
+    from ..trading.scrumming.sizing import CLASS_STOCKS
+
     if not isinstance(asset, dict):
         return MarketRules(read=False)
+    equity = class_sector(asset) == CLASS_STOCKS
     return MarketRules(
         min_amount=rule_number(asset.get("min_order_size")),
         amount_increment=size_increment(asset),
-        price_increment=rule_number(asset.get("price_increment")),
+        price_increment=(
+            EQUITY_PRICE_INCREMENT
+            if equity
+            else rule_number(asset.get("price_increment"))
+        ),
+        price_tiers=EQUITY_PRICE_TIERS if equity else None,
     )
 
 
@@ -497,11 +524,10 @@ class AlpacaConnector(BrokerBase):
         Alpaca's own order spec offers ``notional`` beside ``qty`` and takes one
         or the other; this body composes ``qty`` alone, so every built variant's
         unit count reaches the venue unchanged. ``published_time_in_force``
-        names the time in force the venue takes for the market, because a crypto
-        pair does not take the equity day default. A Create Order answer in
-        ``ORDER_REFUSALS`` raises ``OrderRefused``.
+        names the time in force the venue takes for the market and quantity. A
+        Create Order answer in ``ORDER_REFUSALS`` raises ``OrderRefused``.
         """
-        held_tif = published_time_in_force(symbol, time_in_force)
+        held_tif = published_time_in_force(symbol, time_in_force, quantity)
         if held_tif is not time_in_force:
             logger.info(
                 "Alpaca %s takes no %s time in force; sending %s",
@@ -825,9 +851,12 @@ __all__ = [
     "CRYPTO_TIMES_IN_FORCE",
     "CRYPTO_TRADE_ROUTE",
     "DATA_BASE",
+    "EQUITY_PRICE_INCREMENT",
+    "EQUITY_PRICE_TIERS",
     "FILL_ACTIVITY_TYPE",
     "FILL_PAGES_MAX",
     "FILL_PAGE_SIZE_MAX",
+    "FRACTIONAL_TIME_IN_FORCE",
     "LIVE_BASE",
     "PAPER_BASE",
     "STOCK_BARS_ROUTE",
@@ -845,8 +874,10 @@ __all__ = [
     "broker_connector_class",
     "broker_sectors",
     "broker_serves_sector",
+    "class_sector",
     "crypto_symbol",
     "fill_page_size",
+    "fractional_quantity",
     "latest_path",
     "latest_record",
     "legacy_symbol",
