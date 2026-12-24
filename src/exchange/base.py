@@ -152,7 +152,7 @@ class OrderSide(str, Enum):
 class OrderType(str, Enum):
     MARKET = "market"
     LIMIT = "limit"
-    # CCXTConnector sends IOC_LIMIT as a limit order with timeInForce=IOC.
+    # CCXTConnector.place_order sends IOC_LIMIT in the shape the venue's VenueOrderForm names.
     IOC_LIMIT = "ioc_limit"
 
 
@@ -263,6 +263,7 @@ class MarketRules:
     min_cost: Optional[float] = None  # quote units
     amount_increment: Optional[float] = None  # base units a size steps by
     price_increment: Optional[float] = None  # quote units a price steps by
+    price_tiers: Optional[tuple] = None  # (below, step) pairs before price_increment
     quote_increment: Optional[float] = None  # quote units a cash amount steps by
     contract_size: Optional[float] = None  # base units one contract stands for
     session: Optional[str] = None  # the session name the venue publishes
@@ -302,14 +303,21 @@ class MarketRules:
             return None
         return (float(held) / 1000.0 - moment) / SETTLEMENT_DAY_SECONDS
 
+    def price_step(self, price: float) -> Optional[float]:
+        """The step of the lowest ``price_tiers`` pair whose price lies above ``price``, else ``price_increment``."""
+        for below, step in sorted(self.price_tiers or ()):
+            if price < below:
+                return step
+        return self.price_increment
+
     def price_on_tick(self, price: float) -> Optional[float]:
-        """``price`` moved to the nearest ``price_increment`` step, and None
+        """``price`` moved to the nearest ``price_step`` step, and None
         while the venue published no tick or ``price`` is not finite."""
-        increment = self.price_increment
-        if increment is None or not math.isfinite(increment) or increment <= 0.0:
-            return None
         try:
             if not math.isfinite(price):
+                return None
+            increment = self.price_step(price)
+            if increment is None or not math.isfinite(increment) or increment <= 0.0:
                 return None
             step = Decimal(repr(increment))
             steps = (Decimal(repr(price)) / step).to_integral_value(

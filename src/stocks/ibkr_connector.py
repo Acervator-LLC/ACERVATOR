@@ -21,6 +21,7 @@ from typing import Any, Optional
 from ..exchange.base import MarketRules
 from ..trading.scrumming.sizing import (
     CLASS_CRYPTO,
+    CLASS_STOCKS,
     ORDER_TYPES_LIMIT_ONLY,
     ORDER_TYPES_WITH_MARKET,
     SESSION_US_EQUITY,
@@ -41,7 +42,7 @@ logger = logging.getLogger("acervator.stocks.ibkr")
 
 #: The security type ``SEARCH_ROUTE`` names each class's contract under; a class
 #: absent here is asked by contract id.
-CLASS_SECURITY_TYPES: dict[str, str] = {CLASS_CRYPTO: "CRYPTO"}
+CLASS_SECURITY_TYPES: dict[str, str] = {CLASS_CRYPTO: "CRYPTO", CLASS_STOCKS: "STK"}
 
 #: The venue id this broker registers under, which ``BROKER_CONNECTORS`` keys,
 #: ``IbkrConnector.exchange_id`` answers and the sector tables in
@@ -62,6 +63,9 @@ API_PREFIX = "/v1/api"
 #: own ``operationId`` is ``submitNewOrder`` and its body is a JSON array of
 #: order tickets under ``orders``.
 ORDER_ROUTE = "/iserver/account/{account}/orders"
+
+#: The "Confirm Order Reply Message" route, read 2026-12-24, whose body ``{"confirmed": true}`` proceeds with the ticket.
+REPLY_ROUTE = "/iserver/reply/{reply_id}"
 
 #: The ``ORDER_ROUTE`` status the venue's own order error table names a refusal:
 #: 400 Bad Request, for a malformed body, a parameter of the wrong type, an
@@ -530,9 +534,24 @@ def asset_rules(asset: Any) -> MarketRules:
 
 
 def symbol_class(symbol: Any) -> str:
-    """``CLASS_CRYPTO`` for a held symbol carrying ``CRYPTO_SYMBOL_SEPARATOR``, and
-    "" for every other symbol."""
-    return CLASS_CRYPTO if CRYPTO_SYMBOL_SEPARATOR in str(symbol or "") else ""
+    """The ``CLASS_SECURITY_TYPES`` key one held symbol's own shape names, or "" for none."""
+    held = str(symbol or "").strip()
+    if CRYPTO_SYMBOL_SEPARATOR in held:
+        return CLASS_CRYPTO
+    if not held or contract_text(held) or currency_pair_symbol(held):
+        return ""
+    return CLASS_STOCKS
+
+
+def reply_prompt(answered: Any) -> Optional[tuple[str, tuple[str, ...]]]:
+    """The reply id and message ids of an answer that is an order reply message, else None."""
+    rows = answered if isinstance(answered, list) else []
+    row = rows[0] if rows and isinstance(rows[0], dict) else {}
+    reply_id = str(row.get("id") or "").strip()
+    kinds = row.get("messageIds") or row.get("message")
+    if not reply_id or row.get("order_id") or not isinstance(kinds, list) or not kinds:
+        return None
+    return reply_id, tuple(str(kind) for kind in kinds)
 
 
 def contract_text(value: Any) -> str:
@@ -874,9 +893,9 @@ class IbkrConnector(BrokerBase):
         time_in_force: TimeInForce = TimeInForce.DAY,
         client_order_id: str = "",
     ) -> StockOrder:
-        """Place one order on ``ORDER_ROUTE``, sized as the ``quantity`` unit
-        count its own schema names, ``order_body`` writing ``client_order_id`` as
-        the ticket's ``cOID``.
+        """Place one order on ``ORDER_ROUTE``, confirming each reply message on
+        ``REPLY_ROUTE``, ``order_body`` writing ``client_order_id`` as the
+        ticket's ``cOID``.
 
         ``published_time_in_force`` names the time in force the venue publishes
         for ``symbol``, and a ticket ``order_body`` refuses, or an answer in
@@ -912,6 +931,14 @@ class IbkrConnector(BrokerBase):
             {"orders": [ticket]},
             refusals=ORDER_REFUSALS,
         )
+        confirmed: set[str] = set()
+        prompt = reply_prompt(answered)
+        while prompt is not None and not confirmed.issuperset(prompt[1]):
+            confirmed.update(prompt[1])
+            answered = await self._request(
+                "POST", REPLY_ROUTE.format(reply_id=prompt[0]), {"confirmed": True}
+            )
+            prompt = reply_prompt(answered)
         return self._parse_order(answered, symbol=symbol, ticket=ticket)
 
     async def cancel_order(self, order_id: str) -> bool:
@@ -1319,6 +1346,7 @@ __all__ = [
     "QUOTE_FIELD_ASK",
     "QUOTE_FIELD_BID",
     "QUOTE_FIELD_LAST",
+    "REPLY_ROUTE",
     "SEARCH_ROUTE",
     "SEARCH_SECURITY_TYPES",
     "SECDEF_ROUTE",
@@ -1346,6 +1374,7 @@ __all__ = [
     "increment_rule",
     "order_body",
     "published_time_in_force",
+    "reply_prompt",
     "rule_number",
     "search_contract_id",
     "size_increment",

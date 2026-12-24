@@ -30,6 +30,15 @@ SATURATED_LOW_K = 15.0
 #: %K over this reads saturated at the ceiling.
 SATURATED_HIGH_K = 85.0
 
+#: %K under this reads oversold, Chande and Kroll's 0.20.
+OVERSOLD_K = 20.0
+
+#: %K over this reads overbought, Chande and Kroll's 0.80.
+OVERBOUGHT_K = 80.0
+
+#: %K's centerline, Chande and Kroll's 0.50.
+CENTERLINE_K = 50.0
+
 
 def reversal_reading(details: Mapping[str, Any], at_low: bool) -> bool:
     """True where ``details`` holds %K under ``SATURATED_LOW_K`` for ``at_low``, else over ``SATURATED_HIGH_K``."""
@@ -208,10 +217,10 @@ class StochasticRSI:
 
         if prev_k <= prev_d and k > d:
             crossover = "bullish"
-            if k < 30:
+            if k < OVERSOLD_K:
                 direction = SignalDirection.BULLISH
                 confidence = 0.8
-            elif k < 50:
+            elif k < CENTERLINE_K:
                 direction = SignalDirection.BULLISH
                 confidence = 0.5
             else:
@@ -219,10 +228,10 @@ class StochasticRSI:
                 confidence = 0.25
         elif prev_k >= prev_d and k < d:
             crossover = "bearish"
-            if k > 70:
+            if k > OVERBOUGHT_K:
                 direction = SignalDirection.BEARISH
                 confidence = 0.8
-            elif k > 50:
+            elif k > CENTERLINE_K:
                 direction = SignalDirection.BEARISH
                 confidence = 0.5
             else:
@@ -236,10 +245,10 @@ class StochasticRSI:
             elif k > SATURATED_HIGH_K:
                 direction = SignalDirection.BEARISH
                 confidence = 0.5
-            elif k < 30:
+            elif k < OVERSOLD_K:
                 direction = SignalDirection.BULLISH
                 confidence = 0.2
-            elif k > 70:
+            elif k > OVERBOUGHT_K:
                 direction = SignalDirection.BEARISH
                 confidence = 0.2
 
