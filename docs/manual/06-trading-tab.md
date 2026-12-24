@@ -165,7 +165,7 @@ Now: Tranche Count is the number of Stack Tranches one ladder aims for, 2 to 20,
 
 Spacing - This adds a scaling factor Split Distance and works in conjunction with Tranche Spread and Tranche Count to induce curves and more aggressive growth within the ladder structure.
 
-Now: Spacing multiplies Split Distance tranche by tranche: Linear 1, 2, 3; Quadratic 1, 4, 9; Exponential 1, 2, 4 (`src/trading/stack_math.py, in level_multipliers`).
+Now: Spacing multiplies Split Distance tranche by tranche: Linear 1, 2, 3; Quadratic 1, 4, 9; Exponential 1, 2, 4 (`src/trading/stack_math.py, in level_multipliers`). Each Spacing entry names its first four figures from that function, the same on the wizard and on a running bot's Settings tab in both builds (`src/gui/main_tabs/live_settings_tab_surface.py, in spacing_items`).
 
 Personal Hold - Setting to be removed.
 
@@ -362,7 +362,7 @@ Now: a detonation also needs three agreeing indicators, so a vote that only two 
 
 Next we use the Strategy Gate Flags which allows top-level trade restrictions to be enabled or disabled thus relaxing or restricting the conditions under which a trade action can occur. The settings, in this case, are self-descriptive.
 
-Now: on a running Scrumming bot this group also holds a Hunger tick box and a Hunger Pace box, which ease the scrum and fold vote floor over idle candles (`src/gui/live_settings/settings_tab.py, in SettingsTabMixin._add_hunger_rows`), and an Accumulation Shadow tick box, which sends a bearish fold's extra units to a Shadow Tranche (`src/gui/live_settings/settings_tab.py, in SettingsTabMixin._add_shadow_row`).
+Now: in the wizard and on a running Scrumming bot this group also holds a Hunger tick box and a Hunger Pace box, which ease the scrum and fold vote floor over idle candles, and an Accumulation Shadow tick box, which sends a bearish fold's extra units to a Shadow Tranche (`src/gui/main_tabs/bot_wizard_surface.py, in DETAILS_OPTIONS`, `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._add_hunger_rows`).
 
 ![The Profit Routing group.](p22-i1.png)
 
@@ -1943,7 +1943,7 @@ return [
 
 ### Trading Parameters rows
 
-The first column gives each row's range and factory opening value. Order Visibility, Target Balance, Enable Phantom Bots and Candles to lock open on your stored default (`src/gui/bot_wizard.py, in TradingParamsPage`). On a running bot the same rows wait for Apply Changes and reach the next tick.
+The first column gives each row's range and factory opening value. Order Visibility, Target Balance, Enable Phantom Bots and Candles to lock open on your stored default (`src/gui/bot_wizard.py, in TradingParamsPage`). On a running bot the same rows wait for Apply Changes and reach the next tick. A running Scrumming bot's Settings and Phantom Bots tabs offer every row the wizard's parameter and Phantom Bots pages show for its market, in both builds (`src/gui/main_tabs/bot_wizard_surface.py, in DETAILS_OPTIONS`).
 
 | Row | What it does and what it reads |
 | --- | --- |
@@ -1951,7 +1951,7 @@ The first column gives each row's range and factory opening value. Order Visibil
 | Stack Mode (on) | Ladders each filled buy's units above its fill, as [Stack Tranches](05-novel-concepts.md#stack-tranches) states. A scrum sells as one order and opens no ladder. A bot whose settings name no Stack Mode starts with it on, in Live, Paper and the Simulator. Reads `stack_mode`. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_scrum`, `src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`, `src/trading/container/config.py, in bot_config_kwargs` |
 | Split Distance (0.1 to 20%, 1%) | Sets the percent gap between Stack Tranches. Reads `split_distance`. `src/trading/stack_math.py, in ladder_offsets_pct` |
 | Tranche Count (2 to 20, 3) | Sets the Stack Tranches a ladder aims for. Fewer appear under the venue minimum, or where two prices merge within 0.1%. Reads `stack_tranche_count_target`. `src/trading/stack_math.py, in split_scrum_into_tranches` |
-| Spacing (Linear) | Picks the multipliers: Linear, Quadratic or Exponential. Reads `stack_spacing_mode`. `src/trading/stack_math.py, in level_multipliers` |
+| Spacing (Linear) | Picks the multipliers: Linear, Quadratic or Exponential. Each entry names its first four figures. Reads `stack_spacing_mode`. `src/trading/stack_math.py, in level_multipliers` |
 
 ### Scrumming Settings rows
 
@@ -1968,6 +1968,7 @@ The first column gives each row's range and factory opening value. Order Visibil
 | Min Entry Price (0 to 10,000,000, 0 off) | Refuses the same buys below this price. Reads `min_entry_price`. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy` |
 | Trading Fee % (0 to 5%, 0.6%) | Sets the fee inside the opposing distance. A higher fee the venue charged replaces it. Reads `trading_fee_pct`. `src/trading/otd_math.py, in trading_fee_pct_from_config` |
 | Max Target Growth % (0 to 100%, 1%) | Caps only the Surplus that grows the Target in one cycle, and 0% freezes the Target. No fold reads it. Reads `max_target_growth_pct`. `src/trading/scrumming_bot.py, in ScrummingBot.cycle_growth_cap_usd` |
+| Profit Folding Active (on) | Lets fold surplus grow the target. Reads `profit_folding_active`. `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth` |
 | Unit lines under this group | Name the market's unit rule. A whole-unit market adds its minimum, interval and position notes, and its Single Unit Tolerance: one unit's price in dollars at the current price, the most each trade leaves the position from the Target. `src/gui/main_tabs/bot_wizard_surface.py, in unit_notes`, `src/gui/main_tabs/bot_wizard_surface.py, in tolerance_note` |
 
 ### Advanced Scrumming rows
@@ -1976,6 +1977,7 @@ The first column gives each row's range and factory opening value. Order Visibil
 | --- | --- |
 | Read Rate (one size for each TA Timeframe) | Sets the candle size that spaces full checks outside the band zone, in every ramp mode, as the Read Rate line under [Trading Parameters](#trading-parameters) gives. A venue that serves no candle lists none. Reads `scrum_read_timeframe`. `src/exchange/timeframes.py, in refresh_timeframe`, `src/exchange/timeframes.py, in read_timeframes` |
 | Band Travel (0 to 100%, 70%) | Widens the fold distance by this share of band width, and lifts trend hold after that much travel. 0 is off. Reads `band_travel_pct`. `src/trading/otd_math.py, in band_extension_pct` |
+| Tranche Despawn Timer (0 to 365 days, Off) | Removes Fold Tranches and Stack Tranches this old on each tick. It places no order, and a tranche with an open order stays. A hard hold removes nothing, and time under a hold does not count toward the age. Reads `tranche_despawn_days`. `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._despawn_aged_tranches` |
 
 ### Hedge Rebalance rows
 
@@ -2017,6 +2019,9 @@ Inside the BB Tolerance zone the two TA flags and the uptrend flag pass, and the
 | SCRUM defers to higher-TF bullish (on) | Refuses a scrum while the phantom bias reads bullish, inside the BB Tolerance zone and out. Reads `scrum_defer_to_htf`. `src/trading/gate_chain.py, in HTFDeferGate` |
 | FOLD requires bearish TA (on) | Asks for a bearish vote outside the BB Tolerance zone; inside it the vote sets when the fold goes. Reads `fold_require_ta_bearish`. `src/trading/gate_chain.py, in effective_gate_flags` |
 | FOLD defers to higher-TF bearish (on) | Refuses a fold while the phantom bias reads bearish, inside the BB Tolerance zone and out. Reads `fold_defer_to_htf`. `src/trading/gate_chain.py, in HTFDeferGate` |
+| Hunger (off) | Eases the vote floor after idle candles past the opposing distance. It never lets two indicators trade. Reads `hunger_enabled`. `src/trading/scrumming_bot.py, in ScrummingBot._count_hunger_candle` |
+| Hunger Pace (a dash means none) | Sets the idle candles to full hunger. A dash does nothing. Reads `hunger_pace_candles`. `src/trading/container/config.py, in BotConfig.hunger_gain_per_candle` |
+| Accumulation Shadow (off) | In a bearish regime, each fold's extra units go to a Shadow Tranche, held until a bullish regime. Reads `shadow_enabled`. `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._mark_shadow_rows` |
 
 ### Phantom Bots rows
 
@@ -2048,7 +2053,7 @@ Each group shows only for a market that needs it.
 | Row | What it does and what it reads |
 | --- | --- |
 | Whole-Unit Market group | Shows for a Scrumming market sized in whole units, or one whose session takes whole units out of hours. `src/gui/bot_wizard.py, in TradingParamsPage.set_market` |
-| Open Position At (0 to 1,000 units, 0) | The opening size. 0 or 1 leaves the two-unit minimum. Reads `whole_unit_opening_units`. `src/trading/container/config.py, in whole_unit_opening_units` |
+| Open Position At (0 to 1,000 units, 0) | The opening size. 0 or 1 leaves the two-unit minimum. A running bot on such a market shows it under Risk Controls. Reads `whole_unit_opening_units`. `src/trading/container/config.py, in whole_unit_opening_units`, `src/trading/bot_container.py, in BotContainer.market_whole_units` |
 | Contract Expiry group | Shows for a Scrumming market with an expiry date. `src/gui/main_tabs/bot_wizard_surface.py, in market_expires` |
 | Expiry Close (Finish the sell ladder) | Inside the lead time, finishes the sell ladder or sells the whole position less the units in the open sales this bot sent, which stay at the venue. Where they leave no units, or fewer than the venue's minimum order, nothing is sold, and the EXPIRY CLOSE HELD line names the open sale with the highest price. Buys stop there either way. Reads `expiry_close_action`. `src/trading/bot_container.py, in BotContainer.guarded_place_order`, `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_expiry_close`. The age of the price never stops a market sale of the whole position. `src/trading/bot_container.py, in BotContainer.exit_watch` |
 | Expiry Lead Mode (Share of the contract's life) | Picks a share of the contract's life or a number of days. Reads `expiry_lead_mode`. `src/trading/container/config.py, in expiry_lead_resolved_days` |
@@ -2114,13 +2119,8 @@ These sit on the Settings tab beside the wizard's rows.
 | Cycle growth budget | This cycle's cap and what it has consumed. `src/trading/scrumming_bot.py, in ScrummingBot.cycle_growth_cap_usd` |
 | Over-cap tranches | Shows when a tranche exceeds one cycle's budget. `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settings_tab` |
 | Target A15, Target A14 | The target in that asset and its 24-hour gap against the dollar pair, each 5 seconds. `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._refresh_target_denom_rows` |
-| Profit Folding Active (on) | Lets fold surplus grow the target. Reads `profit_folding_active`. `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth` |
-| Tranche Despawn Timer (0 to 365 days, Off) | Removes Fold Tranches and Stack Tranches this old on each tick. It places no order, and a tranche with an open order stays. A hard hold removes nothing, and time under a hold does not count toward the age. Reads `tranche_despawn_days`. `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._despawn_aged_tranches` |
 | Reset All Breakers | Clears both breakers at once, and it is the only press that ends a hard hold. A bot the hard breaker paused runs again, a bot paused by hand stays paused, and a bot with no tick loop waits for Start. Hold SHIFT to clear every bot in the fleet, after Yes or No. `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._on_cb_reset_all` |
 | Self-Destruct | After you type SELF-DESTRUCT, it sells at market the asset's whole venue balance less the units in the open sales this bot sent, which stay at the venue, clears the fold queue and pauses the bot. Where those open sales hold every unit, it sells nothing, and its refusal names the open sale with the highest price. The pause lands once the sale has gone to the venue, whether it filled, stays open or lost its reply, and it holds until you press Start. Reopening the app starts the bot with the fleet. A later piece books after Start and never pauses the bot again. A sale that lost its reply books at the first worked tick after Start, once the venue shows those units gone. A sale the venue refuses flat leaves the bot as it was, and the log says so. Shadow Tranches join the sale only once an order comes back. `src/trading/scrumming_bot.py, in ScrummingBot.self_destruct`. While the hard breaker holds, the press shows a box that names the hold, changes nothing and says to press it again after the reset. `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._on_self_destruct_clicked`. The age of the price never stops the sale. `src/trading/bot_container.py, in BotContainer.exit_watch` |
-| Hunger (off) | Eases the vote floor after idle candles past the opposing distance. It never lets two indicators trade. Reads `hunger_enabled`. `src/trading/scrumming_bot.py, in ScrummingBot._count_hunger_candle` |
-| Hunger Pace (a dash means none) | Sets the idle candles to full hunger. A dash does nothing. Reads `hunger_pace_candles`. `src/trading/container/config.py, in BotConfig.hunger_gain_per_candle` |
-| Accumulation Shadow (off) | In a bearish regime, each fold's extra units go to a Shadow Tranche, held until a bullish regime. Reads `shadow_enabled`. `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._mark_shadow_rows` |
 
 ### The window's other tabs
 
@@ -2168,7 +2168,7 @@ return IDLE_FORMAT.format(reason=carry.idle_reason)
 
 ### A running Extractor
 
-The Extractor's Settings tab draws the Scrumming rows except Opposing Trade Interval, BB Tolerance, Landing Strip Candles, TA Timeframe, Target Balance, Hunger and Hunger Pace, and Apply accepts them (`src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settings_tab`). The engine reads only the five Extractor rows and Trading Fee % (`src/trading/extractor_bot.py, in ExtractorBot.tick`).
+The Extractor's Settings tab draws the Scrumming rows except Opposing Trade Interval, BB Tolerance, Landing Strip Candles, TA Timeframe, Target Balance, Hunger, Hunger Pace and Accumulation Shadow, and Apply accepts them (`src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settings_tab`). The engine reads only the five Extractor rows and Trading Fee % (`src/trading/extractor_bot.py, in ExtractorBot.tick`).
 
 A started Extractor ranks its watch list and places no order, because its signal reader keeps the stand-in exchange the bot was built with (`src/trading/extractor_bot.py, in ExtractorBot.__init__`).
 

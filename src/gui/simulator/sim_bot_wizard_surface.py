@@ -59,8 +59,8 @@ UNKNOWN_VENUE = "this exchange"
 
 def view_model(params: dict) -> dict:
     """Answer the ``sim_bot_wizard.state`` request with Live's payload under
-    ``METHOD``."""
-    found = live.view_model(params)
+    ``METHOD``, offering none of Live's ``DETAILS_OPTIONS`` rows."""
+    found = live.view_model(params, details_options=())
     found["method"] = METHOD
     return found
 

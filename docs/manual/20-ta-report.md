@@ -12,7 +12,77 @@ Each figure here comes from replaying the shipped scrum and fold chains over the
 2. BB Tolerance at 0.5% brings the anchored buy 60% closer and the sale 0.033 band widths further past the band, but 19 sale orders and 50 buy orders find no firing read.
 3. No single voter's weight, set to 0 or doubled, moves the mean distance where the chain fires by more than 0.0033 band widths, under 1%, and none moves more than 5 of the 497 anchored orders. The vote deadband changes no decision anywhere from 0.05 to 0.20.
 
-The Minimum Opposing Trade Distance and the interval were not replayed, because both need a holding the replay does not carry.
+The replay behind these three stands down the Minimum Opposing Trade Distance and the interval. [The replay with a holding](#the-replay-with-a-holding) runs both. Out of sample, 3 to 17 December, no change brings the fills of both sides closer to their bands ([out of sample](#out-of-sample-3-to-17-december)).
+
+## The replay with a holding
+
+A second replay carries each bot's holding (`src/simulator/holding_replay.py, in replay_bot`). At its first read the holding is worth the bot's Target Balance, one reading per bot from its gate log. The bot's last recorded trade before that read sets the side and the pivot price the Minimum Opposing Trade Distance reads. Each read runs the chain the Target Delta points to, so the interval and the opposing distance hold as they hold live. The replay reads each window in three passes. Stood down reads it as the first replay does. Following the record re-zeroes the holding at each recorded fill. On its own fills re-zeroes it at each fill the replay makes.
+
+Each cell counts the recorded automatic trades the pass fired within one candle of.
+
+| The pass | Sales, 18 November to 2 December | Buys, 18 November to 2 December | Sales, 3 to 17 December | Buys, 3 to 17 December |
+| --- | ---: | ---: | ---: | ---: |
+| Stood down | 194 of 214 | 195 of 283 | 296 of 316 | 255 of 383 |
+| Following the record | 119 of 214 | 97 of 283 | 193 of 316 | 118 of 383 |
+| On its own fills | 54 of 214 | 25 of 283 | 92 of 316 | 56 of 383 |
+
+From 18 November to 2 December, the replay on its own fills sold 235 times and bought 274 times. The record holds 214 and 283 automatic trades. Its sales filled a mean 0.148 band widths past the upper band and its buys 0.038 inside the lower band.
+
+Each miss of the stood-down pass has one cause. The replay runs today's chains. The bots ran without zone timing until 27 November and without band pace until 30 November. They ran without New Trading Rule 1 until 3 December and without the continuing trend gate until 9 December.
+
+| Cause of a stood-down miss, 18 November to 2 December | Sales | Buys |
+| --- | ---: | ---: |
+| A gate added to the code after the trade | 13 | 80 |
+| The candle's close outside the band zone | 3 | 5 |
+| No candle at the trade's time | 3 | 1 |
+| The trade's price in the band zone, the close outside it | 1 | none |
+| Zone timing or band pace, which the bots ran | none | 2 |
+
+Following the record, the holds that need a holding cause most misses.
+
+| Cause of a miss following the record, 18 November to 2 December | Sales | Buys |
+| --- | ---: | ---: |
+| A gate added to the code after the trade | 23 | 67 |
+| The recorded trade was smaller than the interval | 23 | 28 |
+| The Target Delta under the interval | 15 | 28 |
+| Minimum Opposing Trade Distance | 22 | 8 |
+| The same side fired earlier | 8 | 29 |
+| The Target Delta the other way | 1 | 18 |
+| A Fold Tranche buy-back | none | 6 |
+| No candle at the trade's time | 3 | 1 |
+| Band pace, which the bots ran | none | 1 |
+
+Following the record, these holds stood alone on a read.
+
+| The hold | Scrum, in sample | Fold, in sample | Scrum, out of sample | Fold, out of sample |
+| --- | ---: | ---: | ---: | ---: |
+| Scrumming interval not reached | 12,826 | 18,143 | 10,861 | 17,437 |
+| Minimum Opposing Trade Distance | 3,714 | 3,371 | 1,161 | 1,683 |
+| New Trading Rule 1, candle colour | 634 | 897 | 620 | 1,031 |
+| Band pace | none on this side | 314 | none on this side | 510 |
+| Continuing trend | 82 | 33 | 91 | 47 |
+| Zone timing, the vote | 58 | 53 | 62 | 81 |
+| Band proximity | none | 11 | none | 25 |
+
+ADX trend suppression and the Efficiency Ratio regime held no read alone in any pass of either window. The windows hold 170,570 and 164,272 reads. Following the record they refused 7,816 and 3,004 reads in sample, each on a read another gate also refused.
+
+## Out of sample, 3 to 17 December
+
+The replay on its own fills ran the seven changes and a null change over 3 to 17 December. That window lies outside the one that chose them. Each change runs over the same reads as its baseline. Figures are sales, then buys. A sale's distance below 0 is past the upper band, and a buy's distance near 0 is at the lower band.
+
+| The change | Decisions changed | Fills | Mean distance of the fills, band widths | Recorded trades fired within one candle |
+| --- | --- | --- | --- | --- |
+| Baseline | none | 296 / 382 | -0.127 / +0.050 | 92 / 56 |
+| The same weights in a new mapping, the null change | 0 / 0 | 296 / 382 | -0.127 / +0.050 | 92 / 56 |
+| BB Tolerance a quarter of the band width | 177 / 274 | 307 / 402 | -0.106 / +0.054 | 86 / 58 |
+| BB Tolerance a tenth of the band width | 162 / 295 | 302 / 381 | -0.119 / +0.015 | 88 / 57 |
+| BB Tolerance 0.5% | 215 / 315 | 291 / 369 | -0.124 / +0.038 | 86 / 44 |
+| BB Tolerance 1.5% | 73 / 170 | 291 / 388 | -0.126 / +0.057 | 83 / 59 |
+| All twelve weights at 0 | 21 / 29 | 295 / 381 | -0.127 / +0.050 | 93 / 55 |
+| BB Proximity boost 100% | 19 / 27 | 295 / 381 | -0.127 / +0.050 | 93 / 55 |
+| Vote deadband 0.20 | 0 / 0 | 296 / 382 | -0.127 / +0.050 | 92 / 56 |
+
+No change brings both sides closer to their bands. Change 1 above, a quarter of the band width, sells 0.021 band widths less far past the upper band. It buys 0.004 band widths further inside the lower band. A tenth of the band width buys 0.035 closer to the lower band and sells 0.007 less far past the upper band. The null change moves nothing, and the vote deadband changes no decision, as in sample.
 
 ## Where the automatic trades filled against the band
 
@@ -163,7 +233,7 @@ Regime-conditional mean reversion, precondition filters, context gates.
 - **Last reading, Part 6.** Pushed back: “no named detector for an "Anti" reversal after a fresh trend leg”. Status: “closed by construction”, by “the Efficiency Ratio regime gate”.
 - **Satisfied now.** Zone timing holds a trade inside the zone while the vote reads the price going deeper, `src/trading/gate_chain.py, in ZoneTimingGate`. It was added on 27 November.
 - **Improved since.** The continuing trend gate holds a band touch while the band walks, `src/trading/gate_chain.py, in ContinuingTrendGate`. A walk is two newest closed candles that touch the band, the newer with the larger body. The gate was added on 9 December. A fresh trend leg along the band now waits for a touching candle that loses momentum. Alone, the gate held 24 scrum reads and 159 fold reads (this report: what held a trade).
-- **Pushes back.** Over 67,476 chain reads, every refusal by ADX trend suppression came on a read the band proximity gate also refused (this report: what held a trade). The same holds for every refusal by the Efficiency Ratio regime. That is 9,634 and 8,086 refusals, and none of them decided a trade (full report: the gates that never decided).
+- **Pushes back.** Over 67,476 chain reads, every refusal by ADX trend suppression came on a read the band proximity gate also refused (this report: what held a trade). The same holds for every refusal by the Efficiency Ratio regime. That is 9,634 and 8,086 refusals, and none of them decided a trade (full report: the gates that never decided). With the holding, neither gate held a read alone in any pass of either window (this report: the replay with a holding).
 - **Pushes back.** Both regime gates stand in the scrum chain only, `src/trading/gate_chain.py, in build_scrumming_scrum_chain`. Part 6 placed the Efficiency Ratio on the fold side. A fold twin's effect is not measured. The reading is the fold chain replayed from 18 November to 2 December with both gates added, counting the changed decisions.
 
 ### L4, Oscillators Lead
@@ -209,24 +279,24 @@ Trend following, mechanical rules, trader-psychology regulation.
 
 Position sizing, risk-first design, asymmetric reward to risk.
 
-*"The opposing-distance rule is the strongest defence you run, and it is the one rule nobody has replayed."*
+*"The opposing-distance rule is the strongest defence you run, and now the replay runs it."*
 
 - **Last reading, Part 6.** Pushed back: “no stop-loss orders”. Status: “deliberately not built; a hard stop would sell units the price floor is designed to carry through a drawdown”.
 - **Satisfied now.** The Minimum Opposing Trade Distance is `src/trading/gate_chain.py, in HysteresisGate`. Inside the zone, it alone held 681 scrum reads and 4,670 fold reads, more than any other hold (this report: what held a trade). The position ceiling holds a fold at the ceiling, `src/trading/gate_chain.py, in SmartCeilingGate`.
 - **Improved since.** No code this report can date after the last reading. The evidence is new: 30 of 39 assets hold more units than holding the same money would (this report: holding against just holding).
-- **Pushes back.** The decision not to build hard stops stands, and so does the objection. The replay did not run the Minimum Opposing Trade Distance or the interval, because both need a holding it does not carry (this report: what to change). Their effect is not measured. The reading is a replay that carries each bot's holding and its last opposing trade.
+- **Pushes back.** The decision not to build hard stops stands, and so does the objection. With the holding, the opposing distance alone held 3,714 scrum reads and 3,371 fold reads in sample (this report: the replay with a holding). It caused 22 of the 95 missed sales and 8 of the 186 missed buys there. The replay takes one Target Balance per bot, so how far each bot's own Target moved in the window is not measured.
 
 ### L8, Empirical Validation Lead
 
 Statistical edge measurement, pattern performance data, out-of-sample discipline.
 
-*"A change ranked by a replay of the shipped chains, beside a null control. Good. Now show me the same ranking out of sample."*
+*"Out of sample, the band-width tolerance did not repeat its gain. Good that you looked before you shipped it."*
 
 - **Last reading, Part 6.** Pushed back: “a 94.9% battery win rate is too clean without out-of-sample periods and assets”. Status: “CLOSED”. It closed with “an out-of-sample battery split at a cut date across 11 scenarios”.
 - **Satisfied now.** Each change ran through the shipped chains, one setting at a time: `src/trading/gate_chain.py, in build_scrumming_scrum_chain` and `build_scrumming_fold_chain`. A null control changed 0 of 233,093 in-zone decisions (full report: the replay).
 - **Improved since.** Part 6 closed this Lead with a caveat: the battery's engine “did not yet read ADX and the Efficiency Ratio”. The replay ran the shipped scrum chain, which holds both gates (this report: what to change).
-- **Pushes back.** The recommendation is in-sample. One window, 18 November to 2 December, both chose it and measured it (this report: what to change). The baseline missed the recorded sale by more than one candle in 19 of 214 cases (this report: what this page does not claim). It missed the recorded buy in 87 of 283. The report did not trace why.
-- **Pushes back.** The out-of-sample effect is not measured. The reading is the same seven changes, replayed over a two-week window of the export outside 18 November to 2 December.
+- **Pushes back.** The recommendation is in-sample. One window, 18 November to 2 December, both chose it and measured it (this report: what to change). The product's stood-down pass missed 20 of 214 sales and 88 of 283 buys by more than one candle. The first replay missed 19 and 87. A gate added after the trade holds 13 of those sales and 80 of those buys (this report: the replay with a holding).
+- **Pushes back.** Out of sample, 3 to 17 December, no change brings both sides closer to their bands (this report: out of sample). A quarter of the band width sells 0.021 band widths less far past the upper band and buys 0.004 further inside the lower band. The null change moved 0 decisions.
 
 ### L9, Multi-Timeframe Lead
 
@@ -255,9 +325,9 @@ The line of least resistance, pyramiding with conviction.
 - **The band decides.** L2, L3, L4 and L9 meet one fact: six gates never decided a trade (this report: what held a trade). The vote alone held 16 scrum and 206 fold reads inside the zone. The one lever with a measured effect is BB Tolerance as a share of the band width (this report: what to change).
 - **Built and not reached.** The spring detector (L1) and the W-bottom and M-top detectors (L2) have no caller. No Keltner band position voter (L4) is among the twelve.
 - **Mirrors.** Three readings have no twin on the other side of the market. Volume has two one-sided terms (L1). Band pace stands on the fold side only (L2). ADX and the Efficiency Ratio stand on the scrum side only (L3).
-- **Measurement.** The holds that need a holding were not replayed (L7). The recommendation is in-sample (L8). The window is eight months (L5).
+- **Measurement.** The replay now carries each bot's holding (L7). Out of sample no change repeats its gain on both sides (L8). The window is eight months (L5).
 - **The outcome.** The bots hold 1.39 times the units of just holding (this report: holding against just holding). 30 of 39 assets are ahead and 9 are behind.
 
 ## What this page does not claim
 
-The replay reads one price per five-minute candle and stands down the holds that need a holding, so its distances compare one change with the same baseline and are not the distances the bots filled at. The baseline replay fired within one candle of 195 of 214 recorded automatic sales and 196 of 283 recorded automatic buys. The band readings for 2 to 17 December come from the bands the bots recorded, and the charts now carry the fetched candles for those dates. A holding ratio reads units at one price per asset; it is not profit and reads no fee. A Lead's voice and verdict are simulated; its figures and code citations are not.
+Both replays read one price per five-minute candle. The first stands down the holds that need a holding. Its distances compare one change with the same baseline, not the distances the bots filled at. It ran outside the product and fired within one candle of 195 of 214 recorded automatic sales and 196 of 283 recorded automatic buys. Its trade-by-trade output is not kept, so the one trade a side that the product's stood-down pass reads differently is not named. The replay with a holding takes one Target Balance per bot, from the gate logs of 6 to 18 December. It runs today's gate chains, which hold gates the older trades ran without. The band readings for 2 to 17 December come from the bands the bots recorded, and the charts now carry the fetched candles for those dates. A holding ratio reads units at one price per asset; it is not profit and reads no fee. A Lead's voice and verdict are simulated; its figures and code citations are not.
