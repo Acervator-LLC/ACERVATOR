@@ -4,7 +4,7 @@ Reference. One chart for each of the 90 Python modules in `src/gui/main_tabs/`, 
 
 ### src/gui/main_tabs/__init__.py
 
-Imported by 166. Imports 0.
+Imported by 167. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -39,6 +39,7 @@ flowchart LR
     n_src_gui_main_tabs_analytics_tab_surface_py["src/gui/main_tabs/analytics_tab_surface.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_main_tabs_audio_suite_surface_py["src/gui/main_tabs/audio_suite_surface.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_main_tabs_bot_visualizer_surface_py["src/gui/main_tabs/bot_visualizer_surface.py"] --> n_src_gui_main_tabs___init___py
+    n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_main_tabs_class_filter_tab_py["src/gui/main_tabs/class_filter_tab.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_main_tabs_console_tab_py["src/gui/main_tabs/console_tab.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_main_tabs_console_tab_surface_py["src/gui/main_tabs/console_tab_surface.py"] --> n_src_gui_main_tabs___init___py
@@ -463,7 +464,7 @@ flowchart LR
 
 ### src/gui/main_tabs/bot_wizard_surface.py
 
-Imported by 19. Imports 15.
+Imported by 19. Imports 19.
 
 ```mermaid
 flowchart LR
@@ -487,15 +488,19 @@ flowchart LR
     n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_gui_main_tabs_bot_wizard_surface_py
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_gui_main_tabs_bot_wizard_surface_py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_gui_main_tabs_bot_wizard_surface_py
+    n_src_gui_main_tabs_bot_wizard_surface_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_core_settings_py["src/core/settings.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
+    n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]
+    n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
+    n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_gui_main_tabs_live_settings_tab_surface_py["src/gui/main_tabs/live_settings_tab_surface.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
@@ -1095,13 +1100,14 @@ flowchart LR
 
 ### src/gui/main_tabs/live_settings_tab_surface.py
 
-Imported by 10. Imports 10.
+Imported by 11. Imports 11.
 
 ```mermaid
 flowchart LR
     n_src_gui_main_tabs_live_settings_tab_surface_py["src/gui/main_tabs/live_settings_tab_surface.py"]
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src_gui_main_tabs_live_settings_tab_surface_py
     n_src_gui_live_settings_settings_tab_py["src/gui/live_settings/settings_tab.py"] --> n_src_gui_main_tabs_live_settings_tab_surface_py
+    n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_gui_main_tabs_live_settings_tab_surface_py
     n_src_gui_paper_paper_live_settings_tab_surface_py["src/gui/paper/paper_live_settings_tab_surface.py"] --> n_src_gui_main_tabs_live_settings_tab_surface_py
     n_src_gui_paper_paper_react_bot_detail_py["src/gui/paper/paper_react_bot_detail.py"] --> n_src_gui_main_tabs_live_settings_tab_surface_py
     n_src_gui_paper_paper_settings_tab_py["src/gui/paper/paper_settings_tab.py"] --> n_src_gui_main_tabs_live_settings_tab_surface_py
@@ -1120,6 +1126,7 @@ flowchart LR
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
 ```
 
 ### src/gui/main_tabs/live_status_tab_surface.py
