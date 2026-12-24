@@ -1276,6 +1276,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Target (`src/trading/scrumming/sizing.py, in single_unit_tolerance_usd`). The
   bot wizard's Whole-Unit Market notes show it in both builds. Real-money trading
   on a market still waits on row 10 for that market (`gh issue view 571`).
+  Row 28 is partial. Its crypto sector is built: each crypto venue's request
+  carries its own client id, order type and immediate-or-cancel form from one
+  record (`src/exchange/ccxt_connector.py, in VENUE_ORDER_FORMS`), a market's own
+  order types decide its market order (`src/exchange/ccxt_connector.py, in
+  market_order_types`), and tastytrade is not offered under Crypto. Its stocks
+  and derivative sectors follow.
 - **#55, the Charts tab. Rows 7 and 13 are built.** Each trade the History holds
   marks the chart with its hermetic character, its ink a twentieth of the price
   pane tall and never clipped. One function draws every mark, in both builds,
@@ -1291,21 +1297,31 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   replays the whole paint list and reads its clock from the same module
   (`main.py, in SplashScreen.paintEvent`). Row 5 waits on decision 2, and row 9
   is next (`gh issue view 980`).
-- **#2040, the manual in plain language. Rows 14 and 15 are built, and row 13
-  is partial.** The Charts page,
+- **#2040, the manual in plain language. Rows 13, 14 and 15 are built, and row
+  6 is partial.** The Charts page,
   [docs/manual/08-tabs/asset-charts.md](docs/manual/08-tabs/asset-charts.md),
-  and the Bot Swarm page,
-  [docs/manual/08-tabs/bot-swarm.md](docs/manual/08-tabs/bot-swarm.md), read in
-  short, plain sentences about what the operator sees and does. The Market
-  Inspector page,
+  the Bot Swarm page,
+  [docs/manual/08-tabs/bot-swarm.md](docs/manual/08-tabs/bot-swarm.md), and the
+  Market Inspector page,
   [docs/manual/08-tabs/market-inspector.md](docs/manual/08-tabs/market-inspector.md),
-  reads that way in every section but the one headed "ATA-SMP", which one more
-  unit takes next. After each paragraph and Now: line, a line that starts with
-  "Code:" names the module and symbol behind it. Each table keeps its paths in
-  a last column named Code, and no path sits inside a sentence. His sentences
+  read in short, plain sentences. The Trading page,
+  [docs/manual/06-trading-tab.md](docs/manual/06-trading-tab.md), reads this way
+  from its opening through its "The tab row" subsection. Each says what the
+  operator sees and does. After each paragraph and Now: line, a line that starts
+  with "Code:" names the module and symbol behind it. Each table keeps its paths
+  in a last column named Code, and no path sits inside a sentence. His sentences
   on a page take proofreading corrections only, each listed before and after on
-  the issue. The other 26 rows take the same shape, one page to a unit
-  (`gh issue view 2040`).
+  the issue. The Trading page's three later parts and the other 25 rows take the
+  same shape, one part to a unit (`gh issue view 2040`).
+- **#407, the Inspector tab. Rows 20, 23, 24 and 25 are built.** Neither build
+  draws the "Include active markets" switch, and the Opposing Trades zone keeps
+  every pair the scan holds
+  (`src/gui/market_inspector.py, in MarketInspectorTab._render_signals`). The
+  logo command asks for the application's lock before it reads anything
+  (`src/trading/logo_library.py, in held_refusal`). Nothing called the proposal
+  reader or the asset maps' organisation address reader, and both left the
+  code. The other open rows follow the body's Build order
+  (`gh issue view 407`).
 - The rest of the queue: read each body.
 
 ---

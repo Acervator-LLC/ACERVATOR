@@ -416,29 +416,6 @@ if _HAS_QT:
                 unavailable_tests(self._proposals),
             )
 
-        def current_proposals(self) -> list:
-            """The non-dismissed proposals currently on display.
-
-            Read access for the mode that stresses a proposal's topology
-            across SIM bots under cycling load.
-            Operator directive 2026-08-07: Nuclear "is supposed to be
-            able to receive strategy injections from the Market
-            Inspector to test the strategy propagation function and
-            swarm topologies under cycling load."
-
-            READ ONLY, and deliberately NOT the adopt path. Adopting
-            (`adoptRequested` → `MainWindow._adopt_topology_proposal`)
-            creates real bots and real wires on the live fleet. This
-            hands over the same dicts for a simulator to replay, and
-            reaches none of that.
-
-            Returns a shallow copy of the list so a consumer cannot
-            mutate what the pane is rendering. The proposal dicts
-            themselves are shared — callers must treat them as
-            read-only, which the sim path does.
-            """
-            return list(self._proposals)
-
         def dismiss(self, proposal_id: str, now: Optional[float] = None) -> None:
             """Suppress a proposal id for DISMISS_TTL_SECONDS."""
             _now = time.time() if now is None else now

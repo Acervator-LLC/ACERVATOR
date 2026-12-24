@@ -503,9 +503,9 @@ FORM_SOURCE = (
 #: The organisation behind one non-crypto listing, by the map's own symbol: the
 #: operating company for an equity, the issuer for a fund share, and the
 #: currency's issuing central bank for a pair, keyed on the base currency.
-#: ``organisation_site`` reads it, and ``logo_candidates``, ``organisation_page``
-#: and ``organisation_url`` all build their addresses from the same domain, so
-#: one entry answers the mark and the way out together.
+#: ``organisation_site`` reads it, and ``logo_candidates`` and ``organisation_page``
+#: build their addresses from the same domain, so one entry answers the mark and
+#: the way out together.
 ORGANISATION_SITES: dict[str, str] = {
     "GLD": "www.spdrgoldshares.com",
     "SLV": "ishares.com",
@@ -584,8 +584,7 @@ UNISSUED_SYMBOLS: frozenset[str] = frozenset(
 #: The ``ORGANISATION_SITES`` domains that are a trading venue or a broker:
 #: Coinbase Global for COIN and SoFi Technologies for SOFI. ``logo_candidates``
 #: and ``organisation_page`` answer nothing for these, so no logo read ever
-#: reaches a venue. ``organisation_url`` still answers the domain, because that
-#: address is one the operator opens himself.
+#: reaches a venue.
 VENUE_DOMAINS: frozenset[str] = frozenset({"coinbase.com", "sofi.com"})
 
 #: Why one listing resolves no mark. A metal has no issuer; a company that no
@@ -615,21 +614,8 @@ ORGANISATION_ICON_FORMATS: tuple[str, ...] = (
     "https://{domain}/favicon.ico",
 )
 
-#: The regulator's own page for one US-listed ticker, the organisation address
-#: for a listing ``ORGANISATION_SITES`` holds no domain for. It is keyed on the
-#: ticker alone and needs no lookup, so it answers for a screened equity the
-#: map never carried.
-REGISTRY_URL_FORMAT = (
-    "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany"
-    "&ticker={ticker}&type=10-K&dateb=&owner=include&count=10"
-)
-
-#: The forms whose listing is a share in a US-listed company or fund, and so
-#: carries a regulator page.
-REGISTERED_FORMS: frozenset[str] = frozenset({FORM_EQUITY, FORM_ETF})
-
-#: Where the non-crypto organisation domains and the regulator route came from,
-#: and what each one does not answer.
+#: Where the non-crypto organisation domains came from, and what each one does
+#: not answer.
 SITE_SOURCES = (
     "The 10 fund tickers name their own issuer: State Street's SPDR Gold "
     "Shares for GLD, BlackRock's iShares Silver Trust for SLV, abrdn for PPLT "
@@ -640,9 +626,7 @@ SITE_SOURCES = (
     "third-party logo service is contacted and no key and no on-screen "
     "attribution is required; three keyless ticker-keyed services were read "
     "and every one of them wanted a publishable token, an on-screen "
-    "attribution link, or a domain rather than a ticker. The regulator route "
-    "is the SEC's own company browse page, read 2026-09-26 with ticker=AAPL "
-    "alone and answering Apple Inc., CIK 0000320193. "
+    "attribution link, or a domain rather than a ticker. "
     "OVERTAKEN, the two sentences that followed here: 'NOT PROVEN LIVE: no icon "
     "address above was fetched, because this unit's one permitted logo fetch "
     "went to the crypto record's own address. WHAT IS NOT ANSWERED: the four "
@@ -1057,8 +1041,6 @@ def logo_candidates(symbol: Any) -> tuple[str, ...]:
 
 def organisation_page(symbol: Any) -> str:
     """One listing's own site, empty for a name holding no ``ORGANISATION_SITES`` domain."""
-    # The regulator page organisation_url falls back to declares the regulator's
-    # own mark, so it is never answered here.
     domain = organisation_site(symbol)
     if not domain or domain in VENUE_DOMAINS:
         return ""
@@ -1083,22 +1065,6 @@ def logo_absence(symbol: Any) -> str:
     if listing_of(symbol) is not None:
         return NO_DOMAIN_REASON.format(symbol=asked)
     return ""
-
-
-def organisation_url(symbol: Any) -> tuple[str, str]:
-    """One listing's organisation address a browser may open, with the refusal text for one it may not.
-
-    A name ``ORGANISATION_SITES`` holds answers its own site, a ``REGISTERED_FORMS``
-    listing answers ``REGISTRY_URL_FORMAT`` on its ticker, and every other name
-    answers an empty address.
-    """
-    domain = organisation_site(symbol)
-    if domain:
-        return openable_url(ORGANISATION_URL_FORMAT.format(domain=domain))
-    found = listing_of(symbol)
-    if found is not None and found.form in REGISTERED_FORMS and found.ticker:
-        return openable_url(REGISTRY_URL_FORMAT.format(ticker=found.ticker.upper()))
-    return openable_url("")
 
 
 def _is_crypto(symbol: Any, asset_class: Any) -> bool:
@@ -1597,8 +1563,6 @@ __all__ = [
     "ORGANISATION_ICON_FORMATS",
     "ORGANISATION_SITES",
     "ORGANISATION_URL_FORMAT",
-    "REGISTERED_FORMS",
-    "REGISTRY_URL_FORMAT",
     "SITE_SOURCES",
     "SECTOR_ABSENCE",
     "SECTOR_AGRICULTURE",
@@ -1645,7 +1609,6 @@ __all__ = [
     "logo_candidates",
     "organisation_page",
     "organisation_site",
-    "organisation_url",
     "screened_listings",
     "scan_all_pace",
     "scan_now_pace",

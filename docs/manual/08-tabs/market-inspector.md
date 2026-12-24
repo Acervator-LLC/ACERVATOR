@@ -176,19 +176,19 @@ var SHARE_FLEX_TAIL = " 1 0";
 
 ### The filter row
 
-The Opposing Trades zone carries a filter row at its top. The row holds the Refresh button, the "Include active markets" checkbox and a status line. Refresh reads the daily and weekly candles of the 100 markets with the most 24-hour trading volume on the named exchange. It always reads the markets a bot already trades as well.
+The Opposing Trades zone carries a filter row at its top. The row holds the Refresh button and a status line. Refresh reads the daily and weekly candles of the 100 markets with the most 24-hour trading volume on the named exchange. It always reads the markets a bot already trades as well.
 
 Code: `src/gui/market_inspector.py, in MarketInspectorTab._build_ui`; `src/gui/web/market_inspector.js, in FilterRow`; `src/exchange/market_inspector_fetcher.py, in DEFAULT_TOP_N`
 
-The checkbox starts with no tick. It decides whether the list of scored markets keeps the markets a bot already trades. Neither build draws that list, so the checkbox changes nothing on the screen. The scored markets reach the screen only as the counts on the Opposing Trades line. The pairs show one at a time in the Opposing Trades zone.
+The zone keeps every pair the scan holds, so a pair can set a market a bot already trades against one no bot trades. The scored markets reach the screen only as the counts on the Opposing Trades line. The pairs show one at a time in the Opposing Trades zone.
 
-Code: `src/gui/market_inspector.py, in MarketInspectorTab._shown_signals`; `src/gui/market_inspector.py, in MarketInspectorTab._fill_signal_rows`; `src/gui/main_tabs/market_inspector_surface.py, in SHOW_ACTIVE_TOOLTIP`
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._render_signals`; `src/gui/main_tabs/market_inspector_surface.py, in scan_counts`
 
 ```python
-def _fill_signal_rows(self, signals: list) -> None:
-    """Take the scored signals; no widget on this tab draws one."""
-    del signals
-    self._render_empty_notes()
+self._scan_counts = _scan_counts(
+    inspector.last_signals, getattr(inspector, "last_tested", [])
+)
+self._fill_pair_rows(list(inspector.last_pairs))
 ```
 
 ### The ATA-SMP control row
@@ -2053,10 +2053,6 @@ REFRESH_WIDTH_PX = 96
 HEADER_WORD_WRAP = True
 ```
 
-The tab can also hand the proposals on display to another screen. It answers nothing when the pane never built or refused the read. It answers a list when the pane answered, so an empty list means the pane holds no proposals. Nothing in the program asks for them.
-
-Code: `src/gui/market_inspector.py, in MarketInspectorTab.current_topology_proposals`; `src/gui/main_tabs/market_inspector_surface.py, in MarketInspectorScreenModel.current_topology_proposals`
-
 ## Dismissal
 
 Dismiss hides a proposal for one day. The Qt build first asks "Suppress this proposal for 24 h?" with Yes and No, and No is the default. The React build hides the proposal at once.
@@ -2312,54 +2308,47 @@ def candidate_push_actions() -> list:
 
 ## ATA-SMP
 
-The eight phases sit outside the screen. Phases one to three and phase eight run in
-`src/trading/ata_spm.py`, and phases four to seven run in
-`src/trading/ata_spm_push.py`. The screen reads what they produce and draws it; it
-computes none of it.
+ATA-SMP finds markets that are turning, keeps the calls the live gates would trade, and writes each call as a post for ten social venues. Eight phases do that work. They run outside the screen, and the screen only draws what they produce.
 
-`src/trading/ata_spm.py` — the phases one press runs
+Code: `src/trading/ata_spm.py, in run`; `src/trading/ata_spm_push.py, in PushBoard`
 
-```python
-def run(
-    sectors: Any,
-    asset_source: Optional[Callable] = None,
-    candle_source: Optional[Callable] = None,
-    engine: Optional[VotingEngine] = None,
-    message_format: Optional[str] = None,
-    clock: Optional[Callable] = None,
-) -> AtaSpmRun:
-    """Phases one, two, three and eight in order, as one ``AtaSpmRun``."""
-```
+The table names the eight phases and what each one produces.
 
-| Phase | Module | What it produces |
-| ----- | ------ | ---------------- |
-| 1 Evaluate | `ata_spm.evaluate` | One scan per sector, per ticked timeframe |
-| 2 Identify | `ata_spm.identify` | The votes carrying a reversal, strongest first |
-| 3 Pull | `ata_spm.pull` | The chart, its bands, and one message per confirming voter |
-| 4 Format | `ata_spm_push.format_post` | One post per push target |
-| 5 Distribute | `ata_spm_push.distribute` | One delivery record per post |
-| 6 Ready to Send | `ata_spm_push.ReadyToSend` | The bucket the operator approves from |
-| 7 Follow-Up | `ata_spm_push.FollowUpWatch` | What the market did after a published call |
-| 8 Timeframes | `ata_spm.agreement_for` | Every timeframe the asset voted on, and their verdict |
+Code: `src/trading/ata_spm.py, in AtaSpmRun`; `src/trading/ata_spm_push.py, in PushBoard.phase_report`
 
-A run answers one readback line naming the sectors scanned, the calls found, the
-charts pulled and the markets the gates refused.
+| Phase | What it produces | Code |
+| ----- | ---------------- | ---- |
+| 1 Evaluate | One scan per sector or market, over the ticked timeframes | `src/trading/ata_spm.py, in evaluate` |
+| 2 Identify | Every vote of a named sector's scan, strongest first | `src/trading/ata_spm.py, in identify` |
+| 3 Pull | The gate verdict, and for a call the gates would trade, the chart, its bands and one message per confirming voter | `src/trading/ata_spm.py, in pull` |
+| 4 Format | One post per push target | `src/trading/ata_spm_push.py, in format_post` |
+| 5 Distribute | One delivery record per post | `src/trading/ata_spm_push.py, in distribute` |
+| 6 Ready to Send | The bucket the operator approves posts from | `src/trading/ata_spm_push.py, in ReadyToSend` |
+| 7 Follow-Up | What the market did after each call that reached the bucket | `src/trading/ata_spm_push.py, in FollowUpWatch` |
+| 8 Timeframes | Every timeframe the asset voted on, and whether they agree | `src/trading/ata_spm.py, in agreement_for` |
 
-`src/trading/ata_spm.py` — the line a finished run leaves
+A finished run leaves one line on the zone. The line names the last phase reached, the sectors and single markets scanned, the calls, the charts drawn and the votes the gates refused.
+
+Code: `src/trading/ata_spm.py, in AtaSpmRun.phase`; `src/trading/ata_spm.py, in PHASE_RUN_FORMAT`
 
 ```python
 PHASE_RUN_FORMAT = (
     "{phase}: {sectors} sector(s), {calls} call(s), {pulls} chart(s), "
     "{refused} refused by the gates"
 )
+PHASE_MARKET_FORMAT = (
+    "{phase}: {markets} market(s), {calls} call(s), {pulls} chart(s), "
+    "{refused} refused by the gates"
+)
+PHASE_BOTH_FORMAT = (
+    "{phase}: {sectors} sector(s), {markets} market(s), {calls} call(s), "
+    "{pulls} chart(s), {refused} refused by the gates"
+)
 ```
 
-Phase eight answers whether the other timeframes agree with the call. It walks
-every vote the same asset produced in the run, names the direction each one read,
-and lists the timeframes that read the opposite. A neutral vote is neither
-agreement nor contradiction.
+Phase eight checks whether the other timeframes agree with a call. It reads every vote the same asset cast in its scan, and the direction of each. It lists the timeframes that voted the other way. A neutral vote neither agrees nor disagrees.
 
-`src/trading/ata_spm.py` — the three verdicts phase eight can write
+Code: `src/trading/ata_spm.py, in agreement_for`; `src/trading/ata_spm.py, in TimeframeAgreement.verdict`
 
 ```python
 AGREEMENT_AGREED_TEXT = "Every timeframe agrees."
@@ -2367,48 +2356,47 @@ AGREEMENT_SINGLE_TEXT = "Only one timeframe voted."
 AGREEMENT_CONTRADICTED_FORMAT = "Contradicted on {labels}."
 ```
 
-Phase eight also caps a scan. Each sector takes only as many timeframes as the
-rounds so far show will fit inside one candle of the shortest timeframe the class
-scans. The rest are recorded as deferred and named on the zone, so a shortened scan
-is visible rather than silent.
+Phase eight also limits the scan of a sector the field names. That scan reads only as many timeframes as fit in one candle of its class's shortest timeframe. The count comes from the time each round has taken so far. The rest are kept as deferred and named on the zone. A scan of one market, a class by volume and Scan All read every timeframe they hold.
+
+Code: `src/trading/ata_spm.py, in evaluate`; `src/trading/ata_spm.py, in timeframes_supported`
+
+```python
+        for at, timeframe in enumerate(served):
+            if len(scan.timeframes) >= timeframes_supported(
+                cost.per_round_s, sector.asset_class
+            ):
+                scan.deferred = tuple(served[at:])
+                break
+```
 
 ### The gate chain over scanned prices
 
-One judgement decides whether a market is charted and posted, and it is the live
-trade gate chain. If the chain says Acervator would take the trade, the chart is
-drawn and the post joins the approval bucket. If it does not, no chart is drawn and
-nothing reaches the bucket.
+One judgement decides whether a market gets a chart and a post, and that judgement is the live trade gate chain. If the chain says Acervator would take the trade, the chart is drawn and the post joins the approval bucket. If it does not, no chart is drawn and nothing reaches the bucket.
 
-Both chains the bots build are evaluated, unchanged, against contexts filled from
-one market's candles and its voting summary. Each chain gets its own context, read
-on its own side of the Target Delta: the scrum chain reads a surplus and the fold
-chain reads a deficit, which is the side the stood-down delta gate assumes.
-Nothing on the live path changes: the bots build the only two contexts inside
-their own tick, and this is a third caller.
+Code: `src/trading/ata_gate_scan.py, in GateScan.would_fire`; `src/trading/ata_spm.py, in pull`
 
-`src/trading/ata_gate_scan.py, in scan_gates` — both live chains, over scanned
-prices
+The scan runs both chains the bots build, unchanged. Each chain gets its own set of inputs, filled from one market's candles and its vote. The scrum chain reads the market as if the bot held a surplus, and the fold chain as if it held a shortfall. The bots' own trading is untouched; the scan is one more reader of the same two chains.
+
+Code: `src/trading/ata_gate_scan.py, in scan_gates`; `src/trading/ata_gate_scan.py, in build_context`
 
 ```python
-for side, chain in (
-    (SIDE_SCRUM, build_scrumming_scrum_chain()),
-    (SIDE_FOLD, build_scrumming_fold_chain()),
-):
-    context = build_context(
-        symbol, timeframe, held, summary, band, rows, settings_held, side
-    )
-    readings.extend(read_chain(chain, context))
+    for side, chain in (
+        (SIDE_SCRUM, build_scrumming_scrum_chain()),
+        (SIDE_FOLD, build_scrumming_fold_chain()),
+    ):
+        context = build_context(
+            symbol, timeframe, held, summary, band, rows, settings_held, side
+        )
+        readings.extend(read_chain(chain, context))
 ```
 
-Twenty-six gates run across the two chains, fifteen on the scrum side and eleven on
-the fold side. Twenty-one decide from price and settings alone. Five need a
-position the scan does not hold, and the scan never invents one. Three of the five
-stand down by name, and two publish a distance instead of a verdict.
+The two chains hold 30 gates, 16 on the scrum side and 14 on the fold side. 25 of them decide from price and settings alone. The other five need a held position, and a scan holds none and never makes one up. Three of the five do not run, and each says so by name. The other two give a distance instead of a verdict.
 
-`src/trading/ata_gate_scan.py, in POSITION_BOUND_GATES` — the five, split by what a
-scan can honestly say
+Code: `src/trading/gate_chain.py, in build_scrumming_scrum_chain`; `src/trading/gate_chain.py, in build_scrumming_fold_chain`; `src/trading/ata_gate_scan.py, in POSITION_BOUND_GATES`
 
 ```python
+#: The three gates a scan stands down; no hypothetical stands in for a
+#: holding without inventing one.
 NOT_APPLICABLE_GATES = (
     "delta_positive",
     "interval",
@@ -2422,11 +2410,9 @@ HYPOTHETICAL_GATES = ("hysteresis_scrum", "hysteresis_fold")
 POSITION_BOUND_GATES = NOT_APPLICABLE_GATES + HYPOTHETICAL_GATES
 ```
 
-The three stood-down gates appear in the expansion by name, marked as not run,
-each with the reason. A post must never imply a gate latched when no gate ran.
+The three gates that do not run appear in the gate list by name, marked as not run, each with its reason. A post never suggests a gate passed when no gate ran.
 
-`src/trading/ata_gate_scan.py, in NOT_APPLICABLE_REASONS` — the reason each
-stood-down gate publishes
+Code: `src/trading/ata_gate_scan.py, in NOT_APPLICABLE_REASONS`; `src/trading/ata_gate_scan.py, in read_chain`
 
 ```python
 NOT_APPLICABLE_REASONS = {
@@ -2436,12 +2422,9 @@ NOT_APPLICABLE_REASONS = {
 }
 ```
 
-The two hysteresis gates run against a hypothetical entry at the scanned price and
-publish the price a reversal would have to reach, with no verdict attached. At the
-instant of the scan the pivot equals the price, so both sides would refuse; the
-number is the reading, and the refusal is not.
+The two hysteresis gates read an entry at the scanned price. Each gives the price a reversal would have to reach, and no verdict. At the moment of the scan the entry price is the market price, so both gates would refuse. The distance is the reading, and the refusal does not count toward the verdict.
 
-`src/trading/ata_gate_scan.py` — what a hypothetical row prints
+Code: `src/trading/ata_gate_scan.py, in hypothetical_reading`; `src/trading/ata_gate_scan.py, in GateScan.side_fires`
 
 ```python
 HYPOTHETICAL_FORMAT = (
@@ -2450,13 +2433,9 @@ HYPOTHETICAL_FORMAT = (
 )
 ```
 
-Opposing Trade Distance is one sum: the bot's scrumming interval percentage plus
-its trading fee percentage, clamped between 0 and 50. The sum keeps a floor of two
-fees: where the interval sits under the fee, the distance is two fees. It is one
-function over settings, and a scan calls the function a bot calls.
+That distance is the Opposing Trade Distance. It is the scrumming interval percentage plus the trading fee percentage, held between 0 and 50. It never drops under two fees: when the interval is smaller than the fee, the distance is two fees. A bot also adds a band extension. A scan calls the same function a bot calls.
 
-`src/trading/otd_math.py, in minimum_opposing_trade_distance_pct` — the whole
-formula
+Code: `src/trading/otd_math.py, in minimum_opposing_trade_distance_pct`
 
 ```python
     interval, fee, extension = terms
@@ -2465,104 +2444,100 @@ formula
     return clamped_otd_pct(interval + fee + extension)
 ```
 
-A scan holds no fills and no band, so no venue fee raises the fee it reads from
-its settings and no band extension enters the sum.
+A scan holds no fills and no band. No exchange fee raises the fee it reads, and no band extension joins the sum. The interval and the fee come from the settings a new bot starts with, because a scan reads no bot.
 
-`src/trading/ata_gate_scan.py` — `build_context`
+Code: `src/trading/ata_gate_scan.py, in scan_settings`; `src/trading/ata_gate_scan.py, in hypothetical_reading`
 
 ```python
-held = settings if settings is not None else scan_settings(symbol)
-distance_held = distance_settings(held)
+def scan_settings(symbol: Any) -> BotConfig:
+    """The ``BotConfig`` one scanned market is gated with.
+
+    ``SCAN_EXCHANGE`` names the scan, and every threshold is the
+    ``BotConfig`` default.
+    """
 ```
 
-Landing Strip is the second reading. The band-proximity detector reads whether
-price has sat against a Bollinger band for a run of candles, and it answers a side.
-An upper strip is a sell reversal and a lower strip is a buy reversal. The side is
-published beside the distance.
+Landing Strip is the second reading. The band detector checks whether price has sat against a Bollinger band for a run of candles, and on which side. An upper strip points to a sell reversal and a lower strip to a buy reversal. The gate list shows the side next to the distance.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the line carrying both readings
+Code: `src/gui/main_tabs/market_inspector_surface.py, in GATE_DISTANCE_FORMAT`; `src/trading/ata_spm.py, in proximity_of`
 
 ```python
 GATE_DISTANCE_FORMAT = "opposing trade distance {pct:.2f}% · landing strip {strip}"
 ```
 
-The zone, the ramp and the in-zone timing come from the bot's own functions, at
-the bot's own settings. BB Tolerance is the one test of "at the band", and no
-scan reads Detect Threshold, Fire Threshold or BB Midline Gate. A scan holds no
-position, so it reads no cartridge and no phantom lock, and the midline gates
-pass.
+The band zone, the ramp and the timing in the zone come from the bot's own functions, at the settings a new bot starts with. BB Tolerance is the one test of being at the band. A scan holds no position, so it reads no cartridge and no phantom lock, and the midline gates pass.
 
-`src/trading/ata_gate_scan.py, in side_zone`
+Code: `src/trading/ata_gate_scan.py, in side_zone`; `src/trading/ata_gate_scan.py, in build_context`
 
 ```python
-return zone, zone_ramp_mode(zone.upper or zone.lower, bool(cartridge_reached))
+    return zone, zone_ramp_mode(zone.upper or zone.lower, bool(cartridge_reached))
 ```
 
-The scan's TA confidence floor takes the favours a bot's floor takes and no strip
-favour. No band reaches the vote, so a strip sets no side of the scan's vote.
+The scan's TA confidence floor takes the same favours a bot's floor takes, and no strip favour. No band reaches the vote, so a strip does not pick a side of the scan's vote.
 
-`src/trading/ata_gate_scan.py, in build_context`
+Code: `src/trading/ata_gate_scan.py, in confidence_floor`; `src/trading/ata_gate_scan.py, in build_context`
 
 ```python
-is_bullish, is_bearish = vote_sides(
-    direction, confidence, floor, None, getattr(summary, "signals", None) or []
-)
+    is_bullish, is_bearish = vote_sides(
+        direction, confidence, floor, None, getattr(summary, "signals", None) or []
+    )
 ```
 
-A chart with too few candles produces no gate scan at all. The floor is 30
-candles, `MIN_CANDLES_FOR_TA` in `src/trading/ta_engine.py`, and the line says so
-rather than reporting an empty result as a clean one.
+A chart with fewer than 30 candles gets no gate scan at all. The gate list then says so, so an empty scan never reads as a clean one.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the two lines the expansion heads
+Code: `src/trading/ata_gate_scan.py, in scan_gates`; `src/trading/ta_engine.py, in MIN_CANDLES_FOR_TA`; `src/gui/main_tabs/market_inspector_surface.py, in NO_GATE_TEXT`
 
 ```python
-NO_GATE_TEXT = "No gate ran. The chart carried too few candles."
 GATE_COUNT_FORMAT = (
     "{ran} of {total} gate(s) ran · {latched} latched · {blocked} blocked "
     "· {stood_down} did not run"
 )
+GATE_DISTANCE_FORMAT = "opposing trade distance {pct:.2f}% · landing strip {strip}"
+NO_GATE_TEXT = "No gate ran. The chart carried too few candles."
 ```
 
-A refused market stays on the record. Its gate scan is kept, so a reader sees
-that the scan judged the market, which gates blocked it and why.
+A refused market stays on the record. The run keeps its gate list, so a reader sees that the market was judged, which gates blocked it and why.
 
-`src/trading/ata_spm.py` — what is drawn and when
+Code: `src/trading/ata_spm.py, in run`; `src/trading/ata_spm.py, in AtaSpmRun`
 
 ```python
-    image = (
-        render_pull_image(vote, candles, max_supporting_indicators, messages)
-        if gates.would_fire
-        else ChartImage()
-    )
+        if held.gates.would_fire:
+            found.calls.append(vote)
+            found.pulls.append(held)
+        else:
+            found.refused.append(held.gates)
 ```
 
 ### What a scan shows of your circuit breakers
 
-The scan reads both breaker thresholds and the soft cooldown off the settings it
-is handed, through the one declaration the trading engine reads, and closes its
-readings with a row named `circuit_breaker_hard`. The row carries no side, so no
-chain verdict reads it.
+The scan reads the soft trip, the hard trip and the soft cooldown through the same function the trading engine reads them with. It adds a last row for the hard breaker to the gate list. That row belongs to neither chain, so no chain verdict reads it.
 
-`src/trading/ata_gate_scan.py` — the reading that row carries
+Code: `src/trading/ata_gate_scan.py, in hard_breaker_row`; `src/trading/ata_gate_scan.py, in breaker_reading`
 
 ```python
+HARD_BREAKER_GATE = "circuit_breaker_hard"
 HARD_BREAKER_FORMAT = (
     "single-candle move {move:.2f}% against your hard {hard:.2f}% "
     "and soft {soft:.2f}% (cooldown {cooldown} candles, soft side {side})"
 )
 ```
 
-No store in the tree holds a breaker figure for a scan, so a scan started from
-this tab reads the declared 25.0 % and 35.0 % until a caller hands it a record
-carrying yours.
+A scan from this tab gates with the settings a new bot starts with. So it reads a soft trip of 25%, a hard trip of 35% and a cooldown of 3 candles. A caller that hands the scan a bot's own settings gets that bot's figures.
+
+Code: `src/trading/container/config.py, in BotConfig`; `src/trading/ata_gate_scan.py, in scan_gates`
+
+```python
+    # Trip % is (high - low) / open x 100; the soft trip re-opens after the cooldown.
+    circuit_breaker_soft_pct: float = 25.0
+    circuit_breaker_hard_pct: float = 35.0
+    circuit_breaker_cooldown_candles: int = 3
+```
 
 ### The voting panel a called asset carries
 
-ATA-SMP carries its own Indicator Voting Panel. It is a clone of the live one,
-drawn inside an open entry, and it reads only the markets ATA-SMP scanned. No live
-bot's market reaches it, and it reaches no live bot.
+ATA-SMP draws its own Indicator Voting Panel inside an open entry. It is a copy of the live panel. It shows only the timeframes ATA-SMP read for that asset. No live bot's market reaches it, and it reaches no live bot.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the panel and what feeds it
+Code: `src/gui/main_tabs/market_inspector_surface.py, in voting_panel`; `src/gui/main_tabs/market_inspector_surface.py, in panel_grid`
 
 ```python
 def voting_panel(pull: Any) -> Optional[dict]:
@@ -2575,172 +2550,190 @@ def voting_panel(pull: Any) -> Optional[dict]:
 
 ### The settings page
 
-The Settings button swaps the zone for a page of buttons that takes the whole left
-column, so nothing is squeezed into a strip and no scroll bar appears. That page is
-Level 1. A press on a venue button opens that venue's own sign-in page, which is
-Level 1A.
+The Settings button swaps the three zones for one page of buttons, called Level 1. The page takes the whole left column. A press on a venue button opens that venue's sign-in page, called Level 1A.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the two pages the zone shows
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._on_settings_pressed`; `src/gui/main_tabs/market_inspector_surface.py, in LEVEL_ONE`
 
 ```python
+#: The two pages the ATA-SPM zone shows in place of its stepper. Level 1 is
+#: the accounts, categories and settings; Level 1A is one venue's sign-in.
 LEVEL_ONE = "level-1"
 LEVEL_ONE_A = "level-1a"
-```
 
-Level 1 carries three groups and a Back button. SM Accounts holds one button per
-push target. Asset Category holds one button per asset class, and the pressed one
-is the class a scan uses. Settings holds the six values a phase reads.
-
-`src/gui/main_tabs/market_inspector_surface.py` — the three group names
-
-```python
 SM_ACCOUNTS_TITLE = "SM Accounts"
 ASSET_CATEGORY_TITLE = "Asset Category"
 ATA_SETTINGS_TITLE = "Settings"
 ```
 
-| Setting | Which phase reads it | Starts at |
-| ------- | -------------------- | --------- |
-| Max posts per hour | The send ceiling | unset, and an unset ceiling releases nothing |
-| Max supporting indicators | Phase four, capping the evidence lines and the chart overlays | unset, and every confirming voter is drawn |
-| Confirmation share % | Phase seven, sizing the target a call must reach | 0, and a call reads open |
-| Standardised message text | Phase three, wording each indicator message | the standard wording |
-| Hits per scan | The walk's stop target | 3 |
-| Confirmation read candles | Phase seven, spacing each read after the first | 3 |
+Level 1 holds three groups and a Back button. SM Accounts holds one button per push target. Asset Category holds one button per asset class, and the pressed one is the class a scan uses. Settings holds the six values the phases read. Back returns to the three zones.
 
-A held venue credential, the asset class a scan uses and a ticked timeframe are one
-state, painted in the theme's primary colour under its on-primary text in both
-builds.
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._build_accounts_page`; `src/gui/main_tabs/market_inspector_surface.py, in category_rows`
 
-`src/gui/main_tabs/market_inspector_surface.py` — the setting keys and the rows they draw
+The table lists the six settings.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in SETTING_ROWS`; `src/trading/ata_spm_push.py, in AtaSpmSettings`
+
+| Setting | What it does | Starts at | Code |
+| ------- | ------------ | --------- | ---- |
+| Max posts per hour | The most posts the API route sends in one hour | 0, which is unset, so the API route sends nothing | `src/trading/ata_spm_push.py, in SendRate.allows` |
+| Max supporting indicators | How many indicator lines a post carries, and how many overlays its chart draws | 0, which draws every confirming voter | `src/trading/ata_spm_push.py, in _message_lines` |
+| Confirmation share % | How far price must move toward the Bollinger midline to confirm a call | 0, so no call confirms and each read stays open | `src/trading/ata_spm_push.py, in confirmation_target` |
+| Standardised message text | The wording of each indicator message | the standard wording | `src/trading/ata_spm.py, in indicator_message` |
+| Hits per scan | The hits an empty-field Scan Now stops at | 3 | `src/trading/ata_spm.py, in hits_target` |
+| Confirmation read candles | The closed candles each read after the first waits | 3 | `src/trading/ata_spm_push.py, in read_candles` |
+
+Both builds draw the settings rows from one list.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in SETTING_ROWS`; `src/gui/main_tabs/market_inspector_surface.py, in setting_rows`
 
 ```python
+#: Every ATA-SPM setting a phase reads, with the wording its row carries.
+SETTING_MAX_POSTS = "max_posts_per_hour"
+SETTING_MAX_INDICATORS = "max_supporting_indicators"
 SETTING_CONFIRMATION_SHARE = "confirmation_share_pct"
 SETTING_CONFIRMATION_CANDLES = "confirmation_candles"
-SETTING_ROWS: tuple[tuple[str, str], ...] = (...)
-COUNT_SETTINGS = (SETTING_HITS_PER_SCAN, SETTING_CONFIRMATION_CANDLES)
-
-def setting_rows(settings: Any) -> list:
-def set_setting(settings: Any, key: Any, typed: Any) -> None:
+SETTING_MESSAGE_FORMAT = "message_format"
+SETTING_HITS_PER_SCAN = "hits_per_scan"
+SETTING_ROWS = (
+    (SETTING_MAX_POSTS, "Max posts per hour"),
+    (SETTING_MAX_INDICATORS, "Max supporting indicators"),
+    (SETTING_CONFIRMATION_SHARE, "Confirmation share %"),
+    (SETTING_CONFIRMATION_CANDLES, "Confirmation read candles"),
+    (SETTING_MESSAGE_FORMAT, "Standardised message text"),
+    (SETTING_HITS_PER_SCAN, "Hits per scan"),
+)
 ```
 
-`SETTING_ROWS` names each row and `COUNT_SETTINGS` says which take a whole number, so
-both hosts draw the page and write a value with no host code of their own. A count
-read as text, or under one, takes its own default.
+A second list names the five settings that take a whole number. In those boxes, text that is not a whole number changes nothing. Hits per scan and Confirmation read candles go back to 3 when set under one. A share under zero reads as zero.
 
-`src/trading/ata_spm_push.py` — the count read safely, and what persists
+Code: `src/gui/main_tabs/market_inspector_surface.py, in COUNT_SETTINGS`; `src/trading/ata_spm_push.py, in read_candles`; `src/trading/ata_spm_push.py, in share_percent`
 
 ```python
-def read_candles(asked: Any) -> int:
-    """``asked`` as a whole number, or ``DEFAULT_CONFIRMATION_CANDLES`` below one."""
-
-PERSISTED_SETTINGS = ("hits_per_scan", "confirmation_share_pct", "confirmation_candles")
+COUNT_SETTINGS = (
+    SETTING_MAX_POSTS,
+    SETTING_MAX_INDICATORS,
+    SETTING_CONFIRMATION_SHARE,
+    SETTING_CONFIRMATION_CANDLES,
+    SETTING_HITS_PER_SCAN,
+)
 ```
 
-Three settings persist. Hits per scan, the confirmation share and the confirmation
-read candles are written on every change and read back when the page is built. The
-other three live for the life of the process.
+The React build writes a value through the screen model, and the Qt build through its own handler. Both apply the same rule.
 
-`src/trading/ata_spm_push.py` — where the persisted settings sit
+Code: `src/gui/main_tabs/market_inspector_surface.py, in MarketInspectorScreenModel.set_setting`; `src/gui/market_inspector.py, in MarketInspectorTab._on_setting_changed`
 
 ```python
-def settings_path() -> Path:
-    """``Path.home() / STATE_DIR_NAME / ATA_SPM_SETTINGS_NAME``."""
+        name = str(key)
+        if name not in dict(SETTING_ROWS):
+            return None
+        if name in COUNT_SETTINGS:
+            try:
+                setattr(self.push.settings, name, int(str(value).strip() or 0))
+            except ValueError:
+                return getattr(self.push.settings, name)
+        else:
+            setattr(self.push.settings, name, str(value))
 ```
 
-A typed message format may carry four keys in braces. A format naming any other
-key, or one the formatter cannot parse, does not stop the scan: the standard
-wording is written and one warning names the key.
+Three settings are kept between runs: Hits per scan, Confirmation share % and Confirmation read candles. Each change writes them to a settings file, and the page reads them back when it is built. The other three last only while the program runs.
 
-`src/trading/ata_spm.py` — the keys a message format may carry
+Code: `src/trading/ata_spm_push.py, in PERSISTED_SETTINGS`; `src/trading/ata_spm_push.py, in AtaSpmSettings.save`; `src/trading/ata_spm_push.py, in settings_path`
 
 ```python
+#: ``AtaSpmSettings`` writes ``PERSISTED_SETTINGS`` to this file, a sibling
+#: of the fleet state under the same directory, and reads it back on build.
+STATE_DIR_NAME = ".acervator"
+ATA_SPM_SETTINGS_NAME = "ata_spm_settings.json"
+PERSISTED_SETTINGS = (
+    "hits_per_scan",
+    "confirmation_share_pct",
+    "confirmation_candles",
+)
+```
+
+A typed message text may carry four names in braces: label, reading, direction and confidence. A text with any other name, or one that cannot be read, does not stop the scan. The standard wording is written instead, and a warning names the fault and the four allowed names.
+
+Code: `src/trading/ata_spm.py, in indicator_message`; `src/trading/ata_spm.py, in MESSAGE_FORMAT_KEYS`
+
+```python
+#: The only names a ``message_format`` may carry in braces.
 MESSAGE_FORMAT_KEYS = ("label", "reading", "direction", "confidence")
 MESSAGE_FORMAT_REFUSED_LOG = (
     "ATA-SPM message format refused, %s; the standard wording is used. Keys: %s"
 )
 ```
 
+A venue whose credential is held, the asset class a scan uses and a ticked timeframe share one pressed look. Both builds paint it in the design system's primary colour, with its on-primary text colour.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in CHECKED_BUTTON_STYLE`
+
+```python
+#: The pressed look every checkable button on this screen draws: a venue whose
+#: credential is held, the asset class a scan uses, and a ticked timeframe.
+#: The page paints the same two tokens through its ``data-scan-state`` rule,
+#: so neither side leaves the state to the platform's own default.
+CHECKED_BUTTON_STYLE = (
+    f"QPushButton:checked{{background:{ds.PRIMARY};color:{ds.ON_PRIMARY};"
+    f"border:1px solid {ds.PRIMARY};}}"
+)
+```
+
 ### The push targets
 
-Ten targets ship. Adding one is adding a row: no phase names a target, and every
-screen and folder writer reads the rows, so a new row needs no screen edit. Signal
-publishes no way for a program to post into a group and is not a row.
+Ten push targets ship. Each is one row in a list, and the phases, the screens and the folder writer read the rows. Adding a target is adding a row. Two tables keyed by name add the extra routes: the compose addresses for X and WhatsApp, and the API senders for Discord and Telegram.
 
-| Target | Body ceiling | Title ceiling | Counted in | Image |
-| ------ | ------------ | ------------- | ---------- | ----- |
-| X | 280 | none | Weighted characters | 1200 by 675 |
-| Instagram | 2200 | none | Characters | 1080 by 1350 |
-| LinkedIn | 3000 | none | Characters | 1200 by 627 |
-| TikTok | 4000 | 90 | UTF-16 runes | 1080 by 1920 |
-| Facebook | none published | none | Characters | 1200 by 630 |
-| Threads | 500 | none | UTF-8 with emoji | 1080 by 1350 |
-| Reddit | 40000 | 300 | Characters | 1200 by 628 |
-| Discord | 2000 | none | Characters | 1200 by 675 |
-| Telegram | 1024 | none | Characters | 1280 by 720 |
-| WhatsApp | 65536 | none | Characters | 1200 by 675 |
+Code: `src/trading/ata_spm_push.py, in PUSH_TARGETS`; `src/trading/ata_venue_folders.py, in INTENT_FORMATS`; `src/trading/ata_spm_send.py, in SEND_ROUTES`
 
-Every number came off the platform's own documentation. Where a platform
-publishes no number, the row records that rather than carrying a guess, and phase
-four applies no ceiling to it. TikTok's title is empty because the header alone is
-over 90.
+Signal is not a target, because it offers no way for a program to post into a group. Two other platforms are not targets either, because a chart picture has no way in. One takes ideas only through its own website, and the other's upload takes video only.
 
-`src/trading/ata_spm_push.py, in NO_LIMIT_PUBLISHED` — the ceiling a row with no
-published number carries
+Code: `src/trading/ata_spm_push.py, in PUSH_TARGETS`
+
+The table gives each target's ceilings, how it counts text, and its picture size.
+
+Code: `src/trading/ata_spm_push.py, in PushTarget`
+
+| Target | Body ceiling | Title ceiling | Counted in | Image | Code |
+| ------ | ------------ | ------------- | ---------- | ----- | ---- |
+| X | 280 | none | Weighted characters | 1200 by 675 | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Instagram | 2200 | none | Characters | 1080 by 1350 | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| LinkedIn | 3000 | none | Characters | 1200 by 627 | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| TikTok | 4000 | 90 | UTF-16 runes | 1080 by 1920 | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Facebook | none published | none | Characters | 1200 by 630 | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Threads | 500 | none | UTF-8 with emoji | 1080 by 1350 | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Reddit | 40000 | 300 | Characters | 1200 by 628 | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Discord | 2000 | none | Characters | 1200 by 675 | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Telegram | 1024 | none | Characters | 1280 by 720 | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| WhatsApp | 65536 | none | Characters | 1200 by 675 | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+
+The numbers come from each platform's own documentation. Where a platform publishes no number, the row says so, and phase four applies no ceiling. TikTok's title stays empty, because the header alone is longer than 90.
+
+Code: `src/trading/ata_spm_push.py, in NO_LIMIT_PUBLISHED`; `src/trading/ata_spm_push.py, in FormattedPost.title`
 
 ```python
 #: A target whose platform publishes no text ceiling. No number is guessed.
 NO_LIMIT_PUBLISHED = 0
 ```
 
-Two other platforms are not rows, for one reason: a rendered chart has no route
-in. One publishes an idea through its website and states that it has no API for
-it. The other's upload endpoint accepts video only.
+One row holds everything about a target. The X row shows the shape: its picture size, the sections it carries, its ceiling, how it counts and its own header.
 
-One row describes one target, and one tuple of rows is every screen's source.
-
-`src/trading/ata_spm_push.py` — the row, and the names every screen reads
+Code: `src/trading/ata_spm_push.py, in PUSH_TARGETS`; `src/trading/ata_spm_push.py, in target_header`
 
 ```python
-@dataclass(frozen=True)
-class PushTarget:
-    """One push target: its sections, its ceilings, its header and its image size."""
-
-PUSH_TARGETS: tuple[PushTarget, ...] = (...)
-TARGET_NAMES = tuple(one.name for one in PUSH_TARGETS)
-SECTION_CALL = "call"
-SECTION_INDICATORS = "indicators"
-COUNT_WEIGHTED = "weighted"
-```
-
-`src/trading/ata_spm_push.py` — the header one row takes, and the row that names its own
-
-```python
-TARGET_X = "X"
-TARGET_WHATSAPP = "WhatsApp"
-
-PushTarget(
-    TARGET_X,
-    (SECTION_CALL, SECTION_INDICATORS),
-    body_limit=280,
-    count_unit=COUNT_WEIGHTED,
-    header=X_HEADER,
-    image_width_px=1200,
-    image_height_px=675,
-)
-
-def target_header(target: Any) -> str:
-    """The row's own header, ``FIXED_HEADER`` where the row names none."""
+    PushTarget(
+        TARGET_X,
+        image_width_px=1200,
+        image_height_px=675,
+        sections=(SECTION_CALL, SECTION_INDICATORS),
+        body_limit=280,
+        count_unit=COUNT_WEIGHTED,
+        header=X_HEADER,
 ```
 
 ### The post text
 
-One routine writes every piece of post text. It puts the header on top, the
-evidence under it, and the organisation address at the bottom. No caller supplies
-the address and no caller can remove it. The body, the caption, the thread root and
-the title all carry it, on every target.
+One routine writes every piece of post text. It puts the header on top, the evidence under it and the organisation address at the bottom. No caller supplies the address, and none can remove it. The body, the caption, the thread starter and the title all carry it, on every target.
 
-`src/trading/ata_spm_push.py` — the post, written once
+Code: `src/trading/ata_spm_push.py, in compose`; `src/trading/ata_spm_push.py, in FormattedPost.artefacts`
 
 ```python
 def compose(lines: Any, header: Any = FIXED_HEADER) -> str:
@@ -2749,58 +2742,79 @@ def compose(lines: Any, header: Any = FIXED_HEADER) -> str:
     ``fit_to_target`` drops ``lines`` to reach a ceiling and reaches neither
     ``header`` nor ``ORGANIZATION_URL``.
     """
+    return POST_LINE_SEPARATOR.join((str(header),) + tuple(lines) + (ORGANIZATION_URL,))
 ```
 
-The header is a field on the venue's row, and every row takes the fixed header
-unless it names its own. Nine rows take it and the X row names a short header. A
-venue is changed by editing its row; nothing branches on a venue's name.
+The header is a field on the venue's row. Every row takes the fixed header unless it names its own. Nine rows take it, and the X row names a short one.
 
-`src/trading/ata_spm_push.py` — the two headers and the address
+Code: `src/trading/ata_spm_push.py, in target_header`; `src/trading/ata_spm_push.py, in X_HEADER`
 
 ```python
+#: The header a ``PushTarget`` row carries unless the row names its own.
 FIXED_HEADER = (
     "This is not investment advice. It is a demonstration of Ekthelius's "
     "proprietary TA engine housed in the Acervator governance execution "
     "platform."
 )
+
+#: The header ``TARGET_X``'s row carries in place of ``FIXED_HEADER``.
 X_HEADER = "Not investment advice. Acervator TA engine demonstration."
+
+#: Ships under the lines on every artefact ``compose`` writes. ``fit_to_target``
+#: drops evidence lines to reach a ceiling and never this.
 ORGANIZATION_URL = "https://github.com/Acervator-LLC"
 ```
 
-The fixed header measures 144 in every unit, because it is plain ASCII. On X, with
-the call line, the address at 23 weighted characters and two separators, the floor
-is 122 of 280, leaving 158 for evidence. The short header measures 57 weighted
-units and keeps three facts: that it is not investment advice, that it is
-Acervator, and that it is a TA engine demonstration. The words are the operator's
-to change; the three facts are not.
+The fixed header is 144 characters of plain text, so every counting unit measures it at 144. The short header measures 57 on X. It keeps three facts: it is not investment advice, it is Acervator, and it is a TA engine demonstration. The operator may change the words; the three facts stay. X counts every web address as 23. So on X, the short header, the address and two line breaks take 82 of the 280 before the call line.
 
-Phase four holds each body under its target's ceiling. It drops evidence lines,
-longest first, and never the header or the address. A line drops whole, so no price
-or band value is cut mid-digit, and the post says how many sentences it leaves out.
-
-`src/trading/ata_spm_push.py` — what the fitter drops, and what it will not
+Code: `src/trading/ata_spm_push.py, in weighted_length`; `src/trading/ata_spm_push.py, in measure_text`
 
 ```python
-def fit_to_target(ranked: Any, target: Any) -> tuple:
+#: X wraps every URL with t.co and counts 23 whatever the real length.
+X_URL_COST = 23
 ```
 
-Where a venue holds a title, the title stands on the first line, then a blank line,
-then the body.
+Phase four keeps each body under its target's ceiling. It keeps the first call line, the header and the address. It drops the indicator lines first, longest first, then the other evidence lines. A line drops whole, so no price or band value is cut in half. A last line says how many lines were left out.
+
+Code: `src/trading/ata_spm_push.py, in fit_to_target`; `src/trading/ata_spm_push.py, in post_groups`; `src/trading/ata_spm_push.py, in ABBREVIATED_FORMAT`
+
+```python
+def post_groups(written: Any) -> list:
+    """Each ``(section, line)`` pair of a phase four post as a ``ranked_lines`` group.
+
+    The first ``SECTION_CALL`` line takes ``KEEP_LINE`` and ``SECTION_INDICATORS``
+    takes ``DROP_FIRST``.
+    """
+    grouped: list = []
+    call_kept = False
+    for name, line in written:
+        if name == SECTION_CALL and not call_kept:
+            call_kept = True
+            grouped.append((KEEP_LINE, line))
+            continue
+        grouped.append((DROP_FIRST if name == SECTION_INDICATORS else DROP_LAST, line))
+    return grouped
+```
+
+In the venue folder's text file, a target that holds a title puts the title first, then a blank line, then the body.
+
+Code: `src/trading/ata_venue_folders.py, in post_text`
+
+```python
+def post_text(post: Any) -> str:
+    """The text one folder carries: ``post.title`` over ``post.body`` where the target holds a title."""
+    title = str(getattr(post, "title", "") or "")
+    body = str(getattr(post, "body", "") or "")
+    return TITLE_SEPARATOR.join((title, body)) if title else body
+```
 
 ### The chart a post carries
 
-The picture is drawn by the Charts tab's own renderer. Posts use no second drawing
-engine, because two engines drift apart and only one of them is the screen the
-operator watches. The renderer's drawing state and paint routine sit in
-a plain object. The Charts tab's chart is that object with a window around it, and
-a post image is that object with a picture file around it.
+The picture is drawn by the Charts tab's own chart, and posts use no second drawing engine. Two engines would drift apart, and only one of them is the screen the operator watches. The chart's drawing state and its paint routine sit in one object. The Charts tab puts a window around it, and a post puts a picture file around it.
 
-`src/gui/native_chart.py` — one paint routine, two places to send it
+Code: `src/gui/native_chart.py, in ChartPainter`; `src/gui/native_chart.py, in CandlestickChart`; `src/gui/native_chart.py, in render_chart_png`
 
 ```python
-class ChartPainter:
-    """The chart's drawing state and its paint routine, with no window around it."""
-
         def paint_to(self, p: QPainter, w: int, h: int) -> None:
             """Draw the whole chart onto ``p`` over a ``w`` by ``h`` area.
 
@@ -2809,36 +2823,28 @@ class ChartPainter:
             """
 ```
 
-The paint routine sits apart from the window because of where a scan runs. Scan
-Now hands the work to a background worker so the screen keeps drawing, and the
-drawing toolkit builds no window on a background worker: there it kills the
-program rather than raise an error a caller can catch. A picture file has no such
-rule, so the post image is drawn straight onto the file and no window is made.
+The paint routine sits apart from the window because of where a scan runs. Scan Now hands its work to a background thread, so the screen keeps drawing. The drawing toolkit builds no window on a background thread; trying ends the program. A picture file has no such limit, so the post picture is drawn straight onto the file and no window is made.
 
-`src/gui/market_inspector.py` — the worker the scan runs on
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._on_scan_now`; `src/gui/native_chart.py, in paint_image`
 
 ```python
             self._scan_thread = threading.Thread(
-                target=self._compute_scan,
-                args=(settings.message_format, settings.max_supporting_indicators),
+                target=pressed.run,
+                args=(
+                    self._compute_scan,
+                    settings.message_format,
+                    settings.max_supporting_indicators,
+                    settings.hits_per_scan,
+                    at,
+                ),
                 name=ATA_SCAN_THREAD_NAME,
                 daemon=True,
             )
 ```
 
-The indicators on the picture are the ones that voted for the call, not the ones
-the Charts tab happens to have switched on. Each overlay in the chart's registry
-names the voter it draws, so the picture is chosen by the vote. All twelve voters
-carry an overlay, and the header line names any voter the cap cut.
+The overlays on the picture are the voters that confirmed the call, not the overlays the Charts tab has switched on. Each overlay in the chart's list names the voter it draws. All twelve voters have an overlay. The header names any voter the picture did not draw.
 
-`src/gui/native_chart.py` — the overlays one vote draws
-
-```python
-def overlays_for_voters(voters: Any, max_overlays: int = NO_OVERLAY_CAP) -> tuple:
-    """The overlay keys drawing ``voters``, and the voters no overlay draws."""
-```
-
-`src/gui/native_chart.py` — the overlay names its voter
+Code: `src/gui/native_chart.py, in CHART_OVERLAYS`; `src/gui/native_chart.py, in render_chart_png`; `src/trading/ata_spm.py, in confirming_signals`
 
 ```python
     ChartOverlay(
@@ -2848,25 +2854,14 @@ def overlays_for_voters(voters: Any, max_overlays: int = NO_OVERLAY_CAP) -> tupl
         pane=PRICE_PANE,
         occludes=False,
         draw="_draw_bollinger",
-        tooltip="Bollinger Bands (20, 2σ) with cloud fill",
+        tooltip=INDICATOR_TOOLTIPS["bb"],
         voter="bollinger_bands",
     ),
 ```
 
-**Max supporting indicators** decides how many are drawn. One setting caps both
-the confirming sentences a post carries and the overlays its chart draws, and an
-unset value caps nothing.
+Max supporting indicators sets how many are drawn. One setting limits both the indicator lines in a post and the overlays on its chart. When the limit cuts overlays, the ones first in the chart's list stay. A setting of 0 draws them all.
 
-`src/trading/ata_spm.py` — the unset cap, and the voters one call confirmed
-
-```python
-NO_INDICATOR_CAP = 0
-
-def confirming_signals(vote: Any) -> list:
-def timeframe_label(timeframe: Any) -> str:
-```
-
-`src/gui/native_chart.py` — what reached the picture and what did not
+Code: `src/gui/native_chart.py, in overlays_for_voters`; `src/trading/ata_spm.py, in render_pull_image`
 
 ```python
 @dataclass
@@ -2878,14 +2873,9 @@ class ChartImage:
     """
 ```
 
-The chart states the call. Three marks are drawn, and each one is earned. A badge
-in the top right names the direction. A dashed rule and a triangle mark the last
-bar, which is the bar the vote is made on. A strip under the time axis carries one
-row per confirming voter: a square in the colour of the line that drew that voter,
-and the sentence phase three wrote for it. A voter with no line still gets a row,
-in the dim colour. Nothing is drawn that a voter did not read.
+The chart states the call with three marks, and each one is earned. A badge at the top right names the direction. A thin rule and a triangle mark the last bar, which is the bar the vote was made on. A strip under the time axis holds one row per confirming voter. Each row shows a square in the colour of that voter's line, and the sentence phase three wrote for it. A voter with no line still gets a row, in the dim colour.
 
-`src/gui/native_chart.py` — the direction and the readings the picture takes
+Code: `src/gui/native_chart.py, in ChartPainter._draw_call`; `src/gui/native_chart.py, in ChartPainter._draw_call_bar`; `src/gui/native_chart.py, in ChartPainter._voter_colour`
 
 ```python
         def set_call(self, direction: str, readings=()) -> None:
@@ -2896,13 +2886,20 @@ in the dim colour. Nothing is drawn that a voter did not read.
             """
 ```
 
-A chart with no call set draws no badge, no bar mark and no strip, and keeps its
-plain height. The Charts tab sets a call only while a market from its ATA-SMP list
-is on screen.
+A chart with no call draws no badge, no bar mark and no strip, and keeps its plain height. The Charts tab sets a call only while it shows a market from its ATA-SMP list, and clears it when it leaves.
 
-Phase three answers one record per call, and that record carries the file.
+Code: `src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._draw_call`; `src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._leave_call`
 
-`src/trading/ata_spm.py` — the picture the pull holds
+```python
+        def _leave_call(self) -> None:
+            """Clear the call's badge and caption and restore the Live overlay set."""
+            chart = self._panel.chart
+            chart.set_call("", ())
+```
+
+Phase three gives back one record per call, and that record holds the picture file.
+
+Code: `src/trading/ata_spm.py, in ChartPull`
 
 ```python
 @dataclass
@@ -2910,176 +2907,193 @@ class ChartPull:
     """The chart one reversal call was made on, and its confirming messages.
 
     ``image`` is that chart rendered to a PNG, which the post's caption
-    captions.
+    captions, ``venue_posts`` holds what each push target's folder took,
+    ``candles`` are the ``chart_candles`` rows those images drew and
+    ``overlays`` the keys ``overlays_for_voters`` gave them. A call ``gates``
+    refused carries the default empty ``ChartImage``.
     """
 ```
 
-A venue image whose caller names no theme paints in the theme the window is in, and
-the message stamp at its foot takes that theme's own axis text colour. A venue
-image carries no resize grip; only a chart in a window draws one.
+A venue picture whose caller names no theme paints in the theme the window is in. Its wording at the foot takes that theme's axis text colour. A venue picture has no resize grip; only a chart in a window draws one.
 
-`src/gui/native_chart.py` — the theme one image paints in
+Code: `src/gui/native_chart.py, in render_chart_png`; `src/gui/native_chart.py, in ChartPainter._draw_caption_strip`; `src/gui/native_chart.py, in ChartPainter.DRAWS_GRIP`
 
 ```python
-painter.set_theme(tokens if tokens is not None else theme_in_force())
+        painter.set_theme(tokens if tokens is not None else theme_in_force())
 ```
 
-Each venue takes its image at the size that venue's own page publishes for a single
-image post. The two Meta feeds take the tallest shape one of them accepts, which
-gives the panes the most room.
+Each venue takes its picture at the size its own page publishes for a one-picture post. Instagram and Threads take the tallest shape they accept, which gives the panes the most room.
 
-`src/trading/ata_spm_push.py` — the two figures each row carries
+Code: `src/trading/ata_spm_push.py, in PushTarget`
 
 ```python
-    image_width_px: int = DEFAULT_IMAGE_WIDTH_PX
-    image_height_px: int = DEFAULT_IMAGE_HEIGHT_PX
+    name: str
+    image_width_px: int
+    image_height_px: int
 ```
 
-A height the natural layout fits draws the natural layout, and any height left over
-goes to the price pane. A height the layout does not fit compresses in one order:
-each sub-pane shrinks from its readable height toward its fold height; then the
-reading strip folds from one row per reading to one row of voter names with their
-swatches; then the price pane shrinks from its layout floor toward its paint floor.
-The strip folds because the caption already carries every reading's sentence.
+A picture tall enough for the natural layout draws the natural layout, and any spare height goes to the price pane. A shorter picture gives up room in a fixed order. First each lower pane shrinks from its readable height toward its folded height. Next the voter strip folds from one row per voter to one row of names with their squares. Last the price pane shrinks from its layout floor toward its paint floor. The strip can fold because the post text at the foot carries the voters' sentences.
 
-`src/gui/main_tabs/native_chart_surface.py` — the four heights the fold moves between
+Code: `src/gui/native_chart.py, in ChartPainter.paint_to`; `src/gui/native_chart.py, in ChartPainter._height_for_panes`; `src/gui/main_tabs/native_chart_surface.py, in SUB_PANE_FOLD_PX`
 
 ```python
+#: A right-edge tag's height in logical pixels: the caption line height with
+#: two pixels over and under.
 TAG_HEIGHT_PX = 14
-SUB_PANE_PLOT_BANDS = 7
+#: A sub-pane's label row, one tag tall, over its plot.
 SUB_PANE_LABEL_PX = TAG_HEIGHT_PX
+#: The tag-tall bands a sub-pane's plot holds: two over the upper ruled level,
+#: the upper level, the value tag at the middle, the lower level, two under the
+#: lower level. Seven is the least count whose height clears 84 px by the 30%
+#: the operator asked for: 14 + 7 x 14 = 112, a rise of 33.3%.
+SUB_PANE_PLOT_BANDS = 7
+#: The height every sub-pane draws at on the Charts tab: the label row over
+#: the plot's bands. A host shorter than the panes' height scrolls.
 SUB_PANE_READABLE_PX = SUB_PANE_LABEL_PX + SUB_PANE_PLOT_BANDS * TAG_HEIGHT_PX
+#: The least height a sub-pane folds to on a fixed-height venue image.
 SUB_PANE_FOLD_PX = 28
-PRICE_PANE_LAYOUT_FLOOR_PX = 220
+SUB_PANE_PX = SUB_PANE_READABLE_PX
 PRICE_PANE_PAINT_FLOOR_PX = 120
+PRICE_PANE_LAYOUT_FLOOR_PX = 220
 ```
 
-A sub-pane's readable height is 112 pixels, a label row over seven plot bands, and it
-folds to 28.
+A lower pane's readable height is 112 pixels, a label row over seven bands of 14, and it folds to 28.
 
-A height under the least layout is refused by name. The folder keeps its text file
-and the emitter row for that venue reads not ok.
+Code: `src/gui/main_tabs/native_chart_surface.py, in SUB_PANE_READABLE_PX`
 
-`src/gui/native_chart.py` — the refusal a short image takes
+A height under the least layout is refused, with a note naming the least height at that width. The venue folder still gets its text file, and that venue's picture size row in the emitter log reads not ok.
+
+Code: `src/gui/native_chart.py, in render_chart_png`; `src/trading/ata_venue_folders.py, in write_venue_post`
 
 ```python
+#: A ``render_chart_png`` height at or under this takes the natural height.
 NO_IMAGE_HEIGHT = 0
 
-def strip_folded(width: int, height: int, readings: Any) -> bool:
-def _least_height_for_panes(width_px: int) -> int:
-def _minimum_height_for_panes(width_px: int) -> int:
-
+#: ``render_chart_png``'s note for a height under ``_least_height_for_panes``.
 IMAGE_TOO_SHORT_NOTE = (
-    "{width}x{height} cannot hold the panes: {least} px is the least "
-    "height at that width."
+    "{width}x{height} cannot hold the panes: {least} px is the least height "
+    "at that width."
 )
 ```
 
-Each chart image carries its wording on it: the header, the call's own headline,
-then the address. The message takes 55 pixels at the foot of the image, 8 of
-padding above, 8 below and 13 for each of its three lines. A chart given no message
-is 55 pixels shorter and carries none.
+Each picture carries its wording at the foot. The root picture carries the header, the call's headline and the address. A venue picture carries that venue's whole post. Each line of wording takes 13 pixels, with 8 pixels of padding above and below, and a long line wraps. Three lines that do not wrap take 55 pixels. A chart given no wording carries none and needs no room for it.
 
-`src/trading/ata_spm.py` — the wording one image carries
+Code: `src/trading/ata_spm.py, in post_caption`; `src/trading/ata_venue_folders.py, in write_venue_post`; `src/gui/native_chart.py, in ChartPainter._caption_strip_h`
 
 ```python
-def post_caption(vote: AssetVote) -> str:
-    """The header, the call's headline and the address, as the image's foot."""
+#: The pixel height one wrapped ``set_caption`` line takes under the voter
+#: strip, the padding over and under the block, and its side margin.
+CAPTION_ROW_H = 13
+CAPTION_STRIP_PAD = 8
+CAPTION_SIDE_PAD = 8
+
+#: No ``set_caption`` text, so ``_caption_strip_h`` takes no height.
+NO_CAPTION_STRIP = 0
 ```
 
-Each bucket entry draws that picture scaled to the entry's width: a thumbnail closed
-and a larger view open, each at the height its own shape needs. An entry whose post
-names no file on disk draws a rectangle strip.
+Each bucket entry draws the picture scaled to the entry's width. A closed entry draws a thumbnail 120 pixels wide, and an open one a view 320 pixels wide. Each takes the height its own shape needs.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the two sizes one entry draws
+Code: `src/gui/main_tabs/market_inspector_surface.py, in THUMBNAIL_WIDTH_PX`; `src/gui/main_tabs/market_inspector_surface.py, in scaled_height`
 
 ```python
+#: The chart one bucket post carries, at its thumbnail and its larger size.
 THUMBNAIL_WIDTH_PX = 120
 THUMBNAIL_HEIGHT_PX = 36
 PREVIEW_WIDTH_PX = 320
 PREVIEW_HEIGHT_PX = 160
 ```
 
-`src/gui/main_tabs/market_inspector_surface.py` — the picture one entry draws
+An entry whose post names no file on disk draws an empty strip instead. The Qt entry turns the picture's data address into an image. The page places one image element with the same address in the same box. Both builds read one picture payload.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in chart_image`; `src/gui/main_tabs/market_inspector_surface.py, in post_chart`
 
 ```python
-NO_IMAGE_SIZE = (0, 0)
-
 def chart_image(path: Any) -> tuple:
     """The painter's PNG one post names, as a data address with its size.
-```
 
-The Qt entry decodes that address into an image; the page places one image element
-with the same address in the same box. Both hosts read one `post_chart` payload.
+    A post naming no file, or a file that is gone, answers an empty address
+    and ``NO_IMAGE_SIZE``, and the entry draws its rectangle strip instead.
+    """
+```
 
 ### The venue folders
 
-The chart root holds one folder per venue, named for it. Each venue folder holds
-that venue's own version of every call: the chart with the venue's message at its
-foot, the same message as plain text beside it, and for X and WhatsApp a compose
-address as an Internet Shortcut.
+The chart root holds one folder per venue, named for it. Each venue folder holds that venue's own copy of each call. The copy is the chart with the venue's post at its foot and the same post as plain text beside it. For X and WhatsApp it adds a compose address, saved as an Internet Shortcut. An environment setting can move the root.
 
-`src/trading/ata_post_paths.py` — the root and one venue's folder
+Code: `src/trading/ata_post_paths.py, in ATA_POST_ROOT`; `src/trading/ata_post_paths.py, in venue_post_root`; `src/trading/ata_venue_folders.py, in write_venue_post`
 
 ```python
+ATA_POST_ROOT_ENV = "ACERVATOR_ATA_POST_ROOT"
+
 ATA_POST_ROOT: Path = Path.home() / ".acervator_ata_posts"
-
-def venue_post_root(venue: Any, root: Any = None) -> Path:
-    """One venue's own folder under the post root."""
 ```
 
-The files are written inside phase three from the candles already held, in the same
-call that draws the root picture, so no venue is asked for a candle twice. A market
-the live gate chains refuse writes nothing anywhere.
+Phase three writes the files from the candles it already holds, in the same step that draws the root picture. No venue is asked for a candle twice. A market the live gate chains refuse writes nothing anywhere.
 
-`src/trading/ata_venue_folders.py` — the folder write
+Code: `src/trading/ata_spm.py, in pull`; `src/trading/ata_venue_folders.py, in write_venue_posts`
 
 ```python
-def write_venue_posts(vote: Any, candles: Any, posts: Any) -> dict:
-def write_text(path: Path, body: str) -> None:
+        held.image = render_pull_image(
+            vote, candles, max_supporting_indicators, messages
+        )
+        held.venue_posts = write_venue_posts(
+            vote, held, candles, max_supporting_indicators
+        )
 ```
 
-`src/gui/native_chart.py` — the wording the painter stamps at the foot
+Each post names the venue folder its files sit in.
+
+Code: `src/trading/ata_spm_push.py, in FormattedPost.folder_path`; `src/trading/ata_spm_push.py, in venue_files`
 
 ```python
-        def set_caption(self, text: str) -> None:
+    @property
+    def folder_path(self) -> str:
+        """The venue folder this post's files sit in, empty while none was written."""
+        if not self.image_path:
+            return ""
+        return str(Path(self.image_path).parent)
 ```
 
-`FormattedPost.folder_path` names the venue folder each post's files sit in.
+The compose address carries the post's text. X's shortcut opens X's compose window with the text filled in. WhatsApp's opens the app with the text typed, and the operator picks the chat.
 
-`src/trading/ata_post_paths.py` — the files one venue folder holds
-
-```python
-POST_TEXT_SUFFIX = ".txt"
-
-def get_ata_post_root() -> Path:
-def post_image_path(symbol: Any, timeframe: Any, stamp: Any) -> Path:
-def prune_post_images(path: Path) -> tuple:
-```
-
-`src/trading/ata_spm_push.py` — what one post names on disk
+Code: `src/trading/ata_venue_folders.py, in intent_url`; `src/trading/ata_venue_folders.py, in INTENT_SHORTCUT_FORMAT`
 
 ```python
-@dataclass(frozen=True)
-class FormattedPost:
-    """One venue's post: its body, its title, and the files its folder holds."""
-
-def venue_files(pull: Any, target: PushTarget) -> tuple:
-```
-
-`src/trading/ata_venue_folders.py` — the two compose addresses
-
-```python
+#: X's Web Intent opens the compose window with ``text`` filled in.
 X_INTENT_FORMAT = "https://x.com/intent/post?text={text}"
+
+#: WhatsApp's Click-to-Chat address opens the app with ``text`` typed and the
+#: chat left for the operator to pick.
 WHATSAPP_INTENT_FORMAT = "https://wa.me/?text={text}"
+
+#: The compose address one target documents; a target absent here writes none.
+INTENT_FORMATS = {
+    ata_spm_push.TARGET_X: X_INTENT_FORMAT,
+    ata_spm_push.TARGET_WHATSAPP: WHATSAPP_INTENT_FORMAT,
+}
+
+#: The Internet Shortcut form the operating system opens in the browser.
 INTENT_SHORTCUT_FORMAT = "[InternetShortcut]\nURL={url}\n"
 ```
 
-The folder keeps the newest picture of each market and removes the older ones. A
-market is one asset on one timeframe, so one asset on the hourly chart and the same
-asset on the daily chart are two markets and each keeps its own newest picture.
+Each folder keeps the newest files of each market and removes the older ones. A market is one asset on one timeframe. So one asset on the hourly chart and the same asset on the daily chart are two markets, each with its own newest files.
 
-`src/trading/ata_post_paths.py` — how many stay, and why that number
+Code: `src/trading/ata_post_paths.py, in prune_post_images`; `src/trading/ata_post_paths.py, in POST_FILE_SUFFIXES`
+
+```python
+#: The plain-text message beside a venue folder's image.
+POST_TEXT_SUFFIX = ".txt"
+
+#: The Internet Shortcut holding a venue's compose address, opened on one click.
+POST_INTENT_SUFFIX = ".url"
+
+#: The suffixes a venue folder holds, which its ``prune_post_images`` reads.
+POST_FILE_SUFFIXES = (POST_IMAGE_SUFFIX, POST_TEXT_SUFFIX, POST_INTENT_SUFFIX)
+```
+
+Nothing in the program can name an older picture, so nothing loses one. Phase seven needs none either: it reads the chart again from the market, never from the folder, and the post it writes is text.
+
+Code: `src/trading/ata_post_paths.py, in POST_IMAGES_KEPT_PER_MARKET`; `src/gui/market_inspector.py, in MarketInspectorTab._read_follow_ups`
 
 ```python
 #: ``ata_spm_push.format_run`` keys its pulls by symbol and timeframe, last
@@ -3087,18 +3101,9 @@ asset on the daily chart are two markets and each keeps its own newest picture.
 POST_IMAGES_KEPT_PER_MARKET = 1
 ```
 
-Nothing in the application can name an older picture, so nothing loses one. Phase
-seven does not need one either: it reads the chart again from the market data, never
-from the folder, and the post it writes is text.
+The trim runs on the same press that draws a picture. So a folder never holds more than one scan's pictures plus the newest picture of each market scanned before. It reads only the folder its own file sits in and goes no deeper. It leaves alone any file whose name a post picture could not have. A file the system holds open is not removed: it stays, the log counts it as refused, and the next press tries again.
 
-The trim happens on the same press that draws a picture, so the folder is never
-larger than one scan's worth of pictures plus the newest of every market scanned
-before. It reads one folder, the one its own file names, and goes no deeper. A file
-whose name a post picture could not have produced is not touched. A picture being
-written is never taken: the protection is the operating system's own refusal, and a
-refused file survives, is reported as refused, and goes on the next press.
-
-`src/trading/ata_post_paths.py` — the line every trim writes
+Code: `src/trading/ata_post_paths.py, in prune_post_images`; `src/trading/ata_post_paths.py, in market_of`
 
 ```python
 PRUNE_LOG = (
@@ -3106,36 +3111,30 @@ PRUNE_LOG = (
 )
 ```
 
-The Chart Folder button opens the root, so every venue folder is in view, and the
-press writes one Trading Gate Activity line naming the folder it opened. The folder's
-address is handed to the operating system's own handler. No browser is driven and
-nothing is typed into one.
+The Chart Folder button first makes the root and one folder per venue, then opens the root, so every venue folder is in view. The press writes one Trading Gate Activity line naming the folder it opened. The folder goes to the operating system's own handler. No browser is driven and nothing is typed into one.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the line and the hand-off
+Code: `src/gui/main_tabs/market_inspector_surface.py, in open_chart_folder`; `src/gui/main_tabs/market_inspector_surface.py, in chart_folder_line`; `src/trading/ata_spm_push.py, in open_path`
 
 ```python
-CHART_FOLDER_OPENED_LOG = "ATA chart folder opened: %s"
+def open_chart_folder() -> str:
+    """Ask the host to show the chart image directory, and answer its path.
 
-def chart_folder_line(path: Any) -> str:
-def page_links(board: Any) -> list:
-def link_segments(text: Any) -> list:
+    ``ata_post_paths.venue_post_roots`` creates the root and one folder per
+    name in ``ata_spm_push.TARGET_NAMES`` first, so the press opens a root
+    holding every venue folder before any chart is drawn.
+    """
+    root = ata_post_paths.get_ata_post_root()
+    ata_post_paths.venue_post_roots(ata_spm_push.TARGET_NAMES)
+    if not ata_spm_push.open_path(root):
+        logger.warning(CHART_FOLDER_FAILED_LOG, root, HANDLER_REFUSED_TEXT)
+    return str(root)
 ```
-
-`src/trading/ata_spm_push.py` — the hand-off to the operating system
-
-```python
-def open_path(path: Any) -> bool:
-```
-
-`page_links` is the whole list a press may name on the open page. Any other address
-opens nothing and the window records the refusal.
 
 ### Sending
 
-Every post waits in the approval bucket. The operator approves or declines each one,
-and no button sends a declined post.
+Every post waits in the approval bucket, and the operator approves or declines each one. Post Selected takes the post on screen unless it is declined. Post All and Send Bucket Full Auto take only approved posts. No button sends a declined post.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the five buttons the bucket carries
+Code: `src/trading/ata_spm_push.py, in ReadyToSend.post_selected`; `src/trading/ata_spm_push.py, in ReadyToSend.post_all`; `src/gui/main_tabs/market_inspector_surface.py, in APPROVE_LABEL`
 
 ```python
 APPROVE_LABEL = "Approve"
@@ -3145,75 +3144,95 @@ POST_ALL_LABEL = "Post All"
 FULL_AUTO_LABEL = "Send Bucket Full Auto"
 ```
 
-The three send buttons share one width, the width the longest wording takes, and
-wrap at the count the zone holds: one at a 700-pixel tab, two at 900,
-three at 1400 and above.
+The three send buttons share one width, the width of the longest label. Both builds wrap them at the same count.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the shared button width
+Code: `src/gui/main_tabs/market_inspector_surface.py, in BUCKET_BUTTON_WIDTH_PX`
 
 ```python
+#: One width for every Ready to Send button, so the Qt grid and the page's own
+#: wrap break at the same count. It holds the longest label, Send Bucket Full
+#: Auto.
 BUCKET_BUTTON_WIDTH_PX = 184
 ```
 
-Each post takes one of three routes. The route is decided by the post's own venue
-and what is held for it.
+Each post takes one of three routes. Its own venue, and what is held for that venue, decide the route.
 
-`src/trading/ata_spm_push.py` — the three routes
+Code: `src/trading/ata_spm_push.py, in route_for`; `src/trading/ata_spm_push.py, in ROUTE_API`
 
 ```python
+#: ``DeliveryRecord.route``: the sender the venue's API takes the post through.
 ROUTE_API = "api"
-ROUTE_INTENT = "intent"
+
+#: ``DeliveryRecord.route``: the venue folder the operator posts from by hand.
 ROUTE_FOLDER = "folder"
+
+#: ``DeliveryRecord.route``: the ``.url`` intent the OS opens the compose window from.
+ROUTE_INTENT = "intent"
 ```
 
-| Route | Which posts take it | What a press does |
-| ----- | ------------------- | ----------------- |
-| api | Discord and Telegram, once held and the ceiling is set | one request carrying the text and the picture |
-| intent | X and WhatsApp | hands the shortcut to the operating system's handler; the picture is attached by hand |
-| folder | every other venue | hands the venue folder to the operating system's handler |
+The table names what each route does.
 
-Discord and Telegram are the two API senders. Both take a typed credential rather
-than a browser sign-in.
+Code: `src/trading/ata_spm_push.py, in hand_off`
 
-`src/trading/ata_spm_send.py` — the two senders
+| Route | Which posts take it | What a press does | Code |
+| ----- | ------------------- | ----------------- | ---- |
+| api | Discord and Telegram, once the credential is held | sends one request with the text and the picture | `src/trading/ata_spm_push.py, in deliver_one` |
+| intent | X and WhatsApp | Post Selected hands the shortcut to the operating system's handler, and the picture is attached by hand | `src/trading/ata_spm_push.py, in hand_off` |
+| folder | every other venue | Post Selected hands the venue folder to the operating system's handler | `src/trading/ata_spm_push.py, in hand_off` |
+
+Post All opens the post root once when any post took the folder or compose route, so every venue folder is in view. Send Bucket Full Auto opens nothing.
+
+Code: `src/trading/ata_spm_push.py, in ReadyToSend.post_all`; `src/trading/ata_spm_push.py, in ReadyToSend.release`
 
 ```python
+    def post_all(
+        self,
+        sender: Optional[Callable] = None,
+        settings: Optional[AtaSpmSettings] = None,
+        clock: Optional[Callable] = None,
+        opener: Optional[Callable] = None,
+    ) -> list:
+        """Take every approved post by its route, and answer the records written.
+
+        ``opener`` receives the post root once when any post took the folder
+        or intent route, so every venue folder is in view from one window.
+        """
+        records = self._send(self.approved(), sender, settings, clock, None)
+        if opener is not None and any(one.route != ROUTE_API for one in records):
+            opener(ata_post_paths.get_ata_post_root())
+        return records
+```
+
+Discord and Telegram are the two API senders. Both take a typed credential, not a browser sign-in. A target with no sender takes its folder or compose route, whatever the vault holds.
+
+Code: `src/trading/ata_spm_send.py, in SEND_ROUTES`; `src/trading/ata_spm_send.py, in build_sender`
+
+```python
+#: One route per venue whose post leaves through its API. A target absent
+#: here takes the folder or the intent route, whatever the vault holds.
 SEND_ROUTES = {
-    TARGET_DISCORD: send_discord,
-    TARGET_TELEGRAM: send_telegram,
+    ata_spm_push.TARGET_DISCORD: send_discord,
+    ata_spm_push.TARGET_TELEGRAM: send_telegram,
 }
-
-def build_sender(settings: Any, transport: Any = None) -> ApiSender:
 ```
 
-The two target names those keys use are declared beside the rows, in
-`src/trading/ata_spm_push.py`.
+A sender serves every target while it names none of its own, as the recording stand-in does. Otherwise it serves only the targets it names.
 
-`src/trading/ata_spm_push.py` — which route a post takes, and which targets a sender serves
+Code: `src/trading/ata_spm_push.py, in sender_takes`; `src/trading/ata_spm_push.py, in RecordedDestination`
 
 ```python
-def route_for(post: FormattedPost, settings: AtaSpmSettings, sender: Any) -> str:
-def deliver_one(
-    post: FormattedPost,
-    sender: Optional[Callable],
-    settings: AtaSpmSettings,
-    rate: SendRate,
-    repost: RepostGuard,
-    now: float,
-) -> DeliveryRecord:
 def sender_takes(sender: Any, target: Any) -> bool:
+    """Whether ``sender`` posts to one target: every target while it names no
+    ``targets``, as ``RecordedDestination`` does, else the ones it names."""
+    if sender is None:
+        return False
+    targets = getattr(sender, "targets", None)
+    return targets is None or str(target) in tuple(targets)
 ```
 
-A sender serves every target while it names none of its own, which is what a
-`RecordedDestination` does, and otherwise only the ones it names.
+An API send is one request per post, carrying the text and the venue picture. A venue that answers 429 is read for its wait. A 401 or 403 means the venue refused the credential, and the line says what the venue said. Nothing retries by itself; the post waits in the bucket for the next press.
 
-One request per post, as multipart form data, through the same address opener the
-sign-ins use. A venue answering 429 is read for its wait. A 401 or 403 is read as
-the credential refused, with what the venue said. A caption over its venue's ceiling
-is refused before any request, with the ceiling and the measure named. Nothing
-retries by itself; the post waits in the bucket for the next press.
-
-`src/trading/ata_spm_send.py` — the three refusals a send reports
+Code: `src/trading/ata_spm_send.py, in urlopen_multipart`; `src/trading/ata_spm_send.py, in refuse`
 
 ```python
 RATE_LIMITED_FORMAT = "429, retry after {seconds:g} s"
@@ -3221,42 +3240,66 @@ CREDENTIAL_REFUSED_FORMAT = "{http}, the credential was refused: {said}"
 HTTP_REFUSED_FORMAT = "{http}, {said}"
 ```
 
-All three send routes obey one ceiling, counted over the hour ending now. The
-ceiling starts unset, and an unset ceiling releases nothing: a fresh install cannot
-publish until the operator sets a number.
+Before it sends, the API route checks five things in order. They are the post's length against its venue's ceiling, a held credential, a wired sender, Max posts per hour and the repost hour. The first check that fails stops the send and writes why. A post over its ceiling is refused before any request, naming the ceiling and the measure.
 
-`src/trading/ata_spm_push.py` — the ceiling every send route obeys
+Code: `src/trading/ata_spm_push.py, in deliver_one`
 
 ```python
-def allows(self, now: float, ceiling: Any) -> bool:
-    """Whether one more post fits under ``ceiling`` at ``now``."""
-    limit = int(ceiling or NO_CEILING_SET)
-    if limit <= NO_CEILING_SET:
-        return False
-    return self.sent_within_hour(now) < limit
+    if post.over_limit:
+        record.detail = OVER_LIMIT_TEXT.format(
+            target=post.target, limit=post.body_limit, measured=post.measured
+        )
+        return record
+    if not settings.holds(post.target):
+        record.detail = NO_CREDENTIAL_TEXT.format(target=post.target)
+        return record
+    if sender is None:
+        record.detail = NO_SENDER_TEXT.format(target=post.target)
+        return record
+    if not rate.allows(now, settings.max_posts_per_hour):
+        record.detail = rate.held_text(now, settings.max_posts_per_hour)
+        return record
+    if not repost.allows(now, post.symbol, post.target):
+        record.detail = repost.held_text(now, post.symbol, post.target)
+        return record
 ```
 
-`src/trading/ata_spm_push.py` — the two refusals a held post reports
+Max posts per hour counts the posts the API route sent in the hour ending now. It starts unset, and unset sends nothing: a fresh install sends no post through an API until the operator sets a number. The folder and compose routes do not count against it, because they only open a folder or an address.
+
+Code: `src/trading/ata_spm_push.py, in SendRate.allows`; `src/trading/ata_spm_push.py, in hand_off`
+
+```python
+    def allows(self, now: float, ceiling: Any) -> bool:
+        """Whether one more post fits under ``ceiling`` at ``now``."""
+        limit = int(ceiling or NO_CEILING_SET)
+        if limit <= NO_CEILING_SET:
+            return False
+        return self.sent_within_hour(now) < limit
+```
+
+A post the limit holds back says why.
+
+Code: `src/trading/ata_spm_push.py, in SendRate.held_text`
 
 ```python
 NO_CEILING_TEXT = "Max posts per hour is unset. Nothing leaves."
 RATE_HELD_TEXT = "{sent} post(s) sent this hour, ceiling {ceiling}."
 ```
 
-A second guard holds a repost back. A ticker reaches one push target once an hour,
-whatever composed the post, so a second call on the same ticker is refused exactly
-like a repeat of the first.
+A second guard holds back a repost on the API route. A ticker reaches one push target once an hour, whatever wrote the post. A second call on the same ticker is refused just like a repeat of the first.
 
-`src/trading/ata_spm_push.py` — the hour the guard measures
+Code: `src/trading/ata_spm_push.py, in RepostGuard.allows`
 
 ```python
-def allows(self, now: float, symbol: Any, target: Any) -> bool:
-    """Whether an hour has passed since ``symbol`` last reached ``target``."""
-    gap = self.since(now, symbol, target)
-    return gap is NO_SEND_RECORDED or gap >= SECONDS_PER_HOUR
+    def allows(self, now: float, symbol: Any, target: Any) -> bool:
+        """Whether an hour has passed since ``symbol`` last reached ``target``."""
+        gap = self.since(now, symbol, target)
+        return gap is NO_SEND_RECORDED or gap >= SECONDS_PER_HOUR
 ```
 
-`src/trading/ata_spm_push.py` — what a held post reports
+A post the hour holds back says how long ago the ticker went out.
+
+Code: `src/trading/ata_spm_push.py, in RepostGuard.held_text`
 
 ```python
 REPOST_HELD_FORMAT = (
@@ -3265,10 +3308,9 @@ REPOST_HELD_FORMAT = (
 )
 ```
 
-Each bucket entry's status line carries its venue, its approval state, and then the
-last press's outcome.
+Each bucket entry's status line carries its venue, its approval state and the timer's status, then the last press's outcome.
 
-`src/trading/ata_spm_push.py` — the five outcomes a status line can carry
+Code: `src/trading/ata_spm_push.py, in BucketPost.meta`; `src/trading/ata_spm_push.py, in DeliveryRecord.status`
 
 ```python
 STATUS_SENT_FORMAT = "sent · {destination}"
@@ -3278,34 +3320,35 @@ STATUS_INTENT_OPENED_TEXT = "intent handed to the OS"
 STATUS_INTENT_READY_TEXT = "intent ready"
 ```
 
-Before any press the badge carries the confirmation timer's status instead.
+Before any press, the badge on the entry's head row shows the confirmation timer's status instead.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the badge one entry's head row draws
+Code: `src/gui/main_tabs/market_inspector_surface.py, in bucket_badge`
 
 ```python
 def bucket_badge(held: Any) -> str:
     """The head-row badge: the ``delivery`` of the last press that took the
     post, else the timer's ``follow_up`` status, so either reads without
     scrolling the entry."""
+    delivery = str(getattr(held, "delivery", "") or "")
+    return delivery or str(getattr(held, "follow_up", "") or "")
 ```
 
-`src/trading/ata_venue_folders.py` — the text one post writes beside its picture
+Each press runs on its own thread, and its records cross back to the window thread. A press made while another runs is refused, with one line in the Trading Gate Activity pane.
+
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._start_hand_off`; `src/gui/market_inspector.py, in HAND_OFF_BUSY_TEXT`
 
 ```python
-def post_text(post: Any) -> str:
-```
-
-Every press runs on its own thread, one per press, and records cross back to the
-window thread. A press made while one runs is refused on the Trading Gate Activity.
-
-`src/gui/market_inspector.py` — the hand-off thread
-
-```python
+#: Post Selected, Post All and a Full Auto release run here, one thread per
+#: press; the window-drawing thread takes the records through ``handOffDone``.
 HAND_OFF_THREAD_NAME = "ata-smp-hand-off"
+HAND_OFF_THREAD_LOG = "ATA-SPM hand-off on thread %s: %s %d record(s)"
+HAND_OFF_FAILED_LOG = "ATA-SPM hand-off %s failed: %s"
 HAND_OFF_BUSY_TEXT = "ATA-SPM %s pressed while a hand-off is running; press ignored"
 ```
 
-`src/trading/ata_spm_push.py` — the lines a press writes
+Each press writes its lines to the Trading Gate Activity pane.
+
+Code: `src/trading/ata_spm_push.py, in PushBoard.press_lines`
 
 ```python
 PRESS_LINE_FORMAT = "ATA-SPM hand-off: {line}"
@@ -3315,54 +3358,45 @@ NOTHING_APPROVED_TEXT = (
 FULL_AUTO_TOGGLED_FORMAT = "ATA-SPM Send Bucket Full Auto: {state}."
 ```
 
-Every send writes one block on the Live tab's API Interaction Log naming the venue,
-the action, the post, the text length, the image size and the message id or the
-refusal. The recorded endpoint names the route with the token left out.
+Each API send writes one entry in the Live tab's API Interaction Log. The entry names the venue, the action and the post. A sent post adds the text length, the picture size and the message id; a refused one adds the refusal. The logged address names the route and leaves the token out.
 
-`src/trading/ata_spm_send.py` — the two recorded endpoints
+Code: `src/trading/ata_spm_send.py, in record_api`; `src/trading/ata_spm_send.py, in ApiSender.__call__`
 
 ```python
 DISCORD_LOGGED_ENDPOINT = DISCORD_API_BASE + "/<id>/<token>?" + DISCORD_WAIT_QUERY
 TELEGRAM_LOGGED_ENDPOINT = TELEGRAM_API_BASE + "/bot<token>/" + TELEGRAM_SEND_PHOTO
 ```
 
-Every entry the connector records reaches that log from whatever thread made it.
-The main window carries one signal and one receiver, and the Live tab registers the
-receiver, so an entry from a scan thread crosses the signal and lands on the GUI
-thread. The receiver refuses any other thread and writes a violation file instead.
+An entry from any thread reaches that log safely. The main window has one signal and one receiver, and the Live tab connects them. So an entry from a scan thread crosses to the window thread. The receiver refuses any other thread and writes a thread violation log instead.
 
-`src/gui/main_window.py` — the crossing every API entry takes
+Code: `src/gui/main_window.py, in MainWindow._cross_api_event`; `src/gui/main_window.py, in MainWindow._on_api_event`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab`
 
 ```python
-    apiEntryLogged = Signal(object)
-
-    def _cross_api_event(self, entry: Any) -> None:
-    def _on_api_event(self, entry: Any) -> None:
+        def _cross_api_event(self, entry: dict) -> None:
+            """The `APIInteractionLog` listener: emit `apiEntryLogged`, which Qt
+            queues onto the GUI thread for `_on_api_event` from any other thread."""
+            self.apiEntryLogged.emit(entry)
 ```
 
-The scan's own progress and its failure cross the same way, and the tab hands the
-inspector the Live tab's Trading Gate Activity pane. Where that pane is absent the phase
-lines reach the log alone, and the tab says so.
+The scan's progress, its phase lines and its failure cross the same way. The main window points the tab's phase lines at the Live tab's Trading Gate Activity pane. Where that pane is missing, the lines reach the log alone, and the log says so.
 
-`src/gui/market_inspector.py` — the three signals and the log the tab writes to
+Code: `src/gui/market_inspector.py, in MarketInspectorTab`; `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._wire_ata_activity_log`
 
 ```python
-    scanProgressed = Signal(object)
-    scanFailed = Signal(str)
-    ACTIVITY_INFO = "info"
-
-    def _say(self, message: str, level: str = ACTIVITY_INFO) -> None:
-    def _on_scan_progress(self, progress: Any) -> None:
-    def _set_scan_busy(self, busy: bool) -> None:
-    def set_activity_log(self, log: Any) -> None:
+        scanFinished = Signal(object)  # noqa: N815 - Qt signal name
+        #: One phase line of a running scan, and its Trading Gate Activity level.
+        scanLogged = Signal(str, str)  # noqa: N815 - Qt signal name
+        #: One ``ata_spm.ScanProgress`` of the running walk, after each market.
+        scanProgressed = Signal(object)  # noqa: N815 - Qt signal name
+        #: The error text of a scan thread that raised before answering.
+        scanFailed = Signal(str)  # noqa: N815 - Qt signal name
 ```
 
 ### The venue sign-in pages
 
-Level 1A shows the venue name, the address it posts to, the permissions it asks for,
-and one box per value that venue needs. It shows no other venue's boxes.
+Level 1A shows one venue. It shows the venue's name, the address it posts to and the permissions it asks for. It also says what Connect does, the address to register, how to register and what must be true first. It draws one box per value that venue needs, and no other venue's boxes.
 
-`src/trading/ata_spm_push.py` — what one press opens
+Code: `src/gui/main_tabs/market_inspector_surface.py, in credential_page`; `src/trading/ata_spm_push.py, in PushBoard.open_credentials`
 
 ```python
     def open_credentials(self, target: Any) -> Optional[str]:
@@ -3376,146 +3410,165 @@ and one box per value that venue needs. It shows no other venue's boxes.
         return self.credential_target
 ```
 
-Each venue row declares two sets. The fields are the values the operator types,
-which a venue hands him when he registers an application. The issued set is the
-values the sign-in obtains, which are never typed.
+Each venue row names two sets of values. The boxes are the values the operator types, which a venue hands out when an app is registered. The issued set is what the sign-in gets back, and it is never typed.
 
-| Venue | Boxes on its page | The sign-in issues | Posts to |
-| ----- | ----------------- | ------------------ | -------- |
-| X | Client ID, Client secret | Access token, Refresh token | `https://api.x.com/2/tweets` |
-| Instagram | App ID, App secret | Instagram user id, Access token | `/<IG_ID>/media` then `/<IG_ID>/media_publish` |
-| LinkedIn | Client ID, Linkedin-Version | Access token | `https://api.linkedin.com/rest/posts` |
-| TikTok | Client key, Client secret, Verified URL prefix | Open id, Access token, Refresh token | `/v2/post/publish/content/init/` |
-| Facebook | App ID, App secret | Page id, Page access token | `/<page_id>/feed` and `/<page_id>/photos` |
-| Threads | App ID, App secret | Threads user id, Access token | `/<threads-user-id>/threads` then `/threads_publish` |
-| Reddit | App ID, App secret, Subreddit, User agent | Access token, Refresh token | `https://www.reddit.com/api/v1/access_token` then `/api/submit` |
-| Discord | Webhook URL | none | the channel's own webhook |
-| Telegram | Bot token, Chat id | none | the bot's `sendPhoto` |
-| WhatsApp | none | none | the Click-to-Chat address in the venue folder |
+Code: `src/trading/ata_spm_push.py, in PushTarget`; `src/trading/ata_spm_push.py, in stored_fields`
 
-Every value came off that platform's own published documentation.
+| Venue | Boxes on its page | The sign-in issues | Posts to | Code |
+| ----- | ----------------- | ------------------ | -------- | ---- |
+| X | Client ID, Client secret | Access token, Refresh token | `https://api.x.com/2/tweets` | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Instagram | App ID, App secret | Instagram user id, Access token | `/<IG_ID>/media` then `/<IG_ID>/media_publish` | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| LinkedIn | Client ID, Linkedin-Version | Access token | `https://api.linkedin.com/rest/posts` | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| TikTok | Client key, Client secret, Verified URL prefix | Open id, Access token, Refresh token | `/v2/post/publish/content/init/` | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Facebook | App ID, App secret | Page id, Page access token | `/<page_id>/feed` and `/<page_id>/photos` | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Threads | App ID, App secret | Threads user id, Access token | `/<threads-user-id>/threads` then `/threads_publish` | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Reddit | App ID, App secret, Subreddit, User agent | Access token, Refresh token | `https://www.reddit.com/api/v1/access_token` then `/api/submit` | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Discord | Webhook URL | none | the channel's own webhook | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Telegram | Bot token, Chat id | none | the bot's `sendPhoto` | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| WhatsApp | none | none | the Click-to-Chat address in the venue folder | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
 
-Seven venues use three-legged OAuth: not one issues a working token from an app id
-and a secret alone. The operator sends himself to the venue in a browser, approves
-there, and the venue sends a code back to the program. A venue reads as held on
-Level 1 only once both sets are in the vault, so the button turns on when the
-sign-in has actually run.
+Every value comes from that platform's own published documentation.
 
-| Venue | Approval address | Token address |
-| ----- | ---------------- | ------------- |
-| X | `https://x.com/i/oauth2/authorize` | `https://api.x.com/2/oauth2/token` |
-| Instagram | `https://www.instagram.com/oauth/authorize` | `https://api.instagram.com/oauth/access_token` |
-| LinkedIn | `https://www.linkedin.com/oauth/native-pkce/authorization` | `https://www.linkedin.com/oauth/v2/accessToken` |
-| TikTok | `https://www.tiktok.com/v2/auth/authorize/` | `https://open.tiktokapis.com/v2/oauth/token/` |
-| Facebook | `https://www.facebook.com/v25.0/dialog/oauth` | `https://graph.facebook.com/v25.0/oauth/access_token` |
-| Threads | `https://threads.com/oauth/authorize` | `https://graph.threads.com/oauth/access_token` |
-| Reddit | `https://www.reddit.com/api/v1/authorize` | `https://www.reddit.com/api/v1/access_token` |
+Code: `src/trading/ata_spm_push.py, in PUSH_TARGETS`
 
-X, LinkedIn and TikTok require PKCE for a desktop program, so those three send a
-`code_challenge` on the approval call and a code verifier on the token call. Every
-route sends its own `redirect_uri` on both calls.
+Seven venues sign in through the venue's own approval page. None of them issues a working token from an app id and a secret alone. The operator approves on the venue's page, and the venue sends a code back to the program. A venue reads as held on Level 1 only once both sets are in the vault. So its button turns on only after the sign-in has really run.
 
-Three venues take a second call after the exchange: Instagram and Threads trade the first
-token for one that lasts sixty days, and Facebook trades for a long-lived user
-token and then reads the Page token off the account. Reddit authenticates with HTTP
-Basic, refuses a generic user agent, and issues no refresh token unless the request
-asks for a permanent duration. TikTok names its client field `client_key`.
-LinkedIn's native address takes no client secret at all.
+Code: `src/trading/ata_spm_signin.py, in SignInSession.approve`; `src/trading/ata_spm_push.py, in AtaSpmSettings.holds`
 
-| Venue | How it renews |
-| ----- | ------------- |
-| X | by itself, refresh token grant, which needs `offline.access` |
-| Reddit | by itself, refresh token grant |
-| TikTok | by itself, refresh token grant, valid 365 days |
-| Instagram | by itself, once the token is 24 hours old |
-| Threads | by itself, once the token is 24 hours old |
-| Facebook | no renewal; a long-lived Page token carries no expiry date |
-| LinkedIn | does not renew; partner-only, and he approves again every 60 days |
+The table lists each venue's approval address and token address.
 
-Six of the seven bind a loopback listener. It binds the loopback address and
-nothing else, serves exactly one request, refuses a reply carrying a state it did
-not generate, and closes. It never outlives one sign-in.
+Code: `src/trading/ata_spm_signin.py, in AUTHORIZE_ADDRESSES`
 
-`src/trading/ata_spm_signin.py` — the listener, and the two ports
+| Venue | Approval address | Token address | Code |
+| ----- | ---------------- | ------------- | ---- |
+| X | `https://x.com/i/oauth2/authorize` | `https://api.x.com/2/oauth2/token` | `src/trading/ata_spm_signin.py, in sign_in_x` |
+| Instagram | `https://www.instagram.com/oauth/authorize` | `https://api.instagram.com/oauth/access_token` | `src/trading/ata_spm_signin.py, in sign_in_instagram` |
+| LinkedIn | `https://www.linkedin.com/oauth/native-pkce/authorization` | `https://www.linkedin.com/oauth/v2/accessToken` | `src/trading/ata_spm_signin.py, in sign_in_linkedin` |
+| TikTok | `https://www.tiktok.com/v2/auth/authorize/` | `https://open.tiktokapis.com/v2/oauth/token/` | `src/trading/ata_spm_signin.py, in sign_in_tiktok` |
+| Facebook | `https://www.facebook.com/v25.0/dialog/oauth` | `https://graph.facebook.com/v25.0/oauth/access_token` | `src/trading/ata_spm_signin.py, in sign_in_facebook` |
+| Threads | `https://threads.com/oauth/authorize` | `https://graph.threads.com/oauth/access_token` | `src/trading/ata_spm_signin.py, in sign_in_threads` |
+| Reddit | `https://www.reddit.com/api/v1/authorize` | `https://www.reddit.com/api/v1/access_token` | `src/trading/ata_spm_signin.py, in sign_in_reddit` |
+
+X, LinkedIn and TikTok require a proof key, called PKCE, from a desktop program. Those three send a code challenge on the approval call and the matching code verifier on the token call. Each code flow sends its redirect address on both calls.
+
+Code: `src/trading/ata_spm_signin.py, in code_challenge`; `src/trading/ata_spm_signin.py, in sign_in_x`
+
+Three venues make a second call after the approval. Instagram and Threads trade the first token for one that lasts sixty days. Facebook trades for a long-lived user token, then reads the Page token from the account. X and Reddit send the app secret by HTTP Basic. Reddit also needs a user agent of its own and rate limits a generic one. It issues a refresh token only when the approval call asks for a permanent one. TikTok calls its client field client_key, and LinkedIn's native address takes no client secret at all.
+
+Code: `src/trading/ata_spm_signin.py, in sign_in_instagram`; `src/trading/ata_spm_signin.py, in sign_in_threads`; `src/trading/ata_spm_signin.py, in sign_in_facebook`; `src/trading/ata_spm_signin.py, in sign_in_reddit`
 
 ```python
-LOOPBACK_HOST = "127.0.0.1"
-EPHEMERAL_PORT = 0
-FIXED_CALLBACK_PORT = 8723
-CALLBACK_TIMEOUT_SECONDS = 180.0
-TRANSPORT_TIMEOUT_SECONDS = 30.0
+#: Reddit issues a refresh token only where the authorize call asks for one.
+REDDIT_PERMANENT_DURATION = "permanent"
 ```
 
-Four venues check the redirect character for character and publish no wildcard, so
-no address a random port produces can ever match. Those four bind one declared
-port, and Level 1A prints it. LinkedIn asks a native client for a random port and
-TikTok publishes a wildcard port, so those two keep the operating system's port.
+Three venues issue a refresh token: X, TikTok and Reddit. The sign-in stores it beside the access token, and no code in the program uses it to renew a token. A sign-in on any of the seven only makes the venue read as held. No sender posts through these seven yet, so their posts still take the folder or compose route.
 
-| Venue | The redirect to register |
-| ----- | ----------------------- |
-| X | `http://127.0.0.1:8723/callback` |
-| Instagram | `http://127.0.0.1:8723/callback` |
-| LinkedIn | nothing; its native page asks for no registered address |
-| TikTok | `http://127.0.0.1:*/callback` |
-| Facebook | `https://www.facebook.com/connect/login_success.html` |
-| Threads | `http://127.0.0.1:8723/callback` |
-| Reddit | `http://127.0.0.1:8723/callback` |
+Code: `src/trading/ata_spm_signin.py, in sign_in_tiktok`; `src/trading/ata_spm_send.py, in SEND_ROUTES`; `src/trading/ata_spm_push.py, in route_for`
 
-Facebook is the seventh, and it opens no listener. Meta requires HTTPS for an OAuth
-redirect and publishes one desktop address, and it answers a desktop app in the
-fragment of that address rather than with a code. A fragment never leaves the
-browser, so the program draws the browser itself, for one sign-in at a time.
+Six of the seven open a loopback listener for the reply. It listens on the loopback address and nothing else, and serves exactly one request. It refuses a reply carrying a state it did not send, and then closes. It never outlives one sign-in.
 
-`src/trading/ata_spm_signin.py` — the desktop reply Facebook sends
+Code: `src/trading/ata_spm_signin.py, in LoopbackReceiver`; `src/trading/ata_spm_signin.py, in LoopbackReceiver.wait`
 
 ```python
-DESKTOP_RESPONSE_TYPE = "token"
+    def wait(self, timeout: float = CALLBACK_TIMEOUT_SECONDS) -> dict:
+        """Serve one request and answer its query, or raise ``SignInError``.
+
+        A ``state`` this receiver did not generate is refused, and a timeout
+        with no callback at all is refused the same way.
+        """
+```
+
+Four venues match the redirect address character for character and accept no wildcard, so a random port could never match. Those four use one fixed port, 8723, and Level 1A prints it. LinkedIn asks a native program for a random port, and TikTok accepts any port. So those two take the port the operating system picks.
+
+Code: `src/trading/ata_spm_signin.py, in FIXED_CALLBACK_PORT`; `src/trading/ata_spm_signin.py, in REDIRECT_POLICIES`
+
+```python
+#: The one loopback port every exact-match venue binds. X, Instagram, Threads
+#: and Reddit each check the redirect against a registered address character for
+#: character and publish no wildcard, so the program declares one port, prints
+#: it on Level 1A, and binds the same one every press. No venue publishes a
+#: number, so this is a local choice with nothing to read it against.
+FIXED_CALLBACK_PORT = 8723
+```
+
+The table lists the redirect address to register with each venue.
+
+Code: `src/trading/ata_spm_signin.py, in registered_redirect`
+
+| Venue | The redirect to register | Code |
+| ----- | ----------------------- | ---- |
+| X | `http://127.0.0.1:8723/callback` | `src/trading/ata_spm_signin.py, in REDIRECT_POLICIES` |
+| Instagram | `http://127.0.0.1:8723/callback` | `src/trading/ata_spm_signin.py, in REDIRECT_POLICIES` |
+| LinkedIn | nothing; its native page asks for no registered address | `src/trading/ata_spm_signin.py, in ANY_LOOPBACK_PORT_TEXT` |
+| TikTok | `http://127.0.0.1:*/callback` | `src/trading/ata_spm_signin.py, in WILDCARD_PORT_FORMAT` |
+| Facebook | `https://www.facebook.com/connect/login_success.html` | `src/trading/ata_spm_signin.py, in FACEBOOK_DESKTOP_REDIRECT` |
+| Threads | `http://127.0.0.1:8723/callback` | `src/trading/ata_spm_signin.py, in REDIRECT_POLICIES` |
+| Reddit | `http://127.0.0.1:8723/callback` | `src/trading/ata_spm_signin.py, in REDIRECT_POLICIES` |
+
+Facebook is the seventh, and it opens no listener. Meta requires HTTPS for a sign-in redirect and publishes one desktop address. It answers a desktop app in the part of that address after the # sign, not with a code. That part never leaves the browser, so the program draws the browser itself, for one sign-in at a time.
+
+Code: `src/trading/ata_spm_signin.py, in SignInSession.approve_at_view`; `src/trading/ata_spm_signin.py, in FACEBOOK_DESKTOP_REDIRECT`
+
+```python
+#: Meta's manual-flow page names this address for a desktop app, and Meta's
+#: Login Security page requires HTTPS for every OAuth redirect. A loopback
+#: address is neither published nor excepted, so no listener opens here.
 FACEBOOK_DESKTOP_REDIRECT = "https://www.facebook.com/connect/login_success.html"
 ```
 
-`src/gui/sign_in_view.py` — the browser the program draws
+The program's sign-in window is a fixed-size dialog with one web view, no address bar and no context menu. It stays open only while that one sign-in runs.
+
+Code: `src/gui/sign_in_view.py, in SignInView`
 
 ```python
-class SignInView(QDialog):
-    """One modal sign-in view, one web view, no address bar and no context menu."""
+    class SignInView(QDialog):
+        """One venue's sign-in, open only while that sign-in is in flight.
+
+        ``run`` shows the view on the approval address and answers the address
+        it landed on, or ``NO_ADDRESS``.
+        """
 ```
 
-The sign-in view reaches exactly two addresses: the venue's approval address and
-the venue's published redirect. Every other host ends the sign-in on the spot. It
-opens no second window, cancels every download the venue's page asks for, and
-empties the cookie jar of the off-the-record profile it held. Reaching the redirect
-ends the sign-in and the reply's fragment is read. The operator closing the window
-ends it, and so does 180 seconds passing.
+The sign-in window reaches exactly two hosts: the venue's approval address and its published redirect. Any other host ends the sign-in at once. The window opens no second window and cancels every download the venue's page asks for. It empties its own private cookie store when it closes. Reaching the redirect ends the sign-in, and the reply is read from the address. The operator closing the window ends it, and so do 180 seconds.
 
-`src/trading/ata_spm_signin.py` — the two hosts one sign-in may reach
+Code: `src/gui/sign_in_view.py, in SignInView.reach`; `src/gui/sign_in_view.py, in SignInView._release`; `src/trading/ata_spm_signin.py, in sign_in_hosts`
 
 ```python
 def sign_in_hosts(authorize_url: Any, redirect_address: Any) -> tuple:
-    """The only two hosts one sign-in view may load."""
+    """The hosts one ``approve_at_view`` sign-in may reach, in the order given.
+
+    They are the hosts of the two addresses that sign-in was built from, and
+    ``approve_at_view`` refuses a landing on any other.
+    """
+    held: list = []
+    for one in (authorize_url, redirect_address):
+        host = landed_host(one)
+        if host and host not in held:
+            held.append(host)
+    return tuple(held)
 ```
 
-Discord and Telegram issue no token, so Connect checks that the typed value reads
-as the form the venue's own page prints. It opens no browser and reaches no venue.
-A webhook address or a bot token in another form is refused on the page, with the
-form named. WhatsApp needs no sign-in at all.
+Discord and Telegram issue no token. Connect checks that the typed value has the form the venue's own page prints, and holds it. It opens no browser and reaches no venue. A webhook address or a bot token in another form is refused on the page, with the form named. WhatsApp needs no sign-in at all.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the two wordings a typed venue carries
+Code: `src/trading/ata_spm_signin.py, in sign_in_discord`; `src/trading/ata_spm_signin.py, in sign_in_telegram`; `src/gui/main_tabs/market_inspector_surface.py, in sign_in_line`
 
 ```python
+#: What a venue with typed fields and no authorize address carries: the
+#: boxes are held as they are left, and Connect checks their form.
 SIGN_IN_TYPED_TEXT = (
     "Connect checks what you typed and holds it. No browser opens and no "
     "venue is reached."
 )
+#: What a venue whose row names no field carries.
 SIGN_IN_NONE_TEXT = (
     "No sign-in. The post goes through the venue folder and the compose address."
 )
 ```
 
-Level 1A returns to Level 1 by itself only when the venue accepts. An empty box, a
-missing route and a refusal from the venue each keep the page open and print what
-failed.
+Level 1A goes back to Level 1 by itself only when the venue accepts. An empty box, a missing route and a refusal each keep the page open and print what failed.
 
-`src/trading/ata_spm_push.py` — the four wordings Connect can print
+Code: `src/trading/ata_spm_push.py, in PushBoard.connect_credentials`; `src/trading/ata_spm_push.py, in AtaSpmSettings.sign_in_answer`
 
 ```python
 CONNECT_OK_FORMAT = "{target} accepted the credential."
@@ -3524,302 +3577,348 @@ MISSING_FIELD_FORMAT = "{label} is empty."
 NO_CONNECTOR_FORMAT = "No sign-in route wired for {target}."
 ```
 
-A refusal names the venue's own reason. The published standard puts that reason in
-two fields, and only those two are read out.
+A refusal names the venue's own reason. The published standard puts that reason in two fields, and only those two are read out.
 
-`src/trading/ata_spm_signin.py` — the three refusal wordings
+Code: `src/trading/ata_spm_signin.py, in venue_reason`; `src/trading/ata_spm_signin.py, in refusal_text`
 
 ```python
+#: What Level 1A prints when a venue refuses. ``VENUE_SAID_FORMAT`` carries the
+#: venue's own reason, without which the page names only the status.
 HTTP_REFUSAL_FORMAT = "HTTP {status} {reason}"
 VENUE_SAID_FORMAT = "{http}, and the venue said {said}"
 VENUE_REASON_FORMAT = "{error}: {description}"
 ```
 
-Every outcome writes one log line naming the target, whether it succeeded, and the
-detail. The message line takes one colour per outcome, read by both builds: no
-colour before a press, the theme's error colour on a refusal, and its success
-colour on an acceptance.
+A refusal body is read up to 4,096 bytes and no further.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the colour one outcome takes
+Code: `src/trading/ata_spm_signin.py, in REFUSAL_BODY_LIMIT`
 
 ```python
-NO_COLOR = ""
+#: How much of a refusal body ``refusal_text`` reads. RFC 6749 section 5.2 puts
+#: the whole reason in two short fields, so anything past this is not one.
+REFUSAL_BODY_LIMIT = 4096
+```
+
+Each outcome writes one log line naming the target, whether it was accepted, and the detail. The message line takes one colour per outcome in both builds. It has no colour before a press, the error colour on a refusal and the success colour on an acceptance.
+
+Code: `src/trading/ata_spm_push.py, in AtaSpmSettings.connect`; `src/gui/main_tabs/market_inspector_surface.py, in message_colour`
+
+```python
+#: What Level 1A draws its message in. Every other line on that page is plain
+#: body text, so a message in body text reads as more of the page's own prose.
 MESSAGE_REFUSED_COLOUR = ds.ERROR
 MESSAGE_ACCEPTED_COLOUR = ds.SUCCESS
-
-def message_colour(answered: Any) -> str:
-    """``NO_COLOR`` before a press, else the refused or the accepted colour."""
 ```
 
-A pasted value is trimmed before it is judged and before it reaches a venue, and a
-box holding only spaces is still reported empty.
+A pasted value is trimmed before it is judged and before it reaches a venue. A box holding only spaces still counts as empty.
 
-`src/trading/ata_spm_push.py` — what Connect reads, and what it answers
+Code: `src/trading/ata_spm_push.py, in AtaSpmSettings.set_credential_text`; `src/trading/ata_spm_push.py, in AtaSpmSettings.missing_field`
 
 ```python
-def connect_credentials(self) -> Optional[ConnectResult]:
-def missing_field(self, target: Any) -> Optional[CredentialField]:
-def typed_credential(self, target: Any) -> dict:
-def set_credential_text(self, target: Any, field: Any, typed: Any) -> None:
-def store_credential(self, target: Any, typed: Any) -> bool:
-def set_connector(self, connector: Optional[Callable]) -> None:
-def set_vault(self, vault: Any) -> None:
-CONNECT_RESULT_LOG = "ATA-SPM sign-in on %s: accepted=%s, %s"
+    def set_credential_text(self, target: Any, field: Any, typed: Any) -> None:
+        """Hold what one credential field carries until ``connect`` reads it.
+
+        Nothing here reaches ``credential_rows``, so no view model or render
+        carries a typed value.
+        """
+        # A pasted value carries edge whitespace and the venue reads it
+        # literally, so it is stripped here, where ``missing_field`` strips.
+        held = str(typed or "").strip()
+        self.typed.setdefault(str(target), {})[str(field)] = held
 ```
 
-`src/trading/ata_spm_signin.py` — the two typed routes, and how a refusal is read
+Each build makes the sign-in session these routes run in through the same function.
 
-```python
-REFUSAL_BODY_LIMIT = 4096
-
-class SignInError(Exception):
-    """A venue's own refusal, carrying ``refusal_text``."""
-
-def sign_in_discord(typed: Any, session: Any) -> Any:
-def sign_in_telegram(typed: Any, session: Any) -> Any:
-def urlopen_transport(request: Any) -> Any:
-```
-
-Each host builds the session those routes run in, through `sign_in_session` on its own
-side.
-
-A refusal body is read up to that limit and no further.
-
-`src/gui/sign_in_view.py` — what the sign-in view refuses
-
-```python
-class SignInPage(QWebEnginePage):
-    def createWindow(self, kind: Any) -> None:
-        """None, so no second window opens."""
-
-    def _refuse_download(self, item: Any) -> None:
-    def _release(self) -> None:
-    def reach(self, url: Any) -> bool:
-```
+Code: `src/gui/sign_in_view.py, in sign_in_session`; `src/trading/ata_spm_signin.py, in build_connector`
 
 ### The credential vault
 
-The tokens are kept in one file outside the repository, encrypted under the same
-passphrase every other stored credential in the product uses.
+The tokens are kept in one file outside the repository. They are encrypted under the same passphrase every other stored credential in the product uses.
 
-`src/core/encryption.py` — where the tokens sit
+Code: `src/core/encryption.py, in DEFAULT_VAULT_PATH`; `src/core/encryption.py, in default_vault`; `src/core/encryption.py, in vault_phrase`
 
 ```python
+#: Where a ``FileVault`` keeps its entries, beside the rest of the runtime state.
 DEFAULT_VAULT_PATH = Path.home() / ".acervator" / "ata_spm_credentials.json"
 ```
 
-A keystroke writes memory and a finished box writes the vault. A box is finished
-when the operator leaves it. A held value stores under its own key and an emptied
-box deletes that key. A vault write runs the key derivation at the published
-iteration count, which is why a write on leaving the box costs one such write rather
-than one per keystroke.
+A keystroke changes memory only. Leaving a box writes it to the vault. A box with a value stores it under its own key, and an emptied box deletes that key. Each vault write runs the key derivation at the published count of rounds. So the write happens once, when the operator leaves the box, and not on every keystroke.
 
-`src/core/encryption.py, in KDF_ITERATIONS` — the derivation cost, the OWASP
-PBKDF2-HMAC-SHA256 figure
+Code: `src/trading/ata_spm_push.py, in AtaSpmSettings.hold_credential`; `src/core/encryption.py, in derive_key`
+
+```python
+        held = str(typed[key]).strip()
+        try:
+            if held:
+                self.vault.store(vault_key(name, key), held, "")
+            else:
+                self.vault.delete(vault_key(name, key))
+```
+
+The key derivation runs 600,000 rounds, the OWASP figure for PBKDF2-HMAC-SHA256.
+
+Code: `src/core/encryption.py, in KDF_ITERATIONS`
 
 ```python
 KDF_ITERATIONS = 600_000
 ```
 
-`src/trading/ata_spm_push.py` — the key one value is held under
+Each value is held under the venue and the field it belongs to.
+
+Code: `src/trading/ata_spm_push.py, in vault_key`
 
 ```python
+#: ``CredentialVault.store`` keys one entry per push target and field, so a
+#: target holding five values holds five entries.
 VAULT_KEY_FORMAT = "{target}:{field}"
-
-def vault_key(target: Any, field_key: Any) -> str:
 ```
 
-`src/core/encryption.py` — the vault, and the two reads the page makes on every paint
+The vault can say whether a value is held without decrypting it, so Level 1A asks it on every paint.
+
+Code: `src/core/encryption.py, in CredentialVault.has_exchange`; `src/trading/ata_spm_push.py, in AtaSpmSettings.held_fields`
 
 ```python
-class CredentialVault:
-    def store(
-        self,
-        exchange: str,
-        api_key: str,
-        api_secret: str,
-        passphrase: Optional[str] = None,
-    ) -> None:
-    def delete(self, exchange: str) -> None:
     def has_exchange(self, exchange: str) -> bool:
-
-class FileVault(CredentialVault):
-    """A ``CredentialVault`` whose entries are kept in a file between runs.
-
-def default_vault() -> FileVault:
-def vault_phrase(username: str) -> str:
-def encrypt(plaintext: str, passphrase: str) -> str:
+        return exchange in self._credentials
 ```
 
-`has_exchange` answers whether a value is held without decrypting one, which is why
-Level 1A can ask it on every paint.
+Nothing typed on the page reaches a view model, a drawing or a log. The page receives each box as a name and a label, never a value, plus the keys the vault holds something for. A held box says so. Typing into it replaces the held value when the operator leaves it.
 
-Nothing typed on the page reaches a view model, a render or a log. The page
-publishes each box as a name and a wording and no value, plus the keys the vault
-holds something for. A held box's wording says so, and typing into it replaces what
-is held when the operator leaves it.
-
-`src/gui/main_tabs/market_inspector_surface.py` — what one page publishes
+Code: `src/gui/main_tabs/market_inspector_surface.py, in credential_page`; `src/gui/main_tabs/market_inspector_surface.py, in CREDENTIAL_HELD_PLACEHOLDER`
 
 ```python
-def credential_page(board: Any) -> dict:
-    """Every value one push target's Level 1A page is drawn from.
-```
-
-`src/trading/ata_spm_push.py` — the keys the vault holds something for
-
-```python
-def held_fields(self, target: Any) -> tuple:
-```
-
-`src/gui/main_tabs/market_inspector_surface.py` — the wording a held box carries
-
-```python
+#: The wording a box whose value the vault holds draws instead of its label.
 CREDENTIAL_HELD_PLACEHOLDER = "Held · type to replace"
 ```
 
-`src/trading/ata_spm_push.py` — what a credential row on Level 1 publishes
+Each venue row on Level 1 reads held, not held, or none needed.
+
+Code: `src/trading/ata_spm_push.py, in AtaSpmSettings.credential_row`
 
 ```python
 CREDENTIAL_HELD_TEXT = "held"
 CREDENTIAL_MISSING_TEXT = "not held"
+#: ``credential_row`` for a target whose row names no field, such as ``TARGET_WHATSAPP``.
+CREDENTIAL_NONE_NEEDED_TEXT = "none needed"
 ```
 
-A page the operator filled before a restart takes Connect without being typed
-again. There is no Save credentials control: Connect is what stores. The exchange
-keys sit in the settings file and the push-target tokens in the vault file, two
-files under one passphrase.
+A page the operator filled before a restart takes Connect without typing again. There is no Save credentials control: leaving a box stores it, and Connect stores what the venue issues. The exchange keys sit in the settings file and the push-target tokens in the vault file, two files under one passphrase.
+
+Code: `src/trading/ata_spm_push.py, in AtaSpmSettings.missing_field`; `src/trading/ata_spm_push.py, in AtaSpmSettings.store_credential`; `src/core/encryption.py, in vault_phrase`
+
+```python
+def vault_phrase(username: str) -> str:
+    """Return ``master_key_phrase`` of the held key, else ``username_phrase``.
+
+    Where ``held_master_key`` answers None it returns what MASTER_FORMAT and
+    UNNAMED_OPERATOR returned before any master key existed, and every encrypt
+    and decrypt site for a stored credential builds its passphrase here.
+    """
+    held = held_master_key()
+    if held is not None:
+        return master_key_phrase(held)
+    return username_phrase(username)
+```
 
 ### What each venue needs before its page can work
 
-Every platform issues these values only to an application the operator has
-registered with that platform. The software cannot obtain a registration, so each
-page names what is needed and where to register.
+Every platform issues these values only to an app the operator has registered with it. The program cannot register an app, so each page names what is needed and where to register.
 
-| Venue | Where to register | Review and cost |
-| ----- | ----------------- | --------------- |
-| X | `https://console.x.com` | no review; a paid usage plan, about $0.015 a post and about $0.20 with a link |
-| Instagram | `developers.facebook.com/apps/creation/` | no review, free; a professional account on a Page, and a role on his own app |
-| LinkedIn | `www.linkedin.com/developers/apps` | two tiers of review; a registered company, a verified Page, a screencast, and LinkedIn must switch on its native flow by hand |
-| TikTok | `developers.tiktok.com/apps` | audit for a public post, free; until the audit, only he can see what it posts |
-| Facebook | `developers.facebook.com/apps/creation/` | no review, free; a Page he administers and a role on his own app |
-| Threads | `developers.facebook.com/apps/creation/` | no review, free; a Threads profile and a role on his own app |
-| Reddit | `www.reddit.com/prefs/apps` | no review, free; register an app and pick a subreddit |
+Code: `src/trading/ata_spm_push.py, in PushTarget`; `src/gui/main_tabs/market_inspector_surface.py, in REGISTRATION_LINE_FORMAT`
 
-Meta grants standard access to every permission automatically, and it reaches any
-account holding a role on the app, so Instagram, Facebook and Threads need no app
-review. TikTok restricts every post an unaudited client makes to private viewing.
-LinkedIn is the one venue that may refuse him outright, and its page states both
-gates rather than offering a Connect that looks like it will work.
+| Venue | Where to register | Review and cost | Code |
+| ----- | ----------------- | --------------- | ---- |
+| X | `https://console.x.com` | a paid usage plan, about $0.015 a post and about $0.20 with a link | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Instagram | `developers.facebook.com/apps/creation/` | no review; a professional account and a role on his own app, with no Facebook Page; at most 100 posts in 24 hours | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| LinkedIn | `www.linkedin.com/developers/apps` | two tiers of review; a registered company, a verified Page, a screencast, and LinkedIn must switch on its native flow by hand | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| TikTok | `developers.tiktok.com/apps` | an audit before a post is public; until then only he can see what it posts | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Facebook | `developers.facebook.com/apps/creation/` | no review; a Page he administers and a role on his own app | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Threads | `developers.facebook.com/apps/creation/` | no review; a Threads profile and a role on his own app | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
+| Reddit | `www.reddit.com/prefs/apps` | no review and no fee; register an app and pick a subreddit | `src/trading/ata_spm_push.py, in PUSH_TARGETS` |
 
-A word on a page becomes a link only where it names a host and a path. Every address
-the open page publishes reaches the browser, and every address it does not publish
-opens nothing and is recorded as refused. Nothing the operator typed and nothing a
-venue answered is ever a link.
+Meta grants standard access to every permission without review, and it covers any account with a role on the app. So Instagram, Facebook and Threads need no app review. TikTok keeps every post of an unaudited app private. LinkedIn is the one venue that may refuse him outright. Its page states both gates instead of offering a Connect that looks like it will work.
 
-`src/gui/main_tabs/market_inspector_surface.py` — which words are links
+Code: `src/trading/ata_spm_push.py, in PUSH_TARGETS`
+
+A word on a Level 1A line becomes a link only when it is a full web address or names a host and a path. Only the endpoint, registration and prerequisite lines carry links, and those lines are fixed text on the venue's row. Nothing the operator typed and nothing a venue answered is ever a link.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in link_address`; `src/gui/main_tabs/market_inspector_surface.py, in link_segments`; `src/gui/main_tabs/market_inspector_surface.py, in credential_page`
 
 ```python
-def link_address(word: Any) -> str:
-    """``word`` as an openable address where it names a host and a path, else empty."""
+def link_segments(text: Any) -> list:
+    """One Level 1A line as ``[words, address]`` pairs, the address empty where plain.
+
+    Both builds draw a line from this, so a word is a link on the page exactly
+    where it is a link in the window.
+    """
+```
+
+A press may open only an address the open page lists. Any other address opens nothing, and the window logs the refusal.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in page_links`; `src/gui/market_inspector.py, in MarketInspectorTab._on_link_pressed`
+
+```python
+def page_links(board: Any) -> list:
+    """Every address the open Level 1A page publishes, and nothing else.
+
+    A host opens an address only where it is on this list, so a page reporting
+    one the venue's own ``PushTarget`` row does not carry opens nothing.
+    """
 ```
 
 ### The hit chime
 
-A hit sounds one chime the moment the window learns of it. A confirmation sounds one
-more. A failed call sounds nothing. The tone is the Audio Suite's own generator, one
-preset in its table, rendered once per process to a short wav with a decay
-applied and played through one output on the tab.
+The tab sounds one chime each time it learns of new hits. That happens after each market that adds a hit, and once at the end for any hit not yet chimed. Hits found in one market share one chime. A confirmation sounds one more chime, and a failed call sounds nothing.
 
-`src/gui/audio_suite.py` — the chime
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._take_scan_progress`; `src/gui/market_inspector.py, in MarketInspectorTab._take_scan`; `src/gui/market_inspector.py, in MarketInspectorTab._take_follow_up_read`
 
 ```python
+            hits = int(progress.hits)
+            if hits > self._chimed_hits:
+                self._chime_for(
+                    CHIME_CAUSE_HIT,
+                    hits=hits - self._chimed_hits,
+                    line=str(progress.line),
+                    asset_class=str(progress.asset_class),
+                )
+                self._chimed_hits = hits
+```
+
+The tone is the Audio Suite's own generator, one preset in its table. It is rendered once per process to a short sound file with a fade applied, and played through one output on the tab.
+
+Code: `src/gui/audio_suite.py, in Chime.render`; `src/gui/audio_suite.py, in CHIME_PRESET`
+
+```python
+#: The volume ``MusicPlayerPanel`` and ``Chime`` open their ``QAudioOutput`` at.
+MUSIC_VOLUME = 0.5
+
+#: The ``ToneGenerator`` preset ``Chime`` renders: four partials over one
+#: ``CHIME_BASE_HZ`` base, ``CHIME_SECONDS`` long, rendered once per process.
 CHIME_PRESET = "Hit Chime"
 CHIME_PARTIALS = [(1.0, 0.45), (2.0, 0.18), (3.0, 0.09), (4.16, 0.05)]
 CHIME_SECONDS = 0.6
 CHIME_BASE_HZ = 880.0
 ```
 
-The chime plays at 0.5, the volume the suite's music player opens at. The Audio
-Suite holds no mute control, so the chime has no mute and no slider of its own.
+The chime plays at 0.5, the volume the suite's music player opens at. The Audio Suite has no mute control, so the chime has no mute and no slider of its own.
+
+Code: `src/gui/audio_suite.py, in MUSIC_VOLUME`; `src/gui/audio_suite.py, in Chime.player`
 
 ### The confirmation read timer
 
-Each hit starts its own timer the moment it lands in the approval bucket. The first
-read waits for the hit's own candle to close. Every read after it waits a
-count of closed candles of the hit's own timeframe, and that count is a setting
-starting at three. A daily hit reads again three days on; a weekly hit three weeks
-on.
+Each hit starts its own timer the moment it lands in the approval bucket. The first read waits for the hit's own candle to close. Each later read waits a set number of closed candles on the hit's own timeframe. That number is a setting, and it starts at three. A daily hit reads again three days on, and a weekly hit three weeks on.
 
-`src/trading/ata_spm_push.py` — the grid each read lands on
+Code: `src/trading/ata_spm_push.py, in PushBoard.after_scan`; `src/trading/ata_spm_push.py, in next_read_ts`
 
 ```python
+#: How many closed candles of the hit's own timeframe one confirmation read
+#: waits after the first. ``AtaSpmSettings.confirmation_candles`` holds the
+#: operator's count and ``next_read_ts`` steps the grid by it.
 DEFAULT_CONFIRMATION_CANDLES = 3
 ONE_CANDLE = 1
+```
 
+The reads sit on a grid that starts at the first close. A read the venue delayed and a retry both land back on the grid. A changed count applies from the timer's next read, on the same grid with the new step.
+
+Code: `src/trading/ata_spm_push.py, in next_read_ts`; `src/trading/ata_spm_push.py, in FollowUpWatch.take_outcome`
+
+```python
 def next_read_ts(
     at_ts: Any, timeframe: Any, now: Any, candles: Any = ONE_CANDLE
 ) -> float:
+    """The next confirmation read after ``now`` on the grid that begins at ``at_ts``.
+
+    The first read is the close of the candle opened at ``at_ts``; every read
+    after it waits ``candles`` more closes of the same timeframe.
+    """
+    close = candle_close_ts(at_ts, timeframe)
+    clock = float(now)
+    step = max(ONE_CANDLE, int(candles))
+    while close <= clock:
+        for _ in range(step):
+            close = candle_close_ts(close, timeframe)
+    return close
 ```
 
-The grid is anchored at the first close, so a read the venue delayed and a retry both
-land back on it. A changed count re-anchors a running timer: it keeps the grid
-beginning at the hit's own candle close and takes the new step.
+One candle's length comes from its timeframe.
 
-`src/trading/ata_spm_push.py` — the seconds one candle takes
+Code: `src/trading/ata_spm_push.py, in TIMEFRAME_SECONDS`; `src/trading/ata_spm_push.py, in candle_close_ts`
 
 ```python
+#: The seconds one candle of each timeframe key the scan reads covers;
+#: ``MONTH_TIMEFRAME`` steps one calendar month in ``candle_close_ts``.
 TIMEFRAME_SECONDS = {"5m": 300, "1h": 3600, "1d": 86400, "1w": 604800}
 MONTH_TIMEFRAME = "1M"
 ```
 
-A weekly candle closes at Monday 00:00 UTC, the instant the fetcher's rollup and
-the chart venue both stamp a week with. A monthly candle closes at the first instant
-of the month.
+A weekly candle closes seven days after it opens. The fetcher builds weekly candles that open on a Monday at 00:00 UTC, so each one closes the next Monday at 00:00 UTC. A monthly candle closes at the first instant of the next month.
 
-A venue that has not published the awaited candle is read again after a short wait,
-a bounded number of times, then at the next close.
+Code: `src/trading/ata_spm_push.py, in candle_close_ts`; `src/exchange/market_inspector_fetcher.py, in weekly_rows_from_daily`
 
-`src/trading/ata_spm_push.py` — the retry
+```python
+#: 1970-01-01 is a Thursday; the first Monday, 1970-01-05, is four days on.
+MONDAY_OFFSET_MS = 4 * DAY_MS
+```
+
+A venue may not yet have published the awaited candle. It is then read again 60 seconds later, up to five times, and then at the next close.
+
+Code: `src/trading/ata_spm_push.py, in FollowUpWatch.take_outcome`; `src/trading/ata_spm_push.py, in FOLLOW_UP_RETRY_S`
 
 ```python
 FOLLOW_UP_RETRY_S = 60.0
-FOLLOW_UP_RETRY_CAP = 5
 ```
 
-The tab's own clock wakes once a second and hands every due timer to one worker
-thread. The worker reads the market's newest candles through the scan's own route
-and judges the call. The outcome crosses back to the window thread, which writes the
-entry, the field, the Trading Gate Activity and the emitter row.
+The tab's clock wakes once a second and hands every due timer to one worker thread. The worker reads the market's newest candles through the scan's own route, skipping the scan's cache, and judges the call. The outcome crosses back to the window thread. That thread writes the bucket entry, the zone, the Trading Gate Activity line and the emitter row.
 
-The clock starts that thread only after the thread before it has ended. One read has a
-limit: 128.4 seconds for each of the three quotes at each connected exchange, 385.2
-seconds with one exchange. A read with no answer at its limit is left behind. Its
-timer reads again after 60 seconds, and the other due timers go to a new thread. A
-read that raises an error counts as a read with no candles.
-
-`src/gui/market_inspector.py, in MarketInspectorTab._follow_up_limit_sec`
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._tick_follow_ups`; `src/gui/market_inspector.py, in MarketInspectorTab._read_follow_ups`; `src/gui/market_inspector.py, in MarketInspectorTab._take_follow_up_read`
 
 ```python
-exchanges = max(1, len(self._connectors_now() or {}))
-return len(DEFAULT_QUOTES) * exchanges * VENUE_CALL_SEC
+                candles = ata_spm.candles_for(source, call.symbol, call.timeframe)
+                try:
+                    outcome = self._push_board.read_outcome(timer, candles)
+                except Exception as exc:
+                    logger.warning(
+                        FOLLOW_UP_UNREAD_LOG, call.symbol, call.timeframe, exc
+                    )
+                    outcome = self._push_board.read_outcome(timer, [])
 ```
 
-The verdict counts closed candles and reads no clock; the timer reads the clock only
-to choose when to read. The candles counted are those opened at or after the call's
-bar open whose close time is at or before the read, so the call's own candle is
-candle one once it closes. A venue's partial bar is never read as a close.
+The clock starts a new worker only after the last one has ended. One read has a time limit of 385.2 seconds. That is 128.4 seconds for each of the three quote currencies, on the one exchange the Exchange box names. A read with no answer by its limit is left behind. Its timer reads again 60 seconds later, and the other due timers go to a new worker. A read that raises an error counts as a read that found no candles.
 
-`src/trading/ata_spm_push.py` — the candles one read counts
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._follow_up_limit_sec`; `src/gui/market_inspector.py, in MarketInspectorTab._follow_up_reading`; `src/gui/read_slot.py, in VENUE_CALL_SEC`
+
+```python
+        def _follow_up_limit_sec(self) -> float:
+            """The longest one timer's read takes: one ask for each of ``DEFAULT_QUOTES``
+            on the venue ``_venue_reads_now`` names."""
+            from ..exchange.market_inspector_fetcher import DEFAULT_QUOTES
+            from .read_slot import VENUE_CALL_SEC
+
+            exchanges = max(1, len(self._venue_reads_now() or {}))
+            return len(DEFAULT_QUOTES) * exchanges * VENUE_CALL_SEC
+```
+
+The verdict counts closed candles only. It counts the candles opened at or after the call's bar whose close time is at or before the read. The call's own candle becomes candle one once it closes. A venue's unfinished bar is never read as a close.
+
+Code: `src/trading/ata_spm_push.py, in follow_up_outcome`; `src/trading/ata_spm_push.py, in closed_candles`; `src/trading/ata_spm_push.py, in PushBoard.read_outcome`
 
 ```python
 def closed_candles(candles: Any, timeframe: Any, closed_before: Any) -> list:
     """The candles whose close time is at or before ``closed_before``; every candle when it is None."""
+    held = list(candles or [])
+    if closed_before is None:
+        return held
+    limit = float(closed_before)
+    return [
+        one
+        for one in held
+        if candle_close_ts(getattr(one, "timestamp", NO_READ_TS), timeframe) <= limit
+    ]
 ```
 
-Three outcomes exist.
+A read has three outcomes.
 
-`src/trading/ata_spm_push.py` — the three verdicts
+Code: `src/trading/ata_spm_push.py, in FollowUpOutcome`
 
 ```python
 OUTCOME_CONFIRMED = "confirmed"
@@ -3827,13 +3926,9 @@ OUTCOME_FAILED = "failed"
 OUTCOME_OPEN = "open"
 ```
 
-Price moving the favourable way as far as the confirmation target confirms the call.
-The target is a share of the run from the call's close to the Bollinger midline, and
-the midline is recomputed on every candle after the call rather than frozen at it.
-The share is the confirmation share setting, and a share of zero sets no target, so
-the read says so instead of claiming a result.
+A call is confirmed when price moves its way as far as the confirmation target. The target is a share of the move from the call's close to the Bollinger midline. The midline is worked out again on every candle after the call, not frozen at the call. The share is the Confirmation share % setting. A share of zero sets no target, and the read says so instead of claiming a result.
 
-`src/trading/ata_spm.py` — the moving target phase seven measures against
+Code: `src/trading/ata_spm_push.py, in confirmation_target`; `src/trading/ata_spm.py, in midline_after`
 
 ```python
 def midline_after(candles: Any, at: Any) -> list:
@@ -3844,33 +3939,33 @@ def midline_after(candles: Any, at: Any) -> list:
     """
 ```
 
-A target exists only while the midline lies on the side the call expects the run to
-go: above a bullish close, below a bearish one. While the midline lies behind the
-call, the read stays open and says so.
+A target exists only while the midline lies on the side the call expects: above a bullish close, below a bearish one. While the midline lies behind the call, the read stays open and says so.
 
-`src/trading/ata_spm_push.py` — whether a target exists yet
+Code: `src/trading/ata_spm_push.py, in midline_ahead`
 
 ```python
 def midline_ahead(direction_text: Any, call_close: Any, midline: Any) -> bool:
-    """Whether the midline lies on the side the call expects the run to go."""
+    """Whether ``midline`` lies on the side of ``call_close`` the call expects the run to go."""
+    if str(direction_text) == ata_spm.DIRECTION_BULLISH:
+        return float(midline) > float(call_close)
+    if str(direction_text) == ata_spm.DIRECTION_BEARISH:
+        return float(midline) < float(call_close)
+    return False
 ```
 
-The trend carrying on for three candles in a row fails the call. A continuation is
-evidence against a reversal call, so the two outcomes are not the same shape. The
-count is in the call's own timeframe, and no wall clock is read, so a daily call
-cannot fail on the afternoon of the call.
+A call fails when the trend it called against carries on for three candles in a row. A trend carrying on is evidence against a reversal call, so the two outcomes have different shapes. The count is in the call's own timeframe and reads no wall clock, so a daily call cannot fail on the afternoon it was made.
 
-`src/trading/ata_spm_push.py` — the candles a failure needs
+Code: `src/trading/ata_spm_push.py, in continues_against`; `src/trading/ata_spm_push.py, in CONTINUATION_CANDLE_FLOOR`
 
 ```python
+#: A reversal call fails when the trend it called against carries on for
+#: this many candles in a row. The floor is the definition, not a setting.
 CONTINUATION_CANDLE_FLOOR = 3
 ```
 
-A call short of that floor is not ready. The read then says how far the trend has
-run against the call instead of claiming a result, and no candle is invented to
-reach the floor.
+A call short of three such candles is not ready to fail. The read then says how far the trend has run against the call, and no candle is made up to reach three.
 
-`src/trading/ata_spm_push.py` — the wording a call under the floor carries
+Code: `src/trading/ata_spm_push.py, in follow_up_detail`
 
 ```python
 FOLLOW_UP_NOT_READY_FORMAT = (
@@ -3879,22 +3974,17 @@ FOLLOW_UP_NOT_READY_FORMAT = (
 )
 ```
 
-A settled call stops being watched and an open one stays, so no call is posted on
-twice. A settled call's follow-up post is one per venue and lands in the bucket as
-the scan's own entries do. A timer stops when its read settles the call, or when its
-entry leaves the bucket.
+A settled call is no longer watched, and an open one stays, so no call is posted on twice. A settled call's follow-up is one post per venue, and it lands in the bucket like the scan's own entries. A timer stops when its read settles the call, when its entry leaves the bucket, or when the operator deletes it.
 
-`src/trading/ata_spm_push.py` — the status a timer publishes
+Code: `src/trading/ata_spm_push.py, in FollowUpWatch.take_outcome`; `src/trading/ata_spm_push.py, in ReadyToSend.load_follow_ups`; `src/trading/ata_spm_push.py, in FollowUpWatch.keep_entries`
+
+Each timer writes its status on the bucket entry and its lines in the Trading Gate Activity pane.
+
+Code: `src/trading/ata_spm_push.py, in FollowUpTimer.status`; `src/trading/ata_spm_push.py, in FollowUpTimer.read_line`
 
 ```python
-BUCKET_META_FOLLOW_UP_FORMAT = "{target} · {state} · {follow_up}"
 FOLLOW_UP_STATUS_OPEN_FORMAT = "open · next read {when}"
 FOLLOW_UP_STATUS_SETTLED_FORMAT = "{state} · close {close:g}"
-```
-
-`src/trading/ata_spm_push.py` — the lines a timer and a read write
-
-```python
 FOLLOW_UP_TIMER_LINE_FORMAT = (
     "ATA-SPM confirmation timer for {symbol} {label}: next read {when}"
 )
@@ -3908,110 +3998,148 @@ FOLLOW_UP_READ_SETTLED_LINE_FORMAT = (
 
 ### The timer tiles
 
-The region right of the Timeframe row, the scan line and the stepper holds one tile
-per watched call, in both builds. A tile reads the market and its timeframe on its
-first line, with a small red cross at the right, and the time to the call's next
-read on its second, counted down once a second on the tab's own clock. At zero the
-read fires and the tile reads `reading` until the outcome crosses back. An open call
-then counts down to its next close; a confirmed or failed call reads its outcome and
-its close. A settled call's tile stays until its entry leaves the bucket.
+Right of the Timeframe row, the scan line and the stepper, a region holds one tile per watched call, in both builds. A tile shows the market and its timeframe on its first line, with a small red cross at the right. Its second line counts down to the call's next read, once a second on the tab's own clock. At zero the read starts, and the tile reads "reading" until the outcome crosses back. An open call then counts down to its next close. A confirmed or failed call shows its outcome and its close. A settled call's tile stays until its entry leaves the bucket.
 
-`src/trading/ata_spm_push.py` — what a tile reads
+Code: `src/trading/ata_spm_push.py, in PushBoard.timer_tiles`; `src/trading/ata_spm_push.py, in TimerTile.text`; `src/gui/market_inspector.py, in TimerTiles`
 
 ```python
+#: One watched call's tile: the market and its timeframe on the first line,
+#: the seconds to its next read counted down on the second, ``reading`` while
+#: the read runs, and ``FOLLOW_UP_STATUS_SETTLED_FORMAT`` once it settles.
 TIMER_PAIR_FORMAT = "{symbol} {label}"
 TIMER_COUNTDOWN_FORMAT = "{hours:02d}:{minutes:02d}:{seconds:02d}"
 TIMER_COUNTDOWN_DAYS_FORMAT = "{days}d {hours:02d}:{minutes:02d}:{seconds:02d}"
 TIMER_READING_TEXT = "reading"
 ```
 
-Tiles wrap by the region's width at 132 pixels each, the width the widest pair a
-class lists takes at the caption size. The region is 110 pixels tall, three tile
-rows, and scrolls past that, so the tiles never push the stepper and the field down
-the zone. While no call is watched the region reads "No confirmation timer
-running."
+Tiles are 132 pixels wide and wrap by the region's width. The region is 110 pixels tall, three rows of tiles, and scrolls past that, so the tiles never push the stepper and the zone down. While no call is watched, the region reads "No confirmation timer running."
 
-The cross opens one pop-up naming the pair. No keeps the tile, its countdown and
-its timer. Yes removes that tile and its timer and nothing else: the call
-keeps its entry in the bucket, the bucket keeps its count, and every other tile
-keeps its countdown. The Trading Gate Activity records the removal.
-
-`src/gui/main_tabs/market_inspector_surface.py` — the cross and its question
+Code: `src/gui/main_tabs/market_inspector_surface.py, in TIMER_TILE_WIDTH_PX`; `src/gui/main_tabs/market_inspector_surface.py, in TIMER_REGION_HEIGHT_PX`
 
 ```python
+TIMER_TILE_WIDTH_PX = 132
+TIMER_TILE_SPACING_PX = 4
+#: The region's height, three tile rows; past that the region scrolls, so the
+#: tiles never push the stepper and the field down the zone.
+TIMER_REGION_HEIGHT_PX = 110
+#: The region paints no ground of its own, the page's region has none; the
+#: tiles carry their own.
+TIMER_REGION_STYLE = (
+    "QScrollArea { background: transparent; border: none; } "
+    "QScrollArea > QWidget > QWidget { background: transparent; }"
+)
+TIMER_TILES_EMPTY_TEXT = "No confirmation timer running."
+```
+
+The cross opens one pop-up naming the pair. No keeps the tile, its countdown and its timer. Yes removes that tile and its timer and nothing else. The call keeps its entry in the bucket, the bucket keeps its count, and every other tile keeps its countdown. The Trading Gate Activity pane records the removal.
+
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._ask_drop_timer`; `src/trading/ata_spm_push.py, in PushBoard.drop_timer`
+
+```python
+        def _ask_drop_timer(self, value) -> bool:
+            """Ask before deleting one tile's confirmation timer, and answer whether it went.
+
+            A No leaves the timer and its tile as they were; a Yes drops the
+            timer alone through ``PushBoard.drop_timer`` and redraws, so the
+            call keeps its Ready to Send entry.
+            """
+```
+
+The pop-up comes from the program in both builds, as the hit chime does, so both builds ask the same question.
+
+Code: `src/gui/react_market_inspector_tab.py, in MarketInspectorReactTab`; `src/gui/main_tabs/market_inspector_surface.py, in TIMER_DROP_QUESTION_FORMAT`
+
+```python
+#: The small red x at each tile's top right, and the pop-up its press opens.
+#: ``TIMER_CLOSE_VALUE_FORMAT`` is what the page's press carries back, so one
+#: press names one market and one timeframe.
 TIMER_CLOSE_PART = "timer-close"
 TIMER_CLOSE_TEXT = "×"
+TIMER_CLOSE_SIZE_PX = 14
+TIMER_CLOSE_TOOLTIP = "Delete this confirmation timer."
+TIMER_CLOSE_STYLE = (
+    f"color: {ds.ERROR}; background: transparent; border: none; padding: 0px; "
+    f"font-size: {ds.TYPE_CAPTION}px; font-weight: bold;"
+)
+TIMER_CLOSE_VALUE_FORMAT = "{symbol}|{timeframe}"
+TIMER_CLOSE_VALUE_SPLIT = "|"
 TIMER_DROP_TITLE = "Delete confirmation timer"
+TIMER_DROP_QUESTION_FORMAT = (
+    "Delete the confirmation timer for {pair}?\n\n"
+    "The call keeps its entry in Ready to Send."
+)
 ```
 
-The pop-up comes from the host in both builds, the way the hit chime does, so both
-builds ask the same question.
+The Qt build draws the rows as frames. The page draws the same rows from its own skin, with the cross as its own button. On each clock tick the page receives the tile rows alone, so a countdown moves without the whole screen being sent again.
 
-`src/trading/ata_spm_push.py` — the rows the region draws, and what a removal takes
+Code: `src/gui/market_inspector.py, in TimerTiles.show_tiles`; `src/gui/react_market_inspector_tab.py, in MarketInspectorReactTab._render_timer_tiles`
 
 ```python
-@dataclass
-class TimerTile:
-    """One watched call as the zone's tile draws it: the pair line, the
-    countdown or outcome line, and the state the line's colour follows."""
-
-@dataclass
-class FollowUpTimer:
-    """One watched call's confirmation read timer: its next read and its last outcome.
-
-def timer_tiles(self) -> list:
-def drop_timer(self, symbol: Any, timeframe: Any) -> Optional[FollowUpCall]:
-    """Delete one market and timeframe's confirmation timer, and answer its call.
-def watch_run(self, run: Any, now: Any = None, candles: Any = ONE_CANDLE) -> list:
-def take_outcome(
-    self, key: Any, outcome: FollowUpOutcome
-) -> Optional[FollowUpTimer]:
-def after_scan(self, run: Any) -> tuple:
-def candle_close_ts(open_ts: Any, timeframe: Any) -> float:
+        def _render_timer_tiles(self) -> None:
+            """Hand the page the timer tile rows alone, the field a full push
+            also carries, so a countdown moves without the whole payload."""
+            rows = surface.timer_tile_rows(self._push_board)
+            self._tiles_drawn = bool(rows)
+            if self._page_ready:
+                self._run(tile_push_script(rows))
 ```
 
-The Qt widget draws those rows as frames and the page draws the same rows from its
-own skin, with the cross as its own element. The clock's tick hands the page the rows
-alone, so a countdown moves without the whole payload.
+The tile colours are fixed design-system colours. They cover the tile ground and border, the pair line, the countdown, and reading, confirmed and failed.
 
-The tile takes its colours from the theme's own tokens, so a theme change moves them.
+Code: `src/gui/main_tabs/market_inspector_surface.py, in TIMER_TILE_STYLE`; `src/gui/main_tabs/market_inspector_surface.py, in TIMER_STATE_STYLES`
 
 ```python
-tile ground     SURFACE_INPUT      border        OUTLINE
-the pair        TEXT_HIGH          countdown     PRIMARY
-reading         WARNING            confirmed     SUCCESS      failed  ERROR
+TIMER_TILE_STYLE = (
+    f"background: {ds.SURFACE_INPUT}; border: 1px solid {ds.OUTLINE}; "
+    "border-radius: 4px; padding: 2px 6px;"
+)
+TIMER_PAIR_STYLE = (
+    f"color: {ds.TEXT_HIGH}; font-size: {ds.TYPE_CAPTION}px; font-weight: bold;"
+)
+TIMER_COUNTDOWN_STYLE = f"color: {ds.PRIMARY}; font-size: {ds.TYPE_CAPTION}px;"
+TIMER_READING_STYLE = f"color: {ds.WARNING}; font-size: {ds.TYPE_CAPTION}px;"
+TIMER_CONFIRMED_STYLE = f"color: {ds.SUCCESS}; font-size: {ds.TYPE_CAPTION}px;"
+TIMER_FAILED_STYLE = f"color: {ds.ERROR}; font-size: {ds.TYPE_CAPTION}px;"
 ```
 
-Each cross carries that row's own value, and both hosts reach one method on the
-tab, which opens the pop-up and drops the timer on a Yes.
+Each cross carries its own row's value. Both builds reach one method on the tab, which opens the pop-up and drops the timer on a Yes.
 
-`src/gui/market_inspector.py` — the Qt tiles and the question
-
-```python
-class TimerTiles:
-    def _build_tile(self, row: Any) -> QFrame:
-    def show_tiles(self, rows: Any) -> None:
-
-    def _ask_drop_timer(self, value: Any) -> None:
-```
-
-`src/gui/web/market_inspector.js` — the page's own cross
+Code: `src/gui/web/market_inspector.js, in TimerClose`; `src/gui/main_tabs/market_inspector_surface.py, in timer_close_pair`
 
 ```javascript
-function TimerClose({ closeValue }) { ... }
+  function TimerClose(props) {
+    var skin = props.skin;
+    var row = props.row;
+    var style = styleOf(skin[TIMER_CLOSE_STYLE]);
+    style.width = length(skin[TIMER_CLOSE_SIZE_PX]);
+    style.height = length(skin[TIMER_CLOSE_SIZE_PX]);
+    style.lineHeight = ONE;
+    style.flex = FLEX_NONE;
+    style.cursor = POINTER;
+    var closeProps = {
+      type: BUTTON_TAG,
+      title: label(skin[TIMER_CLOSE_TOOLTIP]),
+      style: style,
+      onClick: function () {
+        act(text(skin[TIMER_CLOSE_PART_FIELD]), text(row[TILE_CLOSE_VALUE]));
+      }
+    };
+    closeProps[PART_ATTR] = text(skin[TIMER_CLOSE_PART_FIELD]);
+    closeProps[NAME_ATTR] = text(row[TILE_PAIR]);
+    closeProps[ARIA_LABEL] = label(skin[TIMER_CLOSE_TOOLTIP]);
+    return element(BUTTON_TAG, closeProps, text(skin[TIMER_CLOSE_TEXT]));
+  }
 ```
 
 ### The called markets the Charts tab keeps watching
 
-Reaching the approval bucket does a second thing. The market joins a list the Charts
-tab keeps, so the operator can watch a called market long after the post about it
-has gone or been declined.
+Reaching the approval bucket does a second thing. The market joins a list the Charts tab keeps. So the operator can watch a called market long after its post has gone or been declined.
 
-The board answers one row per market, never one per post. A market called on two
-timeframes is one market being watched, and the row carries the timeframes the
-market is called on and the vote of the most recent call.
+Code: `src/trading/ata_spm_push.py, in PushBoard.watched_markets`; `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._wire_ata_chart_list`
 
-`src/trading/ata_spm_push.py` — the row the Charts tab reads
+The list holds one row per market, never one per post. A market called on two timeframes is one market being watched. Its row carries the timeframes it is called on and the vote of the newest call.
+
+Code: `src/trading/ata_spm_push.py, in WatchedMarket`
 
 ```python
 @dataclass(frozen=True)
@@ -4023,30 +4151,54 @@ class WatchedMarket:
     timeframes: tuple = ()
 ```
 
-Three places hold a called market and the board reads all three, oldest first: the
-calls phase seven has settled, the calls it is still watching, and the posts sitting
-in the bucket now. Filling the bucket from a new scan therefore does not drop an
-older market from the chart list. The settled calls are read in key order, so the
-list comes back in the same order every time.
+Three places hold a called market, and the list reads all three, oldest first. They are the calls phase seven has settled, the calls it still watches, and the posts in the bucket now. So filling the bucket from a new scan does not drop an older market from the list. The settled calls are read in a fixed order, so the list comes back in the same order every time.
 
-A watched call is told apart by its asset, its timeframe and its bar's open time,
-and by nothing else, so a hit recorded under a retired class name resolves and
-draws its tile.
-
-`src/gui/market_inspector.py` — what this screen offers the Charts tab
+Code: `src/trading/ata_spm_push.py, in PushBoard.watched_rows`
 
 ```python
-def watched_markets(self) -> list:
-    """The markets ATA-SMP has called, for the Charts tab's second list.
+    def watched_rows(self) -> list:
+        """Every call under watch as symbol, timeframe and vote, oldest first.
 
-    ``PushBoard.watched_markets`` is the one set phase seven also reads.
-    """
-    return self._push_board.watched_markets()
+        The settled calls are sorted by ``FollowUpCall.key`` so the order does
+        not follow the dictionary.
+        """
+        rows = [
+            [one.symbol, one.timeframe, one.vote]
+            for one in sorted(self.follow_up.settled.values(), key=lambda c: c.key)
+        ]
+        rows.extend(
+            [one.symbol, one.timeframe, one.vote] for one in self.follow_up.calls
+        )
+        rows.extend(
+            [one.post.symbol, one.post.timeframe, one.post.vote]
+            for one in self.bucket.posts
+        )
+        return rows
 ```
 
-The screen hands that reader to the Charts tab when it is built. Nothing is copied
-across, so the two screens cannot disagree about which markets are called. What the
-Charts tab does with the list is on [the Charts tab page](asset-charts.md).
+A watched call is told apart by its asset, its timeframe and the open time of its bar, and by nothing else. So a hit recorded under a class name that has since been retired still resolves and draws its tile.
+
+Code: `src/trading/ata_spm_push.py, in FollowUpCall.key`
+
+```python
+    @property
+    def key(self) -> tuple:
+        """What tells two watched calls apart: the asset, its timeframe, its bar's open time."""
+        return (self.symbol, self.timeframe, self.at_ts)
+```
+
+The screen hands this list's reader to the Charts tab when the tab is built. Nothing is copied across, so the two screens cannot disagree about which markets are called. What the Charts tab does with the list is on [the Charts tab page](asset-charts.md).
+
+Code: `src/gui/market_inspector.py, in MarketInspectorTab.watched_markets`; `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._wire_ata_chart_list`
+
+```python
+        def watched_markets(self) -> list:
+            """The markets ATA-SMP has called, for the Charts tab's second list.
+
+            ``PushBoard.watched_markets`` is the one set phase seven also reads.
+            """
+            return self._push_board.watched_markets()
+```
 
 ## Multi-Exchange Arbitrage
 
@@ -4210,19 +4362,23 @@ python -m src.trading.logo_library --reads 40
 python -m src.trading.logo_library --list
 ```
 
-The fill refuses while the application runs and holds its lock on the runtime folder.
+The fill refuses while the application runs and holds its lock on the runtime folder. The fill command asks for the lock before it reads anything. While the application holds the lock, the command reads nothing, writes nothing, prints the refusal and stops. The listing command asks for no lock. It reads the recorded market lists and the file of unresolved assets, and it writes nothing.
 
-Code: `src/trading/logo_library.py, in fill_library`
+Code: `src/trading/logo_library.py, in main`; `src/trading/logo_library.py, in held_refusal`
 
 ```python
-TRADING_REFUSAL = (
-    "the application is running and holds the instance lock; close it first"
-)
+def held_refusal(config_dir: Optional[Path] = None) -> str:
+    """``TRADING_REFUSAL`` while ``lock_is_held`` on ``config_dir`` or ``runtime_dir``, else empty."""
+    directory = Path(config_dir) if config_dir else runtime_dir()
+    if not lock_is_held(directory):
+        return ""
+    logger.warning(FILL_REFUSED_LOG, TRADING_REFUSAL)
+    return TRADING_REFUSAL
 ```
 
-Before the fill, the command runs a coin lookup for every crypto asset. The lookup runs when no coin index file exists yet, when the operator passes `--coin-index`, or when the operator names a project with `--name`. The lookup does not check the application's lock.
+Before the fill, the command runs a coin lookup for every crypto asset. The lookup runs when no coin index file exists yet, when the operator passes `--coin-index`, or when the operator names a project with `--name`. The fill asks for the lock again before its first read, so an application that starts during the lookup still stops the fill.
 
-Code: `src/trading/logo_library.py, in main`; `src/trading/logo_library.py, in build_coin_index`
+Code: `src/trading/logo_library.py, in main`; `src/trading/logo_library.py, in build_coin_index`; `src/trading/logo_library.py, in fill_library`
 
 The fill keeps 0.5 seconds between two reads, the figure the market scan keeps for a host that publishes no limit. After a refusal for rate it holds 60 seconds. The coin lookup keeps 8 seconds between its reads and holds 70 seconds after a refusal.
 
@@ -4323,10 +4479,6 @@ def declared_icons(page_url: str, body: bytes) -> tuple[str, ...]:
 A listing whose organisation the map does not name reads nothing, and the fill records the reason. A metal quote has no issuer, and a company that no longer trades publishes no mark.
 
 Code: `src/trading/ata_asset_maps.py, in logo_absence`; `src/trading/ata_asset_maps.py, in asset_logo`
-
-The fill reads no mark from the regulator's company page, because that page answers the regulator's own mark. The asset maps can build that page's address from a ticker, but no screen offers it.
-
-Code: `src/trading/ata_asset_maps.py, in organisation_page`; `src/trading/ata_asset_maps.py, in organisation_url`; `src/gui/main_tabs/bot_status_table_surface.py, in organisation_address`
 
 No logo read reaches a trading exchange's own website.
 
@@ -4622,7 +4774,7 @@ In the shell, the page asks for `market_inspector.state` itself, when it loads a
 
 Code: `src/gui/web/market_inspector.js, in loadScreen`; `src/gui/web/market_inspector.js, in acervatorMarketInspectorAction`
 
-The page's own press function routes Scan Now, Scan All, the zone arrows and entries, the ticker field, the class box and the Exchange box. It also routes the timeframe buttons, a timer tile's close, the Ready to Send buttons, the credential fields and the settings. It has no branch for Refresh or for the Include active markets checkbox, so a Refresh press in the shell asks the bridge for nothing.
+The page's own press function routes Scan Now, Scan All, the zone arrows and entries, the ticker field, the class box and the Exchange box. It also routes the timeframe buttons, a timer tile's close, the Ready to Send buttons, the credential fields and the settings. It has no branch for Refresh, so a Refresh press in the shell asks the bridge for nothing.
 
 Code: `src/gui/web/market_inspector.js, in acervatorMarketInspectorAction`
 

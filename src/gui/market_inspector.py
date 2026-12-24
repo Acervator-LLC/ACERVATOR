@@ -30,7 +30,6 @@ from .audio_suite import Chime
 from .main_tabs.market_inspector_surface import (
     READY_TO_SEND_ZONE,
     REFRESH_TOOLTIP,
-    SHOW_ACTIVE_TOOLTIP,
     TOPOLOGIES_ZONE,
 )
 from .main_tabs.market_inspector_surface import PHANTOM_HTF_ZONE
@@ -235,7 +234,6 @@ try:
         QHBoxLayout,
         QLabel,
         QPushButton,
-        QCheckBox,
         QGroupBox,
         QComboBox,
         QLineEdit,
@@ -955,7 +953,6 @@ if _HAS_QT:
         def __init__(self, parent=None):
             super().__init__(parent)
             self._active_symbols: set = set()
-            self._show_active = False  # Default: hide markets already traded
             self._last_meta: dict = {}
             self._scan_thread = None
             self._hand_off_thread = None
@@ -1015,7 +1012,7 @@ if _HAS_QT:
             self._build_ui()
 
         def _build_ui(self) -> None:
-            """Build the splitter, the three modules, the filter row and the tables.
+            """Build the splitter, the three modules and the filter row.
 
             The modules are ATA-SPM, Opposing Trades and Multi-Exchange
             Arbitrage, in that order above the filter row.
@@ -1087,12 +1084,6 @@ if _HAS_QT:
             set_description(self._refresh_btn, REFRESH_TOOLTIP)
             self._refresh_btn.clicked.connect(lambda: self._start_fetch(force=True))
             top_row.addWidget(self._refresh_btn)
-
-            self._show_active_chk = QCheckBox("Include active markets")
-            self._show_active_chk.setChecked(False)
-            set_description(self._show_active_chk, SHOW_ACTIVE_TOOLTIP)
-            self._show_active_chk.toggled.connect(self._on_toggle_show_active)
-            top_row.addWidget(self._show_active_chk)
 
             top_row.addStretch()
             self._status_lbl = QLabel("No data yet — press Refresh.")
@@ -2938,11 +2929,6 @@ if _HAS_QT:
             """Let the operator press Refresh, or refuse while a scan runs."""
             self._refresh_btn.setEnabled(bool(enabled))
 
-        def _fill_signal_rows(self, signals: list) -> None:
-            """Take the scored signals; no widget on this tab draws one."""
-            del signals
-            self._render_empty_notes()
-
         def _fill_pair_rows(self, pairs: list) -> None:
             """Hold the opposing pairs the Opposing Trades stepper draws."""
             self._pairs = list(pairs)
@@ -3159,28 +3145,6 @@ if _HAS_QT:
                 ACTIVITY_WARNING if answered.get("refused") else ACTIVITY_INFO,
             )
 
-        def current_topology_proposals(self) -> "list | None":
-            """The proposals on display, for a simulator to read and wire.
-
-            ``None`` says the right pane never built or refused the read,
-            and a list says the pane answered. An empty list therefore
-            means the pane holds no proposals, which no caller can
-            confuse with a pane that is not there.
-
-            Distinct from ``set_adopt_handler``: adopting creates real
-            bots and wires on the live fleet, while this only lets a
-            simulator read the shape.
-            """
-            pane = getattr(self, "_topologies_pane", None)
-            getter = getattr(pane, "current_proposals", None)
-            if getter is None:
-                return None
-            try:
-                return list(getter() or [])
-            except Exception as exc:  # noqa: BLE001 - optional producer
-                logger.debug("topology proposal read failed: %s", exc)
-                return None
-
         def set_exchange_source(self, connectors_getter, scheduler) -> None:
             """Wire the exchange-based data path.
 
@@ -3344,22 +3308,11 @@ if _HAS_QT:
             """Redraw the six zones, whose notes name the scan state."""
             self._render_left_modules()
 
-        def _on_toggle_show_active(self, checked: bool) -> None:
-            self._show_active = bool(checked)
-            self._render_signals()
-
         def _status_line(self) -> str:
             """The Refresh status line ``status_text`` draws for ``_last_meta``."""
             from .main_tabs.market_inspector_surface import status_text
 
             return status_text(self._last_meta or {})
-
-        def _shown_signals(self, signals: list) -> list:
-            """The scored signals the table shows under the active filter."""
-            if not self._show_active:
-                signals = [s for s in signals if not s.is_active]
-            # Sort by score desc; only show scored rows (skip NONE).
-            return [s for s in signals if s.score > 0.0]
 
         def _render_signals(self) -> None:
             try:
@@ -3374,7 +3327,6 @@ if _HAS_QT:
             self._scan_counts = _scan_counts(
                 inspector.last_signals, getattr(inspector, "last_tested", [])
             )
-            self._fill_signal_rows(self._shown_signals(inspector.last_signals))
             self._fill_pair_rows(list(inspector.last_pairs))
             self._render_empty_notes()
             self._render_left_modules()

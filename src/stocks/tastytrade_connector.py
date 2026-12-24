@@ -23,7 +23,6 @@ from typing import Any, Optional
 from ..exchange.base import MarketRules
 from ..trading.scrumming.sizing import (
     ORDER_TYPES_WITH_MARKET,
-    SESSION_CONTINUOUS,
     SESSION_US_EQUITY,
 )
 from .broker_base import (
@@ -144,12 +143,9 @@ INSTRUMENT_TYPE_SECTORS: dict[str, str] = {
     "index": "indices",
 }
 
-#: The eight words the order route's own ``legs[].instrument-type`` enum holds.
-#: A record whose type is outside this set records its market and takes no
-#: order.
+#: The ``legs[].instrument-type`` words the API takes an order in; its own page disables cryptocurrency.
 ORDER_LEG_INSTRUMENT_TYPES: frozenset[str] = frozenset(
     {
-        "cryptocurrency",
         "equity",
         "equity option",
         "event contract",
@@ -251,9 +247,6 @@ FUTURES_SECTOR = "futures_perps"
 
 #: The instrument type naming a dated contract, whose sector is its family.
 FUTURE_INSTRUMENT_TYPE = "future"
-
-#: The instrument type whose own market records under ``SESSION_CONTINUOUS``.
-CRYPTO_INSTRUMENT_TYPE = "cryptocurrency"
 
 #: The instrument type whose own market records under ``SESSION_US_EQUITY``.
 EQUITY_INSTRUMENT_TYPE = "equity"
@@ -367,14 +360,6 @@ AUTOMATED_SOURCE = True
 #: string (e.g. 150.25)" on each one, and ``decimal_text`` writes a plain decimal
 #: so a step of 1e-08 never reaches the venue in exponent form.
 DECIMAL_PLACES = 10
-
-#: The size step a crypto market takes. Quoted whole from
-#: ``/instruments/quantity-decimal-precisions``' own description: "The ``value``
-#: defines how many decimal places a quantity may use; for example BTC/USD has a
-#: precision of 8, so ``0.12345678`` is valid but ``0.123456789`` is not. A value
-#: of 0 means the instrument must trade in whole numbers."
-CRYPTO_QUANTITY_PRECISION = 8
-CRYPTO_MIN_ORDER_SIZE = 1e-8
 
 #: The size step a market takes where the venue publishes no finer one: one
 #: whole unit, which is a share, a contract or a fund share.
@@ -693,14 +678,11 @@ def increment_rule(asset: Any) -> Optional[float]:
 def size_increment(asset: Any) -> Optional[float]:
     """The size step one record publishes.
 
-    ``CRYPTO_MIN_ORDER_SIZE`` on a ``CRYPTO_INSTRUMENT_TYPE`` record,
     ``EQUITY_FRACTION_INCREMENT`` on an equity whose own
     ``EQUITY_FRACTION_FIELD`` is True, ``WHOLE_UNIT_INCREMENT`` on every other
     record naming a sector, and None where ``asset_sector`` names none.
     """
     word = instrument_word(asset)
-    if word == CRYPTO_INSTRUMENT_TYPE:
-        return CRYPTO_MIN_ORDER_SIZE
     if asset_sector(asset) is None:
         return None
     held = asset if isinstance(asset, dict) else {}
@@ -738,8 +720,7 @@ def tradable_market(asset: Any) -> bool:
 
 def asset_session(asset: Any) -> Optional[str]:
     """``SESSION_US_EQUITY`` for an equity whose own
-    ``EQUITY_SESSION_COLLECTION`` it names, ``SESSION_CONTINUOUS`` for a crypto
-    market, and None for every other market.
+    ``EQUITY_SESSION_COLLECTION`` it names, and None for every other market.
 
     A dated contract names neither: its own session opens at 22:00 UTC and
     closes at 21:00 UTC, which is neither word, and citing either would claim
@@ -748,8 +729,6 @@ def asset_session(asset: Any) -> Optional[str]:
     if not isinstance(asset, dict):
         return None
     word = instrument_word(asset)
-    if word == CRYPTO_INSTRUMENT_TYPE:
-        return SESSION_CONTINUOUS
     if word != EQUITY_INSTRUMENT_TYPE:
         return None
     collection = str(asset.get("market-time-instrument-collection") or "").strip()
@@ -966,22 +945,13 @@ def order_body(
 class TastytradeConnector(BrokerBase):
     """tastytrade broker connector.
 
-    ``SECTORS_SERVED`` names the six sectors its own product pages list a market
-    in, and ``place_order`` composes the body ``order_body`` builds for
+    ``SECTORS_SERVED`` names the five sectors its API takes an order in, and
+    ``place_order`` composes the body ``order_body`` builds for
     ``ORDER_ROUTE``.
     """
 
-    #: The six sectors the venue's own pages list a market in: stocks from "full
-    #: or fractional shares, it's your choice" on its own stocks page, crypto
-    #: from the 26 coins its own Available Cryptocurrencies page names,
-    #: commodities from 27 contracts over its Energy, Metals, Agriculture and
-    #: Livestock families, forex from its 11 Foreign Currency contracts, indices
-    #: from its 12 Equity Index and 2 Volatility contracts, and futures_perps
-    #: from all 68 contracts. No perpetual: the word names 0 of the 29 venue
-    #: files read, where "futures" names 725, "currency" 327 and "crypto" 325,
-    #: and an invented word names 0.
+    #: The five sectors the API takes an order in; its own Orders page disables cryptocurrency trading.
     SECTORS_SERVED: tuple = (
-        "crypto",
         "stocks",
         "commodities",
         "forex",
@@ -1697,10 +1667,7 @@ __all__ = [
     "BALANCES_ROUTE",
     "BEARER_MARGIN_SECONDS",
     "BEARER_SECONDS",
-    "CRYPTO_INSTRUMENT_TYPE",
     "CRYPTO_LIST_ROUTE",
-    "CRYPTO_MIN_ORDER_SIZE",
-    "CRYPTO_QUANTITY_PRECISION",
     "CURRENCY_LEGS",
     "DECIMAL_PLACES",
     "DEFAULT_QUOTE_TYPE_PARAMETER",

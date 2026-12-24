@@ -954,10 +954,6 @@ class TopologiesPaneModel:
             unavailable_tests(self.proposals),
         )
 
-    def current_proposals(self) -> list:
-        """The non-dismissed proposals currently on display."""
-        return list(self.proposals)
-
     def dismiss(self, proposal_id: Any, now: Optional[float] = None) -> None:
         """Suppress one proposal id for DISMISS_TTL_SECONDS."""
         moment = self.at(now)
