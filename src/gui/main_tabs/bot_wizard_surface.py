@@ -11,10 +11,9 @@ under. ``NEXT_PAGE`` is the route the wizard takes out of each page, and
 ``FINAL_PAGES`` names the pages the route ends on. The route depends on
 the mode, so ``next_page_id`` takes it as an argument.
 
-Every field the wizard carries is one entry in ``NUMBER_FIELDS``,
-``CHECK_FIELDS``, ``COMBO_FIELDS``, ``TEXT_FIELDS``,
-``DETAILS_NUMBER_FIELDS`` or ``DETAILS_CHECK_FIELDS``, keyed by field
-name. A number field carries its lowest and highest value, its decimal
+Each wizard field is one entry in ``NUMBER_FIELDS``, ``CHECK_FIELDS``,
+``COMBO_FIELDS``, ``TEXT_FIELDS``, ``DETAILS_NUMBER_FIELDS`` or
+``DETAILS_CHECK_FIELDS``, keyed by name. A number field carries its lowest and highest value, its decimal
 places, its step, its prefix or suffix and the value it opens on. The
 row label each field sits against is in ``ROW_LABELS`` and the hover
 text in ``TOOL_TIPS``, read from ``src.gui.descriptions``.
@@ -1991,15 +1990,15 @@ class BotWizardModel:
         sector: Any = "",
         details_options: Any = DETAILS_OPTION_NAMES,
     ) -> None:
-        """Lay out the five pages from ``exchanges`` and ``defaults``, the target
-        list kept to the products of ``sector``, the layer New Bot was pressed on.
+        """Lay out the five pages from ``exchanges`` and ``defaults``, the targets
+        kept to ``sector``'s products, the layer New Bot was pressed on.
 
         ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page offers.
         """
         self.calls: list[list] = []
-        offered = readable_list(details_options) or []
+        named = readable_list(details_options) or []
         self.details_options = tuple(
-            name for name in DETAILS_OPTION_NAMES if name in offered
+            name for name in DETAILS_OPTION_NAMES if name in named
         )
         self.sector = normalise_sector(sector)
         self.exchanges = [readable_bag(one) for one in (readable_list(exchanges) or [])]

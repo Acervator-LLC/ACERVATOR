@@ -1279,8 +1279,8 @@ def bot_market_expires(bot: Any) -> bool:
 
 
 def bot_market_whole_units(bot: Any) -> bool:
-    """True while ``bot`` answers ``market_whole_units`` with True, the market the
-    ``WHOLE_UNIT_CONTROL`` row draws for, and False for a ``bot`` lacking it."""
+    """True while ``bot`` answers ``market_whole_units`` with True, the market
+    ``WHOLE_UNIT_CONTROL`` draws for; False for a ``bot`` lacking it."""
     asked = getattr(bot, "market_whole_units", None)
     return bool(asked()) if callable(asked) else False
 

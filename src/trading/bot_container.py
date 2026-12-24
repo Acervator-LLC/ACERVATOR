@@ -1505,9 +1505,8 @@ class BotContainer:
         return bool(getattr(self._held_market_rules(), "expires", False))
 
     def market_whole_units(self) -> bool:
-        """True while ``market_unit_rule`` reads ``WHOLE_UNITS`` for the rules
-        ``_held_market_rules`` answers, or ``session_for`` reads the
-        ``SESSION_US_EQUITY`` that takes a whole unit alone after hours."""
+        """True while ``market_unit_rule`` reads ``WHOLE_UNITS`` for ``_held_market_rules``,
+        or ``session_for`` reads ``SESSION_US_EQUITY``."""
         from .scrumming.sizing import (
             SESSION_US_EQUITY,
             WHOLE_UNITS,
