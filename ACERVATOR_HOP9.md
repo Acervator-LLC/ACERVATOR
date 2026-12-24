@@ -1303,23 +1303,22 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   replays the whole paint list and reads its clock from the same module
   (`main.py, in SplashScreen.paintEvent`). Row 5 waits on decision 2, and row 9
   is next (`gh issue view 980`).
-- **#2040, the manual in plain language. Rows 13, 14 and 15 are built, and row
-  6 is partial.** The Charts page,
+- **#2040, the manual in plain language. Rows 6, 13, 14 and 15 are built.** The
+  Charts page,
   [docs/manual/08-tabs/asset-charts.md](docs/manual/08-tabs/asset-charts.md),
   the Bot Swarm page,
-  [docs/manual/08-tabs/bot-swarm.md](docs/manual/08-tabs/bot-swarm.md), and the
+  [docs/manual/08-tabs/bot-swarm.md](docs/manual/08-tabs/bot-swarm.md), the
   Market Inspector page,
   [docs/manual/08-tabs/market-inspector.md](docs/manual/08-tabs/market-inspector.md),
-  read in short, plain sentences. The Trading page,
-  [docs/manual/06-trading-tab.md](docs/manual/06-trading-tab.md), reads this way
-  from its opening through its "The Indicator Voting Panel on this tab"
-  subsection. Each says what the
+  and the Trading page,
+  [docs/manual/06-trading-tab.md](docs/manual/06-trading-tab.md), read in short,
+  plain sentences. Each says what the
   operator sees and does. After each paragraph and Now: line, a line that starts
   with "Code:" names the module and symbol behind it. Each table keeps its paths
   in a last column named Code, and no path sits inside a sentence. His sentences
   on a page take proofreading corrections only, each listed before and after on
-  the issue. The Trading page's last part and the other 25 rows take the same
-  shape, one part to a unit (`gh issue view 2040`).
+  the issue. The other 25 rows take the same shape, one part to a unit
+  (`gh issue view 2040`).
 - **#407, the Inspector tab. Rows 20, 23, 24 and 25 are built.** Neither build
   draws the "Include active markets" switch, and the Opposing Trades zone keeps
   every pair the scan holds
