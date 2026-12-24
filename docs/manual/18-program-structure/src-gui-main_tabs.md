@@ -713,7 +713,7 @@ flowchart LR
 
 ### src/gui/main_tabs/exchange_tab_surface.py
 
-Imported by 15. Imports 11.
+Imported by 15. Imports 14.
 
 ```mermaid
 flowchart LR
@@ -744,6 +744,9 @@ flowchart LR
     n_src_gui_main_tabs_exchange_tab_surface_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
     n_src_gui_main_tabs_exchange_tab_surface_py --> n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"]
     n_src_gui_main_tabs_exchange_tab_surface_py --> n_src_gui_main_tabs_extractor_bot_table_surface_py["src/gui/main_tabs/extractor_bot_table_surface.py"]
+    n_src_gui_main_tabs_exchange_tab_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_gui_main_tabs_exchange_tab_surface_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_src_gui_main_tabs_exchange_tab_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
 ```
 
 ### src/gui/main_tabs/extractor_bot_table_surface.py
