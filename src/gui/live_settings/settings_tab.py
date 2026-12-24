@@ -468,7 +468,7 @@ class SettingsTabMixin:
         )
         rf.addRow("Expiry Horizon:", self._expiry_horizon)
 
-    def _add_whole_unit_row(self, rf: Any, cfg: Any) -> None:
+    def _add_whole_unit_row(self, rf: Any, cfg: Any, variant: str) -> None:
         """Add the ``WHOLE_UNIT_CONTROL`` row ``spec_for`` declares to the Risk
         Controls form ``rf``, holding ``whole_unit_opening_units`` of ``cfg``."""
         from ...trading.container.config import whole_unit_opening_units
@@ -478,6 +478,12 @@ class SettingsTabMixin:
             spec_for,
         )
 
+        from ...trading.bot_variants import OPEN_POSITION_AT, variant_reaches
+
+        if not variant_reaches(
+            variant, OPEN_POSITION_AT, bot_id=str(getattr(self._bot, "bot_id", ""))
+        ):
+            return
         spec = spec_for(WHOLE_UNIT_CONTROL)
         self._whole_unit_open_units = QSpinBox()
         self._whole_unit_open_units.setRange(*spec["range"])
@@ -538,17 +544,22 @@ class SettingsTabMixin:
         )
         gf.addRow(self._shadow_enabled)
 
-    # Tab 2: Settings (editable)
-    def _create_settings_tab(self) -> QWidget:
-        from ..main_tabs.live_settings_tab_surface import TOOLTIPS
+    def _add_trading_fee_row(self, form: Any, cfg: Any) -> None:
+        """Add the Trading Fee row, holding ``trading_fee_pct`` of ``cfg``, to ``form``."""
+        self._trading_fee = QDoubleSpinBox()
+        self._trading_fee.setRange(0.0, 5.0)
+        self._trading_fee.setSuffix("%")
+        self._trading_fee.setDecimals(2)
+        self._trading_fee.setSingleStep(0.05)
+        self._trading_fee.setValue(float(getattr(cfg, "trading_fee_pct", 0.6) or 0.6))
+        set_description(self._trading_fee, SETTINGS_TAB_DESCRIPTIONS["trading_fee"])
+        self._trading_fee.valueChanged.connect(
+            lambda v: self._mark_changed("trading_fee_pct", float(v))
+        )
+        form.addRow("Trading Fee %:", self._trading_fee)
 
-        w = QWidget()
-        layout = QVBoxLayout(w)
-        layout.setSpacing(6)
-
-        cfg = self._bot.config
-        is_scrumming = cfg.mode.value == "scrumming"
-
+    def _add_settings_info(self, layout: Any) -> None:
+        """Add the line saying Apply changes the running bot to ``layout``."""
         info = QLabel(
             "Changes take effect immediately when Apply is clicked. "
             "The bot does not need to be restarted."
@@ -558,6 +569,24 @@ class SettingsTabMixin:
         )
         info.setWordWrap(True)
         layout.addWidget(info)
+
+    # Tab 2: Settings (editable)
+    def _create_settings_tab(self) -> QWidget:
+        from ...trading.bot_variants import OPEN_POSITION_AT, SCRUMMING_CONTROLS, owns
+        from ..main_tabs.live_settings_tab_surface import (
+            SETTINGS_GROUP_TITLE_FORMAT,
+            TOOLTIPS,
+            bot_variant_name,
+        )
+
+        variant = bot_variant_name(self._bot)
+        if not owns(variant, SCRUMMING_CONTROLS):
+            return self._create_extractor_settings_tab(variant)
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setSpacing(6)
+        cfg = self._bot.config
+        self._add_settings_info(layout)
 
         mode_group = QGroupBox("Trading Parameters")
         mf = QFormLayout(mode_group)
@@ -623,115 +652,110 @@ class SettingsTabMixin:
 
         layout.addWidget(mode_group)
 
-        scrum_group = QGroupBox(
-            "Scrumming Settings" if is_scrumming else "Trading Parameters (continued)"
-        )
+        scrum_group = QGroupBox(SETTINGS_GROUP_TITLE_FORMAT.format(variant=variant))
         sf = QFormLayout(scrum_group)
         self._configure_form(sf)
 
-        if is_scrumming:
-            self._scrum_interval = QDoubleSpinBox()
-            self._scrum_interval.setRange(0.1, 20.0)
-            self._scrum_interval.setDecimals(2)
-            self._scrum_interval.setSuffix(" %")
-            self._scrum_interval.setValue(cfg.scrumming_interval_pct)
-            self._scrum_interval.valueChanged.connect(
-                lambda v: self._mark_changed("scrumming_interval_pct", v)
+        self._scrum_interval = QDoubleSpinBox()
+        self._scrum_interval.setRange(0.1, 20.0)
+        self._scrum_interval.setDecimals(2)
+        self._scrum_interval.setSuffix(" %")
+        self._scrum_interval.setValue(cfg.scrumming_interval_pct)
+        self._scrum_interval.valueChanged.connect(
+            lambda v: self._mark_changed("scrumming_interval_pct", v)
+        )
+        set_description(
+            self._scrum_interval, SETTINGS_TAB_DESCRIPTIONS["scrum_interval"]
+        )
+        sf.addRow("Opposing Trade Interval:", self._scrum_interval)
+
+        self._bb_tol = QDoubleSpinBox()
+        self._bb_tol.setRange(0.25, 5.0)
+        self._bb_tol.setDecimals(2)
+        self._bb_tol.setSuffix(" %")
+        self._bb_tol.setValue(cfg.bb_tolerance_pct)
+        self._bb_tol.valueChanged.connect(
+            lambda v: self._mark_changed("bb_tolerance_pct", v)
+        )
+        set_description(self._bb_tol, SETTINGS_TAB_DESCRIPTIONS["bb_tol"])
+        sf.addRow("BB Tolerance:", self._bb_tol)
+        self._add_boost_row(sf, cfg, "proximity_boost_pct")
+
+        self._landing = QSpinBox()
+        self._landing.setRange(2, 10)
+        self._landing.setValue(cfg.bb_landing_strip_candles)
+        set_description(self._landing, SETTINGS_TAB_DESCRIPTIONS["landing"])
+        self._landing.valueChanged.connect(
+            lambda v: self._mark_changed("bb_landing_strip_candles", v)
+        )
+        sf.addRow("Landing Strip Candles:", self._landing)
+        self._add_boost_row(sf, cfg, "landing_strip_boost_pct")
+
+        # Filtered to the timeframes the bot's exchange supports.
+        self._ta_tf = QComboBox()
+        try:
+            from ...exchange.timeframes import available_timeframes
+
+            _ex_id = getattr(cfg, "exchange_id", None)
+            _allowed_tfs = available_timeframes(_ex_id)
+        except Exception:
+            _allowed_tfs = (
+                "1m",
+                "5m",
+                "15m",
+                "30m",
+                "1h",
+                "2h",
+                "4h",
+                "6h",
+                "12h",
+                "1d",
             )
+        for tf in _allowed_tfs:
+            self._ta_tf.addItem(tf)
+        idx = self._ta_tf.findText(cfg.ta_timeframe)
+        if idx >= 0:
+            self._ta_tf.setCurrentIndex(idx)
+        else:
+            # Operator's saved TF is no longer supported on this
+            # exchange — fall back to 1h or first.
+            fallback_idx = self._ta_tf.findText("1h")
+            if fallback_idx < 0:
+                fallback_idx = 0
+            self._ta_tf.setCurrentIndex(fallback_idx)
+        set_description(self._ta_tf, SETTINGS_TAB_DESCRIPTIONS["ta_tf"])
+        self._ta_tf.currentTextChanged.connect(self._ta_timeframe_picked)
+        sf.addRow("TA Timeframe:", self._ta_tf)
+        self._ta_tf_notice = QLabel(
+            snapped_timeframe_notice(
+                getattr(cfg, "exchange_id", None),
+                getattr(cfg, "ta_timeframe_unserved", ""),
+                cfg.ta_timeframe,
+            )
+            or unserved_timeframe_notice(
+                getattr(cfg, "exchange_id", None),
+                cfg.ta_timeframe,
+                self._ta_tf.currentText(),
+            )
+        )
+        if self._ta_tf_notice.text():
+            self._ta_tf_notice.setWordWrap(True)
+            self._ta_tf_notice.setStyleSheet(f"color: {ds.WARNING}; font-size: 11px;")
             set_description(
-                self._scrum_interval, SETTINGS_TAB_DESCRIPTIONS["scrum_interval"]
+                self._ta_tf, f"{self._ta_tf.toolTip()}\n{self._ta_tf_notice.text()}"
             )
-            sf.addRow("Opposing Trade Interval:", self._scrum_interval)
+            sf.addRow(self._ta_tf_notice)
 
-            self._bb_tol = QDoubleSpinBox()
-            self._bb_tol.setRange(0.25, 5.0)
-            self._bb_tol.setDecimals(2)
-            self._bb_tol.setSuffix(" %")
-            self._bb_tol.setValue(cfg.bb_tolerance_pct)
-            self._bb_tol.valueChanged.connect(
-                lambda v: self._mark_changed("bb_tolerance_pct", v)
-            )
-            set_description(self._bb_tol, SETTINGS_TAB_DESCRIPTIONS["bb_tol"])
-            sf.addRow("BB Tolerance:", self._bb_tol)
-            self._add_boost_row(sf, cfg, "proximity_boost_pct")
-
-            self._landing = QSpinBox()
-            self._landing.setRange(2, 10)
-            self._landing.setValue(cfg.bb_landing_strip_candles)
-            set_description(self._landing, SETTINGS_TAB_DESCRIPTIONS["landing"])
-            self._landing.valueChanged.connect(
-                lambda v: self._mark_changed("bb_landing_strip_candles", v)
-            )
-            sf.addRow("Landing Strip Candles:", self._landing)
-            self._add_boost_row(sf, cfg, "landing_strip_boost_pct")
-
-            # Filtered to the timeframes the bot's exchange supports.
-            self._ta_tf = QComboBox()
-            try:
-                from ...exchange.timeframes import available_timeframes
-
-                _ex_id = getattr(cfg, "exchange_id", None)
-                _allowed_tfs = available_timeframes(_ex_id)
-            except Exception:
-                _allowed_tfs = (
-                    "1m",
-                    "5m",
-                    "15m",
-                    "30m",
-                    "1h",
-                    "2h",
-                    "4h",
-                    "6h",
-                    "12h",
-                    "1d",
-                )
-            for tf in _allowed_tfs:
-                self._ta_tf.addItem(tf)
-            idx = self._ta_tf.findText(cfg.ta_timeframe)
-            if idx >= 0:
-                self._ta_tf.setCurrentIndex(idx)
-            else:
-                # Operator's saved TF is no longer supported on this
-                # exchange — fall back to 1h or first.
-                fallback_idx = self._ta_tf.findText("1h")
-                if fallback_idx < 0:
-                    fallback_idx = 0
-                self._ta_tf.setCurrentIndex(fallback_idx)
-            set_description(self._ta_tf, SETTINGS_TAB_DESCRIPTIONS["ta_tf"])
-            self._ta_tf.currentTextChanged.connect(self._ta_timeframe_picked)
-            sf.addRow("TA Timeframe:", self._ta_tf)
-            self._ta_tf_notice = QLabel(
-                snapped_timeframe_notice(
-                    getattr(cfg, "exchange_id", None),
-                    getattr(cfg, "ta_timeframe_unserved", ""),
-                    cfg.ta_timeframe,
-                )
-                or unserved_timeframe_notice(
-                    getattr(cfg, "exchange_id", None),
-                    cfg.ta_timeframe,
-                    self._ta_tf.currentText(),
-                )
-            )
-            if self._ta_tf_notice.text():
-                self._ta_tf_notice.setWordWrap(True)
-                self._ta_tf_notice.setStyleSheet(
-                    f"color: {ds.WARNING}; font-size: 11px;"
-                )
-                set_description(
-                    self._ta_tf, f"{self._ta_tf.toolTip()}\n{self._ta_tf_notice.text()}"
-                )
-                sf.addRow(self._ta_tf_notice)
-
-            self._target_bal = QDoubleSpinBox()
-            self._target_bal.setRange(1.0, 1000000.0)
-            self._target_bal.setDecimals(2)
-            self._target_bal.setPrefix("$ ")
-            set_description(self._target_bal, SETTINGS_TAB_DESCRIPTIONS["target_bal"])
-            self._show_admitted_figure(self._target_bal, cfg, "target_bal")
-            self._target_bal.valueChanged.connect(
-                lambda v: self._mark_changed("target_balance", v)
-            )
-            sf.addRow("Target Balance:", self._target_bal)
+        self._target_bal = QDoubleSpinBox()
+        self._target_bal.setRange(1.0, 1000000.0)
+        self._target_bal.setDecimals(2)
+        self._target_bal.setPrefix("$ ")
+        set_description(self._target_bal, SETTINGS_TAB_DESCRIPTIONS["target_bal"])
+        self._show_admitted_figure(self._target_bal, cfg, "target_bal")
+        self._target_bal.valueChanged.connect(
+            lambda v: self._mark_changed("target_balance", v)
+        )
+        sf.addRow("Target Balance:", self._target_bal)
 
         _live_tb = float(getattr(self._bot, "_target_balance", 0.0) or 0.0)
         _anchor_tb = float(getattr(self._bot, "_anchor_target_balance", 0.0) or 0.0)
@@ -831,17 +855,7 @@ class SettingsTabMixin:
         )
         sf.addRow("Min Entry Price:", self._min_entry_px)
 
-        self._trading_fee = QDoubleSpinBox()
-        self._trading_fee.setRange(0.0, 5.0)
-        self._trading_fee.setSuffix("%")
-        self._trading_fee.setDecimals(2)
-        self._trading_fee.setSingleStep(0.05)
-        self._trading_fee.setValue(float(getattr(cfg, "trading_fee_pct", 0.6) or 0.6))
-        set_description(self._trading_fee, SETTINGS_TAB_DESCRIPTIONS["trading_fee"])
-        self._trading_fee.valueChanged.connect(
-            lambda v: self._mark_changed("trading_fee_pct", float(v))
-        )
-        sf.addRow("Trading Fee %:", self._trading_fee)
+        self._add_trading_fee_row(sf, cfg)
 
         self._max_target_growth = QDoubleSpinBox()
         self._max_target_growth.setRange(0.0, 100.0)
@@ -1130,13 +1144,10 @@ class SettingsTabMixin:
         )
         rf.addRow("Min Confidence:", self._deto_conf)
 
-        from ..main_tabs.live_settings_tab_surface import (
-            bot_market_expires,
-            bot_market_whole_units,
-        )
+        from ..main_tabs.live_settings_tab_surface import bot_market_expires
 
-        if bot_market_whole_units(self._bot):
-            self._add_whole_unit_row(rf, cfg)
+        if owns(variant, OPEN_POSITION_AT):
+            self._add_whole_unit_row(rf, cfg, variant)
         if bot_market_expires(self._bot):
             self._add_expiry_rows(rf, cfg)
 
@@ -1196,90 +1207,102 @@ class SettingsTabMixin:
         )
         gf.addRow(self._gate_fold_htf)
 
-        if is_scrumming:
-            self._add_hunger_rows(gf, cfg)
-            self._add_shadow_row(gf, cfg)
+        self._add_hunger_rows(gf, cfg)
+        self._add_shadow_row(gf, cfg)
 
         layout.addWidget(gates_group)
 
-        if cfg.mode.value == "extractor":
-            ext_group = QGroupBox("Extractor — Pool && Artillery")
-            ef = QFormLayout(ext_group)
-            self._configure_form(ef)
+        layout.addStretch()
+        return w
 
-            self._ext_chunk_size = QDoubleSpinBox()
-            self._ext_chunk_size.setRange(10.0, 10_000_000.0)
-            self._ext_chunk_size.setDecimals(2)
-            self._ext_chunk_size.setPrefix("$")
-            self._ext_chunk_size.setValue(
-                float(getattr(cfg, "extractor_chunk_size_usd", 100.0))
-            )
-            set_description(
-                self._ext_chunk_size, SETTINGS_TAB_DESCRIPTIONS["ext_chunk_size"]
-            )
-            self._ext_chunk_size.valueChanged.connect(
-                lambda v: self._mark_changed("extractor_chunk_size_usd", v)
-            )
-            ef.addRow("Chunk size (USD):", self._ext_chunk_size)
+    def _create_extractor_settings_tab(self, variant: str) -> QWidget:
+        """The settings an Extractor's engine reads: the Trading Fee and the Extractor group, under ``variant``."""
+        from ..main_tabs.live_settings_tab_surface import SETTINGS_GROUP_TITLE_FORMAT
 
-            self._ext_artillery_size = QDoubleSpinBox()
-            self._ext_artillery_size.setRange(0.5, 100_000.0)
-            self._ext_artillery_size.setDecimals(2)
-            self._ext_artillery_size.setPrefix("$")
-            self._ext_artillery_size.setValue(
-                float(getattr(cfg, "extractor_artillery_size_usd", 5.0))
-            )
-            set_description(
-                self._ext_artillery_size,
-                SETTINGS_TAB_DESCRIPTIONS["ext_artillery_size"],
-            )
-            self._ext_artillery_size.valueChanged.connect(
-                lambda v: self._mark_changed("extractor_artillery_size_usd", v)
-            )
-            ef.addRow("Artillery size (USD):", self._ext_artillery_size)
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setSpacing(6)
+        cfg = self._bot.config
+        self._add_settings_info(layout)
+        shared_group = QGroupBox(SETTINGS_GROUP_TITLE_FORMAT.format(variant=variant))
+        shf = QFormLayout(shared_group)
+        self._configure_form(shf)
+        self._add_trading_fee_row(shf, cfg)
+        layout.addWidget(shared_group)
 
-            self._ext_scan_top_n = QSpinBox()
-            self._ext_scan_top_n.setRange(5, 10)
-            self._ext_scan_top_n.setValue(int(getattr(cfg, "extractor_scan_top_n", 8)))
-            set_description(
-                self._ext_scan_top_n, SETTINGS_TAB_DESCRIPTIONS["ext_scan_top_n"]
-            )
-            self._ext_scan_top_n.valueChanged.connect(
-                lambda v: self._mark_changed("extractor_scan_top_n", v)
-            )
-            ef.addRow("Watch list top-N:", self._ext_scan_top_n)
+        ext_group = QGroupBox("Extractor — Pool && Artillery")
+        ef = QFormLayout(ext_group)
+        self._configure_form(ef)
 
-            self._ext_scan_refresh = QSpinBox()
-            # The wizard row and the manual both offer 10 to 240 candles.
-            self._ext_scan_refresh.setRange(10, 240)
-            self._ext_scan_refresh.setSuffix(" candles")
-            self._ext_scan_refresh.setValue(
-                int(getattr(cfg, "extractor_scan_refresh_candles", 60))
-            )
-            set_description(
-                self._ext_scan_refresh, SETTINGS_TAB_DESCRIPTIONS["ext_scan_refresh"]
-            )
-            self._ext_scan_refresh.valueChanged.connect(
-                lambda v: self._mark_changed("extractor_scan_refresh_candles", v)
-            )
-            ef.addRow("Watch list refresh:", self._ext_scan_refresh)
+        self._ext_chunk_size = QDoubleSpinBox()
+        self._ext_chunk_size.setRange(10.0, 10_000_000.0)
+        self._ext_chunk_size.setDecimals(2)
+        self._ext_chunk_size.setPrefix("$")
+        self._ext_chunk_size.setValue(
+            float(getattr(cfg, "extractor_chunk_size_usd", 100.0))
+        )
+        set_description(
+            self._ext_chunk_size, SETTINGS_TAB_DESCRIPTIONS["ext_chunk_size"]
+        )
+        self._ext_chunk_size.valueChanged.connect(
+            lambda v: self._mark_changed("extractor_chunk_size_usd", v)
+        )
+        ef.addRow("Chunk size (USD):", self._ext_chunk_size)
 
-            self._ext_exit_pct = QDoubleSpinBox()
-            self._ext_exit_pct.setRange(10.0, 100.0)
-            self._ext_exit_pct.setDecimals(1)
-            self._ext_exit_pct.setSuffix(" %")
-            self._ext_exit_pct.setValue(
-                float(getattr(cfg, "extractor_exit_pct", 100.0))
-            )
-            set_description(
-                self._ext_exit_pct, SETTINGS_TAB_DESCRIPTIONS["ext_exit_pct"]
-            )
-            self._ext_exit_pct.valueChanged.connect(
-                lambda v: self._mark_changed("extractor_exit_pct", v)
-            )
-            ef.addRow("Exit %:", self._ext_exit_pct)
+        self._ext_artillery_size = QDoubleSpinBox()
+        self._ext_artillery_size.setRange(0.5, 100_000.0)
+        self._ext_artillery_size.setDecimals(2)
+        self._ext_artillery_size.setPrefix("$")
+        self._ext_artillery_size.setValue(
+            float(getattr(cfg, "extractor_artillery_size_usd", 5.0))
+        )
+        set_description(
+            self._ext_artillery_size,
+            SETTINGS_TAB_DESCRIPTIONS["ext_artillery_size"],
+        )
+        self._ext_artillery_size.valueChanged.connect(
+            lambda v: self._mark_changed("extractor_artillery_size_usd", v)
+        )
+        ef.addRow("Artillery size (USD):", self._ext_artillery_size)
 
-            layout.addWidget(ext_group)
+        self._ext_scan_top_n = QSpinBox()
+        self._ext_scan_top_n.setRange(5, 10)
+        self._ext_scan_top_n.setValue(int(getattr(cfg, "extractor_scan_top_n", 8)))
+        set_description(
+            self._ext_scan_top_n, SETTINGS_TAB_DESCRIPTIONS["ext_scan_top_n"]
+        )
+        self._ext_scan_top_n.valueChanged.connect(
+            lambda v: self._mark_changed("extractor_scan_top_n", v)
+        )
+        ef.addRow("Watch list top-N:", self._ext_scan_top_n)
+
+        self._ext_scan_refresh = QSpinBox()
+        # The wizard row and the manual both offer 10 to 240 candles.
+        self._ext_scan_refresh.setRange(10, 240)
+        self._ext_scan_refresh.setSuffix(" candles")
+        self._ext_scan_refresh.setValue(
+            int(getattr(cfg, "extractor_scan_refresh_candles", 60))
+        )
+        set_description(
+            self._ext_scan_refresh, SETTINGS_TAB_DESCRIPTIONS["ext_scan_refresh"]
+        )
+        self._ext_scan_refresh.valueChanged.connect(
+            lambda v: self._mark_changed("extractor_scan_refresh_candles", v)
+        )
+        ef.addRow("Watch list refresh:", self._ext_scan_refresh)
+
+        self._ext_exit_pct = QDoubleSpinBox()
+        self._ext_exit_pct.setRange(10.0, 100.0)
+        self._ext_exit_pct.setDecimals(1)
+        self._ext_exit_pct.setSuffix(" %")
+        self._ext_exit_pct.setValue(float(getattr(cfg, "extractor_exit_pct", 100.0)))
+        set_description(self._ext_exit_pct, SETTINGS_TAB_DESCRIPTIONS["ext_exit_pct"])
+        self._ext_exit_pct.valueChanged.connect(
+            lambda v: self._mark_changed("extractor_exit_pct", v)
+        )
+        ef.addRow("Exit %:", self._ext_exit_pct)
+
+        layout.addWidget(ext_group)
 
         layout.addStretch()
         return w
