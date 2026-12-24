@@ -47,16 +47,6 @@ ACTIONS = {
 }
 
 
-#: The description each command button carries; the Simulator's bar has no SHIFT form.
-SIM_COMMAND_TOOLTIPS = {
-    "start": "Starts the selected simulated bot.",
-    "pause": "Pauses the selected simulated bot.",
-    "stop": "Stops the selected simulated bot.",
-    "restart": "Restarts the selected simulated bot.",
-    "delete": "Deletes the selected simulated bot.",
-}
-
-
 def mode_buttons(active: str = sim.MODES[0]) -> list:
     """The three mode buttons as the page draws them, in ``sim.MODES`` order,
     the one for ``active`` carrying the ON sheet and ``active`` True."""
@@ -129,7 +119,7 @@ def build_view_model(
         "extractor_section_style": live.EXTRACTOR_SECTION_STYLE,
         "extractor_section_visible": model.extractor_section_visible,
         "command_buttons": [list(pair) for pair in live.COMMAND_BUTTONS],
-        "command_tooltips": dict(SIM_COMMAND_TOOLTIPS),
+        "command_tooltips": dict(live.SIM_COMMAND_TOOLTIPS),
         "danger_command_label": live.DANGER_COMMAND_LABEL,
         "commands_sent": [list(sent) for sent in model.commands_sent],
         "scrum_table": live.table_view(model.scrum_table),

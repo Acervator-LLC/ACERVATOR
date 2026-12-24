@@ -50,6 +50,22 @@ class BotMode(str, Enum):
     EXTRACTOR = "extractor"
 
 
+#: The bot states the all-bots form of each command takes on Live; a command absent here takes every bot.
+LIVE_FLEET_STATES = {
+    "start": (BotState.IDLE, BotState.STOPPED),
+    "pause": (BotState.RUNNING,),
+}
+
+#: The bot states the all-bots form of each command takes on Paper; a command absent here takes every bot.
+PAPER_FLEET_STATES = {"pause": (BotState.RUNNING,)}
+
+
+def fleet_takes(fleet_states: dict, command: str, state: Any) -> bool:
+    """Whether the all-bots form of ``command`` takes a bot in ``state``, as ``fleet_states`` lists it."""
+    wanted = fleet_states.get(command)
+    return wanted is None or state in wanted
+
+
 #: Default for ``BotConfig.stack_mode`` and the wizard's checkbox.
 STACK_MODE_DEFAULT: bool = True
 

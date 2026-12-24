@@ -90,7 +90,7 @@ def build_view_model(model: live.ExchangeTabModel) -> dict:
         "extractor_section_style": live.EXTRACTOR_SECTION_STYLE,
         "extractor_section_visible": model.extractor_section_visible,
         "command_buttons": [list(pair) for pair in live.COMMAND_BUTTONS],
-        "command_tooltips": dict(live.COMMAND_TOOLTIPS),
+        "command_tooltips": dict(live.PAPER_COMMAND_TOOLTIPS),
         "danger_command_label": live.DANGER_COMMAND_LABEL,
         "fleet_commands": {
             key: list(pair) for key, pair in live.FLEET_COMMANDS.items()
