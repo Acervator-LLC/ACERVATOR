@@ -666,18 +666,16 @@ if self._corr_min <= corr <= self._corr_max:
 
 **Design intention.** The findings are meant to leave the screen. A separate
 module turns those signals into swarm proposals with the bots and the wires
-already written, and one push target was built for the Simulator: it asked the
-Inspector for its current proposals at build time. The Simulator rebuild
-removed that wiring, so no push target exists today. The Inspector still
-publishes the proposals and no tab reads them.
+already written. A press on a proposal's preview sends its bots and wires to
+the Simulator's Back Test or to the Paper Trader.
 
-`src/gui/main_tabs/market_inspector_surface.py` — `current_topology_proposals`
+`src/gui/market_inspector.py` — `MarketInspectorTab._push_proposal_to_sim`
 
 ```python
-def current_topology_proposals(self) -> list:
-    """The proposals on display, for a simulator to read."""
-    pane = self.topologies_pane
-    getter = getattr(pane, "current_proposals", None)
+def _push_proposal_to_sim(self, proposal: dict) -> None:
+    """Send one topology proposal's bots and the wires between them to
+    the Simulator's Back Test."""
+    self._send_to_sim(proposal_push_candidates(proposal))
 ```
 
 A Paper Trader exists to push to; entry 17 gives the measurement. Issue #23

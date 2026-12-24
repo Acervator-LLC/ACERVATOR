@@ -1,7 +1,6 @@
 /* React Market Inspector chrome. The module writes every layout value on
  * the element's own `style` attribute from the Python payload, so nothing
- * here sets a width, a gap or a flex value, apart from the check-box
- * indicator, which Qt sizes from its own style sheet. Colour, border and type,
+ * here sets a width, a gap or a flex value. Colour, border and type,
  * selected by the `data-part` names the module stamps.
  */
 html,
@@ -69,29 +68,6 @@ body {
 [data-scan-state] {
   background: var(--PRIMARY, var(--accent));
   color: var(--ON_PRIMARY, var(--bg));
-  border-color: var(--PRIMARY, var(--accent));
-}
-
-[data-part="active-switch"] {
-  gap: 5px;
-  white-space: nowrap;
-}
-
-/* QCheckBox::indicator: an 18px box, a 2px OUTLINE edge, a SURFACE_INPUT
- * ground, and PRIMARY when it is checked. */
-[data-part="switch-box"] {
-  appearance: none;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border: 2px solid var(--OUTLINE, var(--border));
-  border-radius: 3px;
-  background: var(--SURFACE_INPUT, var(--bg));
-  accent-color: var(--accent);
-}
-
-[data-part="switch-box"]:checked {
-  background: var(--PRIMARY, var(--accent));
   border-color: var(--PRIMARY, var(--accent));
 }
 
