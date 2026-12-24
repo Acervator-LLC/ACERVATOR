@@ -234,7 +234,7 @@ Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._on_bot_command`; 
 | Stop | Moves the record to stopped. | `src/paper/paper_bot_manager.py, in PaperBotManager.stop` |
 | Restart | Moves the record to stopped, then to running. | `src/paper/paper_bot_manager.py, in PaperBotManager.restart` |
 | Delete | Asks Yes or No, as Live's Delete box does. Yes drops the record from the paper fleet. | `src/paper/paper_bot_manager.py, in PaperBotManager.unregister` |
-| SHIFT and a button | Start, Stop and Restart act on every paper bot, on every exchange and class. Pause acts on every running one. Delete has no SHIFT form. | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._global_bot_cmd`; `src/paper/paper_bot_manager.py, in PaperBotManager.pause_all` |
+| SHIFT and a button | Start, Stop and Restart act on every paper bot, on every exchange and class. Pause acts on every running one. Delete has no SHIFT form. Each button's mouse-over says which bots its SHIFT form takes. | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._global_bot_cmd`; `src/trading/container/config.py, in PAPER_FLEET_STATES`; `src/trading/container/config.py, in fleet_takes`; `src/gui/main_tabs/exchange_tab_surface.py, in PAPER_COMMAND_TOOLTIPS` |
 | Detail, on a row | Opens the Bot Settings window over the record: seven tabs for a Scrumming bot, three for an Extractor. | `src/gui/paper/paper_bot_detail.py, in PaperBotDetailDialog._setup_ui` |
 
 ### A paper bot's settings reach its record

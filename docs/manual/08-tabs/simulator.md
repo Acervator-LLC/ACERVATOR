@@ -156,9 +156,9 @@ Code: `src/gui/simulator/sim_bot_status_table.py, in SimBotStatusTable`
 
 ### The command bar
 
-Each command acts on the selected row, as on [The command bar](../06-trading-tab.md#the-command-bar). With no row selected, it logs "Select a bot first." This bar has no SHIFT form. It connects to no exchange and walks nothing.
+Each command acts on the selected row, as on [The command bar](../06-trading-tab.md#the-command-bar). With no row selected, it logs "Select a bot first." This bar has no SHIFT form. It connects to no exchange and walks nothing. Each button's mouse-over says there is no all-bots form here.
 
-Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._on_bot_command`
+Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._on_bot_command`; `src/gui/main_tabs/exchange_tab_surface.py, in SIM_COMMAND_TOOLTIPS`
 
 On the React page, the bar sends its press to the exchange that the page drew last. That is the exchange of the last class page drawn. When the shown exchanges serve different classes, that can be another exchange than the one on show.
 

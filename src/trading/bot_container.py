@@ -55,6 +55,7 @@ from .container.config import (
     EXPIRY_LEAD_MODES,
     FIRE_NEEDS_A_TICK,
     HOLD_PASSED,
+    LIVE_FLEET_STATES,
     PRESS_AGAIN,
     STACK_MODE_DEFAULT,
     START_ALL_GAP_SECONDS,
@@ -73,6 +74,7 @@ from .container.config import (
     despawn_preview,
     despawn_threshold_days,
     expiry_close_decision,
+    fleet_takes,
     make_bot_config,
     phantom_init_kwargs,
     whole_position_units,
@@ -3608,12 +3610,16 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         self._start_all_cancel = True
 
     async def stop_all(self) -> None:
-        tasks = [bot.stop() for bot in self._bots.values()]
+        tasks = [
+            bot.stop()
+            for bot in self._bots.values()
+            if fleet_takes(LIVE_FLEET_STATES, "stop", bot.state)
+        ]
         await asyncio.gather(*tasks, return_exceptions=True)
 
     async def pause_all(self) -> None:
         for bot in self._bots.values():
-            if bot.state == BotState.RUNNING:
+            if fleet_takes(LIVE_FLEET_STATES, "pause", bot.state):
                 await bot.pause()
 
     async def resume_all(self) -> None:

@@ -16,6 +16,7 @@ from typing import Optional
 
 from ..core.event_bus import get_event_bus
 from .. import __version__
+from ..trading.container.config import LIVE_FLEET_STATES, fleet_takes
 from ..trading.market_cycles import GATE_ACTIVITY_KEY
 from . import design_system as ds
 from .main_tabs.exchange_tab_surface import (
@@ -97,10 +98,6 @@ FLEET_REFRESH_LAPSE_S = BLOCK_WAIT_S
 FLEET_SEQUENCE_VERIFY_TIMEOUT_S = 8.0
 FLEET_SEQUENCE_POLL_INTERVAL_MS = 250
 FLEET_SEQUENCE_MIN_GAP_MS = 2000
-
-#: The bot states the fleet sequence takes as eligible, by command. A command
-#: absent from here takes every held bot.
-FLEET_SEQUENCE_STATES = {"start": ("idle", "stopped")}
 
 #: The ``ReadSlot`` names of the window's reads; the pairs and the market record keep one for each exchange.
 CHART_SLOT = "chart"
@@ -4631,11 +4628,10 @@ if _HAS_QT:
                 return 0
             if not self._bot_manager:
                 return 0
-            wanted = FLEET_SEQUENCE_STATES.get(command)
             eligible = [
                 bot
                 for bot in self._bot_manager._bots.values()
-                if (wanted is None or bot.state.value in wanted)
+                if fleet_takes(LIVE_FLEET_STATES, command, bot.state)
                 and (bot_ids is None or bot.bot_id in bot_ids)
             ]
             total = len(eligible)

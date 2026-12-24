@@ -19,13 +19,10 @@ from ..main_tabs.exchange_tab_surface import (
     ADD_BOT_TOOLTIP,
     EXTRACTOR_TABLE_STRETCH,
     SCRUM_TABLE_STRETCH,
+    SIM_COMMAND_TOOLTIPS,
 )
 from ..main_tabs.simulator_tab_surface import MODE_TEXT, MODE_TOOLTIPS, MODES
-from .sim_exchange_tab_surface import (
-    MODE_BUTTON_STYLE,
-    SIM_COMMAND_TOOLTIPS,
-    mode_style,
-)
+from .sim_exchange_tab_surface import MODE_BUTTON_STYLE, mode_style
 
 logger = logging.getLogger("acervator.gui")
 
