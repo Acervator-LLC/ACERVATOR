@@ -729,7 +729,7 @@ def venue_rules_for(asset: str, exchange_id: str, symbol: str) -> MarketRules:
     """
     class_name = asset_class(asset, exchange_id) or ""
     venue = trading_venue(class_name, exchange_id)
-    recorded = recorded_rules(venue, symbol)
+    recorded = recorded_rules(venue, symbol, class_name)
     return replace(
         recorded,
         session=venue_session(class_name, venue),

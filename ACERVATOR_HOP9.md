@@ -501,8 +501,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   until the venue names no next page, each product once by its own id; a
   Coinbase read walks again while a walk finds a new product, asks by id for
   each recorded product no walk returned, and replaces the venue's part only
-  when every call answered (`src/exchange/product_pages.py, in read_list`). The
-  step-zero answers are comment 8022043830.
+  when every call answered (`src/exchange/product_pages.py, in read_list`). A
+  symbol a stock and a crypto pair share holds a row for each, and every reader
+  of a market's rules names the bot's sector
+  (`src/exchange/market_rules_store.py, in recorded_rules`). The step-zero
+  answers are comment 8022043830.
   Row 89's gap group 1 is built: each paper bot reads its own venue's prices and
   candles, Robinhood and the brokers through the window's signed-in connectors
   (`src/exchange/public_market.py, in public_market`).

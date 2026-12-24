@@ -1447,9 +1447,8 @@ class BotContainer:
     # the sector ``BotConfig`` declares.
     def _asset_class(self, symbol: str) -> str:
         """The sector this bot trades ``symbol`` under, cached for the
-        container's life: the class ``market_rules_store`` recorded for the
-        pair on this bot's venue, else ``config.asset_class``, else
-        ``CLASS_CRYPTO``.
+        container's life: ``recorded_class`` with ``config.asset_class``
+        declared, else ``config.asset_class``, else ``CLASS_CRYPTO``.
 
         A ``symbol`` that ``is_contract`` holds passes through ``contract_class``.
         """
@@ -1460,11 +1459,12 @@ class BotContainer:
         held = self._asset_class_cache.get(symbol)
         if held is not None:
             return held
+        declared = str(getattr(self.config, "asset_class", "") or "")
         named = ""
         try:
-            from ..exchange.market_rules_store import recorded_classes
+            from ..exchange.market_rules_store import recorded_class
 
-            named = str(recorded_classes(self.config.exchange_id).get(symbol, "") or "")
+            named = recorded_class(self.config.exchange_id, symbol, declared)
         except Exception as exc:
             logger.debug(
                 "Bot %s could not read the recorded class for %s: %s",
@@ -1472,7 +1472,6 @@ class BotContainer:
                 symbol,
                 exc,
             )
-        declared = str(getattr(self.config, "asset_class", "") or "")
         resolved = named or declared or CLASS_CRYPTO
         if is_contract(symbol):
             resolved = contract_class(resolved)
@@ -1480,8 +1479,8 @@ class BotContainer:
         return resolved
 
     def _held_market_rules(self) -> Optional["MarketRules"]:
-        """The rules ``_get_market_rules`` cached for ``config.symbol``, else the
-        row ``recorded_rules`` holds, None where that read raises."""
+        """The rules ``_get_market_rules`` cached for ``config.symbol``, else
+        ``recorded_rules`` of its ``_asset_class``, None where that read raises."""
         symbol = self.config.symbol
         rules = self._market_rules_cache.get(symbol)
         if rules is not None:
@@ -1489,7 +1488,9 @@ class BotContainer:
         try:
             from ..exchange.market_rules_store import recorded_rules
 
-            return recorded_rules(self.config.exchange_id, symbol)
+            return recorded_rules(
+                self.config.exchange_id, symbol, self._asset_class(symbol)
+            )
         except Exception as exc:
             logger.debug(
                 "Bot %s could not read the recorded rules for %s: %s",

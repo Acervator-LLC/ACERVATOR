@@ -2726,15 +2726,11 @@ async def venue_markets(
     known: Mapping[str, list[str]] = MappingProxyType({}),
 ) -> VenueMarkets:
     """Every market ``instance`` lists for ``exchange_id``, each call through ``step``, each paged list through ``read_list``."""
+    from .market_rules_store import row_key
     from .product_pages import read_list
 
     table = await step(fetch_market_table, instance)
     published = await step(fetch_asset_sectors, exchange_id, instance)
-    taken = {str(symbol) for symbol, info in table.items() if is_listed_market(info)}
-
-    def kept(record: Any) -> bool:
-        return is_listed_market(record) and str(record.get("symbol")) not in taken
-
     products: dict[str, dict] = {}
     listed: dict[str, tuple[str, str]] = {}
     complete = True
@@ -2761,7 +2757,7 @@ async def venue_markets(
             functools.partial(product_id_batches, exchange_id, product_type),
             PRODUCTS_PAGES_MAX,
             PRODUCTS_WALKS_MAX,
-            kept,
+            is_listed_market,
         )
         complete = complete and read.complete
         for named, record in read.products.items():
@@ -2770,14 +2766,23 @@ async def venue_markets(
                 products[symbol] = record
                 listed[symbol] = (product_type, named)
     records = listed_records(table, products)
+    held: dict[str, tuple[str, str]] = {}
+    for symbol, record in products.items():
+        standing = records[symbol]
+        if standing is record:
+            held[symbol] = listed[symbol]
+            continue
+        product_class = market_asset_class(
+            record, _published_sector(published, record), exchange_id
+        )
+        if product_class != market_asset_class(
+            standing, _published_sector(published, standing), exchange_id
+        ):
+            records[row_key(symbol, product_class)] = record
+            held[row_key(symbol, product_class)] = listed[symbol]
     markets, classes = await asyncio.to_thread(
         markets_and_classes, exchange_id, instance, records, published
     )
-    held = {
-        symbol: listed[symbol]
-        for symbol in listed
-        if records.get(symbol) is products[symbol]
-    }
     return VenueMarkets(markets, classes, held, complete)
 
 

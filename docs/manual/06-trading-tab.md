@@ -1958,9 +1958,13 @@ for symbol, row in (standing if isinstance(standing, dict) else {}).items():
         rows[symbol] = row
 ```
 
-The record keeps one row for each symbol. Where a stock and a crypto pair have the same symbol, the row holds the crypto pair.
+Where a stock and a crypto pair have the same symbol, the record holds a row for each. The crypto pair keeps the plain symbol, and the stock's row adds its sector to the symbol.
 
-Code: `src/exchange/ccxt_connector.py, in listed_records`
+Code: `src/exchange/market_rules_store.py, in row_key`
+
+Every reader of a market's rules names the bot's sector. So a stock bot reads the stock's row, a crypto bot reads the crypto pair's row, and +Bot lists each market under its own sector.
+
+Code: `src/exchange/market_rules_store.py, in recorded_rules`
 
 `src/exchange/market_record.py, in due_venues`
 
