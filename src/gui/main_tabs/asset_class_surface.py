@@ -964,43 +964,6 @@ def symbol_class(
     return ""
 
 
-def row_class(venue_id: Any, row: Any, recorded: Any = None) -> str:
-    """The class one loaded market record belongs to: the class ``symbol_class``
-    holds for its symbol, else the class ``market_asset_class`` reads off the
-    record's own fields, which is the rule ``record_venue`` writes with."""
-    held = row if isinstance(row, dict) else {}
-    named = symbol_class(venue_id, held.get("symbol"), recorded)
-    if named:
-        return named
-    try:
-        from ...exchange.ccxt_connector import market_asset_class
-    except ImportError:
-        return ""
-    return retired_onto(market_asset_class(held, venue=venue_id))
-
-
-# OVERTAKEN, quoted whole:
-#   "Every market row of ``rows`` whose ``symbol_class`` on ``venue_id`` is
-#   one asset class, in the order given."
-# True today: a row the recording holds no class for is read through
-# ``row_class``, so a fetched record answers its own sector.
-def markets_of_class(rows: Any, venue_id: Any, name: Any, recorded: Any = None) -> list:
-    """Every market row of ``rows`` whose ``row_class`` on ``venue_id`` is one
-    asset class, in the order given.
-
-    OVERTAKEN, quoted whole: "An empty ``name`` narrows nothing." True today:
-    ``normalise`` answers the first declared class for a name it does not
-    recognise and never answers an empty string, so an empty ``name`` narrows
-    to crypto and the guard below is unreachable.
-    """
-    key = normalise(name)
-    listed = [one for one in (rows or []) if isinstance(one, dict)]
-    if not key:
-        return listed
-    held = recorded if isinstance(recorded, dict) else recorded_symbol_classes(venue_id)
-    return [row for row in listed if row_class(venue_id, row, held) == key]
-
-
 def named_venues(recorded: dict) -> frozenset:
     """Every venue id ``crypto_venues``, ``EQUITY_VENUES``,
     ``EXTRA_VENUE_CLASSES`` or ``recorded`` names, whatever its classes."""

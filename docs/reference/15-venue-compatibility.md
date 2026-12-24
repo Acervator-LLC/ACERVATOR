@@ -5865,10 +5865,9 @@ bitfinex    288 markets   True 288
 gemini      345 markets   None 345
 ```
 
-Six readers shared the old comparison and all six read the predicate now:
-`in get_markets`, `in asset_info` and `in _sector_products` in the connector,
-`src/exchange/market_inspector_fetcher.py, in trading_products`, both market
-scans in `src/gui/bot_wizard.py, in _fetch_markets`, and
+These read the predicate: `in listed_records`, `in asset_info` and
+`in fetch_product_page` in the connector,
+`src/exchange/market_inspector_fetcher.py, in trading_products`, and
 `src/gui/preflight_check.py, in check_symbol` with its view model in
 `src/gui/main_tabs/preflight_check_surface.py, in PreflightModel._inspect_market`. The two pre-flight
 readers also told a published `False` from a published nothing for the first
@@ -7280,8 +7279,7 @@ chain rather than a market, so each records no sector at all.
 
 Before this unit, `src/stocks/broker_base.py, in record_markets` called
 `record_venue` with no `classes`, so every broker market recorded under no
-sector and `src/gui/main_tabs/asset_class_surface.py, in markets_of_class` read
-each one as crypto.
+sector and the wizard's sector filter read each one as crypto.
 
 ```
 74 published asset records written
@@ -10640,8 +10638,8 @@ venue's other published mechanics. `None` is a venue that published nothing.
 
 `src/exchange/ccxt_connector.py, in market_clearing_venue` reads it off one
 loaded market record, and `src/exchange/ccxt_connector.py, in market_rules`
-places it in the rule set. `src/exchange/ccxt_connector.py, in
-CCXTConnector.get_markets` records it on connect through `record_venue`, so the
+places it in the rule set. `src/exchange/market_record.py, in VenueRead.run`
+records it through `record_venue` at each read of the venue's markets, so the
 Simulator and the Paper Trader read it with no venue call.
 
 `src/exchange/market_rules_store.py, in TEXT_RULE_FIELDS` names it as a recorded
@@ -11177,10 +11175,6 @@ src/gui/main_tabs/asset_class_surface.py, in symbol_class
     reads     the recording's own asset_class for the symbol
     then      the one sector venue_classes names, where it names one
     else      an empty string, and no sector is named for the pair
-
-src/gui/main_tabs/asset_class_surface.py, in row_class
-    reads     symbol_class for the row's symbol
-    then      market_asset_class off the fetched record's own fields
 
 src/gui/main_tabs/class_filter_surface.py, in market_class
     reads     symbol_class on every venue, the recording first

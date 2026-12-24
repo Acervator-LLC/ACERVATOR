@@ -1,9 +1,9 @@
-"""The recorded copy of the order rules a venue publishes for each of its markets.
+"""The market record: every market each stored venue offers, with its order rules and sector, and each venue's write time.
 
-``record_venue`` writes what ``CCXTConnector.get_markets`` already read, and
-``recorded_rules`` answers a ``MarketRules`` from that recording with no venue
-call and no connector. The Simulator's back test and the Paper Trader read it
-through ``recorded_rules`` to size an order to the venue that would execute it.
+``record_venue`` writes one venue's part from ``market_record.VenueRead`` and
+Robinhood and broker connectors' market reads. ``recorded_rules`` answers a
+``MarketRules`` from it with no venue call for the Simulator's back test and
+Paper Trader, and both builds' +Bot lists read it.
 """
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ import json
 import logging
 import math
 import os
+import threading
+import time
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
@@ -21,14 +23,10 @@ logger = logging.getLogger(__name__)
 
 STORE_NAME = "market_rules.json"
 
-#: The four rules ``MarketRules`` carries, each recorded under its own name.
-# OVERTAKEN, the comment above reading "The four rules ``MarketRules`` carries":
-# ``expiry_ms`` is a fifth, so the Simulator and the Paper Trader read an expiry
-# the venue published. A row recorded before it holds no such key and answers
-# None, which changes nothing for a market already recorded.
-# OVERTAKEN, the two comments above: ``quote_increment`` and ``contract_size``
-# are recorded beside them, the step a cash amount moves by and the base units
-# one contract stands for.
+#: The key each venue's write time sits under, beside the venue ids; no venue id carries ``@``.
+WRITTEN_KEY = "@written"
+
+#: The numeric rules ``MarketRules`` carries, each recorded under its own name.
 RULE_FIELDS = (
     "min_amount",
     "min_cost",
@@ -39,12 +37,6 @@ RULE_FIELDS = (
     "expiry_ms",
 )
 
-# OVERTAKEN, the comment above reading "``expiry_ms`` is a fifth": ``RULE_FIELDS``
-# holds the five NUMERIC rules, and ``order_types`` is a string.
-# OVERTAKEN, the sentence above reading "the five NUMERIC rules": ``RULE_FIELDS``
-# holds seven, and ``session`` is a second string.
-# OVERTAKEN, the ``session`` sentence above: ``clearing_venue`` is a third
-# string, the venue the product clears on.
 #: The text rules ``MarketRules`` carries, each recorded under its own name. A row
 #: recorded before one holds no such key and answers None.
 TEXT_RULE_FIELDS = ("order_types", "session", "clearing_venue")
@@ -73,6 +65,12 @@ SETTLE_SEPARATOR = ":"
 
 #: What divides the settle leg from the expiry date a dated contract carries.
 EXPIRY_SEPARATOR = "-"
+
+#: Each record file's last parse, keyed by its path, with the write time and size it was read at.
+_PARSED: dict[str, tuple[tuple[int, int], dict]] = {}
+
+#: Held around each record file read and rewrite, so ``os.replace`` never meets an open reader.
+_FILE_LOCK = threading.RLock()
 
 
 def store_path() -> Path:
@@ -172,13 +170,8 @@ def recorded_shapes(value: Any) -> Optional[frozenset]:
     return frozenset(str(one) for one in value)
 
 
-# OVERTAKEN in rules_row's docstring below: "``rules``'s ``RULE_FIELDS`` as one
-# row, an unpublished rule None."
-# ``TEXT_RULE_FIELDS`` is written into the same row through ``rule_text``.
-# ``SHAPE_RULE_FIELDS`` is written into the same row through ``rule_shapes``,
-# each as a sorted list of size-shape names.
 def rules_row(rules: Any) -> dict[str, Any]:
-    """``rules``'s ``RULE_FIELDS`` as one row, an unpublished rule None."""
+    """``rules`` as one row, each unpublished rule None."""
     row: dict[str, Any] = {
         name: rule_value(getattr(rules, name, None)) for name in RULE_FIELDS
     }
@@ -191,15 +184,51 @@ def rules_row(rules: Any) -> dict[str, Any]:
     return row
 
 
-def load_document(path: Optional[Path] = None) -> dict:
-    """The whole recording as a mapping of venue to market rows, empty when the
-    file is absent or holds no mapping."""
+def stored_document(path: Optional[Path] = None) -> dict:
+    """The whole record file as stored, ``WRITTEN_KEY`` included, parsed afresh,
+    empty when the file is absent or holds no mapping."""
     target = path or store_path()
     try:
-        body = json.loads(target.read_text(encoding="utf-8"))
+        with _FILE_LOCK:
+            text = target.read_text(encoding="utf-8")
+        body = json.loads(text)
     except (OSError, ValueError):
         return {}
     return body if isinstance(body, dict) else {}
+
+
+def load_document(path: Optional[Path] = None) -> dict:
+    """The record's venue to market rows without ``WRITTEN_KEY``, empty for an
+    absent or unreadable file, reparsed when its ``stamp`` moves."""
+    target = path or store_path()
+    try:
+        held = target.stat()
+    except OSError:
+        return {}
+    stamp = (held.st_mtime_ns, held.st_size)
+    parsed = _PARSED.get(str(target))
+    if parsed is not None and parsed[0] == stamp:
+        return parsed[1]
+    body = {
+        venue: rows
+        for venue, rows in stored_document(target).items()
+        if venue != WRITTEN_KEY
+    }
+    _PARSED[str(target)] = (stamp, body)
+    return body
+
+
+def venue_written_times(path: Optional[Path] = None) -> dict[str, float]:
+    """Every venue's write time in epoch seconds, as ``record_venue`` stamped it,
+    leaving out a venue written before the stamp existed."""
+    held = stored_document(path).get(WRITTEN_KEY)
+    if not isinstance(held, dict):
+        return {}
+    return {
+        str(venue): float(seconds)
+        for venue, seconds in held.items()
+        if rule_value(seconds) is not None
+    }
 
 
 def record_venue(
@@ -207,14 +236,15 @@ def record_venue(
     markets: Iterable[Any],
     path: Optional[Path] = None,
     classes: Optional[dict] = None,
+    kept_classes: Iterable[str] = (),
 ) -> int:
-    """Write every market of ``markets`` under ``venue``, keeping the other
-    venues' rows, and answer how many markets were written.
+    """Write each ``AssetInfo`` of ``markets`` under ``venue`` with its
+    ``classes`` sector and the write time, keep the other venues' parts, and
+    answer the rows the part holds.
 
-    ``markets`` are ``AssetInfo`` records read for ``symbol`` and ``rules``,
-    and ``classes`` maps a symbol to the ``CLASS_FIELD`` it records under. An
-    empty ``markets`` writes nothing and answers 0, so ``venue``'s own
-    recorded rows stand.
+    A row of the earlier part whose ``CLASS_FIELD`` ``kept_classes`` names stays
+    where ``markets`` holds no row for its symbol, and an empty ``markets``
+    writes nothing.
     """
     name = str(venue or "")
     if not name:
@@ -230,22 +260,31 @@ def record_venue(
         asset_class = str(held_classes.get(symbol, "") or "")
         if asset_class:
             rows[symbol][CLASS_FIELD] = asset_class
-    document = load_document(target)
     if not rows:
-        standing = document.get(name)
         logger.warning(
-            "read no market for %s, so its %d recorded market rule rows stand",
-            name,
-            len(standing) if isinstance(standing, dict) else 0,
+            "read no market for %s, so its recorded market rule rows stand", name
         )
         return 0
-    document[name] = rows
-    target.parent.mkdir(parents=True, exist_ok=True)
-    scratch = target.with_name(target.name + ".writing")
-    with open(scratch, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(document, handle, indent=2, sort_keys=True)
-        handle.write("\n")
-    os.replace(scratch, target)
+    kept = frozenset(str(one) for one in kept_classes)
+    with _FILE_LOCK:
+        document = stored_document(target)
+        standing = document.get(name)
+        for symbol, row in (standing if isinstance(standing, dict) else {}).items():
+            if symbol not in rows and isinstance(row, dict):
+                if str(row.get(CLASS_FIELD, "") or "") in kept:
+                    rows[symbol] = row
+        document[name] = rows
+        written = document.get(WRITTEN_KEY)
+        document[WRITTEN_KEY] = {
+            **(written if isinstance(written, dict) else {}),
+            name: time.time(),
+        }
+        target.parent.mkdir(parents=True, exist_ok=True)
+        scratch = target.with_name(target.name + ".writing")
+        with open(scratch, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(document, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+        os.replace(scratch, target)
     logger.info("recorded %d market rule rows for %s", len(rows), name)
     return len(rows)
 
@@ -307,6 +346,7 @@ __all__ = [
     "STORE_NAME",
     "SYMBOL_SEPARATOR",
     "TEXT_RULE_FIELDS",
+    "WRITTEN_KEY",
     "base_currency",
     "is_contract",
     "load_document",
@@ -321,4 +361,6 @@ __all__ = [
     "rule_value",
     "rules_row",
     "store_path",
+    "stored_document",
+    "venue_written_times",
 ]
