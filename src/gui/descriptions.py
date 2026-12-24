@@ -97,6 +97,7 @@ SETTINGS_TAB_DESCRIPTIONS = {
     "trading_fee": "Per-side venue fee, default 0.6%. A direction flip needs interval plus fee, minimum two fees. Higher venue-reported fees override this.",
     "tranche_despawn_days": "Removes fold and stack tranches this many days old. 0 is Off. It is not a trade.",
     "vis": "Orderbook rests limit orders on the exchange. Internal keeps them off the book and fires at market when price crosses.",
+    "whole_unit_open_units": "Whole units the position opens at on a market with no fractional units. 0 leaves the engine's two-unit minimum.",
 }
 
 BOT_WIZARD_DESCRIPTIONS = {
@@ -157,7 +158,6 @@ BOT_WIZARD_DESCRIPTIONS = {
     "target_balance": "The balance this bot trades relative to. HARD-CAPPED: position can never exceed Target × (1 + Max Target Growth %/100).",
     "trading_fee": "Per-side venue fee, default 0.6%. A direction flip needs interval plus fee, minimum two fees. Higher venue-reported fees override this.",
     "visibility": "How orders appear on the exchange.",
-    "whole_unit_open_units": "Whole units the position opens at on a market with no fractional units. 0 leaves the engine's two-unit minimum.",
 }
 
 FOLD_TRANCHES_TAB_DESCRIPTIONS = {

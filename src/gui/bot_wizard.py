@@ -790,6 +790,7 @@ if _HAS_QT:
             super().__init__(parent)
             self.setTitle("Trading Parameters")
             self._is_grid = False
+            self._details_boxes: dict = {}
             outer = QVBoxLayout(self)
             outer.setContentsMargins(0, 0, 0, 0)
             outer.setSpacing(0)
@@ -855,11 +856,13 @@ if _HAS_QT:
             set_description(self._stack_count, BOT_WIZARD_DESCRIPTIONS["stack_count"])
             mf.addRow("Tranche Count:", self._stack_count)
 
+            from .main_tabs.bot_wizard_surface import (
+                COMBO_FIELDS as _WIZARD_COMBOS,
+            )
+
             self._stack_spacing = QComboBox()
-            # Each sequence is level_multipliers(mode, 4) from stack_math.
-            self._stack_spacing.addItem("Linear (1, 2, 3, 4…)", "linear")
-            self._stack_spacing.addItem("Quadratic (1, 4, 9, 16…)", "quadratic")
-            self._stack_spacing.addItem("Exponential (1, 2, 4, 8…)", "exponential")
+            for _words, _mode in _WIZARD_COMBOS["stack_spacing"]:
+                self._stack_spacing.addItem(_words, _mode)
             set_description(
                 self._stack_spacing, BOT_WIZARD_DESCRIPTIONS["stack_spacing"]
             )
@@ -974,6 +977,7 @@ if _HAS_QT:
                 BOT_WIZARD_DESCRIPTIONS["max_target_growth_pct"],
             )
             sf.addRow("Max Target Growth %:", self._max_target_growth_pct)
+            sf.addRow(self._details_box("profit_folding_active"))
 
             from .main_tabs.bot_wizard_surface import UNIT_NOTES
 
@@ -1028,6 +1032,12 @@ if _HAS_QT:
                 self._band_travel_pct, BOT_WIZARD_DESCRIPTIONS["band_travel_pct"]
             )
             af.addRow("Band Travel:", self._band_travel_pct)
+            from .main_tabs.bot_wizard_surface import ROW_LABELS as _WIZARD_LABELS
+
+            af.addRow(
+                _WIZARD_LABELS["tranche_despawn_days"],
+                self._details_box("tranche_despawn_days"),
+            )
 
             groups.addWidget(self._adv_group)
 
@@ -1215,14 +1225,17 @@ if _HAS_QT:
                 self._gate_fold_htf_chk, BOT_WIZARD_DESCRIPTIONS["gate_fold_htf_chk"]
             )
             gf.addRow(self._gate_fold_htf_chk)
+            gf.addRow(self._details_box("hunger_enabled"))
+            gf.addRow(_WIZARD_LABELS["hunger_pace"], self._details_box("hunger_pace"))
+            gf.addRow(self._details_box("shadow_enabled"))
 
             groups.addWidget(self._gates_group)
 
             from .main_tabs.bot_wizard_surface import (
-                COMBO_FIELDS as _WIZARD_COMBOS,
+                GROUP_TITLES as _WIZARD_GROUP_TITLES,
             )
             from .main_tabs.bot_wizard_surface import (
-                GROUP_TITLES as _WIZARD_GROUP_TITLES,
+                NUMBER_FIELDS as _WIZARD_NUMBERS,
             )
             from .main_tabs.bot_wizard_surface import (
                 TOOL_TIPS as _WIZARD_TIPS,
@@ -1235,14 +1248,15 @@ if _HAS_QT:
             uf = _mkform()
             self._whole_unit_group.setLayout(uf)
 
-            self._whole_unit_open_units = QSpinBox()
-            self._whole_unit_open_units.setRange(0, 1000)
-            self._whole_unit_open_units.setValue(0)
-            self._whole_unit_open_units.setSuffix(" units")
+            self._whole_unit_open_units = self._spec_box(
+                _WIZARD_NUMBERS["whole_unit_open_units"]
+            )
             set_description(
                 self._whole_unit_open_units, _WIZARD_TIPS["whole_unit_open_units"]
             )
-            uf.addRow("Open Position At:", self._whole_unit_open_units)
+            uf.addRow(
+                _WIZARD_LABELS["whole_unit_open_units"], self._whole_unit_open_units
+            )
 
             groups.addWidget(self._whole_unit_group)
 
@@ -1351,6 +1365,46 @@ if _HAS_QT:
 
         def _on_visibility_changed(self):
             """Update UI elements when visibility mode changes."""
+
+        @staticmethod
+        def _spec_box(spec: dict):
+            """A QSpinBox or QDoubleSpinBox holding the span, decimals, step,
+            prefix, suffix, lowest-value words and value ``spec`` declares."""
+            from .main_tabs.bot_wizard_surface import SPECIAL_VALUE_KEY, SPIN_INT
+
+            box = QSpinBox() if spec["kind"] == SPIN_INT else QDoubleSpinBox()
+            if "decimals" in spec:
+                box.setDecimals(spec["decimals"])
+            box.setRange(spec["minimum"], spec["maximum"])
+            if "step" in spec:
+                box.setSingleStep(spec["step"])
+            if "prefix" in spec:
+                box.setPrefix(spec["prefix"])
+            if "suffix" in spec:
+                box.setSuffix(spec["suffix"])
+            if SPECIAL_VALUE_KEY in spec:
+                box.setSpecialValueText(spec[SPECIAL_VALUE_KEY])
+            box.setValue(spec["value"])
+            return box
+
+        def _details_box(self, name: str):
+            """The box ``DETAILS_CHECK_FIELDS`` or ``DETAILS_NUMBER_FIELDS`` declares
+            for ``name``, kept in ``_details_boxes``."""
+            from .main_tabs.bot_wizard_surface import (
+                CHECK_TEXTS,
+                DETAILS_CHECK_FIELDS,
+                DETAILS_NUMBER_FIELDS,
+                TOOL_TIPS,
+            )
+
+            if name in DETAILS_CHECK_FIELDS:
+                box = QCheckBox(CHECK_TEXTS[name])
+                box.setChecked(DETAILS_CHECK_FIELDS[name])
+            else:
+                box = self._spec_box(DETAILS_NUMBER_FIELDS[name])
+            set_description(box, TOOL_TIPS[name])
+            self._details_boxes[name] = box
+            return box
 
         def set_exchange_id(self, exchange_id: str | None) -> None:
             """Fill the TA Timeframe combo with ``available_timeframes`` of ``exchange_id``, or the current one, greyed, where it serves none."""
@@ -1549,6 +1603,12 @@ if _HAS_QT:
                     "fold_defer_to_htf": self._gate_fold_htf_chk.isChecked(),
                 }
             )
+            from .main_tabs.bot_wizard_surface import details_field
+
+            for name, box in self._details_boxes.items():
+                cfg[details_field(name)] = (
+                    box.isChecked() if isinstance(box, QCheckBox) else box.value()
+                )
             # The two flags set_market holds, not the widget's visibility: a
             # child reads invisible while the wizard window is still hidden.
             if getattr(self, "_market_whole_unit", False):

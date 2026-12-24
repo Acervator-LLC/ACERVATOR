@@ -951,13 +951,14 @@ flowchart LR
 
 ### src/trading/stack_math.py
 
-Imported by 14. Imports 0.
+Imported by 15. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_trading_stack_math_py["src/trading/stack_math.py"]
     n_src_gui_live_settings_stack_tranches_tab_py["src/gui/live_settings/stack_tranches_tab.py"] --> n_src_trading_stack_math_py
     n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"] --> n_src_trading_stack_math_py
+    n_src_gui_main_tabs_live_settings_tab_surface_py["src/gui/main_tabs/live_settings_tab_surface.py"] --> n_src_trading_stack_math_py
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_stack_math_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_stack_math_py
     n_src_trading_container_config_py["src/trading/container/config.py"] --> n_src_trading_stack_math_py

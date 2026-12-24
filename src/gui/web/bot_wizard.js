@@ -1147,7 +1147,7 @@
       var numberBody = NumberField(props);
       numberBody.key = FIELD_PART;
       pieces.push(element(INPUT_TAG, numberBody));
-      if (label(spec[SUFFIX])) {
+      if (label(spec[SUFFIX]) && insteadOfNumber(spec, props.value) === undefined) {
         var suffixBody = { key: SUFFIX_PART };
         suffixBody[PART_ATTR] = SUFFIX_PART;
         suffixBody[NAME_ATTR] = name;

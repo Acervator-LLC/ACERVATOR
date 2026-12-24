@@ -11,9 +11,9 @@ under. ``NEXT_PAGE`` is the route the wizard takes out of each page, and
 ``FINAL_PAGES`` names the pages the route ends on. The route depends on
 the mode, so ``next_page_id`` takes it as an argument.
 
-Every field the wizard carries is one entry in ``NUMBER_FIELDS``,
-``CHECK_FIELDS``, ``COMBO_FIELDS`` or ``TEXT_FIELDS``, keyed by field
-name. A number field carries its lowest and highest value, its decimal
+Each wizard field is one entry in ``NUMBER_FIELDS``, ``CHECK_FIELDS``,
+``COMBO_FIELDS``, ``TEXT_FIELDS``, ``DETAILS_NUMBER_FIELDS`` or
+``DETAILS_CHECK_FIELDS``, keyed by name. A number field carries its lowest and highest value, its decimal
 places, its step, its prefix or suffix and the value it opens on. The
 row label each field sits against is in ``ROW_LABELS`` and the hover
 text in ``TOOL_TIPS``, read from ``src.gui.descriptions``.
@@ -88,7 +88,42 @@ from ...trading.container.config import (
     BotConfig,
 )
 from ..descriptions import BOT_WIZARD_DESCRIPTIONS
+from . import live_settings_tab_surface as details
 from .indicator_panel_surface import ABSENT_CELL_TEXT
+
+#: Each Details control the parameter page also offers, by its
+#: ``details.CONTROL_SPECS`` name, beside the ``GROUP_ROWS`` group it ends.
+DETAILS_OPTIONS: tuple = (
+    ("profit_folding_active", "scrum_group"),
+    ("tranche_despawn_days", "adv_group"),
+    ("hunger_enabled", "gates_group"),
+    ("hunger_pace", "gates_group"),
+    ("shadow_enabled", "gates_group"),
+)
+DETAILS_OPTION_NAMES: tuple = tuple(name for name, _group in DETAILS_OPTIONS)
+
+
+def details_field(name: str) -> str:
+    """The ``BotConfig`` field the Details control ``name`` writes."""
+    return str(details.spec_for(name)["field"])
+
+
+def details_number_spec(name: str) -> dict:
+    """The ``NUMBER_FIELDS`` spec of the Details control ``name``, opening on the
+    ``BotConfig`` default of the field ``details_field`` names."""
+    spec = details.spec_for(name)
+    low, high = spec["range"]
+    held = {
+        "kind": SPIN_INT if spec["kind"] == details.SPIN else SPIN_DOUBLE,
+        "minimum": low,
+        "maximum": high,
+        "value": getattr(BotConfig, details_field(name)),
+    }
+    for key in ("decimals", "step", "prefix", "suffix", SPECIAL_VALUE_KEY):
+        if key in spec:
+            held[key] = spec[key]
+    return held
+
 
 #: Each zone boost field's ``BotConfig`` default, in percent from 0 to ``BOOST_PCT_MAX``.
 BOOST_DEFAULTS: dict[str, float] = {
@@ -213,13 +248,7 @@ NUMBER_FIELDS: dict[str, dict] = {
         "value": 1.0,
     },
     "stack_count": {"kind": SPIN_INT, "minimum": 2, "maximum": 20, "value": 3},
-    "whole_unit_open_units": {
-        "kind": SPIN_INT,
-        "minimum": 0,
-        "maximum": 1000,
-        "value": 0,
-        "suffix": " units",
-    },
+    details.WHOLE_UNIT_CONTROL: details_number_spec(details.WHOLE_UNIT_CONTROL),
     "expiry_lead_fraction": {
         "kind": SPIN_DOUBLE,
         "minimum": 0.00,
@@ -454,6 +483,20 @@ CHECK_FIELDS: dict[str, bool] = {
     "phantom_enable": DEFAULT_ENABLE_PHANTOMS,
 }
 
+#: The ``DETAILS_OPTIONS`` number boxes, each spec read by ``details_number_spec``.
+DETAILS_NUMBER_FIELDS: dict[str, dict] = {
+    name: details_number_spec(name)
+    for name in DETAILS_OPTION_NAMES
+    if details.spec_for(name)["kind"] != details.CHECK
+}
+
+#: The ``DETAILS_OPTIONS`` check boxes, each opening on its ``BotConfig`` default.
+DETAILS_CHECK_FIELDS: dict[str, bool] = {
+    name: bool(getattr(BotConfig, details_field(name)))
+    for name in DETAILS_OPTION_NAMES
+    if details.spec_for(name)["kind"] == details.CHECK
+}
+
 RADIO_FIELDS: dict[str, bool] = {
     "scrumming": True,
     "extractor": False,
@@ -480,11 +523,7 @@ COMBO_FIELDS: dict[str, tuple] = {
         ("Order Book (Visible)", "orderbook"),
         ("Internal (Invisible)", "internal"),
     ),
-    "stack_spacing": (
-        ("Linear (1, 2, 3, 4…)", "linear"),
-        ("Quadratic (1, 2, 4, 7…)", "quadratic"),
-        ("Exponential (1, 2, 4, 8…)", "exponential"),
-    ),
+    "stack_spacing": details.SPACING_ITEMS,
     "ta_timeframe": (
         ("1m", "1m"),
         ("5m", "5m"),
@@ -680,7 +719,9 @@ ROW_LABELS = {
     "split_distance": "Split Distance:",
     "stack_count": "Tranche Count:",
     "stack_spacing": "Spacing:",
-    "whole_unit_open_units": "Open Position At:",
+    details.WHOLE_UNIT_CONTROL: details.spec_for(details.WHOLE_UNIT_CONTROL)[
+        "row_label"
+    ],
     "expiry_close": "Expiry Close:",
     "expiry_lead_mode": "Expiry Lead Mode:",
     "expiry_lead_fraction": "Lead Fraction:",
@@ -716,6 +757,7 @@ ROW_LABELS = {
     "ext_scan_refresh": "Watch list refresh:",
     "ext_exit_pct": "Exit %:",
     "lock_candles": "Candles to lock:",
+    **{name: details.spec_for(name)["row_label"] for name in DETAILS_NUMBER_FIELDS},
 }
 
 CHECK_TEXTS = {
@@ -730,6 +772,7 @@ CHECK_TEXTS = {
     "gate_fold_ta_chk": "FOLD requires bearish TA",
     "gate_fold_htf_chk": "FOLD defers to higher-TF bearish",
     "phantom_enable": "Enable Phantom Bots",
+    **{name: details.spec_for(name)["text"] for name in DETAILS_CHECK_FIELDS},
 }
 
 RADIO_TEXTS = {
@@ -773,7 +816,15 @@ WORD_WRAPPED_LABELS = (
     "mode_refusal",
 )
 
-TOOL_TIPS = dict(BOT_WIZARD_DESCRIPTIONS)
+#: Each field's hover text, the ``DETAILS_OPTIONS`` and Open Position At rows
+#: reading the text their Details controls show.
+TOOL_TIPS = {
+    **BOT_WIZARD_DESCRIPTIONS,
+    **{
+        name: details.TOOLTIPS[name]
+        for name in (*DETAILS_OPTION_NAMES, details.WHOLE_UNIT_CONTROL)
+    },
+}
 
 INFO_BUTTON_COLOR = "#00ccff"
 INFO_BUTTON_STYLE = (
@@ -1937,13 +1988,18 @@ class BotWizardModel:
         markets: Any = None,
         timeframes: Any = None,
         sector: Any = "",
+        details_options: Any = DETAILS_OPTION_NAMES,
     ) -> None:
-        """Lay out the five pages from the venue list and the stored defaults.
+        """Lay out the five pages from ``exchanges`` and ``defaults``, the targets
+        kept to ``sector``'s products, the layer New Bot was pressed on.
 
-        ``sector`` is the layer the operator pressed New Bot on, and it keeps
-        the target list to that sector's products.
+        ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page offers.
         """
         self.calls: list[list] = []
+        named = readable_list(details_options) or []
+        self.details_options = tuple(
+            name for name in DETAILS_OPTION_NAMES if name in named
+        )
         self.sector = normalise_sector(sector)
         self.exchanges = [readable_bag(one) for one in (readable_list(exchanges) or [])]
         self.defaults = readable_bag(defaults)
@@ -1960,13 +2016,17 @@ class BotWizardModel:
         self.mode = self.offered_modes[0] if self.offered_modes else SCRUMMING_MODE
         self.params_is_extractor = False
         self.closed_page = False
-        self.numbers = {name: spec["value"] for name, spec in NUMBER_FIELDS.items()}
-        self.number_specs = {name: dict(spec) for name, spec in NUMBER_FIELDS.items()}
+        self.numbers = {
+            name: spec["value"] for name, spec in self.number_fields().items()
+        }
+        self.number_specs = {
+            name: dict(spec) for name, spec in self.number_fields().items()
+        }
         #: One entry per field whose stored default `as_box_figure` refused,
         #: carrying what was stored. A named field draws `REFUSED_FIGURE_TEXT`
         #: and `get_config` carries no figure for it.
         self.refused: dict = {}
-        self.checks = dict(CHECK_FIELDS)
+        self.checks = self.check_fields()
         self.radios = {
             name: name == self.mode and name in self.offered_modes
             for name in RADIO_FIELDS
@@ -2035,9 +2095,9 @@ class BotWizardModel:
             self.calls.append([RADIO_SET_VISIBLE, name, bool(text)])
             self.calls.append([RADIO_SET_CHECKED, name, self.radios[name]])
         self.calls.append([LABEL_SET_TEXT, "mode_refusal", self.variant_refusal])
-        for name, checked in CHECK_FIELDS.items():
+        for name, checked in self.check_fields().items():
             self.calls.append([CHECK_SET_CHECKED, name, checked])
-        for name, spec in NUMBER_FIELDS.items():
+        for name, spec in self.number_fields().items():
             self.calls.append([NUMBER_SET_VALUE, name, spec["value"]])
         for name, items in COMBO_FIELDS.items():
             for label, data in items:
@@ -2133,6 +2193,37 @@ class BotWizardModel:
             [CHECK_SET_CHECKED, "phantom_enable", self.checks["phantom_enable"]]
         )
 
+    def number_fields(self) -> dict:
+        """``NUMBER_FIELDS`` with each ``DETAILS_NUMBER_FIELDS`` box ``details_options`` names."""
+        return {
+            **NUMBER_FIELDS,
+            **{
+                name: spec
+                for name, spec in DETAILS_NUMBER_FIELDS.items()
+                if name in self.details_options
+            },
+        }
+
+    def check_fields(self) -> dict:
+        """``CHECK_FIELDS`` with each ``DETAILS_CHECK_FIELDS`` box ``details_options`` names."""
+        return {
+            **CHECK_FIELDS,
+            **{
+                name: checked
+                for name, checked in DETAILS_CHECK_FIELDS.items()
+                if name in self.details_options
+            },
+        }
+
+    def group_rows(self) -> dict:
+        """``GROUP_ROWS`` with each row ``details_options`` names added to the
+        end of its ``DETAILS_OPTIONS`` group."""
+        held = {name: list(found) for name, found in GROUP_ROWS.items()}
+        for name, group in DETAILS_OPTIONS:
+            if name in self.details_options:
+                held[group].append(name)
+        return held
+
     def set_number(self, name: str, value: Any) -> None:
         """Type a number into one field, held to the spec the picked market
         leaves that field under."""
@@ -2144,7 +2235,7 @@ class BotWizardModel:
 
     def set_check(self, name: str, value: Any) -> None:
         """Tick or clear one check box."""
-        if name not in CHECK_FIELDS:
+        if name not in self.checks:
             raise KeyError(REFUSAL_UNKNOWN_FIELD.format(name=name))
         self.checks[name] = check_value(value)
         self.calls.append([CHECK_SET_CHECKED, name, self.checks[name]])
@@ -2458,10 +2549,11 @@ class BotWizardModel:
         none of its rows.
         """
         held: list = []
+        rows = self.group_rows()
         for name in PAGE_GROUPS[PARAMS]:
             if not self.group_visible.get(name):
                 continue
-            held.extend(GROUP_ROWS[name])
+            held.extend(rows[name])
         return held
 
     def unit_notes(self) -> dict:
@@ -2833,6 +2925,14 @@ class BotWizardModel:
                 "fold_defer_to_htf": self.checks["gate_fold_htf_chk"],
             }
         )
+        for name in self.details_options:
+            spec = DETAILS_NUMBER_FIELDS.get(name)
+            if spec is None:
+                config[details_field(name)] = self.checks[name]
+            elif spec["kind"] == SPIN_INT:
+                config[details_field(name)] = int(self.numbers[name])
+            else:
+                config[details_field(name)] = float(self.numbers[name])
         if self.group_visible.get("whole_unit_group"):
             config["whole_unit_opening_units"] = int(
                 self.numbers["whole_unit_open_units"]
@@ -3058,6 +3158,15 @@ def _apply_venue_steps(model: BotWizardModel, steps: dict) -> None:
         model.set_pool_exchange_index(steps["pool_exchange_index"])
 
 
+def _lay_venue_timeframes(model: BotWizardModel, steps: dict) -> None:
+    """Lay the ``set_exchange_id`` entries the page drew for TA Timeframe and Read
+    Rate before ``_apply_field_steps`` takes a pick from them."""
+    picked = readable_bag(steps.get("combo_indexes"))
+    if TA_COMBO_NAME in picked or READ_COMBO_NAME in picked:
+        venue = model.exchange_id_at(model.exchange_index)
+        model.set_exchange_id(venue, model.timeframes.get(venue))
+
+
 def _apply_field_steps(model: BotWizardModel, steps: dict) -> None:
     """Take every value the operator types or picks on a page."""
     setters = (
@@ -3078,6 +3187,7 @@ def _apply_field_steps(model: BotWizardModel, steps: dict) -> None:
 def drive_model(model: BotWizardModel, steps: dict) -> BotWizardModel:
     """Run one set of steps over the model, in the order a person works."""
     _apply_venue_steps(model, steps)
+    _lay_venue_timeframes(model, steps)
     _apply_field_steps(model, steps)
     if steps.get("exchange_id") is not None:
         model.set_exchange_id(steps["exchange_id"])
@@ -3088,11 +3198,11 @@ def drive_model(model: BotWizardModel, steps: dict) -> BotWizardModel:
     return model
 
 
-def field_catalogue() -> dict:
-    """Every field the wizard carries, with its wording and its default."""
+def field_catalogue(model: BotWizardModel) -> dict:
+    """Every field ``model`` carries, with its wording and its default."""
     return {
-        "numbers": {name: dict(spec) for name, spec in NUMBER_FIELDS.items()},
-        "checks": dict(CHECK_FIELDS),
+        "numbers": {name: dict(spec) for name, spec in model.number_fields().items()},
+        "checks": model.check_fields(),
         "radios": dict(RADIO_FIELDS),
         "combos": {
             name: [list(one) for one in items] for name, items in COMBO_FIELDS.items()
@@ -3354,14 +3464,17 @@ def build_view_model(
     steps: Optional[dict] = None,
     timeframes: Any = None,
     sector: Any = "",
+    details_options: Any = DETAILS_OPTION_NAMES,
 ) -> dict:
-    """Give back the whole wizard state as one serialisable dict.
+    """Give back the whole wizard state as one serialisable dict, ``sector``
+    deciding both the target list and the unit rule the pages state.
 
-    ``sector`` is the layer New Bot was pressed on, and it decides both the
-    target list and the unit rule the pages state.
+    ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page offers.
     """
     model = drive_model(
-        BotWizardModel(exchanges, defaults, markets, timeframes, sector),
+        BotWizardModel(
+            exchanges, defaults, markets, timeframes, sector, details_options
+        ),
         dict(steps or {}),
     )
     return {
@@ -3378,7 +3491,7 @@ def build_view_model(
         # ``radio_texts`` carries the sector's own variant name here, and an
         # empty text for an engine the sector does not offer, which is the row
         # ``bot_wizard.js`` then draws no radio for.
-        "fields": {**field_catalogue(), "radio_texts": dict(model.mode_texts)},
+        "fields": {**field_catalogue(model), "radio_texts": dict(model.mode_texts)},
         "values": {
             "numbers": dict(model.numbers),
             "number_specs": {
@@ -3397,7 +3510,7 @@ def build_view_model(
             "market": list(MARKET_GROUPS),
             "extractor": list(EXTRACTOR_GROUPS),
             "phantom": list(PHANTOM_GROUPS),
-            "rows": {name: list(found) for name, found in GROUP_ROWS.items()},
+            "rows": model.group_rows(),
             "visible": dict(model.group_visible),
             "offered": model.offered_rows(),
             "params_subtitle": model.params_subtitle,
@@ -3477,12 +3590,11 @@ def build_view_model(
     }
 
 
-def view_model(params: dict) -> dict:
-    """Answer the ``bot_wizard.state`` request the bridge hands over.
+def view_model(params: dict, details_options: Any = DETAILS_OPTION_NAMES) -> dict:
+    """Answer the ``bot_wizard.state`` request through ``build_view_model``,
+    which lays out fresh pages from ``params`` on every call.
 
-    Reads the venue list, the stored defaults, the market list and the
-    step values from the request. The wizard keeps nothing between
-    calls, so every call lays out fresh pages.
+    ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page offers.
     """
     steps = {name: params.get(name) for name in STEP_NAMES}
     return build_view_model(
@@ -3492,6 +3604,7 @@ def view_model(params: dict) -> dict:
         steps,
         params.get("timeframes"),
         params.get("sector"),
+        details_options,
     )
 
 
