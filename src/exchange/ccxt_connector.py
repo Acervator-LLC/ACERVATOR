@@ -2452,9 +2452,8 @@ def record_quote_volume(market: Any) -> float:
 
 
 def listed_records(table: Any, products: Any) -> dict[str, dict]:
-    """Every record of ``table`` that ``is_listed_market`` holds, then each of
-    ``products`` whose symbol ``table`` did not answer, so a ``table`` record
-    keeps its symbol."""
+    """Every ``table`` record ``is_listed_market`` holds, plus each ``products``
+    record under a symbol those records lack."""
     found = {
         str(symbol): info
         for symbol, info in (table or {}).items()
@@ -2616,12 +2615,8 @@ def fetch_asset_sectors(exchange_id: str, instance: Any) -> Optional[dict[str, s
 def fetch_product_page(
     exchange_id: str, instance: Any, product_type: str, cursor: str = ""
 ) -> tuple[dict[str, dict], str]:
-    """One page of ``exchange_id``'s ``product_type`` list at ``cursor``, each
-    listed record parsed by ``instance``'s spot parser, with the next page's
-    cursor.
-
-    The cursor is empty on the last page and on a refused call, which logs why.
-    """
+    """One ``product_type`` page at ``cursor``: its ``is_listed_market`` records
+    and the next cursor, empty after the last page or a refusal."""
     method_name = VENUE_PRODUCTS_METHOD.get(exchange_id, "")
     method = getattr(instance, method_name, None) if method_name else None
     parse = getattr(instance, "parse_spot_market", None)
@@ -2660,11 +2655,7 @@ async def venue_markets(
     exchange_id: str, instance: Any, step: Callable[..., Awaitable[Any]]
 ) -> tuple[list[AssetInfo], dict[str, str]]:
     """Every market ``instance`` lists for ``exchange_id`` and the class each
-    files under, each venue call made through ``step``.
-
-    Each ``VENUE_CLASS_PRODUCT_TYPES`` walk stops at a page naming no next
-    cursor, a cursor it already followed, or no product it had not read.
-    """
+    files under, each venue call made through ``step``."""
     table = await step(fetch_market_table, instance)
     published = await step(fetch_asset_sectors, exchange_id, instance)
     products: dict[str, dict] = {}
@@ -4931,13 +4922,8 @@ class CCXTConnector(ExchangeInterface):
     async def queue_read(
         self, step: Callable[..., Any], *args: Any
     ) -> tuple[Any, float]:
-        """``step`` on ``args`` in this connector's read line, behind every queued
-        order, once ``await_bulk_read_slot`` admits it, with the seconds the
-        worker spent on it.
-
-        ``SyncCall.to_venue`` files a call by its name, so a ``step`` whose name
-        ``READ_CALL_PREFIX`` does not open is refused before it could go first.
-        """
+        """The answer of ``step`` on ``args``, asked behind every queued order once
+        ``await_bulk_read_slot`` admits it, and the worker's seconds."""
         name = str(getattr(step, "__name__", "") or "")
         if not name.startswith(READ_CALL_PREFIX):
             raise ValueError(

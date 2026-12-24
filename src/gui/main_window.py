@@ -4797,12 +4797,8 @@ if _HAS_QT:
         def read_market_record(
             self, because: str, venues: Optional[list[str]] = None
         ) -> int:
-            """Read each of ``venues``, every stored venue where None, into the
-            market record on its own ``ReadSlot``, and answer how many were asked.
-
-            ``VenueRead`` queues a venue's calls on its connector where
-            ``_exchange_connectors`` holds one.
-            """
+            """Read ``venues``, or every stored venue, into the market record, each
+            on its ``ReadSlot``, and answer how many it asked."""
             from ..exchange.market_record import VenueRead, wall_clock
 
             asked = list(venues) if venues is not None else self._stored_venue_ids()

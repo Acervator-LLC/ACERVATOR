@@ -1,10 +1,9 @@
-"""The market record: every market each stored venue offers, its order rules and its sector.
+"""The market record: every market each stored venue offers, with its order rules and sector, and each venue's write time.
 
-``record_venue`` writes one venue's part with the time it was written, from the
-reads ``market_record.VenueRead`` makes and from the Robinhood and broker
-connectors' own market reads. ``recorded_rules`` answers a ``MarketRules`` from
-the record with no venue call and no connector, and the Simulator's back test,
-the Paper Trader and both builds' +Bot lists read it.
+``record_venue`` writes one venue's part from ``market_record.VenueRead`` and
+Robinhood and broker connectors' market reads. ``recorded_rules`` answers a
+``MarketRules`` from it with no venue call for the Simulator's back test and
+Paper Trader, and both builds' +Bot lists read it.
 """
 
 from __future__ import annotations
@@ -172,8 +171,7 @@ def recorded_shapes(value: Any) -> Optional[frozenset]:
 
 
 def rules_row(rules: Any) -> dict[str, Any]:
-    """``rules``'s ``RULE_FIELDS``, ``TEXT_RULE_FIELDS``, ``FLAG_RULE_FIELDS`` and
-    ``SHAPE_RULE_FIELDS`` as one row, an unpublished rule None."""
+    """``rules`` as one row, each unpublished rule None."""
     row: dict[str, Any] = {
         name: rule_value(getattr(rules, name, None)) for name in RULE_FIELDS
     }
@@ -200,12 +198,8 @@ def stored_document(path: Optional[Path] = None) -> dict:
 
 
 def load_document(path: Optional[Path] = None) -> dict:
-    """The record as a mapping of venue to market rows, without ``WRITTEN_KEY``,
-    empty when the file is absent or holds no mapping.
-
-    One parse in ``_PARSED`` serves every call until the file's write time or
-    size moves.
-    """
+    """The record's venue to market rows without ``WRITTEN_KEY``, empty for an
+    absent or unreadable file, reparsed when its ``stamp`` moves."""
     target = path or store_path()
     try:
         held = target.stat()

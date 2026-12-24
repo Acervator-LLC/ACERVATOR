@@ -1,11 +1,4 @@
-"""``VenueRead`` reads every market one stored venue offers into the record ``market_rules_store`` keeps.
-
-A ccxt venue is read through ``public_exchange`` with no key, its calls queued
-on the window's connector where one is held; Robinhood and a broker are read
-through the window's signed-in connector alone. ``due_venues`` and
-``next_read_s`` answer which venue's part is ``REFRESH_S`` old, and when the
-next one will be.
-"""
+"""``VenueRead`` reads every market one stored venue offers into the record ``market_rules_store`` keeps."""
 
 from __future__ import annotations
 
@@ -146,7 +139,7 @@ class VenueRead:
         raise VenueUnread(UNREAD_VENUE_FORMAT.format(venue=self.venue))
 
     async def _step(self, step: Callable[..., Any], *args: Any) -> Any:
-        """``step`` on ``args``: queued on ``connector`` behind every order, then rested ``REST_PER_ANSWER`` times the worker's seconds on it, else on a thread."""
+        """``step`` on ``args``, queued behind every order on ``connector`` and rested ``REST_PER_ANSWER`` times its seconds, else on a thread."""
         queue = getattr(self.connector, "queue_read", None)
         with asked_because(FEEDS, self.because):
             if not callable(queue):
