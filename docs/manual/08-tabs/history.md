@@ -1,132 +1,136 @@
 # History Tab
 
-Reference. The sections below name the code behind each part of this tab.
-
 The History Tab is able to pull trade history from all active exchanges via their respective APIs. It also pairs each imported trade with its in-platform trading logic and applies our trade grading system.
+
+Code: `src/exchange/history_helpers.py, in fetch_all_history_chunked`; `src/exchange/history_read_contract.py, in build_row`
 
 ![The History tab: filters, graded rows and the gate lights.](p32-i0.png)
 
 History Tab (React):
 
+Code: `src/gui/react_history_tab.py, in HistoryReactTab`
+
 ![](p32-i1.png)
 
 ## The screen
 
-The Filters group carries From and To date pickers, then Exchange, Symbol and Side, each filled from the rows in hand. Apply narrows or widens the set, Reset restores it, and Refresh goes back to the venues. Prev, the page counter and Next page the result at the foot, and Export CSV writes the current selection out.
+The top of the tab is the Filters group. It holds the From and To dates, then the Exchange, Symbol and Side lists. Exchange and Symbol list the values in the trades loaded. Side always offers BUY and SELL.
 
-The second figure shows the React tab while the fetch runs. Five fixed status strings cover the states before any row exists, and the one on screen is the fetching entry.
+Code: `src/gui/history_tab.py, in HistoryTab._build_ui`; `src/exchange/history_read_contract.py, in filter_options`
 
-`src/exchange/history_read_contract.py, in STATUS_TEXT`
+Three buttons end the group. Apply narrows or widens the trades shown to the filters. Reset puts the filters back where the tab opened. Refresh asks the venues again.
 
-```python
-STATUS_TEXT = {
-    "idle": "No history loaded yet — click Refresh.",
-    "no_bot_manager": "Bot manager unavailable — cannot fetch history.",
-    "no_async_loop": "Async loop not ready — try again after platform starts.",
-    "fetching": "Fetching trade history from exchanges…",
-    "timeout": "Fetch timeout (300s). Exchange may be rate-limited; try again.",
-}
-```
+Code: `src/gui/history_tab.py, in HistoryTab._apply_filters`; `src/gui/history_tab.py, in HistoryTab._reset_filters`; `src/gui/history_tab.py, in HistoryTab.refresh`
 
-Two constants bound the fetch. The poll runs on a 400 ms timer, so an observed latency is the true latency plus up to one interval. The fetch is abandoned after three hundred seconds, and at that limit it is cancelled, so a second Refresh has no earlier fetch beside it.
+The foot of the tab holds Prev, the page counter and Next, which step through the pages. Export CSV writes the trades the filters keep to a file.
 
-`src/exchange/history_read_contract.py, in FETCH_POLL_INTERVAL_S`
+Code: `src/gui/history_tab.py, in HistoryTab._prev_page`; `src/gui/history_tab.py, in HistoryTab._next_page`; `src/gui/history_tab.py, in HistoryTab._export_csv`
 
-```python
-FETCH_POLL_INTERVAL_S = 0.4
-```
+The table shows the trades of one asset class: the class that [the asset class group](../06-trading-tab.md#the-asset-class-group) in the header picks. A trade's class comes from its exchange and its market. When no trade of that class is loaded, one line on the tab says so.
 
-The header strip shows on this tab, which marks the screen as a live-trading tab. REALISED and MATURE draw the exchange figures the Live tab draws, because one strip serves every tab that shows it. Where the venue has answered for no bot they stay empty, and Privacy Mode leaves an empty column empty.
+Code: `src/gui/history_tab.py, in HistoryTab.set_asset_class`; `src/gui/main_tabs/class_filter_surface.py, in trades_by_class`; `src/gui/main_tabs/class_filter_surface.py, in EMPTY_NOTE`
+
+The second figure shows the React tab while a fetch runs. Before any row exists, the line above the table shows one of five fixed messages.
+
+Code: `src/exchange/history_read_contract.py, in STATUS_TEXT`; `src/gui/history_tab.py, in HistoryTab._set_status`
+
+| When | The line reads | Code |
+|---|---|---|
+| Nothing is loaded yet | No history loaded yet — click Refresh. | `src/exchange/history_read_contract.py, in STATUS_TEXT` |
+| The tab has no bot manager | Bot manager unavailable — cannot fetch history. | `src/exchange/history_read_contract.py, in STATUS_TEXT` |
+| The program's loop is not ready | Async loop not ready — try again after platform starts. | `src/exchange/history_read_contract.py, in STATUS_TEXT` |
+| A fetch is running | Fetching trade history from exchanges… | `src/exchange/history_read_contract.py, in STATUS_TEXT` |
+| A fetch ran out of time | Fetch timeout (300s). Exchange may be rate-limited; try again. | `src/exchange/history_read_contract.py, in STATUS_TEXT` |
+
+Two more messages carry an error's own words. One shows when a fetch could not start, and one when a fetch failed.
+
+Code: `src/gui/history_tab.py, in HistoryTab._kick_async_fetch`
+
+While a fetch runs, a busy bar shows and Refresh is greyed out. The tab looks for the answer every 0.4 seconds. So a fetch shows on screen up to 0.4 seconds after it ends.
+
+Code: `src/gui/history_tab.py, in HistoryTab._set_fetching`; `src/exchange/history_read_contract.py, in FETCH_POLL_INTERVAL_S`
+
+After 300 seconds the tab stops the fetch and shows the timeout message. So a second Refresh never runs beside an earlier fetch.
+
+Code: `src/exchange/history_read_contract.py, in FETCH_TIMEOUT_S`; `src/gui/history_tab.py, in HistoryTab._kick_async_fetch`
+
+The header strip shows above this tab, as it does above every tab. On this tab it reads the live fleet, as on the Live tab. [The portfolio panels](portfolio-panels.md) page describes its columns.
+
+Code: `src/gui/main_tabs/main_window_surface.py, in ISOLATED_TABS`; `src/gui/main_window.py, in MainWindow._refresh_header_strip`
 
 ## The History start date
 
-The History start date is the day the platform was first launched on this computer. The first launch writes that day to the state folder, and each later launch reads it there, so the day never moves (`src/exchange/history_start.py, in record_first_launch`).
+The History start date is the day the platform first ran on this computer. On the first launch, the platform writes that day to a file in its state folder. Every later launch reads the day there, so it never moves.
 
-```python
-day = history_start_day()
-if recorded_day() is not None:
-    return day
-path = resolve_first_launch_path()
-```
+Code: `src/exchange/history_start.py, in record_first_launch`; `src/core/log_paths.py, in resolve_first_launch_path`
 
-Both builds open the From picker on that day at 00:00 on the computer's clock, and Reset returns to it. The trade counts of History, the header and the bot table start on the same day (`src/exchange/history_read_contract.py, in default_filters`).
+Each launch writes the day to the program's log, in a line that starts "History starts on".
 
-```python
-return HistoryFilters(
-    from_ts=int(history_start_s()),
-```
+Code: `main.py, in main`
 
-A From set before the stored record's whole reads asks the venue once, for the span each market lacks, and the rows land when that read ends. The stored record then holds that span, and the same From shows it with no venue call (`src/gui/history_tab.py, in HistoryTab._apply_filters`).
+Both builds open the From date on that day, at midnight on this computer's clock, and Reset goes back to it. The trade counts in History, the header and the bot table all start on that day.
 
-```python
-if self._store_holds(self._since_ts()):
-    self.show_stored()
-else:
-    self.refresh_because(
-```
+Code: `src/exchange/history_read_contract.py, in default_filters`; `src/exchange/history_start.py, in history_start_s`; `src/trading/bot_container.py, in BotContainer.stored_trade_stats`
 
-A launch that finds no recorded day takes the earliest of three moments: the first file in the log folder, the first stored trade from 1 April 2026, and now. Every launch opened History on 1 April 2026 until the day was recorded, so an install keeps every trade its History showed (`src/exchange/history_start.py, in first_launch_s`).
+Set From earlier than the record reaches, and press Apply. The tab asks the venues once, for the part each market lacks, and the rows show when that read ends. After that, the same From shows that part with no venue call.
 
-```python
-held = [time.time() if now_s is None else float(now_s)]
-for found in (log_root_first_s(), stored_first_s()):
-    if found is not None:
-        held.append(found)
-return min(held)
-```
+Code: `src/gui/history_tab.py, in HistoryTab._apply_filters`; `src/exchange/history_store.py, in HistoryStore.holds_whole`
+
+A launch that finds no recorded day takes the earliest of three moments. They are the oldest file in the log folder, the oldest stored trade from 1 April 2026 on, and now.
+
+Code: `src/exchange/history_start.py, in first_launch_s`
+
+Until the day was recorded, every launch opened History on 1 April 2026. So the History of an older install still shows every trade it showed before.
+
+Code: `src/exchange/history_start.py, in UNRECORDED_FROM_LOCAL`; `src/exchange/history_start.py, in stored_first_s`
 
 ## What builds it
 
-One builder asks the variant surface for the History tab class, hands the tab the bot manager, and adds it to the tab row. A build stamped for Qt gets the Qt tab, and every other build gets the React tab.
+One builder makes the History tab for both builds. It asks the list of screens which tab to draw, hands the tab the bot manager, and adds it to the tab row. A build made for Qt draws the Qt tab, and every other build draws the React tab.
 
-`src/gui/main_tabs/history_tab.py, in HistoryTabMixin._build_history_tab`
+Code: `src/gui/main_tabs/history_tab.py, in HistoryTabMixin._build_history_tab`; `src/gui/variant_surface.py, in surface_class`
 
-```python
-from ..variant_surface import HISTORY, surface_class
+The React tab is a copy of the Qt tab that draws its controls and its table on a web page. The two share the fetch, the stored record, the filters, the pages and the export.
 
-self._history_tab = surface_class(HISTORY)()
-self._history_tab.set_bot_manager(self._bot_manager)
-self._main_tabs.addTab(self._history_tab, HISTORY_TAB)
-```
+Code: `src/gui/react_history_tab.py, in HistoryReactTab`; `src/gui/history_tab.py, in HistoryTab`
+
+If the tab fails to build, the window writes one warning line to its log, and the tab row shows no History tab.
+
+Code: `src/gui/main_tabs/history_tab.py, in HistoryTabMixin._build_history_tab`
 
 ## Fetching
 
-Refresh asks every active exchange for the operator's own fills. The helper walks each exchange and symbol pair the bot manager exposes, keeps the fills in the trade record, and answers every stored row from the From date, newest first.
+Refresh asks the venues for your own fills. It walks each exchange that a bot of the fleet trades on, and each market those bots trade. It keeps the new fills in the trade record. Then it shows every stored trade from the From date, newest first.
 
-`src/exchange/history_helpers.py, in fetch_all_history_chunked`
+Code: `src/exchange/history_helpers.py, in fetch_all_history_chunked`; `src/exchange/history_store.py, in HistoryStore.rows`
 
-```python
-async def fetch_all_history_chunked(
-```
+The exchange is the authority. Each row is a venue fill, or the part of a bot's booked piece that no venue fill covers yet. The platform's own log joins the rows, and never replaces them.
 
-The exchange is the authority here. Each row is a venue fill, or the part of a bot's booked piece that no venue fill covers yet, and the platform's own log joins to the rows rather than replacing them (`src/exchange/history_store.py, in market_rows`).
+Code: `src/exchange/history_store.py, in market_rows`
 
-Opening the tab asks no venue. It draws the trade record the platform keeps, and while it shows, it reads that record again every 2 seconds where a fill or a read moved it.
+Opening the tab asks no venue. It draws the trade record the platform keeps. While the tab shows, it reads the record again every 2 seconds where a fill or a read changed it. It skips that read while a fetch runs.
 
-`src/gui/history_tab.py, in HistoryTab.follow_store`
+Code: `src/gui/main_window.py, in MainWindow._on_main_tab_changed`; `src/gui/history_tab.py, in HistoryTab.follow_store`; `src/exchange/history_read_contract.py, in STORE_FOLLOW_S`
 
-```python
-if self._fetch_in_flight or self._store_version == get_store().rows_version:
-    return False
-self.show_stored(keep_page=self._store_version >= 0)
-return True
-```
+Refresh asks each market only for the part the record lacks. That part starts 7 days before the end of the record's whole read that reaches back to the From date. Where no whole read reaches it, the part starts at the From date.
 
-Refresh asks each market only for the span the record lacks. That span starts 7 days before the market's last whole read, or at the From date where no whole read reaches it (`src/exchange/history_store.py, in HistoryStore.read_from`). The same read runs once at the end of each fleet start, the boot's last step among them, when the start reaches done or cancelled (`src/gui/main_window.py, in MainWindow._scan_history_after_sequence`).
+Code: `src/exchange/history_store.py, in HistoryStore.read_from`; `src/exchange/history_store.py, in SETTLE_LAG_S`
 
-Some exchanges document that one fills call answers every market. On such an exchange, Refresh and the read at a fleet start ask once for all its markets, from the earliest span start among them. Each market keeps the fills from its own start. A market whose part could hold more than that call returns is read alone.
+The same read runs once at the end of each fleet start, the start at launch among them. It runs when the start finishes or is cancelled.
 
-`src/exchange/history_helpers.py, in _shared_reads`
+Code: `src/gui/main_window.py, in MainWindow._scan_history_after_sequence`
 
-```python
-answered = await exch.get_fills(
-    sorted(starts), earliest, CHUNK_PER_CALL_LIMIT, {"paginate": True}
-)
-```
+Some exchanges document that one fills call answers every market. On such an exchange, Refresh and the read after a fleet start ask once for all its markets. That one call starts at the earliest start among them, and each market keeps the fills from its own start.
 
-A market read alone whose answer holds 500 fills reads two more spans: the one before that answer's oldest fill and the one after its newest. Each is read the same way until every answer holds fewer than 500, whichever end of a span the exchange answers first. The record marks the span whole only then.
+Code: `src/exchange/history_helpers.py, in _shared_reads`; `src/exchange/ccxt_connector.py, in EVERY_MARKET_FILLS`
 
-`src/exchange/history_helpers.py, in _span_read`
+A market whose part of that answer could hold more fills than the call returns is read on its own. When the one call fails, every market is read on its own.
+
+Code: `src/exchange/ccxt_connector.py, in CCXTConnector.get_fills`
+
+A market read on its own asks for up to 500 fills at a time. An answer that holds 500 leaves two smaller spans to read: the one before its oldest fill and the one after its newest. Each span is read the same way until every answer holds fewer than 500.
+
+Code: `src/exchange/history_helpers.py, in CHUNK_PER_CALL_LIMIT`; `src/exchange/history_helpers.py, in _span_read`
 
 ```python
 if start < oldest and (end is None or oldest < end):
@@ -135,21 +139,23 @@ if start < newest and (end is None or newest < end):
     left.append((newest, end))
 ```
 
+Only then does the record mark the span as read whole. An answer that runs past the end of its span, or that leaves no smaller span, ends the read short, and the span stays unmarked.
+
+Code: `src/exchange/history_helpers.py, in _span_read`; `src/exchange/history_helpers.py, in store_reads`
+
 ### The venue call queue a refresh shares
 
-One connector serves every bot on a venue and runs a single worker, so every
-caller on that venue shares one call queue eight deep. The eight are the reads
-outside an order's step. An order's calls go ahead of them and are not counted, as
-[the next section](#a-call-that-waits-its-turn-and-a-call-that-never-answers)
-describes. A refresh asks for one symbol at a time, and before each ask it waits
-until six or fewer of those reads wait or run (`src/exchange/history_helpers.py, in _await_slot`). The
-balance, ticker, portfolio and OHLCV reads the running platform polls therefore
-take the worker first. Past its budget of 60 seconds the ask goes through at once,
-and a full queue can refuse it.
+One connector serves every bot on a venue, and it runs a single worker. So every caller on that venue shares one queue of calls. The queue holds at most eight reads that wait or run. An order's calls go ahead of them and are not counted, as [the next section](#a-call-that-waits-its-turn-and-a-call-that-never-answers) says.
 
-`src/exchange/ccxt_connector.py, in CCXTConnector.await_bulk_read_slot`
+Code: `src/exchange/ccxt_connector.py, in SyncWorker`; `src/exchange/ccxt_connector.py, in SyncCall`
+
+A refresh asks for one market at a time. Before each ask, it waits until six or fewer reads wait or run. Only one such read on a venue waits for room at a time. So the balance, price, portfolio and candle reads of the running platform take the worker first.
+
+Code: `src/exchange/history_helpers.py, in _await_slot`; `src/exchange/ccxt_connector.py, in CCXTConnector.await_bulk_read_slot`
 
 ```python
+held = self._bulk_read_admitted
+free = held is None or held.done() or held is asking
 if free and self._sync_queue_depth <= BULK_READ_ADMIT_DEPTH:
     break
 if time.monotonic() - start >= budget_sec:
@@ -157,49 +163,19 @@ if time.monotonic() - start >= budget_sec:
 await asyncio.sleep(BULK_READ_WAIT_SLICE_SEC)
 ```
 
-A refusal at the cap costs a symbol its rows, so one refused submission earns a
-second wait.
+After 60 seconds the ask goes ahead anyway, and a full queue can refuse it. A refusal at the limit costs a market its rows, so one refusal earns a second wait.
 
-`src/exchange/history_helpers.py, in BULK_READ_ATTEMPTS`
+Code: `src/exchange/ccxt_connector.py, in BULK_READ_WAIT_BUDGET_SEC`; `src/exchange/history_helpers.py, in BULK_READ_ATTEMPTS`
 
-```python
-BULK_READ_ATTEMPTS = 2
-```
+A venue whose connector does not take its calls one at a time needs no turns, and its wait ends at once.
 
-A venue that does not serialise its calls needs no turn-taking, and the default
-waits for nothing.
-
-`src/exchange/base.py, in ExchangeInterface.await_bulk_read_slot`
-
-```python
-del budget_sec
-return 0.0
-```
+Code: `src/exchange/base.py, in ExchangeInterface.await_bulk_read_slot`
 
 ### A call that waits its turn, and a call that never answers
 
-The worker runs one call at a time. Two lines wait for it. An order, a cancel and
-each read inside an order's step stand in the first line, and every other read
-stands in the second. The worker starts the first call of the first line, and the
-first call of the second line only while the first line is empty. Each line keeps
-the order its calls were asked in. So an order waits for the call that runs and for
-the orders asked before it, and never for a read that has not started.
+The worker runs one call at a time, and two lines wait for it. An order, a cancel and each read inside an order's step stand in the first line. Every other read stands in the second.
 
-`src/exchange/ccxt_connector.py, in SyncWorker._serve_next`
-
-```python
-job, call = (self._goes_first or self._gives_way).pop(0)
-```
-
-A read keeps its place in the queue until
-the worker reaches it or its caller stops waiting. A caller waits up to 102
-seconds for a read's turn, retries included. That is a full queue of eight calls
-at 12.8 seconds each, the slowest call to the venue's time endpoint on a
-saturated link (`src/exchange/ccxt_connector.py, in SATURATED_CALL_SEC`). An order or a cancel waits up
-to 25 seconds, and so does each try of a read inside an order's step. A call that
-misses its turn is not sent.
-
-`src/exchange/ccxt_connector.py, in SyncCall.to_venue`
+Code: `src/exchange/ccxt_connector.py, in SyncWorker.take`; `src/exchange/ccxt_connector.py, in SyncCall.to_venue`
 
 ```python
 if name.startswith(READ_CALL_PREFIX) and not in_order_turn():
@@ -207,538 +183,335 @@ if name.startswith(READ_CALL_PREFIX) and not in_order_turn():
 return cls(name, run, ORDER_TURN_WAIT_SEC, goes_first=True, counted=False)
 ```
 
-The limit of eight counts the second line alone. A read asked behind eight others
-is refused at once, and a line of reads refuses no call of the first line.
+The worker starts the first call of the first line. It starts a call of the second line only while the first line is empty. Each line keeps the order its calls came in. So an order waits for the call that runs and for the orders asked before it, never for a read that has not started.
 
-`src/exchange/ccxt_connector.py, in CCXTConnector._call_sync_timed`
+Code: `src/exchange/ccxt_connector.py, in SyncWorker._serve_next`
 
-```python
-if call.counted and self._sync_queue_depth >= SYNC_QUEUE_CAP:
-```
+A read keeps its place until the worker reaches it or its caller stops waiting. A caller waits up to 102 seconds for a read's turn, its tries included. The 102 seconds are eight calls of 12.8 seconds each: the slowest call to the venue's time endpoint, measured on a saturated link.
 
-A step of an order is the bot's own function that reads for an order and sends it:
-a fold, a sale, a rebalance, a detonation, Self-Destruct, Fire, the Extractor's
-Fire, and each poll of an order. The mark holds for the task that runs the step. A
-task the step starts reads in the second line, and so do the holdings audit and the
-look at the account after a fill, which no order waits on.
+Code: `src/exchange/ccxt_connector.py, in READ_TURN_WAIT_SEC`; `src/exchange/ccxt_connector.py, in SATURATED_CALL_SEC`
 
-`src/exchange/base.py, in in_order_turn`
+An order or a cancel waits up to 25 seconds for its turn, and so does each try of a read inside an order's step. A call that misses its turn is never sent.
 
-```python
-task = _ORDER_TASK.get()
-return task is not None and task is asyncio.current_task()
-```
+Code: `src/exchange/ccxt_connector.py, in ORDER_TURN_WAIT_SEC`; `src/exchange/ccxt_connector.py, in SyncWorker._serve`
 
-The limit on one call is 25 seconds, and it starts when the worker starts the
-call. A slow answer inside the limit comes back, and its worker keeps the queue.
-A call with no answer at the limit is stuck. Its caller reads an error at that
-moment, and a fresh worker takes the queue.
+The limit of eight counts the second line alone. A read asked behind eight others is refused at once. Reads in the second line never refuse a call of the first line.
 
-`src/exchange/ccxt_connector.py, in SyncWorker.stuck_call`
+Code: `src/exchange/ccxt_connector.py, in CCXTConnector._call_sync_timed`
 
-```python
-call = self.running
-return call if call is not None and call.run_left_sec() <= 0.0 else None
-```
+A step of an order is the bot's own function that reads for an order and sends it. The steps are a fold, a sale, a rebalance, a detonation, Self-Destruct, Fire, the Extractor's Fire and each check of an order. The mark lasts for the task that runs the step.
 
-Each call that waited behind the stuck call moves to the fresh worker, the calls
-of the first line first and each line in its own order, and goes to the
-venue once. An order or a cancel still goes only inside its own 25 seconds, and one
-that waited past them is never sent. A stuck order is not sent again. A stuck read is
-tried again by its caller, up to three tries in all.
+Code: `src/exchange/base.py, in in_order_turn`
 
-`src/exchange/ccxt_connector.py, in CCXTConnector._replace_stuck_worker`
+A task the step starts reads in the second line. So do the holdings audit and the look at the account after a fill, which no order waits on.
 
-```python
-if fresh is not None:
-    fresh.take(call)
-else:
-    call.dropped = True
-```
+Code: `src/exchange/base.py, in in_order_turn`
+
+One call may run for 25 seconds, counted from the moment the worker starts it. A slow answer inside that limit comes back, and the worker keeps the queue. A call with no answer at the limit is stuck. Its caller gets an error at that moment, and a fresh worker takes the queue.
+
+Code: `src/exchange/ccxt_connector.py, in SYNC_CALL_TIMEOUT_SEC`; `src/exchange/ccxt_connector.py, in SyncWorker.stuck_call`
+
+Each call that waited behind the stuck one moves to the fresh worker. The first line's calls move first, and each line keeps its order. Each call goes to the venue once.
+
+Code: `src/exchange/ccxt_connector.py, in CCXTConnector._replace_stuck_worker`
+
+An order or a cancel still goes only inside its own 25 seconds, and one that waited longer is never sent. A stuck order is not sent again. A stuck read is tried again by its caller, up to three tries in all.
+
+Code: `src/exchange/ccxt_connector.py, in SyncCall.missed_turn`; `src/exchange/ccxt_connector.py, in _with_retry`
 
 ### The markets the shared price read asks for
 
-One read refills the stored prices of an exchange. It starts at each 5-second block on the UTC clock for each exchange the fleet uses, and every bot on that exchange checks on its answer (`src/trading/bot_container.py, in BotManager._refresh_exchange`). It hands the connector the markets that have a stored price. Each row that comes back refills its own market. A market the answer leaves out keeps its last price. Behind slow answers the read starts later, as [the pace of the shared reads](#the-pace-of-the-shared-reads) describes.
+One read refills the stored prices of an exchange. It starts at each 5-second mark of the UTC clock, once for each exchange the fleet uses. Every bot on that exchange then checks against its answer.
 
-`src/exchange/data_pool.py, in MarketDataPool.refresh_all_tickers`
+Code: `src/trading/bot_container.py, in BotManager._refresh_exchange`; `src/exchange/fleet_clock.py, in BLOCK_S`
 
-```python
-return await reader(asked)
-```
+The read asks for each market whose price the store keeps. Each row that comes back refills its own market. A market the answer leaves out keeps its last price, and its bot asks for that price on its own. Behind slow answers the read starts later, as [the pace of the shared reads](#the-pace-of-the-shared-reads) says.
 
-Coinbase, Binance and Bitfinex take the markets by name, in one request, each in
-the form its own ticker page documents. Coinbase names the parameter once for
-each market, Binance sends one list of 100 markets at most, and Bitfinex sends
-one list joined by commas. A market goes by the id in the market list the
-connector loaded. On Coinbase a market that list does not hold goes by its two
-codes, and Coinbase answers the ids it lists and leaves out the rest, so a market
-it does not list costs no other market its price. Binance and Bitfinex are asked
-only for markets their loaded list holds. A contract is never named, and its
-price comes from its own bot's read.
+Code: `src/exchange/data_pool.py, in MarketDataPool.refresh_all_tickers`; `src/exchange/data_pool.py, in MarketDataPool._fill_ticker_entries`
 
-`src/exchange/ccxt_connector.py, in NAMED_TICKERS`
+Coinbase, Binance and Bitfinex take the markets by name, in one request, in the form each one's ticker page documents. Coinbase names the parameter once for each market. Binance sends one list of 100 markets at most. Bitfinex sends one list joined by commas.
 
-```python
-"binance": NamedTickers(
-    address="https://api.binance.com/api/v3/ticker/24hr",
-    ids_param="symbols",
-    joined=json_ids,
-    most_ids=100,
-),
-```
+Code: `src/exchange/ccxt_connector.py, in NAMED_TICKERS`
 
-`src/exchange/ccxt_connector.py, in CCXTConnector._ticker_ids`
+A market goes by the id in the market list the connector loaded. On Coinbase, a market that list does not hold goes by its two codes. Coinbase answers the ids it lists and leaves out the rest, so a market it does not list costs no other market its price.
 
-```python
-market = markets.get(symbol) or {}
-asked = str(market.get("id") or named.unloaded_id(symbol))
-if asked and not is_contract_market(market):
-    ids[asked] = None
-```
+Code: `src/exchange/ccxt_connector.py, in CCXTConnector._ticker_ids`; `src/exchange/ccxt_connector.py, in NamedTickers.unloaded_id`
 
-The read asks for every market instead, in one request, in four cases:
+Binance and Bitfinex are asked only for markets their loaded list holds. A contract is never named, and its price comes from its own bot's read.
 
-- on every exchange whose ticker page documents no read of several markets;
-- for more markets than the exchange's page allows in one read, or a request
-  address longer than 8,000 characters;
-- once 15 minutes have passed since the last read of every market;
-- after the exchange refused a read by name, or answered it with no row.
+Code: `src/exchange/ccxt_connector.py, in CCXTConnector._ticker_ids`
 
-`src/exchange/ccxt_connector.py, in CCXTConnector._named_ticker_params`
+The read asks for every market instead, in one request, in four cases.
 
-```python
-if symbols is None or named is None or self._every_ticker_due():
-    return None
-ids = self._ticker_ids(symbols, named)
-if not named.fits(ids):
-    return None
-```
+Code: `src/exchange/ccxt_connector.py, in CCXTConnector._named_ticker_params`
 
-The 24 hour volume of a market with no stored price comes from a read of every
-market. One price answer on Coinbase carries no volume, so the connector gives
-the volume its last read of that market recorded, and before any read the one in
-the loaded market list. The Extractor ranks its watch list by it. The Market
-Inspector always asks for every market.
+| Case | Code |
+|---|---|
+| The exchange's ticker page documents no read of several markets. | `src/exchange/ccxt_connector.py, in CCXTConnector._named_ticker_params` |
+| The read names more markets than the page allows, or its address is longer than 8,000 characters. | `src/exchange/ccxt_connector.py, in NamedTickers.fits` |
+| 15 minutes have passed since the last read of every market, and no such read is on its way. | `src/exchange/ccxt_connector.py, in CCXTConnector._every_ticker_due` |
+| The exchange refused a read by name, or answered it with no row. | `src/exchange/ccxt_connector.py, in EVERY_TICKER_DUE` |
 
-`src/exchange/ccxt_connector.py, in CCXTConnector._quote_volume_for`
+The 24-hour volume of a market with no stored price comes from a read of every market. One price answer on Coinbase carries no volume. So the connector gives the volume its last read of every market recorded for that market. Before any such read, it gives the one in the loaded market list.
 
-```python
-recorded = self._quote_volumes.get(symbol)
-if recorded is not None:
-    return float(recorded)
-markets = getattr(self._ex, "markets", None) or {}
-return record_quote_volume(markets.get(symbol))
-```
+Code: `src/exchange/ccxt_connector.py, in CCXTConnector._quote_volume_for`
+
+The Extractor ranks its watch list by that volume. The Market Inspector always asks for every market.
+
+Code: `src/trading/extractor_bot.py, in ExtractorBot._refresh_watch_list`; `src/exchange/market_inspector_fetcher.py, in fetch_quote_volumes`
 
 ### The moment each price carries
 
-Each price carries the moment the venue answered it. The worker marks that moment
-when the call comes back, so a price that waits for the program grows older while it
-waits. Each row of a shared answer carries the moment of that answer.
+Each price carries the moment the venue answered it. The worker marks that moment when the call comes back. So a price that waits for the program grows older while it waits. Each row of a shared answer carries the moment of that answer.
 
-`src/exchange/ccxt_connector.py, in answered_at`
+Code: `src/exchange/ccxt_connector.py, in answered_at`; `src/exchange/ccxt_connector.py, in stamped_rows`
 
-```python
-return ReadMoment.at_monotonic(timing.finished_at)
-```
+A stored price takes an answer and its moment together. An answer older than the one it holds changes nothing. A price served after a refused call carries the moment of the answer it came from, so it never reads as new.
 
-A stored price takes an answer and its moment together. An answer older than the one
-it holds changes nothing. A price served after a refused call carries the moment of
-the answer it came from, so it is never read as new.
+Code: `src/exchange/data_pool.py, in TickerEntry.take`
 
-`src/exchange/data_pool.py, in TickerEntry.take`
+The dollar rate of a quote keeps its moment the same way. The bot reads the rate again once it is over 5 seconds old. An order reads both ages against one limit, as [An order and the age of its price](../06-trading-tab.md#an-order-and-the-age-of-its-price) says.
 
-```python
-if self.read_at is not None and ticker.read_at.before(self.read_at):
-    return False
-```
-
-The dollar rate of a quote keeps its moment in the same way. The bot reads the rate
-again once it is over 5 seconds old. An order reads both ages against one limit, which
-[An order and the age of its price](../06-trading-tab.md#an-order-and-the-age-of-its-price)
-describes.
-
-`src/trading/scrumming_bot.py, in ScrummingBot._refresh_quote_to_usd`
-
-```python
-self._quote_to_usd = rate
-self._quote_rate_read_at = usd_ticker.read_at
-```
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._refresh_quote_to_usd`
 
 ### The pace of the shared reads
 
-Each exchange the fleet uses has its own loop, so a slow exchange does not slow another. Each loop starts its read at the next 5-second block on the UTC clock. Behind slow answers the rest stays at least half the time the read held the worker, so the loop skips to the next block after that rest. The account read rides inside the price read only for a cause, as [The calls behind the API load pill](../06-trading-tab.md#the-calls-behind-the-api-load-pill) names.
+Each exchange the fleet uses has its own loop, so a slow exchange does not slow another. Each loop starts its read at the next 5-second mark of the UTC clock.
 
-`src/trading/bot_container.py, in BotManager._refresh_exchange`
+Code: `src/trading/bot_container.py, in BotManager._refresh_exchange`
 
-```python
-blocks = max(1, math.ceil(reads.period_s() / BLOCK_S - 1e-9))
-rest = reads.rest_s()
-wake = block_s + blocks * BLOCK_S
-```
+Behind slow answers, the loop rests at least half as long as the read held the worker. Then it skips to the next 5-second mark after that rest. The account read rides inside the price read only for a cause, as [The calls behind the API load pill](../06-trading-tab.md#the-calls-behind-the-api-load-pill) names.
 
-That time is counted on the worker. A pause of the program does not add to it, and
-the wait in the queue does not. A stored price older than its age limit leaves the
-[Current Position Value](../06-trading-tab.md#the-bot-tables) cell blank, and
-[no order starts on it](../06-trading-tab.md#an-order-and-the-age-of-its-price).
+Code: `src/exchange/data_pool.py, in TURN_PER_HELD_SECOND`; `src/exchange/data_pool.py, in SharedReads.period_s`
 
-A throttled answer doubles the time between two reads, from 5 seconds to 10 and 20,
-and a read with no answer does the same. A good answer halves it. The 20 is the age
-limit of a price, and a smaller stored limit ends the doubling there. The Price Age
-Limit row of [Settings > Trading](settings.md#settings--trading) sets that limit.
-Where a throttled answer names a wait, the loop keeps that wait, up to 300 seconds.
-After a read with no answer the loop rests 20 seconds at most. A shared read is sent
-once, and the next one is the next try. After the first good answers the loop is back
-at one read each 5 seconds, with no restart and no press.
+That time is counted on the worker. A pause of the program does not add to it, and neither does the wait in the queue. A stored price older than its age limit leaves the [Current Position Value](../06-trading-tab.md#the-bot-tables) cell blank, and [no order starts on it](../06-trading-tab.md#an-order-and-the-age-of-its-price).
 
-`src/exchange/data_pool.py, in SharedReads.note_failed`
+Code: `src/exchange/data_pool.py, in held_seconds`; `src/core/price_age.py, in DEFAULT_PRICE_AGE_LIMIT_S`
 
-```python
-if label == VENUE_LOST:
-    self.lost_at[kind] = time.monotonic()
-else:
-    stated = min(stated_wait_seconds(exc), DEFAULT_MAX_COOLOFF_S)
-    self.wait_until = max(self.wait_until, time.monotonic() + stated)
-```
+A throttled answer doubles the time between two reads, from 5 seconds to 10 and then 20. A read with no answer does the same, and each good answer halves it again.
 
-The API load pill on the
-[status bar](../06-trading-tab.md#the-menu-row-and-the-status-bar) says when the
-platform waits. While the time from one read to the next is longer than 5 seconds,
-the pill reads "waits: reads every" and that time. It is the time from the start of
-the last read to the start of the next, or the time a read on its way has run where
-that is longer. The words leave once one read follows the last by 5 seconds again.
+Code: `src/exchange/data_pool.py, in SharedReads.note_failed`; `src/exchange/data_pool.py, in SharedReads.note_good`
 
-`src/exchange/data_pool.py, in SharedReads.pace_s`
+The 20 is the age limit of a price, and a smaller stored limit ends the doubling there. The Price Age Limit row of [Settings > Trading](settings.md#settings--trading) sets that limit.
 
-```python
-running_s = time.monotonic() - self.turn_began if self.turn_reads else 0.0
-return max(self.last_period_s, running_s)
-```
+Code: `src/exchange/data_pool.py, in longest_period_s`
+
+Where a throttled answer names a wait, the loop keeps that wait, up to 300 seconds. After a read with no answer, the loop rests 20 seconds at most.
+
+Code: `src/exchange/data_pool.py, in stated_wait_seconds`; `src/exchange/data_pool.py, in SharedReads.rest_s`
+
+A shared read is sent once, and the next read is the next try. After the first good answers, the loop is back at one read each 5 seconds, with no restart and no press.
+
+Code: `src/exchange/data_pool.py, in SharedReads.note_good`
+
+The API load pill on the [status bar](../06-trading-tab.md#the-menu-row-and-the-status-bar) says when the platform waits. While reads start more than 5 seconds apart, the pill reads "waits: reads every" and that time.
+
+Code: `src/gui/main_tabs/main_window_surface.py, in API_PILL_WAITS_FORMAT`; `src/exchange/data_pool.py, in SharedReads.pace_s`
+
+The time runs from the start of the last read to the start of the next. Where a read on its way has run longer, the pill shows that instead. The words leave once one read follows the last by 5 seconds again.
+
+Code: `src/exchange/data_pool.py, in SharedReads.pace_s`
 
 ### What a bot does while a shared read is late
 
-A bot whose stored price or balance has passed its lifetime asks the venue nothing
-while a shared read is on its way or due, outside an order's step. While the venue
-throttles or gives no
-answer, the bot waits for the next shared read. It looks again at each step of the
-program and takes the new figure from the store. The wait ends after 60 seconds. The
-bot then asks alone, or its read ends in an error and the next tick tries again.
+Outside an order's step, a bot whose stored price or balance has passed its lifetime asks the venue nothing. It waits while a shared read is on its way or due.
 
-`src/exchange/data_pool.py, in SharedReads.awaited`
+Code: `src/exchange/data_pool.py, in SharedReads.awaited`
 
-```python
-if self.slowed():
-    return True
-soon = self.due_at - now <= sum(self.answer_s.values())
-return now < ends_at and (bool(self.reading) or soon)
-```
+While the venue throttles or gives no answer, the bot waits for the next shared read. It looks again at each step of the program, and takes the new figure from the store. The wait ends after 60 seconds. Then the bot asks alone, or its read ends in an error and the next check tries again.
 
-A stored price inside its lifetime waits for the next shared read too, outside an order's step, once it is older than 5 seconds and older than the two newest answers together. A stored balance never waits this way: its answer stands until one of the platform's own orders ends it.
+Code: `src/exchange/data_pool.py, in MarketDataPool._turn_to_ask`; `src/exchange/data_pool.py, in SHARED_WAIT_SECONDS`
 
-`src/exchange/data_pool.py, in SharedReads.replaces`
+A stored price inside its lifetime waits for the next shared read too, outside an order's step. It waits once it is older than 5 seconds, and older than the two newest answers together plus a tenth of a second.
 
-```python
-if kind != PRICES_CALL or self.attendant is None or self.left_alone(kind):
-    return False
-```
+Code: `src/exchange/data_pool.py, in SharedReads.replaces`; `src/trading/bot_container.py, in REFRESH_MIN_SLEEP_S`
 
-A bot asks the venue alone where no shared read serves it:
+A stored balance never waits this way. Its answer stands until one of the platform's own orders ends it.
 
-- a new market, between two shared reads;
-- a market the shared answer leaves out;
-- a balance that a fill has just ended;
-- a shared read the venue refuses;
-- shared prices that are lost while the venue answers other calls;
-- an exchange with no such loop.
+Code: `src/exchange/data_pool.py, in SharedReads.replaces`
 
-Outside an order's step, each market's price goes out alone one read at a time, and
-one account read at a time for each exchange. A slow price of one market holds no
-other market's price. Each waits for two free places in the queue, so the last place
-stays for a shared read.
+A bot asks the venue alone where no shared read serves it.
 
-`src/exchange/data_pool.py, in MarketDataPool._price_turn`
+Code: `src/exchange/data_pool.py, in MarketDataPool.get_or_fetch_ticker`
 
-```python
-key = f"price|{_ticker_key(exchange_id, symbol)}"
-return self._slot_turns.setdefault(key, ReadTurn())
-```
+| Where no shared read serves | Code |
+|---|---|
+| A new market, between two shared reads. | `src/exchange/data_pool.py, in MarketDataPool.get_or_fetch_ticker` |
+| A market the shared answer leaves out. | `src/exchange/data_pool.py, in MarketDataPool._fill_ticker_entries` |
+| A balance that a fill has just ended. | `src/exchange/data_pool.py, in BalanceEntry` |
+| A shared read the venue refuses. | `src/exchange/data_pool.py, in SharedReads.left_alone` |
+| Shared prices lost while the venue answers other calls. | `src/exchange/data_pool.py, in SharedReads.left_alone` |
+| An exchange with no such loop. | `src/exchange/data_pool.py, in SharedReads.awaited` |
 
-`src/exchange/data_pool.py, in MarketDataPool._ask_alone`
+Outside an order's step, each market's price goes out alone one read at a time, and each exchange's account one read at a time. A slow price of one market holds back no other market's price.
 
-```python
-token = self._take_turn(turn, label)
-if token is None or reads.places.take(connector, SPARE_PLACES):
-    return token
-```
+Code: `src/exchange/data_pool.py, in MarketDataPool._price_turn`; `src/exchange/data_pool.py, in ReadTurn`
 
-A candle read waits for two free places as well, 60 seconds at most, and then asks.
-A shared read waits for one free place.
+Each read asked alone waits for two free places in the queue, so the last place stays for a shared read.
 
-`src/exchange/data_pool.py, in MarketDataPool._await_place`
+Code: `src/exchange/data_pool.py, in MarketDataPool._ask_alone`; `src/exchange/data_pool.py, in SPARE_PLACES`
 
-```python
-places = self.shared_reads(exchange_id).places
-ends_at = time.monotonic() + SHARED_WAIT_SECONDS
-while not places.take(connector, spare) and time.monotonic() < ends_at:
-    await asyncio.sleep(SHARED_WAIT_SLICE_SECONDS)
-```
+A candle read also waits for two free places, 60 seconds at most, and then asks. A shared read waits for one free place.
 
-A step of an order waits for none of this. It takes a stored price or balance inside
-its lifetime, or it asks the venue at once, and the worker starts that read ahead of
-every read outside a step.
+Code: `src/exchange/data_pool.py, in MarketDataPool._await_place`
 
-`src/exchange/data_pool.py, in MarketDataPool._turn_to_ask`
+A step of an order waits for none of this. It takes a stored price or balance inside its lifetime, or it asks the venue at once. The worker starts that read ahead of every read outside a step.
 
-```python
-if in_order_turn():
-    return None if served() else object()
-```
+Code: `src/exchange/data_pool.py, in MarketDataPool._turn_to_ask`
 
 ### When the venue answers at its normal speed again
 
-After a slow spell, a throttled spell or a stuck call, the platform comes back to its
-normal pace by itself. It needs no restart, no press in Settings and no new connection.
-Each part comes back in its own time, counted from the first answer at the normal
-speed.
+After a slow spell, a throttled spell or a stuck call, the platform comes back to its normal pace by itself. It needs no restart, no press in Settings and no new connection. Each part comes back in its own time, counted from the first answer at normal speed.
 
-- The call that runs at that moment ends at its answer or at its own 25 seconds. The
-  calls behind it follow at the normal speed, so within 28 seconds the queue is back at
-  its normal depth and refuses no call.
-- Each good answer takes back one doubling of the shared reads' rest, so the loop is
-  back at one read each 5 seconds, on the 5-second blocks of the UTC clock.
-- The first shared reads write each bot's stored price and balance again: within 51
-  seconds after a slow spell or a stuck call, and within 21 seconds after a throttled
-  spell.
-- A bot that cooled down after five errors in a row ticks again after its 60 seconds,
-  and that tick reads the new store.
-- The first candle answer after a refusal that held every market ends each of those
-  markets' waits, and each bot whose read it held reads again at the next 5-second
-  block, as [The candles a phantom reads](#the-candles-a-phantom-reads) sets out.
+Code: `src/exchange/data_pool.py, in SharedReads.note_good`
 
-`src/exchange/data_pool.py, in SharedReads.note_good`
+| Part | How it comes back | Code |
+|---|---|---|
+| The call that runs | It ends at its answer or at its own 25 seconds. The calls behind it follow at normal speed, so within 28 seconds the queue is back at its normal depth and refuses no call. | `src/exchange/ccxt_connector.py, in SyncWorker.stuck_call` |
+| The rest between shared reads | Each good answer takes back one doubling. The loop is back at one read each 5 seconds, on the 5-second marks of the UTC clock. | `src/exchange/data_pool.py, in SharedReads.note_good` |
+| Each bot's stored price and balance | The first shared reads write them again: within 51 seconds after a slow spell or a stuck call, and within 21 seconds after a throttled spell. | `src/trading/bot_container.py, in BotManager._refresh_exchange` |
+| A bot that cooled down after five errors in a row | It ticks again after its 60 seconds, and that tick reads the new store. | `src/trading/bot_container.py, in BotContainer.COOLDOWN_SECONDS` |
+| Candle reads held by a refusal of every market | The first candle answer ends each market's wait. Each bot whose read it held reads again at the next 5-second mark, as [The candles a phantom reads](#the-candles-a-phantom-reads) sets out. | `src/exchange/data_pool.py, in MarketDataPool._candle_wait` |
 
-```python
-self.refused.discard(kind)
-self.lost_at.pop(kind, None)
-self.steps = max(0, self.steps - 1)
-self.answered_at = time.monotonic()
-```
+Two figures keep what the spell left, and hold no call back. The count of refused calls on the status bar is a total since the start, so it stops rising and does not fall. The deepest the queue has been is a peak since the start.
 
-Two figures keep what the spell left and hold no call back. The count of refused calls
-on the status bar is a total since the start, so it stops rising and does not fall. The
-deepest the queue has been is a peak since the start.
-
-`src/exchange/ccxt_connector.py, in CCXTConnector._call_sync_timed`
-
-```python
-self._sync_queue_depth_peak = max(
-    self._sync_queue_depth_peak, self._sync_queue_depth
-)
-```
+Code: `src/exchange/ccxt_connector.py, in CCXTConnector._call_sync_timed`; `src/exchange/ccxt_connector.py, in CCXTConnector.sync_queue_load`
 
 ### The candles a phantom reads
 
-A phantom reads its candles the way its bot reads its own, and so do the detonation
-check and each pair an Extractor reads. Each asks the store for the newest 300 candles
-of one market on one timeframe. The store keeps one set for each exchange, market and
-timeframe, for one candle of that timeframe. While the set is that young, the store
-answers from it and asks the venue nothing. Once it is older, the first reader asks the
-venue once, and each other reader of that market and timeframe takes the new set. After
-a stop, a read also asks the venue for the candles its chart's Z-Score has not judged.
-It asks from a free place in the venue's queue, and the store keeps none of them
-(`src/exchange/data_pool.py, in MarketDataPool.get_ohlcv_since`).
+A phantom reads its candles the way its bot reads its own, and so do the detonation check and each pair an Extractor reads. Each asks the store for the newest 300 candles of one market on one timeframe.
 
-`src/trading/bot_container.py, in BotContainer._get_ohlcv`
+Code: `src/trading/bot_container.py, in BotContainer._get_ohlcv`; `src/exchange/data_pool.py, in MarketDataPool.get_or_fetch_ohlcv`
 
-```python
-if self._data_pool is not None:
-    return await self._data_pool.get_or_fetch_ohlcv(
-        self.exchange,
-        self.config.exchange_id,
-        symbol,
-        timeframe,
-        limit=limit,
-    )
-```
+The store keeps one set for each exchange, market and timeframe, for one candle of that timeframe. While the set is that young, the store answers from it and asks the venue nothing. Once it is older, the first reader asks the venue once, and each other reader of that market and timeframe takes the new set.
 
-A venue that refuses a candle read opens a wait on that market's set. A market whose
-reads fail while the venue answers other markets asks again after 30 seconds, and the
-wait doubles to 300 seconds while it keeps failing. While every market's candle reads
-on a venue fail, one read tests the venue each 30 seconds, and its first answer ends
-every market's wait. Each wait names the venue, its error, since when and the next
-read, and the voting panel and the data pool line show those words.
+Code: `src/exchange/data_pool.py, in MarketDataPool.get_or_fetch_ohlcv`; `src/exchange/data_pool.py, in CacheEntry`
 
-`src/exchange/data_pool.py, in MarketDataPool._candle_wait`
+After a stop, a read also asks the venue for the candles its chart's Z-Score has not judged. It asks from a free place in the venue's queue, and the store keeps none of those candles.
 
-```python
-if self._fails_with_venue(entry):
-    if now >= venue.test_at_s:
-        venue.test_at_s = now + VENUE_TEST_S
-        return ""
-elif now >= entry.retry_at_s:
-    return ""
-```
+Code: `src/exchange/data_pool.py, in MarketDataPool.get_ohlcv_since`
 
-A set that no bot registered leaves the store once no reader has read it for one of
-its candles, so a chart that moves to another market leaves no set that ages for ever
-(`src/exchange/data_pool.py, in MarketDataPool._drop_unread_candles`).
+A venue that refuses a candle read opens a wait on that market's set. A market whose reads fail while the venue answers other markets asks again after 30 seconds. Its wait doubles, up to 300 seconds, while it keeps failing.
 
-A phantom reads once a minute, so its reading changes once a candle of its timeframe at
-most, as the bot's own reading does. It reads through the bot's present connection, and
-follows the bot when that connection is replaced.
+Code: `src/exchange/data_pool.py, in MarketDataPool._candle_wait`; `src/exchange/data_pool.py, in OWN_WAIT_FORMAT`
 
-The Charts page reads its exchange candles from the same store, and closes the forming candle at the store's shared price. The Market Inspector, the Stone Tablets fetcher and the Simulator read candles from the venue on their own. Each needs what the store's set does not hold: a scan's own count of candles, or history from a stated start.
+While every market's candle reads on a venue fail, one read tests the venue each 30 seconds, and its first answer ends every market's wait. Each wait names the venue, its error, since when and the next read. The voting panel and the data pool line show those words.
 
-`src/exchange/chart_data.py, in ChartDataFetcher._fetch_exchange`
+Code: `src/exchange/data_pool.py, in VENUE_TEST_S`; `src/exchange/data_pool.py, in VENUE_WAIT_FORMAT`
 
-```python
-pool = get_data_pool()
-raw = await pool.get_or_fetch_ohlcv(
-    reader, venue, symbol, timeframe, limit=limit
-)
-```
+A set that no bot registered leaves the store once no reader has read it for one of its candles. So a chart that moves to another market leaves no set behind to age forever.
+
+Code: `src/exchange/data_pool.py, in MarketDataPool._drop_unread_candles`; `src/exchange/data_pool.py, in UNREAD_PERIODS`
+
+A phantom reads once a minute, at each minute mark of the UTC clock. So its reading changes at most once a candle of its timeframe, as the bot's own reading does. It reads through the bot's present connection, and follows the bot when that connection is replaced.
+
+Code: `src/trading/phantom_balance.py, in PhantomBot._run_loop`; `src/trading/bot_container.py, in BotContainer._get_ohlcv`
+
+The Charts page reads its exchange candles from the same store. It closes the forming candle at the store's shared price.
+
+Code: `src/exchange/chart_data.py, in ChartDataFetcher._fetch_exchange`
+
+The Market Inspector, the Stone Tablets fetcher and the Simulator read candles from the venue on their own. Each needs what the store's set does not hold: a scan's own count of candles, or history from a stated start.
+
+Code: `src/exchange/market_inspector_fetcher.py, in _read_pairs`; `src/trading/stone_tablets/fetcher.py, in CandleAdapter.fetch_chunk`; `src/simulator/read_only_connector.py, in VenueCandles.get_ohlcv`
 
 ### The pairs the pairs scout asks for
 
-The window asks the pairs scout on each tick, as
-[the venue reads a window tick starts](console.md#the-venue-reads-a-window-tick-starts)
-describes, and while a reading is on its way the newest ask waits for it. The scout
-keeps one book of pairs for each exchange. The two Target columns of the bot table and
-the two Target rows of the Detail window ask it for one base at a time, and it keeps
-each ask for 15 minutes. The Market Inspector's proposals read every book whole.
+The window asks the pairs scout on each tick, as [the venue reads a window tick starts](console.md#the-venue-reads-a-window-tick-starts) says. While a reading is on its way, a new ask starts no second one. A new ask waits up to 2 seconds for the readings it starts.
 
-`src/exchange/market_pairs_scout.py, in MarketPairsScout._note_ask`
+Code: `src/exchange/market_pairs_scout.py, in MarketPairsScout.refresh_from_connectors`; `src/exchange/market_pairs_scout.py, in REFRESH_WAIT_S`
 
-```python
-venue = ANY_EXCHANGE if exchange_id is None else exchange_id
-self.asked[(venue, base, quote)] = time.monotonic()
-```
+The scout keeps one book of pairs for each exchange. The two Target columns of the bot table and the two Target rows of the Detail window ask it for one base at a time. It keeps each ask for 15 minutes. The Market Inspector's proposals read every book whole.
 
-On Coinbase, Binance and Bitfinex a reading asks by name. It names each base a row
-asked for in four quotes: the dollar, its stablecoin and the two coins of the
-Target columns. One call names 200 pairs at most, and 100 on Binance
-(`src/exchange/market_pairs_scout.py, in pairs_per_call`). A pair
-Coinbase does not list costs no other pair its price, and Binance and Bitfinex are
-asked only for pairs their loaded list holds. A pair the answer leaves out leaves
-the book. An exchange that takes no names gets one call for every market. It gets
-no call where a read of every market landed in the last 10 seconds or is on its
-way.
+Code: `src/exchange/market_pairs_scout.py, in MarketPairsScout._note_ask`; `src/exchange/market_pairs_scout.py, in MarketPairsScout._pairs_asked`
 
-`src/exchange/market_pairs_scout.py, in MarketPairsScout._pairs_asked`
+On Coinbase, Binance and Bitfinex a reading asks by name. It names each base a row asked for in four quotes: the dollar, its stablecoin and the two coins of the Target columns.
 
-```python
-quotes = {*READER_QUOTES, quote} - {base}
-names.update(f"{base}/{one}" for one in quotes)
-```
+Code: `src/exchange/market_pairs_scout.py, in MarketPairsScout._pairs_asked`; `src/exchange/market_pairs_scout.py, in READER_QUOTES`
 
-A reading by name does not reset the 15 minutes of the shared price read. The first
-read by name after them asks for every market, and one such read is on its way at a
-time. The connector keeps its last answer that held every market, and the scout
-takes that answer into its book. A proposal reads a figure up to 15 minutes old for
-a market that no row asks for.
+One call names 200 pairs at most, and 100 on Binance. A pair Coinbase does not list costs no other pair its price. Binance and Bitfinex are asked only for pairs their loaded list holds. A pair the answer leaves out leaves the book.
 
-`src/exchange/market_pairs_scout.py, in MarketPairsScout._take_every_ticker`
+Code: `src/exchange/market_pairs_scout.py, in pairs_per_call`; `src/exchange/market_pairs_scout.py, in MarketPairsScout._land`
 
-```python
-read_at, rows = answer()
-if read_at <= self.last_refresh(exchange_id):
-    return False
-self.ingest_tickers(exchange_id, rows, now=read_at)
-```
+An exchange that takes no names gets one call for every market. It gets no call where a read of every market landed in the last 10 seconds, or is on its way.
 
-Each call waits for a free place in the queue, 20 seconds at most. With no free
-place the book stays, and the next ask of the window starts again. After a reading
-the exchange rests 10 seconds, or twice the time its answers took where that is
-longer. After a failed reading it rests 20 seconds or more. One call earns a rest
-of 50 seconds at most. So the scout holds the worker of one exchange for a third of
-the time at most. A book stays under 20 seconds old while the answers of one reading
-take 6 seconds or less, and it grows older behind slower ones.
+Code: `src/exchange/market_pairs_scout.py, in takes_names`; `src/exchange/market_pairs_scout.py, in MarketPairsScout._at_rest`
 
-`src/exchange/market_pairs_scout.py, in MarketPairsScout._read`
+A reading by name does not reset the 15 minutes of the shared price read. The first read by name after them asks for every market, and only one such read is on its way at a time.
 
-```python
-rest = max(shortest_rest, REST_PER_ANSWER * took)
-book.rest_until = time.monotonic() + rest
-```
+Code: `src/exchange/ccxt_connector.py, in CCXTConnector._every_ticker_due`
 
-Each exchange has a reading of its own. No second one starts beside it, and no
-exchange waits for another. The window waits for the reading, and ends it only at a
-limit, a close, a disconnect or a locked fleet. A scout at rest has not stopped. A
-scout that stops shares its books, its asks and the reading on its way with its
-replacement.
+The connector keeps its last answer that held every market, and the scout takes that answer into its book. So a proposal reads a figure up to 15 minutes old for a market that no row asks for.
 
-`src/exchange/market_pairs_scout.py, in MarketPairsScout.hold_books`
+Code: `src/exchange/market_pairs_scout.py, in MarketPairsScout._take_every_ticker`
 
-```python
-self.books = other.books
-self.asked = other.asked
-```
+Each call waits for a free place in the queue, 20 seconds at most. With no free place the book stays as it is, and the window's next ask starts again.
+
+Code: `src/exchange/market_pairs_scout.py, in MarketPairsScout._free_place`
+
+After a reading, the exchange rests 10 seconds, or twice as long as its answers took where that is longer. After a failed reading it rests 20 seconds or more. One call earns a rest of 50 seconds at most.
+
+Code: `src/exchange/market_pairs_scout.py, in MarketPairsScout._read`; `src/exchange/market_pairs_scout.py, in REST_PER_ANSWER`
+
+So the scout holds one exchange's worker a third of the time at most. A book stays under 20 seconds old while one reading's answers take 6 seconds or less, and it grows older behind slower ones.
+
+Code: `src/exchange/market_pairs_scout.py, in REST_PER_ANSWER`
+
+Each exchange has a reading of its own. No second one starts beside it, and no exchange waits for another. A screen that stops waiting does not end a reading.
+
+Code: `src/exchange/market_pairs_scout.py, in MarketPairsScout.refresh_from_connectors`
+
+A scout at rest has not stopped. A scout that stops hands its books, its asks and the reading on its way to its replacement.
+
+Code: `src/exchange/market_pairs_scout.py, in MarketPairsScout.hold_books`; `src/exchange/market_pairs_scout.py, in _scout_has_stopped`
 
 ## Where the trade record is kept
 
-The platform keeps one trade record, one file per market, in the `trade/history` folder of the log folder (`src/exchange/history_store.py, in HistoryStore`). Each venue read of fills adds the fills the file lacks. Each verified fill a bot books adds its piece as it happens. A launch, a new build among them, reads the same files.
+The platform keeps one trade record, one file for each market. The files sit in the history folder under the trade folder of the log folder. Each venue read of fills adds the fills a file lacks. Each verified fill a bot books adds its piece as it happens.
 
-A fill line holds the venue's fill id, order id, side, units, price, fee and time. A piece line holds the bot, the venue order id, the units, the price, the time and the units its order had filled. A read the venue answered in full is kept beside the file as its span.
+Code: `src/exchange/history_store.py, in HistoryStore`; `src/core/log_paths.py, in get_history_store_dir`; `src/trading/bot_container.py, in BotContainer._store_piece`
 
-`src/exchange/history_store.py, in HistoryStore.record_fills`
+Every launch reads the same files, a new build among them.
 
-```python
-if fresh:
-    lines = [
-        stored_line(FILL_KIND, one, FILL_FIELDS) for one in fresh.values()
-    ]
-    if not self._append(self.market_path(exchange, symbol), lines):
-        return 0
-```
+Code: `src/exchange/history_store.py, in get_store`
 
-A line that cannot be read moves to a file beside it, and every other line loads. That market's whole reads start again, so its next read asks the venue for its whole window (`src/exchange/history_store.py, in HistoryStore._load`).
+A fill line holds the venue's fill id and order id, the exchange, the market and the side. It also holds the units, the price, the fee and its currency, and the time.
 
-The year of trades the Simulator needs is kept separately, on disk, under the exchange
-history bucket. One file holds one exchange, one symbol and one year, and every file
-names its exchange inside itself.
+Code: `src/exchange/history_store.py, in FILL_FIELDS`
 
-`src/core/log_paths.py, in get_exchange_history_dir`
+A piece line holds the bot, the venue order id, the exchange, the market and the side. It also holds the units, the price, the fee in dollars, the time and the units its order had filled.
 
-```python
-def get_exchange_history_dir() -> Path:
-    """``exchange_history/`` bucket — the YTD trade files.
-```
+Code: `src/exchange/history_store.py, in PIECE_FIELDS`; `src/exchange/history_store.py, in HistoryStore.record_piece`
 
-The files are filled from a transactions CSV exported from the exchange. The
-import keeps buys and sells, counts and drops everything that is not a trade,
-and refuses a file that is missing a column it needs. Re-importing an
-overlapping export adds only the rows whose id is new.
+A read that the venue answered in full is kept in a file beside the market's file, as its span.
 
-The import reads the export through a column map chosen by the exchange id it
-is given. One map exists, for Coinbase. An exchange with no map is refused by name,
-with a line saying a sample export is needed, and nothing is written. Where the
-export covers a period and carries no trade for a symbol in it, that period is
-written to a gap record rather than filled.
-[The Simulator tab](simulator.md#the-ytd-trade-files) gives the file format and the
-reader.
+Code: `src/exchange/history_store.py, in HistoryStore._join_read`; `src/exchange/history_store.py, in READS_SUFFIX`
 
-`unreached/exchange/ytd_csv_import.py, in import_ytd_csv`
+A line that cannot be read moves to a file beside it, and every other line loads. That market's whole reads start again, so its next read asks the venue for its whole window.
 
-```python
-def import_ytd_csv(
-    csv_path: Path,
-    exchange_id: str,
-    root: Optional[Path] = None,
-) -> ImportResult:
-    """Read ``csv_path`` and write ``exchange_id``'s trade files under
-    ``get_ytd_root(root)``."""
-    column_map = export_map_for(exchange_id)
-```
+Code: `src/exchange/history_store.py, in HistoryStore._load`; `src/exchange/history_store.py, in DAMAGED_SUFFIX`
+
+The year of trades the Simulator needs is kept apart, on disk, in the exchange history folder. One file holds one exchange, one market and one year, and each file names its exchange inside itself. [The Simulator tab](simulator.md#the-ytd-trade-files) gives the file format and the reader.
+
+Code: `src/core/log_paths.py, in get_exchange_history_dir`; `src/exchange/ytd_trade_store.py, in YtdTrade`
+
+An import that fills those files from an exchange's transactions export is kept in the tree, outside the running program. Nothing in the running program calls it.
+
+Code: `unreached/exchange/ytd_csv_import.py, in import_ytd_csv`
 
 ### The orders the Exchanges window lists
 
-The Exchanges window reads this record for the orders it lists under each bot. The fills and pieces of one venue order since the [History start date](#the-history-start-date) join into one line (`src/exchange/history_store.py, in order_lines`). The line shows the side, the units, the average price, the fees and the fills, and the newest last fill comes first. The window reads a market's lines again only when a fill or a piece reaches that market (`src/exchange/history_store.py, in HistoryStore.market_orders`).
+The Exchanges window reads this record for the orders it lists under each bot. The fills and pieces of one venue order since the [History start date](#the-history-start-date) join into one line.
 
-Each order goes to one bot of its market on its exchange. A piece line gives the order to the bot that booked it. An order with no piece, from before that market's first piece, goes to the market's first bot. An order with no piece from after that goes to the exchange's Other orders row. An order that a bot no longer on that market booked goes there too (`src/exchange/history_store.py, in row_holder`).
+Code: `src/exchange/history_store.py, in order_lines`; `src/exchange/history_store.py, in HistoryStore.market_orders`
 
-The counters panel counts its trades and fills from the same lines (`src/exchange/history_store.py, in line_counts`). The bot rows and the Other orders row therefore add up to the panel.
+The line shows the side, the units, the average price, the fees and the fills. The order with the newest last fill comes first. The window reads a market's lines again only when a fill or a piece reaches that market.
 
-`src/exchange/history_store.py, in row_holder`
+Code: `src/exchange/history_store.py, in OrderLine`; `src/exchange/history_store.py, in HistoryStore.market_orders`
+
+Each order goes to one bot of its market, on its exchange. A piece line gives the order to the bot that booked it. An order with no piece, from before the market's first piece, goes to the market's first bot. An order with no piece from after that goes to the exchange's Other orders row. So does an order booked by a bot that no longer trades that market.
+
+Code: `src/exchange/history_store.py, in market_rows`; `src/exchange/history_store.py, in row_holder`
 
 ```python
 booked = str(row.get(BOT_KEY) or "")
@@ -749,700 +522,472 @@ if row.get(NO_BOT_KEY) or not bots:
 return str(bots[0])
 ```
 
+The counters panel counts its trades and fills from the same lines. So the bot rows and the Other orders row add up to the panel.
+
+Code: `src/exchange/history_store.py, in line_counts`
+
 ### The platform's own line for each fill
 
-The platform also keeps its own record. Every fill a bot books writes one line
-to `trade.log` in the log folder. A fill that settles in several pieces writes
-one line for each piece, and the pieces of one order carry the same order id.
-Each line names the venue order the piece settled. It also names the event id
-of each tranche the fill spent and of each tranche it opened.
+The platform also keeps its own record. Every fill a bot books writes one line to the trade log in the log folder. A fill that settles in several pieces writes one line for each piece, and the pieces of one order carry the same order id.
+
+Code: `src/core/emit_contracts.py, in SettledFill`; `src/core/log_paths.py, in get_trade_dir`
+
+Each line names the venue order the piece settled. It also names the event id of each tranche the fill spent and of each tranche it opened.
+
+Code: `src/core/emit_contracts.py, in SettledFill`
 
 A scrum, a manual sale and a DIST sale open Fold Tranches. A buy on a Stack Mode bot opens Stack Tranches. A Manual Fire, a detonation, a self-destruct and a stack sale spend tranches.
 
-A fold's line names the event ids of the Fold Tranches it pays, as [How a fold pays Fold Tranches](../05-novel-concepts.md#how-a-fold-pays-fold-tranches) states (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_calibrating_fill`). A scrum's line names the event ids of the Internal-mode Stack Tranches it spends (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_scrum_fill`).
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_scrum_fill`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_dist_fill`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_entry_fill`
 
-`src/core/emit_contracts.py, in SettledFill`
+A fold's line names the event ids of the Fold Tranches it pays, as [How a fold pays Fold Tranches](../05-novel-concepts.md#how-a-fold-pays-fold-tranches) states. A scrum's line names the event ids of the Internal-mode Stack Tranches it spends.
 
-```python
-    venue_order_id: str = ""
-    spent_event_ids: tuple[str, ...] = ()
-    opened_event_ids: tuple[str, ...] = ()
-    fee_usd: Optional[float] = None
-    fee_refusal: Optional[str] = None
-    target_growth: Optional[TargetGrowth] = None
-```
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_calibrating_fill`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_scrum_fill`
 
-A line without these fields still loads. The reader requires only the base fields, and checks the type of each other field where a line holds one (`src/trading/live_log_reader.py, in _validate_trade_entry`).
+A line without these fields still loads. The reader needs only the base fields, and checks the type of each other field where a line holds one.
+
+Code: `src/trading/live_log_reader.py, in _validate_trade_entry`
 
 ### The figures of a target increase
 
-A fold that runs the growth step writes its figures on the line of the fill
-that caused it, under `target_growth`. The figures are the units bought, the
-units at scrum, the fill price, the fee percent, the wire share, the gain, the
-quote rate, the surplus, the pool, the cycle cap, the cap already used,
-the cap room, the growth applied, the pool after and the new target. The wire
-share is the one a Manual Fire reads, and 0 where a fold reads none.
+A fold that runs the growth step writes its figures on the line of the fill that caused it. The figures are the units bought, the units at scrum, the fill price, the fee percent and the wire share. Then come the gain, the quote rate, the surplus, the pool, the cycle cap and the cap already used. Last come the cap room, the growth applied, the pool after and the new target.
 
-The bot log line of the same step names the same order. So a target increase
-joins the fill that caused it by the order id.
+Code: `src/core/emit_contracts.py, in TargetGrowth`; `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`
 
-`src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`
+The wire share is the one a Manual Fire reads, and 0 where a fold reads none. The bot log line of the same step names the same order. So a target increase joins the fill that caused it by the order id.
 
-```python
-        cap_room = fold_cap_remaining_usd(cycle_cap, consumed)
-        applied, standing_after = target_growth_applied(surplus_usd, standing, cap_room)
-```
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`
 
-The engine holds no copy of this arithmetic: `target_growth_applied` is the one
-rule. A surplus or a pool that is not a finite number counts as zero. A cap room
-that is not a finite number counts as used. When the surplus and the pool are
-both within one billionth of a dollar, nothing moves.
+The engine holds no copy of this arithmetic, and one function is the rule. A surplus or a pool that is not a finite number counts as zero. A cap room that is not a finite number counts as used. When the surplus and the pool are both within one billionth of a dollar, nothing moves.
 
-`src/trading/scrumming/sizing.py, in target_growth_applied`
-
-```python
-    surplus = max(0.0, finite_reading(surplus_usd))
-    standing = max(0.0, finite_reading(standing_usd))
-    if surplus <= GROWTH_DUST_USD and standing <= GROWTH_DUST_USD:
-        return 0.0, standing
-```
+Code: `src/trading/scrumming/sizing.py, in target_growth_applied`
 
 ## The Trade Calculator
 
-A double-click on a History row opens the Trade Calculator for that fill. It
-works in the Qt build and in the React build. Each double-click opens one new
-window beside the tab. The tab itself does not change.
+A double-click on a History row opens the Trade Calculator for that fill. It works in the Qt build and in the React build. Each double-click opens one new window beside the tab, and the tab itself does not change.
 
-`src/gui/history_tab.py, in HistoryTab._open_trade_calculator`
+Code: `src/gui/history_tab.py, in HistoryTab._open_trade_calculator`; `src/gui/trade_calculator_dialog.py, in TradeCalculatorDialog`
 
-```python
-            dialog = TradeCalculatorDialog(self)
-            dialog.finished.connect(
-                lambda result: self._close_calculator(dialog, result)
-            )
-            self._calculators.append(dialog)
-            dialog.show()
-```
+In the Qt build, the table sends the row's place on the page. In the React build, the page sends the row's place and its trade id. Both open the same window.
 
-In the Qt build, the table sends the row's place on the page. In the React
-build, the page sends the row's place and its trade id to the tab. Both open
-the same window.
-
-`src/gui/web/history_tab.js, in onRowOpen`
-
-```javascript
-    return global.acervatorHistoryTabHostAction(CALCULATOR_ACTION, {
-      row: Number(row.getAttribute("data-row-index")),
-      trade_id: row.getAttribute("data-trade-id") || ""
-    });
-```
+Code: `src/gui/history_qt_table.py, in HistoryQtTable`; `src/gui/web/history_tab.js, in onRowOpen`; `src/gui/react_history_tab.py, in HistoryReactTab.run_action`
 
 ### The steps the window lays out
 
-The window names the fill on its first line. Under it is one table, and each
-row of the table is one step. The table has six columns:
+The window names the fill on its first line. Under it is one table, and each row of that table is one step.
 
-- Step names the figure.
-- Engine function names the function the engine trades with.
-- Inputs gives the figures that function reads.
-- Computed is the figure the window gets when it calls that function.
-- Recorded is the figure the trade record holds.
-- Check reads "equal" in green or "differs" in red.
+Code: `src/trading/trade_calculator.py, in Step`
 
-A check reads "equal" when the two figures agree to one part in a billion, or
-to 0.000000001. A step that holds only one of the two figures has no check.
+| Column | What it holds | Code |
+|---|---|---|
+| Step | The figure the row names. | `src/trading/trade_calculator.py, in Step` |
+| Engine function | The function the engine trades with. | `src/trading/trade_calculator.py, in Step` |
+| Inputs | The figures that function reads. | `src/trading/trade_calculator.py, in Step` |
+| Computed | The figure the window gets when it calls that function. | `src/trading/trade_calculator.py, in Step` |
+| Recorded | The figure the trade record holds. | `src/trading/trade_calculator.py, in Step` |
+| Check | "equal" in green, or "differs" in red. | `src/trading/trade_calculator.py, in Step.check` |
 
-`src/trading/trade_calculator.py, in Step.check`
+A check reads "equal" when the two figures agree to one part in a billion, or to 0.000000001. A step that holds only one of the two figures has no check.
 
-```python
-        if self.computed is None or self.recorded is None:
-            return ""
-        if math.isclose(self.computed, self.recorded, rel_tol=1e-9, abs_tol=1e-9):
-            return EQUAL
-        return DIFFERS
-```
+Code: `src/trading/trade_calculator.py, in Step.check`
 
-The table has four parts, in this order:
+The table has four parts, in this order.
 
-- The fill: the venue's own figures for the row.
-- The platform's record: the trade log lines of the fill, and the tranches
-  each line spent and opened.
-- The arithmetic: one part for each line, with each step of that line.
-- The pair: the opposing order, and the pair's accumulation and profit.
+Code: `src/trading/trade_calculator.py, in calculation_steps`
 
-`src/trading/trade_calculator.py, in SECTION_LINE`
-
-```python
-SECTION_FILL = "The fill"
-SECTION_RECORD = "The platform's record"
-SECTION_PAIR = "The pair"
-SECTION_LINE = "The arithmetic, line {number}: {action} at {stamp}"
-```
+| Part | What it shows | Code |
+|---|---|---|
+| The fill | The venue's own figures for the row. | `src/trading/trade_calculator.py, in SECTION_FILL` |
+| The platform's record | The trade log lines of the fill, and the tranches each line spent and opened. | `src/trading/trade_calculator.py, in SECTION_RECORD` |
+| The arithmetic | One part for each line, with each step of that line. | `src/trading/trade_calculator.py, in SECTION_LINE` |
+| The pair | The opposing order, and the pair's accumulation and profit. | `src/trading/trade_calculator.py, in SECTION_PAIR` |
 
 ### How the window finds the platform's record
 
-The window reads the trade log and its numbered copies in the log folder. Each
-line there is the platform's own record of one fill, as
-[the platform's own line for each fill](#the-platforms-own-line-for-each-fill)
-sets out. The window reads in steps of about 8 ms on the window thread, so the
-screen keeps answering while it reads.
+The window reads the trade log and its numbered copies in the log folder. Each line there is the platform's own record of one fill, as [the platform's own line for each fill](#the-platforms-own-line-for-each-fill) says.
 
-The window first takes the lines that name the fill's venue order. Where the
-fill or a line names no order, it takes the lines that hold the fill's
-exchange, symbol, side, units and price, written within 60 seconds of it.
+Code: `src/trading/trade_calculator.py, in trade_log_files`
 
-`src/trading/trade_calculator.py, in matches_figures`
+The window reads in steps of about 8 milliseconds on the window's own thread, so the screen keeps answering while it reads.
 
-```python
-    return (
-        not (line.order_id and fill.order_id)
-        and line.exchange in ("", fill.exchange)
-        and line.symbol == fill.symbol
-        and line.side == fill.side
-        and math.isclose(line.amount, fill.amount, rel_tol=1e-9)
-        and math.isclose(line.price, fill.price, rel_tol=1e-9)
-        and abs(line.epoch - fill.timestamp) <= JOIN_TOLERANCE_SECONDS
-    )
-```
+Code: `src/gui/history_tab.py, in JOIN_STEP_S`; `src/trading/trade_calculator.py, in calculation_steps`
 
-A History row takes its venue order from the venue's own fill. A crypto venue
-names it as the order. A broker names it as its client order id where it holds
-one, and a broker that publishes no order id leaves it empty.
+The window first takes the lines that name the fill's venue order. Where the fill or a line names no order, it takes the lines that match the fill's exchange, market, side, units and price. Those lines must be written within 60 seconds of the fill.
 
-`src/exchange/history_helpers.py, in venue_order_id`
+Code: `src/trading/trade_calculator.py, in matches_figures`; `src/exchange/history_helpers.py, in JOIN_TOLERANCE_SECONDS`
 
-```python
-    for key in ORDER_ID_KEYS:
-        held = raw.get(key)
-        if held is not None and str(held):
-            return str(held)
-    return ""
-```
+A History row takes its venue order from the venue's own fill. A crypto venue names it as the order. A broker names it as its client order id where it holds one. A broker that publishes no order id leaves it empty.
+
+Code: `src/exchange/history_helpers.py, in venue_order_id`; `src/exchange/history_helpers.py, in ORDER_ID_KEYS`
 
 ### How the pair is found
 
-The pairing rule lives in one module. The Trade Calculator calls it, and so
-does the builder of this manual's evidence charts. Neither holds a copy.
+The pairing rule lives in one module. The Trade Calculator calls it, and so does the build of this manual's evidence charts. Neither holds a copy.
 
-The window tries three ways, in this order:
+Code: `src/trading/order_pairing.py, in pair_fill`; `src/trading/order_pairing.py, in order_pair`
 
-1. By event ids. A line pairs with the fill when it spent a tranche the fill
-   opened, or opened a tranche the fill spent.
-2. By order time at the MOTD. The window joins the History rows of the fill's
-   market into orders. It then pairs them as
-   [Pairs by order time and MOTD](../10-live-trade-history.md#pairs-by-order-time-and-motd)
-   sets out.
-3. No pair. The window then gives the reason, once for the order as the earlier
-   order and once as the later order.
+The window tries three ways, in this order.
 
-The MOTD is the distance of the running bot that trades the market on the
-fill's own exchange. Where no running bot trades it there, the window uses the
-5% default.
+Code: `src/trading/order_pairing.py, in pair_fill`
 
-`src/trading/order_pairing.py, in pair_fill`
+| Way | What it does | Code |
+|---|---|---|
+| By event ids | A line pairs with the fill when it spent a tranche the fill opened, or opened a tranche the fill spent. | `src/trading/order_pairing.py, in pair_fill` |
+| By order time at the MOTD | The window joins the History rows of the fill's market into orders. It pairs them as [Pairs by order time and MOTD](../10-live-trade-history.md#pairs-by-order-time-and-motd) sets out. | `src/trading/order_pairing.py, in order_pair` |
+| No pair | The window gives the reason, once for the order as the earlier order and once as the later order. | `src/trading/order_pairing.py, in unpaired_causes` |
 
-```python
-    partners = tuple(record for record, ids in records if own.meets(ids))
-    if partners:
-        return FillPairing(PAIRED_BY_EVENT_IDS, partners, None, ("", ""))
-    pair = order_pair(order, orders, motd_pct)
-    if pair is not None:
-        return FillPairing(PAIRED_BY_ORDER_TIME, (), pair, ("", ""))
-    return FillPairing(NOT_PAIRED, (), None, unpaired_causes(order, orders, motd_pct))
-```
+The MOTD is the distance of the running bot that trades the market on the fill's own exchange. Where no running bot trades it there, the window uses the 5% default.
+
+Code: `src/trading/trade_calculator.py, in MOTD_OF_BOT`; `src/trading/trade_calculator.py, in MOTD_DEFAULT`
 
 ### The pair's accumulation and profit
 
-The accumulation is in tokens: the units the pair bought less the units it
-sold. The profit is in dollars: the sale proceeds after the sale fee, less the
-cost to buy back the units sold at the pair's buy price with the buy fee. The
-profit is never below zero, as the engine's surplus is never below zero.
+The accumulation is in coins: the units the pair bought less the units it sold. The profit is in dollars: the sale's money after its fee, less the cost to buy back the units sold. That cost uses the pair's buy price and the buy fee.
 
-`src/trading/order_pairing.py, in pair_figures`
+Code: `src/trading/order_pairing.py, in pair_figures`; `src/trading/scrumming/sizing.py, in sale_surplus_usd`
 
-```python
-    return PairFigures(
-        units_sold=sold,
-        units_bought=bought,
-        accumulated_units=bought - sold,
-        proceeds_usd=proceeds,
-        buy_price=price,
-        buy_fee_pct=fee_pct,
-        profit_usd=sale_surplus_usd(proceeds, sold, price, fee_pct),
-    )
-```
+The profit is never below zero, as the engine's Surplus is never below zero.
+
+Code: `src/trading/scrumming/sizing.py, in sale_surplus_usd`
 
 ### The functions the engine and the window share
 
-The window calls the functions the engine trades with, and it holds no copy of
-their arithmetic.
+The window calls the functions the engine trades with, and it holds no copy of their arithmetic.
 
-| Step | Function | Module |
-| ---- | -------- | ------ |
-| Units at the price | `priced_usd` | `src/trading/scrumming/sizing.py` |
-| Fee the venue charged | `venue_fee_pct` | `src/trading/scrumming/execution.py` |
-| Proceeds after the fee | `sale_proceeds_usd` | `src/trading/scrumming/sizing.py` |
-| Gain of a fold | `fold_gain_usd` | `src/trading/scrumming/sizing.py` |
-| Surplus of a fold | `growth_surplus_usd` | `src/trading/scrumming/sizing.py` |
-| Cap room | `fold_cap_remaining_usd` | `src/trading/scrumming/sizing.py` |
-| Growth applied and pool after | `target_growth_applied` | `src/trading/scrumming/sizing.py` |
-| Wire share | `routed_share_pct` | `src/trading/scrumming/sizing.py` |
-| Price that re-zeroes its units | `rezero_price` | `src/trading/scrumming/sizing.py` |
-| Dollars that re-zero its units | `restore_cost_usd` | `src/trading/scrumming/sizing.py` |
-| Profit of a Scrum | `sale_profit_usd` | `src/trading/scrumming/sizing.py` |
-| Profit of a pair | `sale_surplus_usd` | `src/trading/scrumming/sizing.py` |
+Code: `src/trading/trade_calculator.py, in calculation_steps`
 
-A fold from the tick, a Manual Fire buy, a Manual Tranche Fire and an earlier order the venue sends back each pay Fold Tranches. Each grows the target by the share of their Surplus that those below the venue VWAP hold. The line does not hold those tranches' dollars, so the window shows the recorded gain and names `tranche_surplus_usd` in the Engine function column. The window recomputes the gain only for a fold line recorded under the source auto, and no fold records that source (`src/trading/scrumming/sizing.py, in ARMED_FOLD_SOURCE`).
+| Step | Code |
+|---|---|
+| Units at the price | `src/trading/scrumming/sizing.py, in priced_usd` |
+| Fee the venue charged | `src/trading/scrumming/execution.py, in venue_fee_pct` |
+| Proceeds after the fee | `src/trading/scrumming/sizing.py, in sale_proceeds_usd` |
+| Gain of a fold | `src/trading/scrumming/sizing.py, in fold_gain_usd` |
+| Surplus of a fold | `src/trading/scrumming/sizing.py, in growth_surplus_usd` |
+| Cap room | `src/trading/scrumming/sizing.py, in fold_cap_remaining_usd` |
+| Growth applied and pool after | `src/trading/scrumming/sizing.py, in target_growth_applied` |
+| Wire share | `src/trading/scrumming/sizing.py, in routed_share_pct` |
+| Price that re-zeroes its units | `src/trading/scrumming/sizing.py, in rezero_price` |
+| Dollars that re-zero its units | `src/trading/scrumming/sizing.py, in restore_cost_usd` |
+| Profit of a Scrum | `src/trading/scrumming/sizing.py, in sale_profit_usd` |
+| Profit of a pair | `src/trading/scrumming/sizing.py, in sale_surplus_usd` |
 
-`src/trading/trade_calculator.py, in fold_steps`
+Four kinds of buy pay Fold Tranches. They are a fold from the tick, a Manual Fire buy, a Manual Tranche Fire and an earlier order the venue sends back. Each grows the target by the share of its Surplus that the Fold Tranches below the venue VWAP hold.
 
-```python
-    gain_function = (
-        "tranche_surplus_usd"
-        if growth.source in SURPLUS_GROWTH_SOURCES
-        else "fold_gain_usd"
-    )
-```
+Code: `src/trading/scrumming/sizing.py, in SURPLUS_GROWTH_SOURCES`
+
+The line does not hold those tranches' dollars. So the window shows the recorded gain, and names `tranche_surplus_usd` in the Engine function column.
+
+Code: `src/trading/trade_calculator.py, in fold_steps`
+
+The window works the gain out again only for a fold line recorded under the source "auto". No fold records that source.
+
+Code: `src/trading/trade_calculator.py, in CHAIN_FOLD_SOURCE`; `src/trading/scrumming/sizing.py, in ARMED_FOLD_SOURCE`
 
 ### What the window cannot recompute
 
-- The new target. The record holds the target after the growth, not before it,
-  so the window shows the recorded figure alone.
-- The gain of a fold that pays Fold Tranches, as the section above sets out. The
-  window shows the recorded gain and names its source.
-- The surplus of a Scrum where no running bot trades the market. The surplus
-  needs that bot's distance.
-- A line that holds no order or tranche fields. The window finds it by its
-  figures and pairs it by order time.
+The window shows four figures as recorded and does not work them out again.
 
-`src/trading/trade_calculator.py, in OTHER_SOURCE_GAIN`
+Code: `src/trading/trade_calculator.py, in fold_steps`
 
-```python
-OTHER_SOURCE_GAIN = "a {source} gain is the share of the spent tranches' Surplus that those below the venue VWAP hold, and the line holds no tranche's dollars"
-```
+| Figure | Why | Code |
+|---|---|---|
+| The new target | The record holds the target after the growth, not before it, so the window shows the recorded figure alone. | `src/trading/trade_calculator.py, in fold_steps` |
+| The gain of a fold that pays Fold Tranches | The section above sets it out. The window shows the recorded gain and names its source. | `src/trading/trade_calculator.py, in OTHER_SOURCE_GAIN` |
+| The surplus of a Scrum where no running bot trades the market | The surplus needs that bot's distance. | `src/trading/trade_calculator.py, in NO_BOT` |
+| A line that holds no order or tranche fields | The window finds it by its figures and pairs it by order time. | `src/trading/trade_calculator.py, in matches_figures` |
 
 ## Filtering, paging, export
 
-Eight methods carry the controls under the table.
+Each control around the table runs one step of the tab.
 
-| Method | What it does |
-| ------ | ------------ |
-| `_populate_filter_options` | Fills the exchange, symbol and side pickers from the rows in hand |
-| `_apply_filters` | Narrows the set |
-| `_reset_filters` | Restores the full set |
-| `_current_filters` | Reports the active state |
-| `_remember_to_bound`, `_to_bound_ts` | Hold the upper date bound across a refresh |
-| `_render_page`, `_prev_page`, `_next_page` | Page the result |
-| `_export_csv` | Writes the current selection out |
+Code: `src/gui/history_tab.py, in HistoryTab._build_ui`
 
-Export CSV writes each row's Bot field by the rule the Bot column draws with
-(`src/exchange/history_read_contract.py, in csv_rows`). The file and the table
-name the same bot.
+| Control | What it does | Code |
+|---|---|---|
+| Exchange, Symbol and Side | Exchange and Symbol list the values in the trades loaded. Side always offers BUY and SELL. | `src/gui/history_tab.py, in HistoryTab._populate_filter_options` |
+| Apply | Narrows or widens the trades shown to the filters. | `src/gui/history_tab.py, in HistoryTab._apply_filters` |
+| Reset | Puts the five filters back where the tab opened. | `src/gui/history_tab.py, in HistoryTab._reset_filters` |
+| To | A To date you leave alone follows the clock, so a fill booked this second stays inside it. A To date you set stays where you put it. | `src/gui/history_tab.py, in HistoryTab._to_bound_ts`; `src/gui/history_tab.py, in HistoryTab._remember_to_bound` |
+| Prev and Next | Step one page back or forward, 100 trades to a page. | `src/gui/history_tab.py, in HistoryTab._prev_page`; `src/gui/history_tab.py, in HistoryTab._next_page`; `src/exchange/history_read_contract.py, in PAGE_SIZE` |
+| Export CSV | Writes the trades the filters keep to a file you name. | `src/gui/history_tab.py, in HistoryTab._export_csv` |
 
-`src/gui/history_tab.py, in HistoryTab._export_csv`
+Export CSV writes eleven columns: the time, exchange, market, bot, side, amount, price, cost, fee, fee currency and trade id. It leaves out Grade, Gates and Voting.
 
-```python
-w = csv.writer(f)
-w.writerow(hrc.CSV_HEADER)
-w.writerows(hrc.csv_rows(self._filtered, self._bot_manager))
-```
+Code: `src/exchange/history_read_contract.py, in CSV_HEADER`; `src/exchange/history_read_contract.py, in csv_rows`
+
+The file writes each row's bot by the rule the Bot column draws with. So the file and the table name the same bot.
+
+Code: `src/exchange/history_read_contract.py, in csv_rows`; `src/exchange/history_read_contract.py, in row_bot_label`
+
+With no trade to write, a box says so and no file is written. After a write, a box names the file and the number of rows.
+
+Code: `src/gui/history_tab.py, in HistoryTab._export_csv`
 
 ## Where the cell values come from
 
-One function returns the rendered page: the rows plus the pager state. It reads the logs only for a caller that hands it neither join index. The tab hands it both, so drawing a page reads no file, and [when the logs are read](#when-the-logs-are-read) says when the tab reads them.
+One function builds the page the table draws: the rows, the page counter and the state of the two page buttons. It reads the logs only for a caller that hands it neither join index. The tab hands it both, so drawing a page reads no file. [When the logs are read](#when-the-logs-are-read) says when the tab reads them.
 
-`src/exchange/history_read_contract.py, in build_page`
+Code: `src/exchange/history_read_contract.py, in build_page`; `src/exchange/history_read_contract.py, in build_join_indexes`
 
-```python
-def build_page(
-    filtered: list[dict],
-    page: int = 0,
-    bot_manager: Any = None,
-    gate_index: Optional[dict] = None,
-    voting_index: Optional[dict] = None,
-) -> HistoryPage:
-    """One rendered page: the ``HistoryRow`` list plus the pager state.
+The table has thirteen columns. Each cell carries a value, its text, its colour and its mouse-over.
 
-    ``build_join_indexes`` runs when neither index is supplied, and it is the
-    only disk read on this path.
-    """
-```
+Code: `src/exchange/history_read_contract.py, in COLUMNS`; `src/exchange/history_read_contract.py, in HistoryCell`
 
-Thirteen columns each yield one cell carrying a value, its text, its colour and
-its tooltip. BUY draws green and SELL red.
+| Column | What it shows | Code |
+|---|---|---|
+| Timestamp (UTC) | The time of the fill. | `src/exchange/history_read_contract.py, in COLUMNS` |
+| Exchange | The exchange of the fill. | `src/exchange/history_read_contract.py, in COLUMNS` |
+| Symbol | The market of the fill. | `src/exchange/history_read_contract.py, in COLUMNS` |
+| Bot | The bot that made the order, or "no bot", by the rule set out below this table. | `src/exchange/history_read_contract.py, in row_bot_label` |
+| Side | BUY in green, or SELL in red. | `src/exchange/history_read_contract.py, in build_row` |
+| Amount | The units, to eight decimal places. | `src/exchange/history_read_contract.py, in COLUMNS` |
+| Price | The price, to eight decimal places. | `src/exchange/history_read_contract.py, in COLUMNS` |
+| Cost, in US dollars | The amount times the price. It carries a dollar sign whatever the quote currency is. | `src/exchange/history_read_contract.py, in _cost_cell` |
+| Fee | The fee and its currency, or a dash where there is none. | `src/exchange/history_read_contract.py, in _fee_cell` |
+| Trade ID | The venue's fill id, cut short after 16 characters. | `src/exchange/history_read_contract.py, in _trade_id_cell` |
+| Grade | The letter the trade grader gives, as [Trade grading](#trade-grading) says. | `src/exchange/history_read_contract.py, in grade_row` |
+| Gates | The gate state at the trade, and its lights, as [Gate analysis](#gate-analysis) says. | `src/exchange/history_helpers.py, in gate_cell_text` |
+| Voting | The indicator vote at the trade. | `src/exchange/history_helpers.py, in voting_cell_text` |
 
-`src/exchange/history_read_contract.py, in COLUMNS`
+The rows are always newest first, and nothing sorts them again.
 
-```python
-COLUMNS: tuple[HistoryColumn, ...] = (
-    HistoryColumn(0, "timestamp", "Timestamp (UTC)"),
-    HistoryColumn(1, "exchange", "Exchange"),
-    HistoryColumn(2, "symbol", "Symbol"),
-    HistoryColumn(3, "bot", "Bot"),
-    HistoryColumn(4, "side", "Side"),
-    HistoryColumn(5, "amount", "Amount"),
-    HistoryColumn(6, "price", "Price"),
-    HistoryColumn(7, "cost", "Cost USD"),
-    HistoryColumn(8, "fee", "Fee"),
-    HistoryColumn(9, "trade_id", "Trade ID"),
-```
+Code: `src/exchange/history_read_contract.py, in ROW_ORDER`
 
-Grade, Gates and Voting close the set. The order is fixed newest first, and
-nothing re-sorts.
+The Bot column names the bot that booked the order. Before a market's first stored piece, an order on a market that a bot trades on the order's own exchange reads as that bot's.
 
-`src/exchange/history_read_contract.py, in ROW_ORDER`
+Code: `src/exchange/history_store.py, in market_rows`; `src/exchange/history_helpers.py, in resolve_bot_id_for_row`
 
-```python
-ROW_ORDER = "timestamp_desc"
-"""Newest first. ``fetch_all_history_chunked`` sorts ``reverse=True``,
-``HistoryTab`` calls no ``setSortingEnabled``, and nothing re-sorts."""
-```
+A bot that trades the same market on another exchange is never named. Every other order reads "no bot". A named bot shows as its target coin and the last four characters of its id.
 
-The Bot column names the bot that booked the order. Before a market's first stored piece, an order on a market a bot trades on the order's own exchange reads as that bot's (`src/exchange/history_store.py, in market_rows`).
+Code: `src/exchange/history_read_contract.py, in row_bot_label`
 
-A bot that trades the same symbol on another exchange is never named, and every other order reads `no bot` (`src/exchange/history_read_contract.py, in row_bot_label`).
+The table draws those values and works none of them out. A cost, a grade, a colour or a gate light on screen is always the answer the read contract builds. So no second copy of History grows behind the table.
 
-`src/exchange/history_helpers.py, in resolve_bot_id_for_row`
+Code: `src/exchange/history_read_contract.py, in build_row`; `src/gui/history_qt_table.py, in HistoryQtTable`
 
-```python
-market = (str(row.get("exchange", "") or ""), str(row.get("symbol", "") or ""))
-for bot in _bots_of(bot_manager):
-    if market_of(bot) == market:
-        return str(getattr(bot, "bot_id", "") or "")
-return ""
-```
+The page counter at the foot and the summary line above the table follow the same rule. The read contract writes both, and the tab calls it for each. So one sum makes each line on every screen that draws it.
 
-The table renders those fields and derives none of them. A cost, a grade, a
-colour or a gate light on screen is always the contract's answer, so no second
-copy of History grows behind the renderer.
+Code: `src/exchange/history_read_contract.py, in page_label`; `src/exchange/history_read_contract.py, in summary_text`
 
-The footer's two strings follow the same rule. The contract declares the page
-counter and the summary line, and the tab calls the contract for both, so one
-arithmetic produces each string for every surface that draws it.
+The page counter reads, for example, "Page 1 / 3 (250 fills)". With no trade kept it reads "No matches".
 
-`src/exchange/history_read_contract.py, in page_label`
+Code: `src/exchange/history_read_contract.py, in page_label`
 
-```python
-def page_label(page: int, total: int) -> str:
-    """The footer's page counter, or "No matches" when ``total`` is zero."""
-    if total == 0:
-        return "No matches"
-    page = clamp_page(page, total)
-    return f"Page {page + 1} / {page_count(total)} ({total} fills)"
-```
+The summary line counts the trades shown against the fills loaded. It gives both sides with their dollar totals, the trades no bot made, and the age of the last fetch. It counts one trade for each venue order. Where the orders hold more fills, it shows the trades and the fills as two figures.
 
-The summary line counts the trades shown against the fills loaded, both sides with their dollar totals, the trades no bot made, and the age of the last fetch. It counts one trade per venue order, and where the orders hold more fills it shows the trades and the fills as two figures (`src/exchange/history_read_contract.py, in summary_text`).
+Code: `src/exchange/history_read_contract.py, in summary_text`; `src/exchange/history_store.py, in trade_counts`
 
 ## Trade grading
 
-The grader scores a trade that has already happened. It never feeds a trading
-decision, it never tunes a parameter, and no gate consults it. The same inputs
-always give the same grade.
+The grader scores a trade that has already happened. It never feeds a trading decision, never tunes a setting, and no gate reads it. The same inputs always give the same grade.
 
-Four axes are scored. An axis with no input is skipped: it neither credits nor
-penalises, and the overall number is the unweighted mean of the rest.
+Code: `src/trading/trade_grader.py, in grade_trade`
 
-`src/trading/trade_grader.py, in grade_trade`
+It scores four axes. An axis with no input is skipped: it neither adds to the grade nor takes from it. The overall number is the plain average of the rest.
 
-```python
-def grade_trade(record: TradeRecord, ctx: PriceContext) -> TradeGrade:
-    """Grade one ``record`` against its ``ctx``.
+Code: `src/trading/trade_grader.py, in grade_trade`; `src/trading/trade_grader.py, in PriceContext`
 
-    ``TradeGrade.overall_numeric`` is the unweighted mean of the sub-scores
-    whose inputs were present, or 0.5 when no axis could be scored.
-    """
-    exec_score, exec_bps = _score_execution(record, ctx)
-    timing_score, mfe, mae = _score_timing(record, ctx)
-    strategic_score, sb_delta = _score_strategic(record, ctx)
-    outcome_score, realized = _score_outcome(record, ctx)
-```
+| Axis | What it reads | What a 1.0 means | Code |
+|---|---|---|---|
+| Execution | The fill price against the reference price at the decision. | No slippage. | `src/trading/trade_grader.py, in _score_execution` |
+| Timing | How far the price moved the trade's way against how far it moved the other way, over the prices after the trade. | The trade went far more right than wrong. | `src/trading/trade_grader.py, in _score_timing` |
+| Strategic | The asset's discipline ratio before the trade against after it. | The trade moved the ratio the operator's way. | `src/trading/trade_grader.py, in _score_strategic` |
+| Outcome | The realised profit for each unit. | A clear gain. | `src/trading/trade_grader.py, in _score_outcome` |
 
-| Axis | What it reads | What a 1.0 means |
-| ---- | ------------- | ---------------- |
-| Execution | fill price against the reference price at decision time | no slippage |
-| Timing | the favourable excursion against the adverse one over the following candles | the trade went far more right than wrong before it closed |
-| Strategic | the asset's discipline ratio before the trade against after it | the trade moved the ratio the operator's way |
-| Outcome | realised profit per unit | a clear gain |
+The regime tag reaches the grade and its reasons, and gets no score of its own. A second function grades a batch of trades.
 
-The regime tag reaches the grade and its rationale, and gets no score of its own.
-`grade_trades` runs the batch.
+Code: `src/trading/trade_grader.py, in grade_trade`; `src/trading/trade_grader.py, in grade_trades`
 
-The scale is 0.0 to 1.0, not 0 to 100, and the mean becomes a letter at fixed
-boundaries.
+On this tab, each trade is graded against the other trades of its market on the same page. Its reference price is the middle price of up to five trades before it, once three exist. Its later prices are those of up to ten trades after it.
 
-`src/trading/trade_grader.py, in _letter_from_numeric`
+Code: `src/exchange/history_read_contract.py, in graded_row`
 
-```python
-def _letter_from_numeric(num: float) -> str:
-    """Map ``num`` in [0.0, 1.0] to ``A+``, ``A``, ``B``, ``C``, ``D`` or ``F``."""
-    if num >= 0.93:
-        return "A+"
-    elif num >= 0.85:
-        return "A"
-    elif num >= 0.70:
-        return "B"
-    elif num >= 0.55:
-        return "C"
-    elif num >= 0.40:
-        return "D"
-    else:
-        return "F"
-```
+No discipline ratio and no profit reach the grader on this tab. So the Strategic and Outcome axes are always skipped here.
 
-A trade with no input on any axis scores 0.5 and reads D, not ungraded. A column
-of Ds can mean poor trades, or price context that never arrived.
+Code: `src/exchange/history_read_contract.py, in graded_row`
+
+The scale runs from 0.0 to 1.0, not from 0 to 100. The average becomes a letter at fixed marks.
+
+Code: `src/trading/trade_grader.py, in _letter_from_numeric`
+
+| Average | Letter | Code |
+|---|---|---|
+| 0.93 or more | A+ | `src/trading/trade_grader.py, in _letter_from_numeric` |
+| 0.85 or more | A | `src/trading/trade_grader.py, in _letter_from_numeric` |
+| 0.70 or more | B | `src/trading/trade_grader.py, in _letter_from_numeric` |
+| 0.55 or more | C | `src/trading/trade_grader.py, in _letter_from_numeric` |
+| 0.40 or more | D | `src/trading/trade_grader.py, in _letter_from_numeric` |
+| Below 0.40 | F | `src/trading/trade_grader.py, in _letter_from_numeric` |
+
+A trade with no input on any axis scores 0.5 and reads D, not ungraded. So a column of Ds can mean poor trades, or prices that never arrived.
+
+Code: `src/trading/trade_grader.py, in grade_trade`
+
+The mouse-over of a Grade cell says what its letter means.
+
+Code: `src/exchange/history_helpers.py, in grade_tooltip`
 
 ## Gate analysis
 
-Each trade joins to its bot's nearest gate entry. Four helpers in
-`src/exchange/history_helpers.py` do the join.
+Each trade joins to its bot's nearest gate entry. The join reads the bot that booked the trade. Where no bot booked it, the join reads the bot that trades its market on its own exchange.
 
-The join reads the bot that booked the trade, else the bot that trades its
-symbol on its own exchange (`src/exchange/history_helpers.py, in resolve_bot_id_for_row`).
+Code: `src/exchange/history_helpers.py, in lookup_gate_entry`; `src/exchange/history_helpers.py, in resolve_bot_id_for_row`
 
-| Helper | What it does |
-| ------ | ------------ |
-| `build_page_gate_index` | Buckets the gate log entries by bot id and minute |
-| `lookup_gate_entry` | Picks the closest entry to a trade |
-| `gate_cell_text` | Renders the cell text |
-| `gate_cell_tooltip` | Renders its tooltip |
+The tab reads the gate log once and files its entries by bot and minute, as [When the logs are read](#when-the-logs-are-read) says. Three helpers do the rest.
 
-One threshold decides what counts as a match, and a trade with no entry inside
-it reads "no record" in the cell. Nothing measures coverage across a window.
+Code: `src/gui/history_tab.py, in read_join_indexes`
 
-`src/exchange/history_helpers.py, in JOIN_TOLERANCE_SECONDS`
+| What the helper does | Code |
+|---|---|
+| Picks the entry closest to the trade. | `src/exchange/history_helpers.py, in lookup_gate_entry` |
+| Writes the text of the Gates cell. | `src/exchange/history_helpers.py, in gate_cell_text` |
+| Writes the mouse-over of the Gates cell. | `src/exchange/history_helpers.py, in gate_cell_tooltip` |
 
-```python
-JOIN_TOLERANCE_SECONDS = 60.0
-"""Largest gap ``_best_entry_within_window`` accepts between a trade and a log
-entry, and the backdate the index builders apply to ``since``."""
-```
+One limit decides a match: 60 seconds between the trade and the entry. A trade with no entry inside that limit reads "no record" in the cell. Nothing measures how many trades have an entry across a span of time.
 
-`build_page_voting_index` and `lookup_voting_entry` do the same for the
-indicator voting snapshot behind each trade.
+Code: `src/exchange/history_helpers.py, in JOIN_TOLERANCE_SECONDS`; `src/exchange/history_helpers.py, in gate_cell_text`
+
+The cell names each side that was armed. For a side that was not armed, it names the first thing that blocked it. An entry that names nothing reads "held".
+
+Code: `src/exchange/history_helpers.py, in gate_cell_text`
+
+The Voting cell does the same for the indicator vote at each trade. It prefers a vote taken on the trade's own side.
+
+Code: `src/exchange/history_helpers.py, in lookup_voting_entry`; `src/exchange/history_helpers.py, in voting_cell_text`
 
 ### The lights
 
-The Gates cell opens with the blocker text, then the lights. One vocabulary holds
-eighteen of them: the ten scrum gates TGT, INT, BB, FIRE, TA, LS, TRND, HTF, CB and
-OTD, then the eight fold gates BB, MID, TA, LS, CEIL, HTF, CB and OTD. Each light
-draws under its own label, and each bank ends with an S or an F marker. Each
-light carries its bank, its label, its state and its colour, and no Qt type
-crosses that boundary (`src/trading/gate_vocabulary.py, in gate_light_row`).
+One list of names holds eighteen lights: ten scrum gates, then eight fold gates. The scrum gates are TGT, INT, BB, FIRE, TA, LS, TRND, HTF, CB and OTD. The fold gates are BB, MID, TA, LS, CEIL, HTF, CB and OTD.
 
-`src/trading/gate_vocabulary.py, in _GATE_ORDER_FOLD`
+Code: `src/trading/gate_vocabulary.py, in _GATE_ORDER_SCRUM`; `src/trading/gate_vocabulary.py, in _GATE_ORDER_FOLD`
 
-```python
-_GATE_ORDER_FOLD: tuple[str, ...] = (
-    "BB",  # BB-above-lower-detect
-    "MID",  # fold_ok_midline=False
-    "TA",  # TA-not-bearish
-    "LS",  # landing-strip override
-    "CEIL",  # position ceiling
-    "HTF",  # HTF-bearish
-    "CB",  # circuit breaker
-    "OTD",  # opposing-trade-distance hysteresis
-)
-```
+Each light draws under its own label, and each bank ends with an S or an F mark. Each light carries its bank, its label, its state and its colour, and nothing in it belongs to Qt.
 
-Six states paint in five colours. Green is passed, red the gate that blocked,
-amber not armed for another reason, and grey not evaluated at this candle. Cyan is
-a landing-strip override, or a gate whose refusal an override replaced.
+Code: `src/trading/gate_vocabulary.py, in gate_light_row`; `src/trading/gate_vocabulary.py, in SCRUM_BANK`
 
-`src/trading/gate_vocabulary.py, in LIGHT_COLORS`
+Six states paint in five colours.
 
-```python
-LIGHT_COLORS: dict[str, str] = {
-    "override": "#22d3ee",
-    "overridden": "#22d3ee",
-    "not_evaluated": "#333340",
-    "blocked": "#ff3366",
-    "passed": "#00cc55",
-    "not_the_blocker": "#c8901e",
-}
-```
+Code: `src/trading/gate_vocabulary.py, in LIGHT_COLORS`
 
-The blocker text and the light banks share the one cell. The Qt table writes the
-text once, into the lights cell's own label, and leaves the table item under that
-cell blank. A row whose gate log holds no entry has no lights cell, and there the
-table item carries the `no record` text itself.
+| State | Colour | Code |
+|---|---|---|
+| Passed | Green. | `src/trading/gate_vocabulary.py, in LIGHT_COLORS` |
+| Blocked | Red: the gate that blocked. | `src/trading/gate_vocabulary.py, in LIGHT_COLORS` |
+| Not the blocker | Amber: not armed, for another reason. | `src/trading/gate_vocabulary.py, in LIGHT_COLORS` |
+| Not evaluated | Grey: not checked at this candle. | `src/trading/gate_vocabulary.py, in LIGHT_COLORS` |
+| Override | Cyan: a landing-strip override. | `src/trading/gate_vocabulary.py, in LIGHT_COLORS` |
+| Overridden | Cyan: a gate whose refusal an override replaced. | `src/trading/gate_vocabulary.py, in LIGHT_COLORS` |
 
-The Simulator's gate cell and this table read the same labels and the same
-blocker prefixes. A gate added on one cannot be missing from the other, so the
-Simulator compares the same gates this table shows.
+In both builds the Gates cell draws the lights on the left and its text on the right. The lights sit in a space every row keeps open, so the text lines up down the column.
+
+Code: `src/gui/history_qt_table.py, in HistoryQtTable._draw_gates`; `src/gui/web/history_panel.js, in GateZones`
+
+A row whose gate log holds no entry keeps that space empty, and its text reads "no record".
+
+Code: `src/gui/history_qt_table.py, in GateLightsCell`; `src/exchange/history_helpers.py, in gate_cell_text`
+
+The Simulator's gate cell and this table read the same labels and the same blocker words. A gate added on one cannot be missing from the other. So the Simulator compares the same gates this table shows.
+
+Code: `src/trading/gate_vocabulary.py, in gate_light_row`
 
 ### When the logs are read
 
-The tab reads the gate log and the voting log once each time rows land. The read
-waits until the first page draws, then runs in steps of about 8 ms on the window
-thread. Drawing a page and pressing Prev or Next read the indexes already in hand
-and touch no file.
+The tab reads the gate log and the voting log once each time rows land. The read waits until the first page draws. Then it runs in steps of about 8 milliseconds on the window's own thread.
 
-`src/gui/history_tab.py, in HistoryTab._start_join_index_build`
+Code: `src/gui/history_tab.py, in HistoryTab._start_join_index_build`; `src/gui/history_tab.py, in read_join_indexes`; `src/gui/history_tab.py, in JOIN_STEP_S`
 
-```python
-def _start_join_index_build(self) -> None:
-    """Run ``join_steps`` over ``_all_trades``; ``_on_join_indexes_ready``
-    takes the newest build's answer.
+Drawing a page, and pressing Prev or Next, use the entries already in hand and read no file.
 
-    ``_render_page`` then reads the held indexes, so no page draw and no
-    pager press touches disk.
-    """
-```
+Code: `src/gui/history_tab.py, in HistoryTab._start_join_index_build`
 
-The read keeps only the minutes a cell can ask for. A lookup reads a trade's
-own minute and the two beside it, so an entry in any other minute can never
-reach a cell and is not held.
+The read keeps only the minutes a cell can ask for. A lookup reads a trade's own minute and the two beside it. So an entry in any other minute can never reach a cell, and is not kept.
 
-`src/gui/history_tab.py, in join_bucket_keys`
-
-```python
-def join_bucket_keys(rows: list, bot_manager) -> set:
-    """The ``(bot_id, minute)`` keys the gate and voting lookups can reach.
-
-    ``lookup_gate_entry`` reads a row's own minute and the two beside it, so an
-    index holding only these keys answers every lookup identically.
-    """
-```
+Code: `src/gui/history_tab.py, in join_bucket_keys`
 
 ## The renderer
 
-Two table classes answer the History table. The React table draws the rows inside
-the Chromium that PySide6 ships, and the Qt table draws them with a Qt table
-widget. A build stamped for Qt gets the Qt table, and every other build gets the
-React table (`src/gui/history_table_variant.py, in history_table_class`).
+Two table classes draw the History table. The React table draws the rows on a web page, inside the web view the program carries. The Qt table draws them with a Qt table widget.
 
-The Qt table takes no theme, because its chrome comes from the application
-stylesheet. The React table builds its page in a theme. The tab hands a theme to
-neither.
+Code: `src/gui/react_history_panel.py, in HistoryWebTable`; `src/gui/history_qt_table.py, in HistoryQtTable`
 
-`src/gui/history_qt_table.py, in HistoryQtTable.__init__`
+A build made for Qt gets the Qt table, and every other build gets the React table.
 
-```python
-        def __init__(self, parent=None) -> None:
-            super().__init__(parent)
-            self.setAccessibleName("Qt History Table")
-            self._last_model: dict = {}
-```
+Code: `src/gui/history_table_variant.py, in history_table_class`
+
+The Qt table takes no theme, because its look comes from the program's style sheet. The React table builds its page in a theme. The tab hands a theme to neither.
+
+Code: `src/gui/history_qt_table.py, in HistoryQtTable.__init__`; `src/gui/react_history_panel.py, in HistoryWebTable`
 
 ## The rows the Charts tab reads
 
-Each time rows land, the tab sends them on one signal, with no conversion. The
-Charts tab connects to it and redraws the trade marks of the market it shows
-(`src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._draw_history`).
+Each time rows land, the tab sends them on one signal, unchanged. The Charts tab listens for it, and redraws the trade marks of the market it shows.
 
-`src/gui/history_tab.py, in HistoryTab.history_refreshed`
+Code: `src/gui/history_tab.py, in HistoryTab._land_rows`; `src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._draw_history`
 
-```python
-history_refreshed = Signal(object)
-```
+When History has never fetched, the Charts tab asks it to Refresh once.
+
+Code: `src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._draw_history`
 
 ## Paper History
 
-The manual's part list names a Paper History Tab beside this one. No module
-builds it. The Paper tab keeps its own log, and no screen reads it as history.
-See [paper-trader.md](paper-trader.md).
+The manual's part list names a Paper History Tab beside this one. No module builds it. The Paper tab keeps its own log, and no screen reads that log as history. [The Paper Trader page](paper-trader.md) describes that log.
+
+Code: `src/paper/paper_paths.py, in paper_trader_log_path`; `src/gui/history_tab.py, in HistoryTab`
+
+In development.
 
 ## Bridge
 
-Three methods serve this screen.
+The Electron desktop shell asks the program for this screen through three named calls.
 
-| Bridge method | Serves |
-| ------------- | ------ |
-| `history.view_model` | The whole screen, assembled from the read contract |
-| `history_tab.chrome` | The surrounding controls |
-| `react_history_panel.state` | The table |
+Code: `src/core/desktop_bridge.py, in build_registry`
 
-Three renderer files draw it: `history_tab.js` for the chrome, then
-`history_panel.js` and its stylesheet for the table.
+| Call | What it serves | Code |
+|---|---|---|
+| history.view_model | The whole screen, built from the read contract. | `src/exchange/history_surface.py, in METHOD` |
+| history_tab.chrome | The controls around the table. | `src/gui/main_tabs/history_tab_surface.py, in METHOD` |
+| react_history_panel.state | The table. | `src/gui/main_tabs/react_history_panel_surface.py, in METHOD` |
+
+The React tab's page carries two scripts and two style sheets. One pair draws the controls around the table, and the other pair draws the table.
+
+Code: `src/gui/react_history_tab.py, in TAB_SCRIPT_ASSETS`; `src/gui/react_history_tab.py, in TAB_STYLE_ASSETS`
 
 ## The trade historian's own fetch
 
-Refresh is not the only thing that asks the venue for fills. A launch also
-runs the trade historian, once for every market in the fleet, and the
-historian calls the venue directly rather than through the connector's
-paced read path.
+Refresh is not the only thing that asks the venue for fills. A launch also runs the trade historian, once for every market the fleet's bots register. The historian calls the venue directly, not through the connector's paced queue.
 
-`src/core/trade_historian.py, in TradeHistorian._fetch_sync`
+Code: `src/core/trade_historian.py, in TradeHistorian._fetch_sync`; `src/exchange/ccxt_connector.py, in CCXTConnector._scan_trade_history`
 
-```python
-trades = self._exchange.fetch_my_trades(symbol, limit=limit) or []
-```
+The fills it reads go into the stored trade record, as a read that claims no span as whole. Its Console line names the orders and the fills as two figures where they differ.
 
-The fills the historian reads go into the stored trade record, as a read that claims no span in full. Its Console line names the orders and the fills as two figures where they differ (`src/exchange/ccxt_connector.py, in CCXTConnector._store_history_scan`).
+Code: `src/exchange/ccxt_connector.py, in CCXTConnector._store_history_scan`; `src/core/trade_historian.py, in HistoryAnalysis.fetched_text`
 
 ### The published limit
 
-Coinbase publishes the limit for the private fills endpoint as ten requests
-per second per profile, with bursts up to twenty. One fetch every hundred
-milliseconds sits on that published figure, and the platform derives the
-interval from it rather than picking a number.
+Coinbase publishes a limit for its private fills endpoint: ten requests a second for each profile, with bursts up to twenty. One fetch every tenth of a second sits on that figure. The platform works the gap out from the figure, rather than picking a number.
 
-`src/core/trade_historian.py, in HISTORY_FETCH_INTERVAL_S`
+Code: `src/core/trade_historian.py, in PUBLISHED_FILLS_RPS`; `src/core/trade_historian.py, in HISTORY_FETCH_INTERVAL_S`
 
-```python
-PUBLISHED_FILLS_RPS = 10.0
-HISTORY_FETCH_INTERVAL_S = 1.0 / PUBLISHED_FILLS_RPS
-```
+One gate spaces the fetches for the whole program, so every market's fetch queues behind the last one. A second connector's threads wait their turn in the same queue. So the rate stays at the published figure, however many connectors a launch builds.
 
-The gate is one object for the whole program, so every market's fetch
-queues behind the last one. A second connector's threads wait their turn
-in the same queue, which keeps the request rate at the published figure
-however many connectors a launch builds.
-
-`src/core/trade_historian.py, in _FETCH_GATE`
-
-```python
-_FETCH_GATE = _HistoryFetchGate(HISTORY_FETCH_INTERVAL_S)
-```
+Code: `src/core/trade_historian.py, in _FETCH_GATE`; `src/core/trade_historian.py, in _HistoryFetchGate`
 
 ### A refused fetch
 
-A venue can refuse for reasons the platform does not control, so a refusal
-is tried again. The historian uses the retry the exchange paths already
-share: three attempts, doubling the wait each time, and only for the error
-classes that name a transient condition.
+A venue can refuse for reasons the platform does not control, so a refused fetch is tried again. The historian uses the retry the exchange paths already share. It makes three tries, the wait doubling each time, and only for errors that name a passing condition.
 
-`src/core/trade_historian.py, in HISTORY_FETCH_ATTEMPTS`
+Code: `src/core/trade_historian.py, in HISTORY_FETCH_ATTEMPTS`; `src/core/retry.py, in retry_sync`
 
-```python
-HISTORY_FETCH_ATTEMPTS = 3
-HISTORY_RETRY_BASE_DELAY_S = 1.0
-```
+A refusal is the venue answering normally, so it records nothing about the connection. Nothing on this path writes the lost-connection state that turns a venue's row red in Settings. That state keeps its one writer, the credential check.
 
-A refusal is the venue answering normally, so it records nothing about the
-connection. Nothing on this path writes the lost-connection state that
-turns a venue's row red in Settings, and that state keeps its one writer in
-the credential validator.
+Code: `src/exchange/credential_state.py, in record_connection_lost`
 
-`src/exchange/credential_state.py, in record_connection_lost`
+Once every try is spent, the market gets no history. The line above the table then says so, with the count. It reads, for example, "Trade history missing for 2 of 9 markets — the venue refused the fetch."
 
-```python
-def record_connection_lost(
-    exchange_id: Any, when: Any = None, path: Any = None
-) -> bool:
-```
+Code: `src/core/trade_historian.py, in MISSING_HISTORY_FORMAT`; `src/gui/history_tab.py, in HistoryTab.missing_history_status`
 
-Once every attempt is spent the market gets no history, and the line above
-the table says so with the count.
+The Qt tab adds that line to the summary line. So while a fetch stands refused, the summary reads longer on the Qt tab than on the React tab.
 
-`src/core/trade_historian.py, in MISSING_HISTORY_FORMAT`
-
-```python
-MISSING_HISTORY_FORMAT = (
-    "Trade history missing for {refused} of {scanned} markets — "
-    "the venue refused the fetch."
-)
-```
-
-The Qt tab adds that line to the summary it gets back, so while a fetch stands
-refused the summary reads longer on the Qt tab than on the React panel.
-
-`src/gui/history_tab.py, in HistoryTab._paint_chrome`
-
-```python
-missing = self.missing_history_status()
-self._set_status(f"{summary}  {missing}" if missing else summary)
-```
+Code: `src/gui/history_tab.py, in HistoryTab._paint_chrome`; `src/gui/react_history_tab.py, in HistoryReactTab._paint_chrome`
 
 Back to [the subsystem index](README.md).
