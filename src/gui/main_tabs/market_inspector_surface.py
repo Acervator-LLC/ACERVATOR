@@ -4468,8 +4468,8 @@ class MarketInspectorScreenModel:
     ``start_fetch`` refuses in the places the shipped screen refuses and
     hands the fetch to the scheduler otherwise. ``fetch_and_analyze``
     writes the fetch report, feeds the analyzer and redraws.
-    ``render_signals`` fills the pair row store from the analyzer's most
-    recent scan. Every step is appended to ``calls`` in the order the shipped
+    ``render_signals`` fills the pair rows from the analyzer's most recent
+    scan. Every step is appended to ``calls`` in the order the shipped
     screen makes it.
     """
 
@@ -4521,7 +4521,7 @@ class MarketInspectorScreenModel:
         self.build_ui()
 
     def build_ui(self) -> None:
-        """Build the filter row, the status line and an empty pair row store."""
+        """Build the filter row, the status line and empty pair rows."""
         self.refresh_enabled = True
         self.status_label_text = STATUS_INITIAL_TEXT
         self.pair_rows = []
@@ -5211,7 +5211,7 @@ class MarketInspectorScreenModel:
         return status_text(self.last_meta)
 
     def render_signals(self) -> None:
-        """Rewrite the status line and the pair row store from the last scan."""
+        """Rewrite the status line and the pair rows from the last scan."""
         try:
             inspector = self.inspector()
         except Exception:
