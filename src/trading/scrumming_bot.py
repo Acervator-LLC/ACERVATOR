@@ -4613,6 +4613,8 @@ class ScrummingBot(
             htf_blocks_fold=bool(_htf_blocks_fold),
             scrumming_interval_pct=_distance.interval_pct,
             trading_fee_pct=_distance.fee_pct,
+            adx=_extract_signal_detail(summary, "adx", "adx", 0.0),
+            efficiency_ratio=_extract_signal_detail(summary, "kaufman_er", "er", 0.0),
             z_score=_extract_signal_detail(summary, "zscore", "z", 0.0),
             eff_confidence=float(eff_confidence),
             ta_conf_floor=float(_fold_floor),

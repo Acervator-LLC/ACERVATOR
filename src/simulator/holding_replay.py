@@ -10,11 +10,17 @@ import sys
 from collections import Counter
 from dataclasses import dataclass, field, fields, replace
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
 
 from ..core.log_paths import resolve_log_root
 from ..trading.gate_chain import (
+    ADXTrendSuppressionGate,
+    BandPaceGate,
+    EfficiencyRatioRegimeGate,
+    Gate,
+    GateChain,
     GateContext,
     IntervalGate,
     build_scrumming_fold_chain,
@@ -61,6 +67,7 @@ STOOD_DOWN = "stood down"
 FOLLOWING = "following the record"
 #: The holding re-zeroed at each fill the replay makes.
 OWN_FILLS = "its own fills"
+MODES = (STOOD_DOWN, FOLLOWING, OWN_FILLS)
 
 #: The ``trade.log`` actions of a sale and a buy the chains fired.
 AUTOMATIC_ACTIONS: dict[str, str] = {
@@ -111,6 +118,12 @@ INTERVAL_TEXT = re.compile(
 
 #: ``logged_fleet`` reads the opposing distance off ``HysteresisGate`` texts.
 OPPOSING_TEXT = re.compile(r"pivot \$[0-9.]+ [+-] ([0-9.]+)%\)")
+
+#: The gate classes both chains hold that read the market regime, not its direction.
+REGIME_GATES = (ADXTrendSuppressionGate, EfficiencyRatioRegimeGate)
+
+#: The suffix ``unreleased`` adds to a gate's name, a name no release rule passes.
+UNRELEASED = " outside the zone release"
 
 
 @dataclass
@@ -202,7 +215,7 @@ class RecordedTrade:
 
 @dataclass(frozen=True)
 class Change:
-    """One setting a replay moves: BB Tolerance as a percent or band share, the weights, boost or deadband."""
+    """One setting a replay moves: BB Tolerance as a percent or band share, weights, boost, deadband or chains."""
 
     name: str
     tolerance_pct: Optional[float] = None
@@ -210,6 +223,20 @@ class Change:
     weights: Optional[dict] = None
     proximity_boost_pct: Optional[float] = None
     deadband: Optional[float] = None
+    build_chains: Optional[Callable[[], dict]] = None
+    moved_gates: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def moves_context(self) -> bool:
+        """True while a setting this change moves reaches each read's ``GateContext``."""
+        settings = (
+            self.tolerance_pct,
+            self.band_share,
+            self.weights,
+            self.proximity_boost_pct,
+            self.deadband,
+        )
+        return any(one is not None for one in settings)
 
 
 BASELINE = Change("Baseline")
@@ -222,6 +249,84 @@ CHANGES = (
     Change("All twelve weights at 0", weights=dict.fromkeys(DEFAULT_WEIGHTS, 0.0)),
     Change("BB Proximity boost 100%", proximity_boost_pct=100.0),
     Change("Vote deadband 0.20", deadband=0.20),
+)
+
+
+def shipped_chains() -> dict:
+    """The two chains ``ScrummingBot.tick`` builds, by side."""
+    return {SCRUM: build_scrumming_scrum_chain(), FOLD: build_scrumming_fold_chain()}
+
+
+def fold_regime_chains(regime: Sequence[Gate]) -> dict:
+    """``shipped_chains`` with the fold chain's ``REGIME_GATES`` replaced by ``regime``."""
+    fold = [
+        one
+        for one in build_scrumming_fold_chain().gates
+        if not isinstance(one, REGIME_GATES)
+    ]
+    return {
+        SCRUM: build_scrumming_scrum_chain(),
+        FOLD: GateChain(fold + list(regime), "fold"),
+    }
+
+
+def unreleased(gate: Gate) -> Gate:
+    """``gate`` renamed with ``UNRELEASED``, so neither release rule passes it."""
+    gate.name = gate.name + UNRELEASED
+    return gate
+
+
+def without_fold_regime() -> dict:
+    """``fold_regime_chains`` with no regime gate on the fold side."""
+    return fold_regime_chains(())
+
+
+def fold_regime_unreleased() -> dict:
+    """``fold_regime_chains`` holding both fold regime gates ``unreleased``."""
+    return fold_regime_chains(
+        (
+            unreleased(ADXTrendSuppressionGate(side="fold")),
+            unreleased(EfficiencyRatioRegimeGate(side="fold")),
+        )
+    )
+
+
+def reversed_chains() -> dict:
+    """``shipped_chains`` with each chain's gates in reverse order."""
+    return {
+        SCRUM: GateChain(list(reversed(build_scrumming_scrum_chain().gates)), "scrum"),
+        FOLD: GateChain(list(reversed(build_scrumming_fold_chain().gates)), "fold"),
+    }
+
+
+def scrum_band_pace() -> dict:
+    """``shipped_chains`` with a ``BandPaceGate`` on the scrum side."""
+    scrum = list(build_scrumming_scrum_chain().gates) + [BandPaceGate("scrum")]
+    return {SCRUM: GateChain(scrum, "scrum"), FOLD: build_scrumming_fold_chain()}
+
+
+FOLD_REGIME = tuple((FOLD, one.name) for one in REGIME_GATES)
+TWIN_CHANGES = (
+    Change(
+        "Without the fold regime gates",
+        build_chains=without_fold_regime,
+        moved_gates=FOLD_REGIME,
+    ),
+    Change(
+        "The shipped gates in reverse order, the null change",
+        build_chains=reversed_chains,
+    ),
+    Change(
+        "The fold regime gates outside the zone release",
+        build_chains=fold_regime_unreleased,
+        moved_gates=FOLD_REGIME
+        + tuple((side, name + UNRELEASED) for side, name in FOLD_REGIME),
+    ),
+    Change(
+        "Band pace on the scrum side",
+        build_chains=scrum_band_pace,
+        moved_gates=((SCRUM, BandPaceGate.name_for("scrum")),),
+    ),
 )
 
 
@@ -294,6 +399,10 @@ class BotReplay:
     alone: Counter = field(default_factory=Counter)
     refused: Counter = field(default_factory=Counter)
     alone_reads: dict = field(default_factory=dict)
+    end_units: float = 0.0
+    end_price: float = 0.0
+    cash_usd: float = 0.0
+    other_holds_changed: int = 0
 
     def fired(self, side: str) -> int:
         """How many reads fired ``side``."""
@@ -374,6 +483,17 @@ def read_context(
         candle_open=float(window[-1].open),
         **opposing,
     )
+
+
+def shared_context(
+    shared: Optional[dict], key: tuple, build: Callable[[], GateContext]
+) -> GateContext:
+    """``build()``, kept in ``shared`` under ``key`` for the next change that reads the same context."""
+    if shared is None:
+        return build()
+    if key not in shared:
+        shared[key] = build()
+    return shared[key]
 
 
 def tape_reads(
@@ -469,6 +589,7 @@ def replay_bot(
     change: Change = BASELINE,
     mode: str = OWN_FILLS,
     keep_holds: bool = True,
+    shared: Optional[dict] = None,
 ) -> BotReplay:
     """``bot`` over ``reads`` under ``change`` in ``mode``, its holding opened by ``opening_holding`` at the first read."""
     result = BotReplay(bot.bot_id, bot.symbol, change.name, mode)
@@ -484,7 +605,7 @@ def replay_bot(
         holding.target_usd, float(bot.scrumming_interval_pct)
     )
     figures = (distance_settings(bot).rezero_pct(), result.interval_usd, keep_holds)
-    chains = {SCRUM: build_scrumming_scrum_chain(), FOLD: build_scrumming_fold_chain()}
+    chains = (change.build_chains or shipped_chains)()
     record = [one for one in record if one.ts_ms >= first_ms]
     cursor = 0
     for read in reads:
@@ -494,13 +615,14 @@ def replay_bot(
             cursor = follow_record(holding, record, stamp, cursor)
         summary = changed_summary(read.summary, change)
         held_bot = changed_bot(bot, change, summary)
+        units_before = holding.units
         if mode == STOOD_DOWN:
             verdict, holds = stood_down_read(
-                held_bot, holding, window, read, summary, chains
+                held_bot, holding, window, read, summary, chains, shared
             )
         else:
             verdict, holds = holding_read(
-                held_bot, holding, window, read, summary, chains, figures, mode
+                held_bot, holding, window, read, summary, chains, figures, mode, shared
             )
         result.stamps.append(stamp)
         result.verdicts.append(verdict)
@@ -510,9 +632,12 @@ def replay_bot(
         if mode == OWN_FILLS and verdict:
             side = SCRUM if verdict & FIRED_BITS[SCRUM] else FOLD
             price = float(window[-1].close)
+            result.cash_usd += (units_before - holding.units) * price
             result.fills.append(
                 ReplayFill(stamp, side, price, band_distance(summary, side, price))
             )
+    result.end_units = holding.units
+    result.end_price = float(candles[reads[-1].index].close)
     return result
 
 
@@ -523,6 +648,7 @@ def stood_down_read(
     read: TapeRead,
     summary: Any,
     chains: dict,
+    shared: Optional[dict] = None,
 ) -> tuple[int, dict]:
     """Each chain at ``STOOD_DOWN_DELTA_USD``, past the interval and the opposing distance."""
     price = float(window[-1].close)
@@ -533,8 +659,13 @@ def stood_down_read(
             units=(holding.target_usd + STOOD_DOWN_DELTA_USD[side]) / price,
             target_usd=holding.target_usd,
         )
+        built = shared_context(
+            shared,
+            (read.index, side, STOOD_DOWN),
+            partial(read_context, bot, at_delta, window, read, summary, {}),
+        )
         context = replace(
-            read_context(bot, at_delta, window, read, summary, {}),
+            built,
             below_interval=False,
             hyst_ok_scrum_side=True,
             hyst_ok_fold_side=True,
@@ -555,6 +686,7 @@ def holding_read(
     chains: dict,
     figures: tuple[float, float, bool],
     mode: str,
+    shared: Optional[dict] = None,
 ) -> tuple[int, dict]:
     """The Target Delta's own chain at ``holding``; below the interval neither side fires, and ``OWN_FILLS`` re-zeroes on a fire."""
     distance_pct, interval_usd, keep_holds = figures
@@ -565,13 +697,11 @@ def holding_read(
     below = delta_below_interval(delta, interval_usd)
     if not side or (below and not keep_holds):
         return 0, {}
-    context = read_context(
-        bot,
-        holding,
-        window,
-        read,
-        summary,
-        holding.opposing_fields(price, distance_pct),
+    opposing = holding.opposing_fields(price, distance_pct)
+    context = shared_context(
+        shared,
+        (read.index, side, holding.units, *opposing.values()),
+        partial(read_context, bot, holding, window, read, summary, opposing),
     )
     outcome = chains[side].evaluate(context)
     names = tuple(name for name, _message in outcome.blocked)
@@ -592,6 +722,24 @@ def note_alone(result: BotReplay, holds: dict, ts_ms: int) -> None:
         if len(names) == 1:
             result.alone[(names[0], side)] += 1
             result.alone_reads.setdefault(f"{names[0]}|{side}", []).append(ts_ms)
+
+
+def other_holds_changed(
+    one: BotReplay, base: BotReplay, moved: Sequence[tuple[str, str]]
+) -> int:
+    """The reads where a hold outside ``moved``, each ``(side, name)``, differs between ``one`` and ``base``."""
+
+    def kept(holds: dict) -> dict:
+        return {
+            side: frozenset(name for name in names if (side, name) not in moved)
+            for side, names in holds.items()
+        }
+
+    return sum(
+        1
+        for mine, theirs in zip(one.holds, base.holds, strict=False)
+        if kept(mine) != kept(theirs)
+    )
 
 
 def checks_for(
@@ -881,6 +1029,12 @@ def variant_summary(
         refused.update(one.refused)
     out["alone"] = {f"{name}|{side}": count for (name, side), count in alone.items()}
     out["refused"] = {f"{name}|{side}": n for (name, side), n in refused.items()}
+    out["other_holds_changed"] = sum(one.other_holds_changed for one in replays)
+    out["end_value_usd"] = sum(one.end_units * one.end_price for one in replays)
+    out["cash_usd"] = sum(one.cash_usd for one in replays)
+    paired = [(one, by_id[one.bot_id]) for one in replays if one.bot_id in by_id]
+    out["bots_fewer_units"] = sum(1 for one, base in paired if one.end_units < base.end_units)
+    out["bots_more_units"] = sum(1 for one, base in paired if one.end_units > base.end_units)
     return out
 
 
@@ -924,14 +1078,53 @@ def window_trades(
     }
 
 
-def variants_for(stood_down: bool, changes: bool) -> list[tuple[Change, str]]:
-    """The ``(change, mode)`` pairs ``main`` runs: ``FOLLOWING`` and ``OWN_FILLS`` always, ``STOOD_DOWN`` and ``CHANGES`` when asked."""
+def variants_for(
+    stood_down: bool, changes: bool, twins: bool = False
+) -> list[tuple[Change, str]]:
+    """The ``(change, mode)`` pairs ``main`` runs: ``FOLLOWING``, ``OWN_FILLS``, then ``STOOD_DOWN``, ``CHANGES``, ``TWIN_CHANGES`` when asked."""
     found = [(BASELINE, FOLLOWING), (BASELINE, OWN_FILLS)]
-    if stood_down:
+    if stood_down or twins:
         found.insert(0, (BASELINE, STOOD_DOWN))
     if changes:
         found += [(one, OWN_FILLS) for one in (NULL_CHANGE, *CHANGES)]
+    if twins:
+        found += [(one, mode) for one in TWIN_CHANGES for mode in MODES]
     return found
+
+
+def bot_variants(
+    bot: SimBot,
+    tape: tuple[Sequence[Candle], Sequence[TapeRead]],
+    trades: Sequence[RecordedTrade],
+    variants: Sequence[tuple[Change, str]],
+) -> list[BotReplay]:
+    """``bot``'s replay under each of ``variants``, chain-only changes sharing contexts, each beside its mode's ``BASELINE``."""
+    candles, reads = tape
+    record = bot_trades(bot, trades)
+    shared: dict = {}
+    done: dict[tuple[str, str], BotReplay] = {}
+    for change, mode in variants:
+        keep = change is BASELINE or change.build_chains is not None
+        replay = replay_bot(
+            bot,
+            candles,
+            reads,
+            record,
+            change,
+            mode,
+            keep,
+            None if change.moves_context else shared,
+        )
+        replay.checks = checks_for(replay, bot, trades, candles, reads)
+        base = done.get((BASELINE.name, mode))
+        if base is not None and change.build_chains is not None:
+            replay.other_holds_changed = other_holds_changed(
+                replay, base, change.moved_gates
+            )
+        done[(change.name, mode)] = replay
+    for replay in done.values():
+        replay.holds = []
+    return list(done.values())
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -944,6 +1137,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--candles", type=Path, default=None, help="later 5m rows")
     parser.add_argument("--stood-down", action="store_true")
     parser.add_argument("--changes", action="store_true")
+    parser.add_argument("--twins", action="store_true", help="the gate twins' changes")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
     log_root = args.logs if args.logs is not None else resolve_log_root()
@@ -951,29 +1145,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     bots = logged_fleet(GateLogSource(log_root), start_ms)
     trades = recorded_trades(log_root)
     tablets = TabletSource(args.tablets)
-    variants = variants_for(args.stood_down, args.changes)
+    variants = variants_for(args.stood_down, args.changes, args.twins)
     runs: dict[str, list[BotReplay]] = {f"{c.name}, {m}": [] for c, m in variants}
     for bot in bots:
         rows = tape_rows(tablets, bot, args.candles)
         candles = candles_from_raw(rows)
         reads = tape_reads(bot, candles, rows, start_ms, end_ms, DEFAULT_WEIGHTS)
-        record = bot_trades(bot, trades)
-        for change, mode in variants:
-            replay = replay_bot(
-                bot, candles, reads, record, change, mode, change is BASELINE
-            )
-            replay.checks = checks_for(replay, bot, trades, candles, reads)
-            replay.holds = []
-            runs[f"{change.name}, {mode}"].append(replay)
+        for replay in bot_variants(bot, (candles, reads), trades, variants):
+            runs[f"{replay.change}, {replay.mode}"].append(replay)
         print(f"{bot.bot_id}: {len(reads)} reads", file=sys.stderr, flush=True)
-    base = runs[f"{BASELINE.name}, {OWN_FILLS}"]
     report = {
         "start": args.start,
         "end": args.end,
         "bots": len(bots),
         "window_trades": window_trades(trades, bots, start_ms, end_ms),
         "variants": {
-            name: variant_summary(replays, base) for name, replays in runs.items()
+            f"{c.name}, {m}": variant_summary(
+                runs[f"{c.name}, {m}"], runs[f"{BASELINE.name}, {m}"]
+            )
+            for c, m in variants
         },
         "misses": {
             name: misses(replays)

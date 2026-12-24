@@ -544,16 +544,18 @@ class SmartCeilingGate(Gate):
 
 
 class ADXTrendSuppressionGate(Gate):
-    """Blocks SCRUM when ``ctx.adx`` reaches ``adx_threshold``, default 30.0.
+    """Blocks ``side`` when ``ctx.adx`` reaches ``adx_threshold``, default 30.0.
 
     ``ctx.adx <= 0.0`` is the not-populated sentinel and passes;
     ScrummingBot.tick fills the field from the VotingSummary ADX signal detail.
     """
 
     name = "adx_trend_suppression"
-    side = "scrum"
 
-    def __init__(self, adx_threshold: float = 30.0) -> None:
+    def __init__(
+        self, side: Literal["scrum", "fold"], adx_threshold: float = 30.0
+    ) -> None:
+        self.side = side
         self.adx_threshold = adx_threshold
 
     def evaluate(self, ctx: GateContext) -> GateResult:
@@ -571,7 +573,7 @@ class ADXTrendSuppressionGate(Gate):
 
 
 class EfficiencyRatioRegimeGate(Gate):
-    """Blocks SCRUM at either extreme of ``ctx.efficiency_ratio``.
+    """Blocks ``side`` at either extreme of ``ctx.efficiency_ratio``.
 
     Blocks at or above ``upper_threshold`` (0.70) and at or below
     ``lower_threshold`` (0.05); ``ctx.efficiency_ratio <= 0.0`` is the
@@ -579,11 +581,14 @@ class EfficiencyRatioRegimeGate(Gate):
     """
 
     name = "efficiency_ratio_regime"
-    side = "scrum"
 
     def __init__(
-        self, upper_threshold: float = 0.70, lower_threshold: float = 0.05
+        self,
+        side: Literal["scrum", "fold"],
+        upper_threshold: float = 0.70,
+        lower_threshold: float = 0.05,
     ) -> None:
+        self.side = side
         self.upper_threshold = upper_threshold
         self.lower_threshold = lower_threshold
 
@@ -770,6 +775,8 @@ ZONE_RELEASED_GATES: dict[str, tuple[str, ...]] = {
     ),
     "fold": (
         TADirectionGate("fold").name,
+        ADXTrendSuppressionGate.name,
+        EfficiencyRatioRegimeGate.name,
         ZScoreExtremityGate.name,
     ),
 }
@@ -885,6 +892,11 @@ class GateChain:
         """Return the ``name`` of every Gate this chain kept for its side."""
         return [g.name for g in self._gates]
 
+    @property
+    def gates(self) -> tuple[Gate, ...]:
+        """Every Gate this chain kept for its side, in order."""
+        return tuple(self._gates)
+
 
 def build_scrumming_scrum_chain() -> GateChain:
     """Build the chain ScrummingBot.tick holds as ``self._scrum_chain``.
@@ -903,8 +915,8 @@ def build_scrumming_scrum_chain() -> GateChain:
             CircuitBreakerGate(side="scrum"),
             HTFDeferGate(side="scrum"),
             HysteresisGate(side="scrum"),
-            ADXTrendSuppressionGate(),
-            EfficiencyRatioRegimeGate(),
+            ADXTrendSuppressionGate(side="scrum"),
+            EfficiencyRatioRegimeGate(side="scrum"),
             ZScoreExtremityGate(side="scrum"),
             ZoneTimingGate(side="scrum"),
             ContinuingTrendGate(side="scrum"),
@@ -925,6 +937,8 @@ def build_scrumming_fold_chain() -> GateChain:
             CircuitBreakerGate(side="fold"),
             HTFDeferGate(side="fold"),
             HysteresisGate(side="fold"),
+            ADXTrendSuppressionGate(side="fold"),
+            EfficiencyRatioRegimeGate(side="fold"),
             ZScoreExtremityGate(side="fold"),
             ZoneTimingGate(side="fold"),
             BandPaceGate(side="fold"),

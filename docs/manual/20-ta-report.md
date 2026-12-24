@@ -64,7 +64,7 @@ Following the record, these holds stood alone on a read.
 | Zone timing, the vote | 58 | 53 | 62 | 81 |
 | Band proximity | none | 11 | none | 25 |
 
-ADX trend suppression and the Efficiency Ratio regime held no read alone in any pass of either window. The windows hold 170,570 and 164,272 reads. Following the record they refused 7,816 and 3,004 reads in sample, each on a read another gate also refused.
+ADX trend suppression and the Efficiency Ratio regime held no read alone in any pass of either window. The windows hold 170,570 and 164,272 reads. Following the record, on the scrum side, they refused 7,816 and 3,004 reads in sample, each on a read another gate also refused.
 
 ## Out of sample, 3 to 17 December
 
@@ -221,7 +221,7 @@ Envelopes, bandwidth, percent-position, confirmation discipline.
 - **Improved since.** The export's fills moved onto the band month by month (this report: the export's fills by month). The median sale went from 0.147 band widths inside the upper band in April to 0.065 past it in November. The median buy went from 0.237 inside to 0.002 past.
 - **Improved since.** Band pace holds a band touch while the band races, `src/trading/gate_chain.py, in BandPaceGate`. It was added on 30 November. Alone, it held 997 fold reads (this report: what held a trade).
 - **Pushes back.** BB Tolerance is a share of the price, not of the band. A quarter of the band width moves the firing reads 81% closer to the upper band (this report: what to change). It moves them 69% closer to the lower band. The cost is 4 of 214 sale orders and 8 of 283 buy orders.
-- **Pushes back.** Band pace has no scrum twin. It held 3,294 fold reads inside the zone and none on the scrum side (full report: the mirror check).
+- **Pushes back.** Band pace has no scrum twin. It held 3,294 fold reads inside the zone and none on the scrum side (full report: the mirror check). The operator's ruling keeps it so: a scrum at or past the upper band fires at once, however fast the band moves (this report: the gate twins).
 - **Pushes back.** No gate in either chain calls the W-bottom or the M-top detector: `src/trading/gate_chain.py, in build_scrumming_scrum_chain` and `build_scrumming_fold_chain`. The effect is not measured. The reading that would measure it is each detector at the 497 anchored trades of the replay window.
 
 ### L3, Mean Reversion Lead
@@ -234,7 +234,7 @@ Regime-conditional mean reversion, precondition filters, context gates.
 - **Satisfied now.** Zone timing holds a trade inside the zone while the vote reads the price going deeper, `src/trading/gate_chain.py, in ZoneTimingGate`. It was added on 27 November.
 - **Improved since.** The continuing trend gate holds a band touch while the band walks, `src/trading/gate_chain.py, in ContinuingTrendGate`. A walk is two newest closed candles that touch the band, the newer with the larger body. The gate was added on 9 December. A fresh trend leg along the band now waits for a touching candle that loses momentum. Alone, the gate held 24 scrum reads and 159 fold reads (this report: what held a trade).
 - **Pushes back.** Over 67,476 chain reads, every refusal by ADX trend suppression came on a read the band proximity gate also refused (this report: what held a trade). The same holds for every refusal by the Efficiency Ratio regime. That is 9,634 and 8,086 refusals, and none of them decided a trade (full report: the gates that never decided). With the holding, neither gate held a read alone in any pass of either window (this report: the replay with a holding).
-- **Pushes back.** Both regime gates stand in the scrum chain only, `src/trading/gate_chain.py, in build_scrumming_scrum_chain`. Part 6 placed the Efficiency Ratio on the fold side. A fold twin's effect is not measured. The reading is the fold chain replayed from 18 November to 2 December with both gates added, counting the changed decisions.
+- **Pushes back.** Both regime gates now stand in both chains, at the same levels on each side. Part 6 placed the Efficiency Ratio on the fold side. Added to the fold chain, the two changed no decision in either window, because the zone release passes them wherever the band proximity gate lets a read through (this report: the gate twins).
 
 ### L4, Oscillators Lead
 
@@ -324,7 +324,7 @@ The line of least resistance, pyramiding with conviction.
 
 - **The band decides.** L2, L3, L4 and L9 meet one fact: six gates never decided a trade (this report: what held a trade). The vote alone held 16 scrum and 206 fold reads inside the zone. The one lever with a measured effect is BB Tolerance as a share of the band width (this report: what to change).
 - **Built and not reached.** The spring detector (L1) and the W-bottom and M-top detectors (L2) have no caller. No Keltner band position voter (L4) is among the twelve.
-- **Mirrors.** Three readings have no twin on the other side of the market. Volume has two one-sided terms (L1). Band pace stands on the fold side only (L2). ADX and the Efficiency Ratio stand on the scrum side only (L3).
+- **Mirrors.** Two readings have no twin on the other side of the market. Volume has two one-sided terms (L1). Band pace stands on the fold side only, by the operator's ruling (L2). ADX and the Efficiency Ratio now stand on both sides (L3).
 - **Measurement.** The replay now carries each bot's holding (L7). Out of sample no change repeats its gain on both sides (L8). The window is eight months (L5).
 - **The outcome.** The bots hold 1.39 times the units of just holding (this report: holding against just holding). 30 of 39 assets are ahead and 9 are behind.
 

@@ -994,6 +994,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/simulator/holding_replay.py, in replay_bot`). The same module runs a
   window from the command line, with a stood-down pass and the TA report's
   seven changes (`src/simulator/holding_replay.py, in main`).
+  Row 95 is built: ADX trend suppression and the Efficiency Ratio regime stand
+  in both chains at the same levels, and both release rules pass them on a fold
+  as on a scrum (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
+  Band pace stays on the fold side by his ruling. `--twins` replays the chains
+  with and without the fold twins (`src/simulator/holding_replay.py, in TWIN_CHANGES`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list
