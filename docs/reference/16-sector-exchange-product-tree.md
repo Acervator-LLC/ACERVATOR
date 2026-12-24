@@ -884,7 +884,8 @@ VENUE_CLASS_PRODUCT_TYPES   stocks -> EQUITY
 A symbol the market map already answered is kept, so a product a page answers
 never replaces a market the market map answered. `CCXTConnector.get_markets`
 reads the market map and the first page of each product type for the order
-path, and writes nothing to the record.
+path, adds each product the map lacks to the library's own market map so an
+order resolves it, and writes nothing to the record.
 
 The connector's `defaultType` option is pinned to spot and **does not bound the
 listing.** It decides which market a symbol resolves to when an order is

@@ -187,22 +187,15 @@ CITED_UNIT_RULES: dict[tuple[str, str], str] = {
     (CLASS_FOREX, "ibkr"): FRACTIONAL_UNITS,
     (CLASS_INDICES, "ibkr"): WHOLE_UNITS,
     (CLASS_FUTURES_PERPS, "ibkr"): WHOLE_UNITS,
-    # tastytrade holds a row in all six sectors, and the row is a fallback here
-    # in a way no broker before it was: this venue publishes the answer per
-    # market. ``Equity.is-fractional-quantity-eligible`` is "Whether the equity
-    # can be traded in fractional share quantities", and
-    # ``/instruments/quantity-decimal-precisions`` publishes the step itself --
+    # tastytrade holds a row in all six sectors.
+    # ``/instruments/quantity-decimal-precisions`` publishes a crypto step --
     # "The value defines how many decimal places a quantity may use; for example
     # BTC/USD has a precision of 8... A value of 0 means the instrument must
-    # trade in whole numbers." So ``recorded_unit_rule`` reads the venue's own
-    # answer per symbol and this row fires only where the recording holds none.
+    # trade in whole numbers."
     # crypto is fractional at the eight decimals that route publishes, and its
     # own pricing table charges "1% per total purchase to open" with BTC and ETH
-    # at 0.75%. stocks is whole as the fallback, because a share is a whole share
-    # unless the venue's own flag says otherwise and the flag is the exception;
-    # its own pricing table does name "Fractional Shares" as a product line at
-    # $0 to open and $0 to close, and its own stocks page reads "full or
-    # fractional shares, it's your choice". commodities, forex, indices and
+    # at 0.75%. stocks is whole: the Orders page gives a leg quantity as "Whole
+    # number, or decimal for crypto". commodities, forex, indices and
     # futures_perps are whole contracts: the sector's market is one of the 68
     # dated contracts its own Available Futures Products page names, each
     # carrying its own ``contract-size`` and ``notional-multiplier``.

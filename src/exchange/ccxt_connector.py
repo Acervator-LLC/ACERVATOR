@@ -1197,16 +1197,33 @@ def integer_id(client_order_id: str) -> int:
 
 @dataclass(frozen=True)
 class VenueOrderForm:
-    """One venue's client id field, the form its value takes, and its immediate-or-cancel fields."""
+    """One venue's client id field and form, immediate-or-cancel fields, and equity order shapes."""
 
     id_field: str = CLIENT_ORDER_ID_FIELD_DEFAULT
     id_form: Callable[[str], Any] = same_id
     ioc_fields: tuple[tuple[str, Any], ...] = (("timeInForce", "IOC"),)
+    equity_orders: tuple[tuple[str, str, str], ...] = ()
 
+
+#: The create-order field Coinbase's own page names for an equity order's session and display.
+EQUITY_METADATA_FIELD = "equity_order_metadata"
+
+#: The session Coinbase's page names as the default; ``outside_session`` holds equity orders outside it.
+EQUITY_SESSION_NORMAL = "EQUITY_TRADING_SESSION_NORMAL"
+
+#: Each ``OrderType`` value, the ccxt type and the ``displayed_order_config`` Coinbase's create-order page pairs, read 2026-12-24.
+COINBASE_EQUITY_ORDERS: tuple[tuple[str, str, str], ...] = (
+    (OrderType.MARKET.value, "market", "MARKET_GFD"),
+    (OrderType.LIMIT.value, "limit", "LIMIT_GTC"),
+    # The page names no immediate-or-cancel limit for an equity; market_market_ioc names whole shares.
+    (OrderType.IOC_LIMIT.value, "market", "MARKET_GFD"),
+)
 
 #: Each venue's documented order form, keyed on the whole venue id as ``PEM_SECRET_EXCHANGES`` is.
 VENUE_ORDER_FORMS: dict[str, VenueOrderForm] = {
-    "coinbase": VenueOrderForm(id_field="client_order_id"),
+    "coinbase": VenueOrderForm(
+        id_field="client_order_id", equity_orders=COINBASE_EQUITY_ORDERS
+    ),
     "binance": VenueOrderForm(id_field="newClientOrderId"),
     "binanceus": VenueOrderForm(id_field="newClientOrderId"),
     "cryptocom": VenueOrderForm(id_field="client_oid"),
@@ -1224,6 +1241,18 @@ DEFAULT_ORDER_FORM = VenueOrderForm()
 def venue_order_form(exchange_id: str) -> VenueOrderForm:
     """The ``VENUE_ORDER_FORMS`` entry of ``exchange_id``, or ``DEFAULT_ORDER_FORM``."""
     return VENUE_ORDER_FORMS.get(venue_record_key(exchange_id), DEFAULT_ORDER_FORM)
+
+
+def equity_order(exchange_id: str, order_type: OrderType) -> Optional[tuple[str, dict]]:
+    """The ccxt type and ``EQUITY_METADATA_FIELD`` params ``venue_order_form`` names for ``order_type``, else None."""
+    for named, ccxt_type, shown in venue_order_form(exchange_id).equity_orders:
+        if named == order_type.value:
+            metadata = {
+                "equity_trading_session": EQUITY_SESSION_NORMAL,
+                "displayed_order_config": shown,
+            }
+            return ccxt_type, {EQUITY_METADATA_FIELD: metadata}
+    return None
 
 
 def venue_client_id(exchange_id: str, client_order_id: str) -> Any:
@@ -2099,7 +2128,7 @@ def market_session(market: Any, keys: MarketRecordKeys) -> Optional[str]:
         if not keys.stock_sessions or equity_trades_outside_regular(held, keys):
             return None
         return SESSION_US_EQUITY
-    if str(held.get("type") or "").lower() == EQUITY_MARKET_TYPE:
+    if is_equity_market(held):
         return SESSION_US_EQUITY
     raw = held.get("info") or {}
     if not keys.session or not isinstance(raw, dict) or keys.session not in raw:
@@ -2380,6 +2409,11 @@ def is_contract_market(market: Any) -> bool:
     return str(held.get("type") or "").lower() in CONTRACT_MARKET_TYPES
 
 
+def is_equity_market(market: Any) -> bool:
+    """Whether one loaded market record carries the ``EQUITY_MARKET_TYPE`` type."""
+    return str((market or {}).get("type") or "").lower() == EQUITY_MARKET_TYPE
+
+
 def is_listed_market(market: Any) -> bool:
     """Whether the venue still lists one loaded market record, False only where
     its own ``LISTED_MARKET_KEY`` reads False.
@@ -2483,7 +2517,7 @@ def record_class(market: Any, published: Any = None, venue: Any = "") -> str:
         return CLASS_INDICES
     if labels & EQUITY_FUTURES_ASSET_TYPES:
         return CLASS_STOCKS
-    if str((market or {}).get("type") or "").lower() == EQUITY_MARKET_TYPE:
+    if is_equity_market(market):
         return CLASS_STOCKS
     if (market or {}).get(STOCK_MARKET_KEY):
         return CLASS_STOCKS
@@ -2968,6 +3002,7 @@ class CCXTConnector(ExchangeInterface):
         from .base import SharedCall
 
         self._markets_cache: list[AssetInfo] | None = None
+        self._sector_records: dict[str, dict] = {}
         self._spot_positions_cache: tuple[float, dict] | None = None
         self._portfolio_ids: list[str] | None = None
         self._open_orders_call = SharedCall()
@@ -4290,7 +4325,7 @@ class CCXTConnector(ExchangeInterface):
             raise CircuitBreakerOpenError(_breaker.key, _breaker.cooldown_remaining())
         _log = get_api_log()
 
-        self._ex.market(symbol)
+        self._order_market(symbol)
         amount = self._ex.amount_to_precision(symbol, amount)
 
         # Coinbase needs a price on a spot market BUY to compute total cost.
@@ -4427,7 +4462,7 @@ class CCXTConnector(ExchangeInterface):
         _breaker = self._order_breaker(symbol)
         _log = get_api_log()
 
-        _market = self._ex.market(symbol)
+        _market = self._order_market(symbol)
         amount = self._ex.amount_to_precision(symbol, amount)
 
         exec_price = price
@@ -4467,9 +4502,25 @@ class CCXTConnector(ExchangeInterface):
                 self._exchange_id, client_order_id
             )
 
-        # ccxt has no ioc_limit type: send limit with the venue's own ``ioc_fields``.
         _ccxt_type = order_type.value
-        if order_type == OrderType.IOC_LIMIT:
+        _equity = (
+            equity_order(self._exchange_id, order_type)
+            if is_equity_market(_market)
+            else None
+        )
+        if _equity is not None:
+            _ccxt_type, _equity_params = _equity
+            extra_params.update(_equity_params)
+            if _ccxt_type != order_type.value:
+                logger.info(
+                    "%s equity %s takes no %s order; sending %s",
+                    self._exchange_id,
+                    symbol,
+                    order_type.value,
+                    _ccxt_type,
+                )
+        elif order_type == OrderType.IOC_LIMIT:
+            # ccxt has no ioc_limit type: send limit with the venue's own ``ioc_fields``.
             _ccxt_type = "limit"
             extra_params.update(venue_order_form(self._exchange_id).ioc_fields)
 
@@ -5109,6 +5160,25 @@ class CCXTConnector(ExchangeInterface):
             return rows
         return await self.get_all_tickers()
 
+    def _join_sector_records(self) -> None:
+        """Swap ccxt's loaded market table for one also holding each ``_sector_records`` record it lacks."""
+        markets = getattr(self._ex, "markets", None)
+        if not markets:
+            return
+        missing = [
+            record
+            for symbol, record in self._sector_records.items()
+            if symbol not in markets
+        ]
+        if missing:
+            currencies = getattr(self._ex, "currencies", None) or None
+            self._ex.set_markets([*markets.values(), *missing], currencies)
+
+    def _order_market(self, symbol: str) -> Any:
+        """``symbol``'s ccxt market, read after ``_join_sector_records`` so a held equity record resolves."""
+        self._join_sector_records()
+        return self._ex.market(symbol)
+
     def _sector_products(self) -> dict[str, dict]:
         """The first page of each ``VENUE_CLASS_PRODUCT_TYPES`` list this venue
         serves, read through ``fetch_product_page`` with no credential."""
@@ -5149,7 +5219,9 @@ class CCXTConnector(ExchangeInterface):
         self._ensure_connected()
         if self._markets_cache is not None:
             return self._markets_cache
-        records = listed_records(self._ex.markets, self._sector_products())
+        self._sector_records = self._sector_products()
+        self._join_sector_records()
+        records = listed_records(self._ex.markets, self._sector_records)
         markets = market_infos(self._exchange_id, self._ex, records)
         self._markets_cache = markets
         if not markets:
