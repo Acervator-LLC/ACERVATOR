@@ -352,16 +352,16 @@ def _create_indicators(self) -> list:
 | KER | `kaufman_er` | 1.0 | `kaufman_er.py` | 12 |
 | RSI | `rsi` | 0.8 | `rsi.py` | 15 |
 
-**Functional.** The indicator folder holds 23 modules, not 12. Eleven of them cast no vote. Two carry the shared maths and the signal vocabulary. Three are measurements other code reads. Six are structural detectors that feed the bot's own pattern reads rather than the panel. Twelve is the count of voters, and twelve is the right count.
+**Functional.** The indicator folder holds 24 modules, not 12. Twelve of them cast no vote. Three carry the shared maths, the exact tie order and the signal vocabulary. Three are measurements other code reads. Six are structural detectors that feed the bot's own pattern reads rather than the panel. Twelve is the count of voters, and twelve is the right count.
 
 ```
-shared        helpers.py, types.py
+shared        exact_quotes.py, helpers.py, types.py
 measurements  atr.py, bb_proximity.py, heikin_ashi.py
 detectors     fvg.py, landing_strip.py, m_top.py, w_bottom.py,
               spring.py, macd_taper.py
 ```
 
-**Design intention.** One module holds one indicator, and a module that casts no vote lives here too so the voters can read it. The engine imports each indicator class or detector function by name from its own module. Every module reads the shared helpers and types. Beside those, the band proximity and landing strip modules read the Heikin-Ashi measurement, and the spring detector names the band proximity result type. No voter imports another voter.
+**Design intention.** One module holds one indicator, and a module that casts no vote lives here too so the voters can read it. The engine imports each indicator class or detector function by name from its own module. Every module reads the shared helpers and types. ADX, Volume and Supertrend read the exact tie order as well. Beside those, the band proximity and landing strip modules read the Heikin-Ashi measurement, and the spring detector names the band proximity result type. No voter imports another voter.
 
 ## Indicator formulae
 
@@ -373,7 +373,9 @@ Where the code departs from the published formula, the code is the defect. [Depa
 
 ### Shared terms
 
-Every formula below uses these. Four live in `src/trading/indicators/helpers.py`, and each module that smooths by Wilder's rule writes that recursion itself.
+Every formula below uses these. Four live in the shared helpers, the tie order lives in the exact quotes module, and each module that smooths by Wilder's rule writes that recursion itself.
+
+Code: `src/trading/indicators/helpers.py`; `src/trading/indicators/exact_quotes.py, in quote_sign`
 
 ```
 SMA(v, n)     mean of the last n values                          _sma_tail
@@ -386,6 +388,8 @@ TR_t          max(H_t - L_t, |H_t - C_prev|, |L_t - C_prev|)     _true_range
               the first bar's TR is H - L
 Wilder(v, n)  seed = mean of the first n, then                   (per module)
               W_t = (W_prev * (n - 1) + v_t) / n
+order(a, b)   -1, 0 or 1 as one sum of quoted prices is below,   quote_sign
+              equal to or above another, in unrounded decimals
 ```
 
 **Functional.** True Range gives one bar per candle. The first bar is simply high minus low, because the other two ways of measuring it need a previous close and the first bar has none. Each indicator then takes the slice its own formula covers. ATR and Supertrend take the whole series. ADX and Vortex drop the first bar, because directional movement needs a bar before it. The moving average helper answers nothing at all below its seed, rather than zero, so reading it too early fails loudly instead of returning a plausible wrong number.
@@ -404,6 +408,20 @@ return tr
 ```
 
 **Design intention.** One definition per shared term, held in one place, so five indicators cannot quietly drift apart on the same arithmetic. Slingshot is the one deliberate exception. It computes its own true range, and its first bar agrees with this one (`src/trading/indicators/slingshot.py, in SlingshotIndicator._bars`).
+
+**Ties.** Some published formulas compare two moves, or two values worked out from prices. Each such comparison here runs on the decimals the venue quoted, never on their binary floats. Each price reads back as its shortest decimal, which is the quote itself. Those decimals add and subtract without rounding. A tie then reads as the formula states it, on an asset worth four figures and on one worth a few millionths of a dollar.
+
+Code: `src/trading/indicators/exact_quotes.py, in quote_sign`
+
+```python
+with exact_context():
+    gap = sum(map(quoted, plus), Decimal(0)) - sum(map(quoted, minus), Decimal(0))
+return (gap > 0) - (gap < 0)
+```
+
+**Design intention.** One module reads every such tie, so binary rounding gives no tie to either side, on a sale or on a buy. ADX, the Money Flow Index and the close location order their two values through it. Supertrend works its bands out in the same unrounded decimals. RSI and On-Balance Volume compare two closes as the venue sent them, and that comparison is exact already.
+
+Code: `src/trading/indicators/rsi.py, in RSIIndicator.lines`; `src/trading/indicators/volume.py, in VolumeAnalysis._obv`
 
 ### Bollinger Bands
 
@@ -579,6 +597,31 @@ if total_mf <= 0.0:
 return 100.0 * (pos_mf / total_mf)
 ```
 
+A bar's money flow counts as positive when its typical price rose and as negative when it fell. A typical price that did not change counts on neither side, as Quong and Soudack state. The module compares the two typical prices through the quoted sums of each bar's high, low and close, so a tie stays a tie at every price scale.
+
+Code: `src/trading/indicators/volume.py, in VolumeAnalysis._mfi`
+
+```python
+flow = quote_sign(
+    (now.high, now.low, now.close), (before.high, before.low, before.close)
+)
+if flow > 0:
+    pos_mf += mf
+elif flow < 0:
+    neg_mf += mf
+```
+
+The close location reads +1 at the bar's high and -1 at its low. A close on the exact middle of the bar reads 0, neither accumulation nor distribution, and so does a bar with no range. Chaikin Money Flow and the A/D line both read this one value.
+
+Code: `src/trading/indicators/volume.py, in VolumeAnalysis._close_location`
+
+```python
+high, low, close = candle.high, candle.low, candle.close
+if high - low <= 0 or quote_sign((close, close), (high, low)) == 0:
+    return 0.0
+return ((close - low) - (high - close)) / (high - low)
+```
+
 A candle the venue sent with no volume keeps its prices for every price reading, and this module reads only the candles after it (`src/trading/indicators/types.py, in reported_volume_run`). On-Balance Volume and A/D are running totals whose starting level is arbitrary, so they start afresh after that candle. The Money Flow Index, Chaikin Money Flow and the volume ratio need every volume in their windows, so the module abstains until enough candles follow it.
 
 **Design intention.** Volume confirms or contradicts the other eleven. It does not lead them, and its light weight is that intention written down (`src/trading/ta_engine.py, in DEFAULT_WEIGHTS`).
@@ -645,6 +688,21 @@ for v in values[period:]:
 return result
 ```
 
+Wilder gives a move that ties up and down to neither side. When a bar's up move equals its down move, both +DM and -DM read 0 for that bar, at every price scale. Where both moves rise, the order comes from the quoted sum of the bar's high and low against the same sum one bar before. Where only one move rises, its sign alone decides, and that sign is exact.
+
+Code: `src/trading/indicators/adx.py, in ADXIndicator.lines`
+
+```python
+up = h - ph
+down = pl - l
+if up > 0 and down > 0:
+    split = quote_sign((h, l), (ph, pl))
+else:
+    split = (up > 0) - (down > 0)
+dm_plus.append(up if split > 0 and up > 0 else 0.0)
+dm_minus.append(down if split < 0 and down > 0 else 0.0)
+```
+
 **Design intention.** The operator reads ADX for trend strength, and he watches it fall rather than rise, because a falling reading marks a trend running out of road. The engine carries the other half of that: a strong trend holds a scrum or a fold back rather than letting it fire into a move that keeps running. The reading has no direction, so each side holds at the same 30.
 
 Code: `src/trading/gate_chain.py, in ADXTrendSuppressionGate.evaluate`
@@ -667,19 +725,17 @@ bullish while C_t >= Lower_t; turns bullish again when C_t > Upper_t
 
 **Functional.** A band here is sticky. It moves toward the price and refuses to move away from it, unless the price closed past it last bar. What comes out is a line that trails under the price in an uptrend and over it in a downtrend, and the bar where price crosses that line is the flip.
 
-`src/trading/indicators/supertrend.py, in SupertrendIndicator.lines`
+Each band, the average true range under it and every comparison are worked out on the quoted decimals, without rounding. A close equal to a band therefore reads as the published rule states it: an uptrend holds at the lower band, and a downtrend holds at the upper band. The line the chart draws and the distance the vote reads are the nearest float to each exact band.
+
+Code: `src/trading/indicators/supertrend.py, in SupertrendIndicator.lines`
 
 ```python
-final_ub = (
-    raw_ub
-    if raw_ub < prev_ub or candles[i - 1].close > prev_ub
-    else prev_ub
-)
-final_lb = (
-    raw_lb
-    if raw_lb > prev_lb or candles[i - 1].close < prev_lb
-    else prev_lb
-)
+if _below(basic_upper, upper) or _below(upper, prev_close):
+    upper = basic_upper
+if _below(lower, basic_lower) or _below(prev_close, lower):
+    lower = basic_lower
+close = (bars[i].close, Decimal(1))
+bull = not _below(close, lower) if bull else _below(upper, close)
 ```
 
 **Design intention.** Supertrend rests on Average True Range and helps the operator spot a reversal. The flip is the event that does that work, and the line either side of it is context. The bullish test and the bearish test differ on purpose, so a trend has to be broken outright before the line turns.
@@ -841,6 +897,10 @@ One number is read one way here. The vote tests it, the overbought and oversold 
 ## Departures from the published maths
 
 **Functional.** One departure from the published method remains in the twelve, in the turns the Z-Score holds and not in its maths. The page's chart reads every bar it loads. A chart here holds the turns of its candles from its first read of 300 candles on (`src/trading/indicators/zscore.py, in ChartTurns`). After a stop, the first read takes the turns of the candles no read saw, save those the venue no longer serves (`src/trading/candle_feed.py, in StopRead`). Every voter reads the same on an asset worth four figures and on one worth a few millionths of a dollar, because no division and no threshold in the twelve carries an absolute constant against a quantity measured in the asset's own price units. Where a denominator can reach zero, the indicator abstains on that bar rather than adding a constant to it.
+
+Every tie a published formula states reads on the quoted decimals, so binary rounding settles none of them, at any price scale. The tie rules are in [Shared terms](#shared-terms).
+
+Code: `src/trading/indicators/exact_quotes.py, in quote_sign`
 
 Each indicator publishes the numbers it computed, uncut. A display rounds a figure where it draws it. The panel's hover text prints three decimals, and the bot log line prints four (`src/trading/scrumming/snapshots.py, in _panel_line`). Each ATA-SMP sentence prints its own width (`src/trading/ata_spm.py, in READINGS`).
 
