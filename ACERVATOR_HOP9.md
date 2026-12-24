@@ -1306,6 +1306,15 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   on a page take proofreading corrections only, each listed before and after on
   the issue. The other 26 rows take the same shape, one page to a unit
   (`gh issue view 2040`).
+- **#407, the Inspector tab. Rows 20, 23, 24 and 25 are built.** Neither build
+  draws the "Include active markets" switch, and the Opposing Trades zone keeps
+  every pair the scan holds
+  (`src/gui/market_inspector.py, in MarketInspectorTab._render_signals`). The
+  logo command asks for the application's lock before it reads anything
+  (`src/trading/logo_library.py, in held_refusal`). Nothing called the proposal
+  reader or the asset maps' organisation address reader, and both left the
+  code. The other open rows follow the body's Build order
+  (`gh issue view 407`).
 - The rest of the queue: read each body.
 
 ---
