@@ -1112,7 +1112,7 @@ The floor starts at 0.25. It is divided by one plus the skew, which is the posit
 
 Code: `src/trading/ta_engine.py, in three_indicator_floor`
 
-One function gives this floor to every caller: a Live bot's tick, a Paper bot's check, the Simulator's back test, the Validation replay and the Market Inspector scan. Each caller takes the position boost from one function too, so each eases the floor by the same boost on the same votes. Paper, the back test and the replay keep each bot's hunger count by Live's rule. The scan and the replay's stood-down run hold no position, so they read no hunger.
+One function gives this floor to every caller: a Live bot's tick, a Paper bot's check, the Simulator's back test, the Validation replay and the Market Inspector scan. Each caller takes the position boost from one function too, so each eases the floor by the same boost on the same votes. Paper, the back test and the replay count each bot's hunger through the functions Live counts through. [Hunger and satiety](05-novel-concepts.md#hunger-and-satiety) states where their dead zone differs from Live's. The scan and the replay's stood-down run hold no position, so they read no hunger.
 
 Code: `src/trading/vote_floor.py, in confidence_floor`; `src/trading/vote_floor.py, in position_boost`
 

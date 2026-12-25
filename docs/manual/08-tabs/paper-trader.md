@@ -568,6 +568,10 @@ A check builds the same gate reading that a live bot builds, and runs the scrum 
 
 Code: `src/paper/paper_run.py, in tick`; `src/paper/paper_run.py, in paper_tape_context`
 
+The vote clears the floor a live bot's vote clears, eased by the same position boost. While the bot's Hunger box is ticked, its hunger count eases the floor too, as [Hunger and satiety](../05-novel-concepts.md#hunger-and-satiety) states. The run keeps each count in memory.
+
+Code: `src/simulator/back_test.py, in ta_direction`; `src/paper/paper_run.py, in PaperRun`
+
 The check prices the position at the ticker's last trade, as Live's check does. That price sets the last price, the position's value, and the Target Delta against the grown target. The candles drive the band position, every indicator and the trend reading. The Simulator prices a position at the newest candle's close, the only price a Stone Tablet holds.
 
 Code: `src/paper/paper_run.py, in paper_tape_context`; `src/simulator/back_test.py, in tape_context`
