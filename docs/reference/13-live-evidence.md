@@ -227,13 +227,14 @@ overtaking table earlier on this page carries all six.
 
 ## The connectors
 
-Three classes subclass `ExchangeInterface`. The interface declares seventeen
-members, sixteen of them abstract. The seventeenth is the venue trade call, and
-it carries a body that raises until a subclass overrides it.
+Three classes subclass `ExchangeInterface`. The interface declares 27 methods,
+its 3 properties and 1 static method among them, and 16 are abstract. Two of
+the 11 with a body, the venue trade call and the order lookup by client id,
+raise until a subclass overrides them.
 
 ```python
 class ExchangeInterface(ABC):       # src/exchange/base.py
-    async def get_my_trades(...):   # the one non-abstract member, raises NotImplementedError
+    async def get_my_trades(...):   # one of 11 with a body, raises NotImplementedError
 ```
 
 | Implementation | Module | Reaches |
@@ -398,7 +399,7 @@ and no connector method attaches it.
 
 ### The five stand-ins, overtaken
 
-OVERTAKEN, quoted whole:
+OVERTAKEN, quoted; later edits changed its file citations:
 
 > "Each check measures the shape of a call and the code around it, never a
 > venue's answer. Five stand-ins do that work."
@@ -614,7 +615,7 @@ guard needs a real slippage reading, which is the gap between the bot's price
 and the venue's own book. Where that spread comes from is not settled, so the
 guard stays as it is and this page records what it does.
 
-**The guard this section records, the random draw and the sampler that read it, is overtaken.** It is not edited and not removed.
+**The guard this section records, the random draw and the sampler that read it, is overtaken.** The section stands as written, less the one sentence that named the removed sampler.
 
 Now: neither is in `src/core/execution_discipline.py`. Nothing called them, and the next section records the guard that reads the venue's book.
 
