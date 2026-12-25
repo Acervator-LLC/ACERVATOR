@@ -1157,9 +1157,8 @@ class ExecutionEngineMixin:
     async def _buy_exceeds_free_cash(
         self, cost_usd: float, price: float, watch: OrderWatch
     ) -> bool:
-        """True where ``cost_usd`` and its fee do not fit ``_free_cash``, kept on ``watch``; the line
-        ``free_cash_shortfall`` words is written once for each ``_cash_waited`` figure, and on a press.
-        """
+        """True where ``cost_usd`` and its fee do not fit ``_free_cash``; each new ``_cash_waited`` figure logs once and calls ``send_low_balance``."""
+        from ...core.notifications import send_low_balance
         from .sizing import FREE_CASH_UNREAD, free_cash_shortfall
 
         cash = await self._free_cash()
@@ -1193,6 +1192,8 @@ class ExecutionEngineMixin:
                 ),
             )
             self._emit_trade_notification("FOLD", "REFUSED", reason)
+            if cash is not None:
+                send_low_balance(self.config.symbol, reason)
         return True
 
     def _fee_pct_read(self) -> Optional[float]:
@@ -1890,6 +1891,7 @@ class ExecutionEngineMixin:
                 fold_units(buy_usd, denom, FRACTIONAL_UNITS) if denom > 0 else 0.0
             )
             if buy_usd <= 0:
+                from ...core.notifications import send_low_balance
                 from .sizing import FREE_CASH_UNREAD, free_cash_shortfall
 
                 _why = (
@@ -1903,6 +1905,8 @@ class ExecutionEngineMixin:
                     bot_id=self.bot_id,
                     message=f"MANUAL FIRE FOLD REFUSED: {_why}. Cannot rebalance.",
                 )
+                if _cash is not None:
+                    send_low_balance(self.config.symbol, _why)
                 return REBALANCE_UNFUNDED
             if self.held_by_age(_watch, "BUY"):
                 self._refused_rebalance(

@@ -88,6 +88,33 @@ def why_now(what: str) -> str:
     return f"{what} for {cause.feeds}; asked now because {cause.because}"
 
 
+def call_answered(status: int) -> bool:
+    """True for a ``status`` from 200 to 299, a call the venue answered without an error."""
+    return 200 <= int(status) < 300
+
+
+def _call_result(status: int) -> str:
+    """``status`` as a call line's result: its HTTP code, or no answer where it is 0."""
+    return f"HTTP {int(status)}" if status else "no answer"
+
+
+def _call_endpoint(path: str) -> str:
+    """``path`` without its query string, as a call line names it."""
+    return str(path).split("?", 1)[0]
+
+
+def note_failed_call(exchange: str, method: str, path: str, status: int) -> None:
+    """Call ``send_api_error`` for a ``method`` call on ``path`` whose ``status`` fails ``call_answered``."""
+    if call_answered(status):
+        return
+    from ..core.notifications import send_api_error
+
+    send_api_error(
+        exchange,
+        f"{str(method).upper()} {_call_endpoint(path)}: {_call_result(status)}",
+    )
+
+
 def record_venue_call(
     exchange: str,
     method: str,
@@ -95,18 +122,17 @@ def record_venue_call(
     status: int,
     elapsed_ms: float,
 ) -> dict:
-    """One ``get_api_log`` entry for a ``method`` call on ``path`` that answered ``status``, 0 where no answer
-    came; its reason is ``why_now`` of the call, its level error outside 200 to 299."""
-    endpoint = str(path).split("?", 1)[0]
-    answered = 200 <= int(status) < 300
+    """One ``get_api_log`` entry for a ``method`` call on ``path`` answering ``status``, after ``note_failed_call``."""
+    note_failed_call(exchange, method, path, status)
+    endpoint = _call_endpoint(path)
     return get_api_log().record(
         exchange=exchange,
         action=str(method).upper(),
         reason=why_now(f"{str(method).upper()} {endpoint}"),
         endpoint=endpoint,
-        result=f"HTTP {int(status)}" if status else "no answer",
+        result=_call_result(status),
         elapsed_ms=float(elapsed_ms),
-        level="success" if answered else "error",
+        level="success" if call_answered(status) else "error",
     )
 
 

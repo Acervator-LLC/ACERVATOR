@@ -751,7 +751,7 @@ Code: `src/gui/market_inspector.py, in MarketInspectorTab._chime_for`
 | SFX Volume (0 to 100%, 70%) | Sets how loud every clip plays. A move reaches the engine at once, and the engine remakes each clip at that level. Reads `volume`. | `src/core/sound_engine.py, in SoundEngine.update_config` |
 | Test Buy, Test Sell, Test Fire, Test Track, Test Profit, Test Drip | Each hands the engine the page's boxes, then plays its clip. The main box and that clip's own box still apply. | `src/gui/settings_dialog.py, in SettingsDialog._test_sound` |
 
-The click also plays when a bot is built, when Apply changes a running bot, and when a venue connection drops.
+The click also plays when a bot is built, when Apply changes a running bot, when a venue connection drops, on the first failed tick of a run of failed ticks, and on a warning risk alert.
 
 Code: `src/gui/main_window.py, in MainWindow._create_from_config`; `src/gui/main_window.py, in MainWindow._on_live_settings_changed`; `src/core/notifications.py, in NotificationManager._send_sound`
 
@@ -787,7 +787,7 @@ Save hands the page to the message engine at once.
 
 Code: `src/gui/main_window.py, in MainWindow._on_settings_changed`
 
-A message goes only while the main box and that event's box are ticked. A message inside a rate limit is dropped.
+A message goes only while the main box and that event's box are ticked. With Delivery on Immediate, a message inside a rate limit is dropped.
 
 Code: `src/core/sms_engine.py, in SMSEngine.send`
 
@@ -798,9 +798,17 @@ Code: `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`
 | Alert | Wait | Code |
 | --- | --- | --- |
 | A buy fill, or a sell fill | 10 seconds | `src/core/notifications.py, in FILL_COOLDOWN_S` |
+| A bot start, stop or error | 60 seconds | `src/core/notifications.py, in AlertRule` |
+| A hard circuit breaker pause | None | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
 | A connection lost, or restored | 60 seconds | `src/core/notifications.py, in AlertRule` |
 | A P/L threshold | One hour | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
+| A warning risk alert | Five minutes | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
 | A critical risk alert | Ten minutes | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
+| An API error, or a low balance | One hour | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`; `src/core/sms_engine.py, in HOURLY_WINDOW_S` |
+
+So a venue that fails every call takes one of the hour's messages and leaves the rest.
+
+Code: `src/core/sms_engine.py, in HOURLY_WINDOW_S`
 
 | Row | What it does and what it reads | Code |
 | --- | --- | --- |
@@ -818,14 +826,39 @@ Code: `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`
 | Mail Port (1 to 65535, 587) | The outgoing mail port. Reads `smtp_port`. | `src/core/sms_engine.py, in SMSEngine._send_email_gateway` |
 | Buy fills (on) | Sends a message when a buy fills. Reads `notify_buy_fills`. | `src/core/notifications.py, in NotificationManager._on_trade_filled` |
 | Sell fills (on) | Sends a message when a sell fills. Reads `notify_sell_fills`. | `src/core/notifications.py, in NotificationManager._on_trade_filled` |
-| Bot state changes (start/stop/error) (on) | Sends a message when a hard circuit breaker trips and pauses a bot. Nothing raises a bot start, stop or error alert. Reads `notify_bot_state_changes`. | `src/core/notifications.py, in EVENT_MESSAGE_KIND`; `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._send_hold_alert` |
-| API errors and failures (on) | Sends no message. No alert event reaches this box. Reads `notify_errors`. | `src/core/notifications.py, in EVENT_MESSAGE_KIND` |
-| P/L threshold alerts (off) | Sends a message when realised profit passes a new multiple of P/L threshold. A critical risk alert sends one too. Reads `notify_pl_threshold`. | `src/core/notifications.py, in NotificationManager.check_pnl_milestone` |
+| Bot state changes (start/stop/error) (on) | Sends a message when a bot starts, when it stops, on the first failed tick of a run of failed ticks, and when a hard circuit breaker trips and pauses it. No risk rule pauses a bot. Reads `notify_bot_state_changes`. | `src/core/notifications.py, in NotificationManager._on_bot_state`; `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._send_hold_alert` |
+| API errors and failures (on) | Sends a message when a venue refuses a call with an answer, such as a rate limit or a rejected key. On a broker or on Robinhood, a call with no answer sends one too. Reads `notify_errors`. | `src/exchange/ccxt_connector.py, in note_venue_refusal`; `src/exchange/api_logger.py, in note_failed_call` |
+| P/L threshold alerts (off) | Sends a message when realised profit passes a new multiple of P/L threshold. A warning or a critical risk alert sends one too. Reads `notify_pl_threshold`. | `src/core/notifications.py, in NotificationManager.check_pnl_milestone`; `src/core/notifications.py, in NotificationManager.send_risk_alerts` |
 | P/L threshold ($1 to $100,000, $100) | Sets that multiple. Reads `pl_threshold_amount`. | `src/core/notifications.py, in NotificationManager._pnl_threshold` |
-| Low balance warnings (off) | Sends no message. No alert event reaches this box. Reads `notify_balance_warning`. | `src/core/notifications.py, in EVENT_MESSAGE_KIND` |
+| Low balance warnings (off) | Sends a message when a bot's free cash cannot cover a buy, its first buy or a Manual Fire fold. Reads `notify_balance_warning`. | `src/core/notifications.py, in send_low_balance` |
 | Exchange connection status (off) | Sends a message when a venue connection drops and when it returns. Reads `notify_connection_status`. | `src/exchange/ccxt_connector.py, in _alert_venue` |
+| Delivery (Immediate, or Batch every 1m, 5m, 15m, 1h, 4h, 1d or 1w; Immediate) | Immediate sends each message at once. A batch length holds the messages and sends one batch at the end of each interval of that length. Reads `delivery`. | `src/core/sms_engine.py, in SMSEngine.send`; `src/core/sms_engine.py, in DELIVERIES` |
 | Max messages per hour (1 to 100, 20) | The most messages sent in one hour. Reads `max_messages_per_hour`. | `src/core/sms_engine.py, in SMSEngine.send` |
 | Min time between messages (5 to 300 sec, 30) | The shortest wait between two messages. Reads `cooldown_seconds`. | `src/core/sms_engine.py, in SMSEngine.send` |
+
+A batch interval ends on the UTC clock, as a candle of that length closes.
+
+Code: `src/core/sms_engine.py, in SMSEngine._interval_end`; `src/exchange/fleet_clock.py, in next_boundary`
+
+The batch lengths are the seven lengths the Charts tab's picker offers.
+
+Code: `src/exchange/timeframes.py, in CHART_TIMEFRAMES`; `src/core/sms_engine.py, in BATCH_INTERVALS`
+
+Max messages per hour counts a batch as one message. Min time between messages applies between two batches. A batch that either limit refuses waits whole for the next interval.
+
+Code: `src/core/sms_engine.py, in SMSEngine._send_queue`; `src/core/sms_engine.py, in SMSEngine._retry_due`
+
+With Twilio picked, a batch over 1,600 characters goes as several messages, each split between two notices. Twilio takes no longer message.
+
+Code: `src/core/sms_engine.py, in TWILIO_BODY_LIMIT`; `src/core/sms_engine.py, in batch_messages`
+
+A Save that sets Delivery back to Immediate sends what the batch holds at once. A Save that turns off Enable SMS notifications drops it, and the log names how many notices went.
+
+Code: `src/core/sms_engine.py, in SMSEngine.update_config`
+
+At the program's close, the batch goes at once, inside Max messages per hour.
+
+Code: `main.py, in main`; `src/core/sms_engine.py, in SMSEngine.send_queued`
 
 A Carrier pick fills Gateway Email from a ten-digit number, or eleven digits with a leading 1. So type the number first.
 

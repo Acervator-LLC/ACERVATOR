@@ -83,9 +83,9 @@ Code: `src/gui/main_window.py, in MainWindow.__init__`
             self._notif_manager = get_notification_manager()
 ```
 
-Each dashboard refresh runs one risk sweep, and sends each critical risk alert to the notification manager. [The state of this screen](alerts.md#the-state-of-this-screen) on the Alerts page says what else the refresh hands over.
+Each dashboard refresh runs one risk sweep, and sends each risk alert to the notification manager. [The state of this screen](alerts.md#the-state-of-this-screen) on the Alerts page says what else the refresh hands over.
 
-Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`
+Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts`
 
 ### When a risk rule raises its alert
 
@@ -123,9 +123,9 @@ The correlation rule reads a fixed table of 15 asset pairs. A pair that the tabl
 
 Code: `src/trading/risk_manager.py, in CRYPTO_CORRELATIONS`; `src/trading/risk_manager.py, in get_correlation`
 
-Six of the seven alert texts say that the reading exceeds the limit. The `rapid_loss` text names a possible flash crash instead.
+Six of the seven alert texts say that the reading exceeds the limit. The `rapid_loss` text names a possible flash crash instead. Every text ends with the action that the program takes, `(action=warn)`.
 
-Code: `src/trading/risk_manager.py, in RiskManager.evaluate`
+Code: `src/trading/risk_manager.py, in RiskManager.evaluate`; `src/trading/risk_manager.py, in RiskAlert.message`
 
 After a rule raises its alert, it waits 300 seconds before it raises it again. The `rapid_loss` rule waits 600 seconds. In one sweep, a rule raises at most one alert. A reading on the limit raises nothing, and starts no wait.
 
@@ -135,17 +135,40 @@ The `per_bot_loss` rule raises at most one alert for each bot, until the program
 
 Code: `src/trading/risk_manager.py, in RiskManager.evaluate`
 
-Each alert writes one warning line to the program log. The line names the rule's action, such as pause_all. No rule pauses or stops a bot, whatever its action says.
+Each alert writes one warning line to the program log. The line gives the rule's name and the alert text, so it names the action that the program takes.
 
 Code: `src/trading/risk_manager.py, in RiskManager._trigger_rule`
+
+The program takes one action on every alert: it warns. No rule pauses or stops a bot. One value holds that action, and the alert text, the log line, each message the alert sends and the Risk screen all read it.
+
+Code: `src/trading/risk_manager.py, in ACTION_TAKEN`; `src/trading/risk_manager.py, in RiskAlert.message`
+
+```python
+ACTION_TAKEN = RiskAction.WARN
+```
+
+```python
+    @property
+    def message(self) -> str:
+        """``breach`` and ``action_taken``, the text each alert reader prints."""
+        return f"{self.breach} (action={self.action_taken.value})"
+```
+
+Each rule also declares an action, such as pause_bot or pause_all. The declared action sets only the level of the alert. A rule that declares pause_all or stop_bot raises a critical alert, and every other rule raises a warning.
+
+Code: `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES`; `src/trading/risk_manager.py, in RiskManager._trigger_rule`
+
+When the surface of the Risk screen draws from the risk engine, the Action column of each alert row and each rule row shows warn. No window draws that screen today.
+
+Code: `src/gui/main_tabs/risk_tab_surface.py, in RiskTabModel._alert_row`; `src/gui/main_tabs/risk_tab_surface.py, in RiskTabModel._rule_row`; `src/trading/risk_manager.py, in RiskManager.get_status`
 
 The Console tab shows the program log, and the file system.log keeps it.
 
 Code: `src/gui/main_tabs/console_tab_surface.py, in HANDLER_LOGGERS`; `src/core/logging_engine.py, in LogManager.__init__`
 
-A critical alert also goes to the notification manager, as a Drawdown Critical alert. The notification manager sends it to In-App, Sound, Telegram and SMS. After one, it sends no other for 10 minutes.
+Each alert also goes to the notification manager: a warning one as a Drawdown Warning alert, and a critical one as a Drawdown Critical alert. The notification manager sends each to In-App, Sound, Telegram and SMS. After a Drawdown Warning it sends no other for 5 minutes, and after a Drawdown Critical, for 10 minutes.
 
-Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`
+Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts`; `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`
 
 Telegram sends nothing while the window builds no Alerts screen, because only that screen sets a bot token. A text message goes only while two boxes on Settings > SMS are ticked: Enable SMS notifications and P/L threshold alerts.
 

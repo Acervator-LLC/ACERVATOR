@@ -22,6 +22,9 @@ ALL_TIMEFRAMES: tuple[str, ...] = (
 #: The ``ALL_TIMEFRAMES`` sizes up to 1d, each dividing a UTC day, that ``PriceMinutes.candles`` builds.
 RECORDED_TIMEFRAMES: tuple[str, ...] = ALL_TIMEFRAMES[: ALL_TIMEFRAMES.index("1d") + 1]
 
+#: The sizes the Charts tab's timeframe picker offers, which the SMS page also offers as batch intervals.
+CHART_TIMEFRAMES: tuple[str, ...] = ("1m", "5m", "15m", "1h", "4h", "1d", "1w")
+
 #: Each size and the word one venue's own candle route takes for it.
 VENUE_CANDLE_WORDS: dict[str, dict[str, str]] = {
     # Coinbase's Get Public Product Candles page, its granularity enum.

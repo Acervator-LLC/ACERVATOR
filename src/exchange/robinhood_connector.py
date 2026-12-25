@@ -1614,16 +1614,10 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         headers: dict[str, str],
         line_written: bool = False,
     ) -> dict:
-        """Send one signed request to ``TRADING_HOST`` and answer its JSON.
-
-        The one method here that reaches the network, which a caller that must
-        not reach Robinhood replaces; ``record_venue_call`` writes each request's
-        reason line, answered or not, unless ``line_written`` says the caller
-        wrote it, as ``PLACE_ORDER`` names each order before it is sent.
-        """
+        """Send one signed request to ``TRADING_HOST``, answer its JSON, and write ``record_venue_call`` or ``note_failed_call`` for it."""
         import aiohttp
 
-        from .api_logger import record_venue_call
+        from .api_logger import note_failed_call, record_venue_call
 
         if self._session is None:
             self._session = aiohttp.ClientSession()
@@ -1642,7 +1636,9 @@ class RobinhoodCryptoConnector(ExchangeInterface):
                 return json.loads(text) if text else {}
         finally:
             elapsed_ms = (time.monotonic() - started) * 1000
-            if not line_written:
+            if line_written:
+                note_failed_call(self._exchange_id, method, path, status)
+            else:
                 record_venue_call(self._exchange_id, method, path, status, elapsed_ms)
 
     async def _read_pages(self, path: str, cap: int = MAX_PAIR_PAGES) -> list[dict]:
