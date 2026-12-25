@@ -350,42 +350,28 @@ src/exchange/       23 modules, 20 inside the entry point's import closure
 
 ## What the exchange tests exercise
 
+No test exercises the exchange code: commit 05449360 removed the test files, and
+merge a5c53547 carried that removal into current.
+
 | Measurement | Count |
 | --- | --- |
-| test files under `tests/` | 535 |
-| of those, naming `src.exchange` | 70 |
-| `test_*` callables in those 70 files | 2,080 |
+| files under `tests/` | 1, `tests/conftest.py` |
+| of those, naming `src.exchange` or `src/exchange` | 0 |
+| test functions in that file | 0 of its 32 functions |
+| interface methods that file names | 0 of 27 |
 
-Sixteen of the seventeen interface members appear in at least one of those 70
-files. The seventeenth, the asset logo lookup, appears in none.
-
-```
-member                  files naming it
-    exchange_id             28
-    connect                 22
-    place_order              9
-    get_ticker               7
-    get_asset_logo_url       0
-```
-
-The same 70 files reach some modules far more than others, and leave five of the
-23 with no test importing them at all.
+What checks a change to a file under `src/exchange/` is the CI workflow,
+`.github/workflows/ci.yml`. Four of its jobs run on such a change:
 
 ```
-module                  files importing it
-    ccxt_connector          20
-    base                    14
-    currency_rate_monitor    7
-    history_helpers          7
-    history_read_contract    7
-    tablet_backend           7
-
-    api_docs                 0
-    chart_data               0
-    crypto_assets            0
-    idempotency              0
-    position_health          0
+changes      marks the change as code: the file matches none of its non-functional patterns
+lint         black --check and flake8 over src, tests, tools and the root Python files
+archetypes   the coding archetype on each changed file: ruff, mypy, pyright, bandit,
+             vulture, semgrep and pylint, with six rules of its own
+ci-gate      reads the other jobs' results; the rules on current require it alone
 ```
+
+The fifth job, `shell`, runs only when the desktop shell changes.
 
 ## How a test stands in for a venue
 
