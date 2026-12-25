@@ -139,7 +139,6 @@ MANIFEST_CELLS = 2
 
 BULLET = "•"
 ELLIPSIS = "…"
-BREAK_JOIN = " — "
 NUMBER_WORDS = (
     "zero",
     "one",
@@ -217,19 +216,56 @@ TAB_WORD = re.compile(r"\s+Tab$", re.IGNORECASE)
 # An update header: the date, the time, then the issues it addressed.
 UPDATE_HEADING = re.compile(r"^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s+-\s+\S")
 
-DIRECTIONS = {
-    "TD": "top to bottom",
-    "TB": "top to bottom",
-    "BT": "bottom to top",
-    "LR": "left to right",
-    "RL": "right to left",
-}
-ARROW_SOLID = "->"
-ARROW_DOTTED = "..>"
 MONO_POINT_FLOOR = 6.0
 EDGE_PIECES = 3
 LEAKS_REPORTED = 8
 TABLE_HEAD_FACE = "Helvetica-Bold"
+DEFAULT_DIRECTION = "TD"
+DECISION_MARK = "{"
+BOX_FACE = "Helvetica"
+HUB_FACE = "Helvetica-Bold"
+NOTE_FACE = "Helvetica-Oblique"
+BOX_POINTS = 7.5
+NOTE_POINTS = 6.5
+BOX_LEADING = 1.25
+CAP_SHARE = 0.72
+BOX_PAD_X = 4.0
+BOX_PAD_Y = 2.5
+ROW_GAP = 3.5
+HUB_SHARE = 0.25
+STUB_LENGTH = 12.0
+RUN_LENGTH = 14.0
+ARROW_LENGTH = 5.0
+ARROW_HALF = 2.2
+LINE_WIDTH = 0.6
+ARROW_DASH = (2.0, 2.0)
+LABEL_PAD = 1.5
+MARKER_GAP = 3.0
+MARKER_HEIGHT = NOTE_POINTS * BOX_LEADING + MARKER_GAP
+LAYER_GAP = 30.0
+NODE_GAP = 12.0
+DUMMY_SPAN = 2.0
+DUMMY_GAP = 6.0
+BOX_WRAPS = (140.0, 96.0)
+EDGE_WRAP = 72.0
+DECISION_SPREAD = 0.9
+DECISION_LIFT = 1 / (1 - 0.5 / DECISION_SPREAD)
+PORT_STEP = 5.0
+PORT_INSET = 2.0
+LOOP_SPAN = 14.0
+ORDER_SWEEPS = 8
+PLACE_ROUNDS = 8
+LABEL_SPOTS = (0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9)
+ACROSS = frozenset({"LR", "RL"})
+UNSEEN, OPEN, CLOSED = 0, 1, 2
+CONTINUED = "Continued from the previous page."
+CONTINUES = "Continued on the next page."
+SPLIT_NOTE = (
+    "Too large for one page at a readable size, so drawn in {parts} parts:"
+    " each box with the boxes its arrows point to."
+)
+COARSE_BREAK = re.compile(r"(?<=[/ ])")
+FINE_BREAK = re.compile(r"(?<=[_.,\-])")
 
 
 def ink(name: str) -> str:
@@ -318,16 +354,12 @@ class Block:
 
 @dataclass(frozen=True)
 class Diagram:
-    """One mermaid block read as printable rows.
+    """One mermaid block: its direction, box labels in first-named order, diamond labels, arrows and cleaned lines."""
 
-    ``edges`` holds a ``(source, target, label, dotted)`` row per link, ``loose``
-    the node labels no link names, and ``source`` the cleaned lines a block with
-    no link falls back to.
-    """
-
-    caption: str
+    direction: str
+    nodes: tuple[str, ...]
+    decisions: frozenset[str]
     edges: tuple[tuple[str, str, str, bool], ...]
-    loose: tuple[str, ...]
     source: tuple[str, ...]
 
 
@@ -568,14 +600,21 @@ def _table_rows(text: str) -> list[list[str]]:
 
 
 def _diagram_text(label: str) -> str:
-    return plain(BREAK_TAG.sub(BREAK_JOIN, label).replace("&quot;", '"')).strip()
+    return plain(BREAK_TAG.sub("\n", label).replace("&quot;", '"')).strip()
 
 
-def _strip_nodes(line: str, labels: dict[str, str]) -> str:
+def _strip_nodes(
+    line: str,
+    labels: dict[str, str],
+    shapes: dict[str, str],
+    order: dict[str, None],
+) -> str:
     out: list[str] = []
     position = 0
     for match in DIAGRAM_NODE.finditer(line):
         labels[match.group("id")] = _diagram_text(match.group("label"))
+        shapes[match.group("id")] = match.group("open")
+        order.setdefault(match.group("id"))
         out.append(line[position : match.start()])
         out.append(match.group("id"))
         position = match.end()
@@ -595,7 +634,7 @@ def _link_pieces(line: str) -> list[object]:
     return pieces
 
 
-def _line_edges(line: str, labels: dict[str, str]) -> list[tuple[str, str, str, bool]]:
+def _line_edges(line: str) -> list[tuple[str, str, str, bool]]:
     pieces = _link_pieces(line)
     if len(pieces) < EDGE_PIECES:
         return []
@@ -604,42 +643,44 @@ def _line_edges(line: str, labels: dict[str, str]) -> list[tuple[str, str, str, 
         source = cast("str", pieces[index])
         label, dotted = cast("tuple[str, bool]", pieces[index + 1])
         target = cast("str", pieces[index + 2])
-        if not source or not target:
-            continue
-        edges.append(
-            (labels.get(source, source), labels.get(target, target), label, dotted)
-        )
+        if source and target:
+            edges.append((source, target, label, dotted))
     return edges
 
 
 def parse_mermaid(text: str) -> Diagram:
-    """Return the ``Diagram`` the mermaid block ``text`` describes.
-
-    ``Diagram.edges`` carries one row per link with the node labels resolved, and
-    ``Diagram.source`` holds the cleaned lines when no link parses.
-    """
+    """Return the ``Diagram`` the mermaid block ``text`` describes, each arrow's ends named by box label."""
     labels: dict[str, str] = {}
-    edges: list[tuple[str, str, str, bool]] = []
+    shapes: dict[str, str] = {}
+    order: dict[str, None] = {}
+    links: list[tuple[str, str, str, bool]] = []
     lines: list[str] = []
-    shape = "diagram"
-    direction = ""
+    direction = DEFAULT_DIRECTION
     for raw in text.split("\n"):
         stripped = raw.strip()
         if not stripped or stripped.startswith("%%"):
             continue
         head = DIAGRAM_HEAD.match(stripped)
         if head and not lines:
-            shape = head.group("shape")
-            direction = DIRECTIONS.get(head.group("direction").upper(), "")
+            direction = head.group("direction").upper()
             continue
         lines.append(_diagram_text(stripped))
-        edges.extend(_line_edges(_strip_nodes(raw, labels), labels))
-    named = {name for edge in edges for name in edge[:2]}
-    caption = f"Diagram: {shape}, {direction}" if direction else f"Diagram: {shape}"
+        for link in _line_edges(_strip_nodes(raw, labels, shapes, order)):
+            order.setdefault(link[0])
+            order.setdefault(link[1])
+            links.append(link)
     return Diagram(
-        caption=caption,
-        edges=tuple(edges),
-        loose=tuple(label for label in labels.values() if label not in named),
+        direction=direction,
+        nodes=tuple(dict.fromkeys(labels.get(node, node) for node in order)),
+        decisions=frozenset(
+            labels.get(node, node)
+            for node, mark in shapes.items()
+            if mark == DECISION_MARK
+        ),
+        edges=tuple(
+            (labels.get(source, source), labels.get(target, target), label, dotted)
+            for source, target, label, dotted in links
+        ),
         source=tuple(lines),
     )
 
@@ -1247,25 +1288,1095 @@ def _code_flowables(block: Block, styles: dict[str, ParagraphStyle]) -> list[obj
     return [listing if tall else _boxed(listing), Spacer(1, space("pad_s"))]
 
 
-def _diagram_flowables(block: Block, styles: dict[str, ParagraphStyle]) -> list[object]:
-    diagram = parse_mermaid(block.text)
-    out: list[object] = [Paragraph(escape(diagram.caption), styles["eyebrow"])]
-    for source, target, label, dotted in diagram.edges:
-        arrow = escape(ARROW_DOTTED if dotted else ARROW_SOLID)
-        note = f" <i>({inline(label)})</i>" if label else ""
-        out.append(
-            Paragraph(
-                f"{inline(source)} {arrow} <b>{inline(target)}</b>{note}",
-                styles["bullet"],
-                bulletText=BULLET,
-            )
+@dataclass(frozen=True)
+class NodeBox:
+    """One drawn node: its label lines, its outer size, and whether it is a diamond or the hub."""
+
+    lines: tuple[str, ...]
+    width: float
+    height: float
+    decision: bool = False
+    bold: bool = False
+
+
+def _chars(token: str, face: str, points: float, room: float) -> list[str]:
+    """Return ``token`` cut into runs of characters no wider than ``room``."""
+    runs: list[str] = []
+    run = ""
+    for char in token:
+        if run and stringWidth(run + char, face, points) > room:
+            runs.append(run)
+            run = char
+        else:
+            run += char
+    runs.append(run)
+    return runs
+
+
+def _pieces(line: str, face: str, points: float, room: float) -> list[str]:
+    """Return ``line`` cut after each slash and space, and finer where a piece is wider than ``room``."""
+    pieces: list[str] = []
+    for coarse in COARSE_BREAK.split(line):
+        if stringWidth(coarse, face, points) <= room:
+            pieces.append(coarse)
+            continue
+        for fine in FINE_BREAK.split(coarse):
+            pieces.extend(_chars(fine, face, points, room))
+    return pieces
+
+
+def wrap_label(text: str, face: str, points: float, room: float) -> tuple[str, ...]:
+    """Return ``text`` as lines no wider than ``room``, keeping every newline it holds."""
+    lines: list[str] = []
+    for hard in text.split("\n"):
+        line = ""
+        for piece in _pieces(hard.strip(), face, points, room):
+            if line and stringWidth((line + piece).rstrip(), face, points) > room:
+                lines.append(line.rstrip())
+                line = piece.lstrip()
+            else:
+                line += piece
+        lines.append(line.rstrip())
+    kept = tuple(line for line in lines if line)
+    return kept or ("",)
+
+
+def node_box(
+    label: str, room: float, *, decision: bool = False, bold: bool = False
+) -> NodeBox:
+    """Return the ``NodeBox`` of ``label``, wrapped to stand at most ``room`` points wide."""
+    face = HUB_FACE if bold else BOX_FACE
+    spread = 2 * DECISION_SPREAD if decision else 1.0
+    lines = wrap_label(label, face, BOX_POINTS, (room - 2 * BOX_PAD_X) / spread)
+    text_width = max(stringWidth(line, face, BOX_POINTS) for line in lines)
+    text_height = BOX_POINTS * BOX_LEADING * len(lines)
+    if decision:
+        return NodeBox(
+            lines,
+            2 * (DECISION_SPREAD * text_width + BOX_PAD_X),
+            text_height * DECISION_LIFT + 2 * BOX_PAD_Y,
+            decision=True,
+            bold=bold,
         )
-    out.extend(
-        Paragraph(inline(name), styles["bullet"], bulletText=BULLET)
-        for name in diagram.loose
+    return NodeBox(
+        lines, text_width + 2 * BOX_PAD_X, text_height + 2 * BOX_PAD_Y, bold=bold
     )
-    if not diagram.edges and not diagram.loose:
-        out.append(_boxed(Preformatted("\n".join(diagram.source), styles["mono"])))
+
+
+def note_lines(label: str) -> tuple[str, ...]:
+    """Return the arrow ``label`` wrapped to ``EDGE_WRAP``, or no line when it is empty."""
+    return wrap_label(label, NOTE_FACE, NOTE_POINTS, EDGE_WRAP) if label else ()
+
+
+def note_size(lines: Sequence[str]) -> tuple[float, float]:
+    """Return the width and height the arrow label ``lines`` take."""
+    if not lines:
+        return 0.0, 0.0
+    widest = max(stringWidth(line, NOTE_FACE, NOTE_POINTS) for line in lines)
+    return widest + 2 * LABEL_PAD, NOTE_POINTS * BOX_LEADING * len(lines)
+
+
+def _lettering(
+    canv: Canvas,
+    lines: Sequence[str],
+    centre: tuple[float, float],
+    face: tuple[str, float],
+    tint: str,
+) -> None:
+    """Draw ``lines`` centred on ``centre`` in the font and size ``face``, coloured ``COLORS[tint]``."""
+    font, points = face
+    leading = points * BOX_LEADING
+    top = centre[1] + leading * len(lines) / 2
+    canv.setFillColor(HexColor(ink(tint)))
+    canv.setFont(font, points)
+    for number, line in enumerate(lines, start=1):
+        baseline = top - leading * number + (leading - CAP_SHARE * points) / 2
+        canv.drawCentredString(centre[0], baseline, line)
+
+
+def draw_box(
+    canv: Canvas, box: NodeBox, corner: tuple[float, float], *, hub: bool = False
+) -> None:
+    """Draw ``box`` with its lower left corner at ``corner``, a hub tinted and edged in the accent."""
+    x, y = corner
+    canv.setLineWidth(LINE_WIDTH)
+    canv.setFillColor(HexColor(ink("info_soft" if hub else "bg")))
+    canv.setStrokeColor(HexColor(ink("accent" if hub else "ink_mute")))
+    if box.decision:
+        path = canv.beginPath()
+        path.moveTo(x + box.width / 2, y)
+        path.lineTo(x + box.width, y + box.height / 2)
+        path.lineTo(x + box.width / 2, y + box.height)
+        path.lineTo(x, y + box.height / 2)
+        path.close()
+        canv.drawPath(path, stroke=1, fill=1)
+    else:
+        canv.rect(x, y, box.width, box.height, stroke=1, fill=1)
+    face = (HUB_FACE if box.bold else BOX_FACE, BOX_POINTS)
+    _lettering(canv, box.lines, (x + box.width / 2, y + box.height / 2), face, "ink")
+
+
+def _head(canv: Canvas, tip: tuple[float, float], back: tuple[float, float]) -> None:
+    """Fill the arrowhead whose point is ``tip``, aimed along the segment from ``back``."""
+    run_x = tip[0] - back[0]
+    run_y = tip[1] - back[1]
+    length = math.hypot(run_x, run_y) or 1.0
+    unit_x = run_x / length
+    unit_y = run_y / length
+    base_x = tip[0] - unit_x * ARROW_LENGTH
+    base_y = tip[1] - unit_y * ARROW_LENGTH
+    path = canv.beginPath()
+    path.moveTo(*tip)
+    path.lineTo(base_x - unit_y * ARROW_HALF, base_y + unit_x * ARROW_HALF)
+    path.lineTo(base_x + unit_y * ARROW_HALF, base_y - unit_x * ARROW_HALF)
+    path.close()
+    canv.drawPath(path, stroke=0, fill=1)
+
+
+def draw_arrow(
+    canv: Canvas,
+    points: Sequence[tuple[float, float]],
+    *,
+    dotted: bool = False,
+    head: bool = True,
+) -> None:
+    """Stroke the line through ``points``, dashed when ``dotted``, with a head at its last point."""
+    canv.setLineWidth(LINE_WIDTH)
+    canv.setStrokeColor(HexColor(ink("ink_mute")))
+    canv.setFillColor(HexColor(ink("ink_mute")))
+    canv.setDash(list(ARROW_DASH) if dotted else [])
+    path = canv.beginPath()
+    path.moveTo(*points[0])
+    for point in points[1:]:
+        path.lineTo(*point)
+    canv.drawPath(path, stroke=1, fill=0)
+    canv.setDash([])
+    if head:
+        _head(canv, points[-1], points[-2])
+
+
+def draw_note(canv: Canvas, lines: Sequence[str], centre: tuple[float, float]) -> None:
+    """Draw the arrow label ``lines`` centred on ``centre`` over a patch of page ground."""
+    wide, tall = note_size(lines)
+    canv.setFillColor(HexColor(ink("bg")))
+    canv.rect(centre[0] - wide / 2, centre[1] - tall / 2, wide, tall, stroke=0, fill=1)
+    _lettering(canv, lines, centre, (NOTE_FACE, NOTE_POINTS), "ink_mute")
+
+
+def _marker(canv: Canvas, text: str, baseline: float) -> None:
+    """Draw the continuation ``text`` at ``baseline`` in the arrow label face."""
+    canv.setFont(NOTE_FACE, NOTE_POINTS)
+    canv.setFillColor(HexColor(ink("ink_mute")))
+    canv.drawString(0, baseline, text)
+
+
+@dataclass(frozen=True)
+class Spoke:
+    """One butterfly arrow: the box at its far end, its label lines, and whether it is dotted."""
+
+    box: NodeBox
+    note: tuple[str, ...]
+    dotted: bool
+
+
+@dataclass(frozen=True)
+class Columns:
+    """The widths of a butterfly's left column, left gap, hub, right gap and right column."""
+
+    left: float
+    left_gap: float
+    hub: float
+    right_gap: float
+    right: float
+    left_stub: float
+
+    @property
+    def width(self) -> float:
+        """Return the butterfly's whole width."""
+        return self.left + self.left_gap + self.hub + self.right_gap + self.right
+
+
+def _stack_height(spokes: Sequence[Spoke]) -> float:
+    """Return the height of ``spokes`` stacked with ``ROW_GAP`` between them."""
+    if not spokes:
+        return 0.0
+    return sum(spoke.box.height for spoke in spokes) + ROW_GAP * (len(spokes) - 1)
+
+
+def _fitting(spokes: Sequence[Spoke], room: float) -> int:
+    """Return how many leading ``spokes`` stack within ``room``."""
+    used = -ROW_GAP
+    for count, spoke in enumerate(spokes):
+        used += spoke.box.height + ROW_GAP
+        if used > room:
+            return count
+    return len(spokes)
+
+
+def _centres(spokes: Sequence[Spoke], area: float) -> list[float]:
+    """Return each spoke's box centre, top first, with the column centred in ``area``."""
+    top = area - (area - _stack_height(spokes)) / 2
+    centres: list[float] = []
+    for spoke in spokes:
+        centres.append(top - spoke.box.height / 2)
+        top -= spoke.box.height + ROW_GAP
+    return centres
+
+
+def _bus(canv: Canvas, x: float, rows: Sequence[float]) -> None:
+    """Stroke the upright line at ``x`` that joins the highest and lowest of ``rows``."""
+    low, high = min(rows), max(rows)
+    if high > low:
+        draw_arrow(canv, ((x, low), (x, high)), head=False)
+
+
+class ButterflyDrawing(Flowable):
+    """One part of a butterfly, which splits between rows where it runs past the frame."""
+
+    def __init__(
+        self,
+        form: str,
+        hub: NodeBox,
+        sides: tuple[tuple[Spoke, ...], tuple[Spoke, ...]],
+        columns: Columns,
+        part: int = 1,
+        *,
+        continued: bool = False,
+        continues: bool = False,
+    ) -> None:
+        """Hold the ``hub``, the left and right ``sides``, the shared ``columns`` and this part's place."""
+        super().__init__()
+        self.form = form
+        self.hub = hub
+        self.left, self.right = sides
+        self.columns = columns
+        self.part = part
+        self.continued = continued
+        self.continues = continues
+
+    def _area(self) -> float:
+        """Return the height of this part's boxes and arrows."""
+        return max(_stack_height(self.left), _stack_height(self.right), self.hub.height)
+
+    def _markers(self, *, continues: bool) -> float:
+        """Return the height the continuation lines take."""
+        return MARKER_HEIGHT * (int(self.continued) + int(continues))
+
+    def wrap(self, aW: float, aH: float) -> tuple[float, float]:
+        """Return the width ``columns`` sets and the height of every row and marker."""
+        del aW, aH
+        self.width = self.columns.width
+        self.height = self._area() + self._markers(continues=self.continues)
+        return self.width, self.height
+
+    def split(self, aW: float, aH: float, /) -> list[Flowable]:
+        """Return the rows that fit ``aH`` as one part and the rest as the next, else no part."""
+        del aW
+        room = aH - self._markers(continues=True)
+        left_rows = _fitting(self.left, room)
+        right_rows = _fitting(self.right, room)
+        whole = left_rows == len(self.left) and right_rows == len(self.right)
+        if whole or self.hub.height > room or left_rows + right_rows == 0:
+            return []
+        first = (self.left[:left_rows], self.right[:right_rows])
+        rest = (self.left[left_rows:], self.right[right_rows:])
+        return [
+            ButterflyDrawing(
+                self.form,
+                self.hub,
+                first,
+                self.columns,
+                self.part,
+                continued=self.continued,
+                continues=True,
+            ),
+            ButterflyDrawing(
+                self.form, self.hub, rest, self.columns, self.part + 1, continued=True
+            ),
+        ]
+
+    def draw(self) -> None:
+        """Draw the continuation lines, then this part's boxes and arrows as one form."""
+        canv = self.canv
+        area = self._area()
+        floor_y = MARKER_HEIGHT if self.continues else 0.0
+        if self.continued:
+            _marker(canv, CONTINUED, floor_y + area + MARKER_GAP)
+        if self.continues:
+            _marker(canv, CONTINUES, MARKER_GAP / 2)
+        name = f"{self.form}_{self.part}"
+        canv.beginForm(name, 0, 0, self.width, area)
+        self._draw_area(canv, area)
+        canv.endForm()
+        canv.saveState()
+        canv.translate(0, floor_y)
+        canv.doForm(name)
+        canv.restoreState()
+
+    def _draw_area(self, canv: Canvas, area: float) -> None:
+        """Draw the hub, each left box with its arrow in, and each right box with its arrow out."""
+        columns = self.columns
+        hub_x = columns.left + columns.left_gap
+        hub_y = area / 2
+        draw_box(canv, self.hub, (hub_x, hub_y - self.hub.height / 2), hub=True)
+        if self.left:
+            bus = columns.left + columns.left_stub
+            rows = _centres(self.left, area)
+            for spoke, row in zip(self.left, rows, strict=True):
+                corner = (columns.left - spoke.box.width, row - spoke.box.height / 2)
+                draw_box(canv, spoke.box, corner)
+                stub = ((columns.left, row), (bus, row))
+                draw_arrow(canv, stub, dotted=spoke.dotted, head=False)
+                self._note(canv, spoke, (columns.left + bus) / 2, row)
+            _bus(canv, bus, [*rows, hub_y])
+            draw_arrow(canv, ((bus, hub_y), (hub_x, hub_y)))
+        if self.right:
+            start = hub_x + columns.hub
+            bus = start + STUB_LENGTH
+            ends = start + columns.right_gap
+            rows = _centres(self.right, area)
+            draw_arrow(canv, ((start, hub_y), (bus, hub_y)), head=False)
+            _bus(canv, bus, [*rows, hub_y])
+            for spoke, row in zip(self.right, rows, strict=True):
+                draw_box(canv, spoke.box, (ends, row - spoke.box.height / 2))
+                draw_arrow(canv, ((bus, row), (ends, row)), dotted=spoke.dotted)
+                self._note(canv, spoke, (bus + ends) / 2, row)
+
+    @staticmethod
+    def _note(canv: Canvas, spoke: Spoke, middle: float, row: float) -> None:
+        """Draw ``spoke``'s label just above its arrow at ``middle``, when it has one."""
+        if spoke.note:
+            tall = note_size(spoke.note)[1]
+            draw_note(canv, spoke.note, (middle, row + tall / 2 + LINE_WIDTH))
+
+
+def _natural(
+    links: Sequence[tuple[str, str, bool]], decisions: frozenset[str]
+) -> float:
+    """Return the widest box ``links`` need with no label wrapped."""
+    return max(
+        (
+            node_box(node, math.inf, decision=node in decisions).width
+            for node, _label, _dotted in links
+        ),
+        default=0.0,
+    )
+
+
+def _side_rooms(spare: float, left: float, right: float) -> tuple[float, float]:
+    """Return the room each side column takes of ``spare``, neither more than it needs."""
+    if left + right <= spare:
+        return left, right
+    half = spare / 2
+    if left <= half:
+        return left, spare - left
+    if right <= half:
+        return spare - right, right
+    return half, half
+
+
+def _spokes(
+    links: Sequence[tuple[str, str, bool]], room: float, decisions: frozenset[str]
+) -> tuple[Spoke, ...]:
+    """Return one ``Spoke`` per link, its box wrapped to ``room``."""
+    return tuple(
+        Spoke(
+            node_box(node, room, decision=node in decisions), note_lines(label), dotted
+        )
+        for node, label, dotted in links
+    )
+
+
+def butterfly(
+    form: str,
+    hub: str,
+    sides: tuple[Sequence[tuple[str, str, bool]], Sequence[tuple[str, str, bool]]],
+    room: float,
+    decisions: frozenset[str],
+) -> ButterflyDrawing:
+    """Return ``hub``'s butterfly: the first side's boxes point into it, and it points to the second side's."""
+    inward, outward = sides
+    hub_box = node_box(hub, room * HUB_SHARE, decision=hub in decisions, bold=True)
+    left_notes = [note_size(note_lines(label))[0] for _node, label, _d in inward]
+    right_notes = [note_size(note_lines(label))[0] for _node, label, _d in outward]
+    left_stub = max([STUB_LENGTH, *(wide + 2 * LABEL_PAD for wide in left_notes)])
+    right_run = max(
+        [RUN_LENGTH, *(wide + ARROW_LENGTH + LABEL_PAD for wide in right_notes)]
+    )
+    left_gap = left_stub + RUN_LENGTH if inward else 0.0
+    right_gap = STUB_LENGTH + right_run if outward else 0.0
+    spare = room - hub_box.width - left_gap - right_gap
+    left_room, right_room = _side_rooms(
+        spare, _natural(inward, decisions), _natural(outward, decisions)
+    )
+    left = _spokes(inward, left_room, decisions)
+    right = _spokes(outward, right_room, decisions)
+    columns = Columns(
+        left=max((spoke.box.width for spoke in left), default=0.0),
+        left_gap=left_gap,
+        hub=hub_box.width,
+        right_gap=right_gap,
+        right=max((spoke.box.width for spoke in right), default=0.0),
+        left_stub=left_stub,
+    )
+    return ButterflyDrawing(form, hub_box, (left, right), columns)
+
+
+@dataclass(frozen=True)
+class Route:
+    """One placed arrow: its points from tail to head, its label and label centre, and its dash."""
+
+    points: tuple[tuple[float, float], ...]
+    note: tuple[str, ...]
+    note_at: tuple[float, float]
+    dotted: bool
+
+
+@dataclass(frozen=True)
+class Layout:
+    """A placed layered diagram: each box with its lower left corner, each route, and its size."""
+
+    boxes: tuple[tuple[NodeBox, tuple[float, float]], ...]
+    routes: tuple[Route, ...]
+    width: float
+    height: float
+
+
+def _back_edges(count: int, arcs: Sequence[tuple[int, int]]) -> set[int]:
+    """Return the indices of ``arcs`` that close a loop in a depth-first walk from each node in order."""
+    outgoing: dict[int, list[tuple[int, int]]] = {}
+    for index, (tail, head) in enumerate(arcs):
+        outgoing.setdefault(tail, []).append((head, index))
+    state = [UNSEEN] * count
+    flipped: set[int] = set()
+    for root in range(count):
+        if state[root] != UNSEEN:
+            continue
+        state[root] = OPEN
+        stack = [(root, iter(outgoing.get(root, [])))]
+        while stack:
+            node, pending = stack[-1]
+            for head, index in pending:
+                if state[head] == OPEN:
+                    flipped.add(index)
+                elif state[head] == UNSEEN:
+                    state[head] = OPEN
+                    stack.append((head, iter(outgoing.get(head, []))))
+                    break
+            else:
+                state[node] = CLOSED
+                stack.pop()
+    return flipped
+
+
+def _ranks(count: int, arcs: Sequence[tuple[int, int]]) -> list[int]:
+    """Return each node's layer: its longest path from a source, each source beside its nearest target."""
+    incoming = [0] * count
+    targets: dict[int, list[int]] = {}
+    for tail, head in arcs:
+        incoming[head] += 1
+        targets.setdefault(tail, []).append(head)
+    rank = [0] * count
+    waiting = list(incoming)
+    ready = [node for node in range(count) if not incoming[node]]
+    while ready:
+        node = ready.pop(0)
+        for head in targets.get(node, []):
+            rank[head] = max(rank[head], rank[node] + 1)
+            waiting[head] -= 1
+            if not waiting[head]:
+                ready.append(head)
+    for node in range(count):
+        if not incoming[node] and node in targets:
+            rank[node] = min(rank[head] for head in targets[node]) - 1
+    return rank
+
+
+def _inversions(values: Sequence[int]) -> int:
+    """Return how many pairs in ``values`` stand in decreasing order."""
+    tree = [0] * (max(values, default=0) + 2)
+    count = 0
+    for seen, value in enumerate(values):
+        index = value + 1
+        not_above = 0
+        while index > 0:
+            not_above += tree[index]
+            index -= index & -index
+        count += seen - not_above
+        index = value + 1
+        while index < len(tree):
+            tree[index] += 1
+            index += index & -index
+    return count
+
+
+def _crossings(layers: Sequence[list[int]], below: dict[int, list[int]]) -> int:
+    """Return how many segment pairs cross between every two neighbouring layers."""
+    total = 0
+    for upper_layer, lower_layer in zip(layers, layers[1:], strict=False):
+        place = {node: position for position, node in enumerate(lower_layer)}
+        ends = sorted(
+            (top, place[bottom])
+            for top, node in enumerate(upper_layer)
+            for bottom in below.get(node, [])
+        )
+        total += _inversions([bottom for _top, bottom in ends])
+    return total
+
+
+def _barycentre(linked: Sequence[int], place: dict[int, int], fallback: int) -> float:
+    """Return the centre of the ``linked`` positions in ``place``, else ``fallback``."""
+    spots = [place[node] for node in linked if node in place]
+    count = len(spots)
+    return sum(spots) / count if count else float(fallback)
+
+
+def _order(layers: list[list[int]], chains: Sequence[list[int]]) -> None:
+    """Reorder each layer in place by its neighbours, keeping the order with the fewest crossings."""
+    above: dict[int, list[int]] = {}
+    below: dict[int, list[int]] = {}
+    for chain in chains:
+        for upper, lower in zip(chain, chain[1:], strict=False):
+            below.setdefault(upper, []).append(lower)
+            above.setdefault(lower, []).append(upper)
+    best = [list(layer) for layer in layers]
+    fewest = _crossings(layers, below)
+    for sweep in range(ORDER_SWEEPS):
+        downward = sweep % 2 == 0
+        steps = range(1, len(layers)) if downward else range(len(layers) - 2, -1, -1)
+        for step in steps:
+            fixed = layers[step - 1] if downward else layers[step + 1]
+            place = {node: position for position, node in enumerate(fixed)}
+            linked = above if downward else below
+            keys = {
+                node: _barycentre(linked.get(node, []), place, position)
+                for position, node in enumerate(layers[step])
+            }
+            layers[step].sort(key=keys.__getitem__)
+        crossed = _crossings(layers, below)
+        if crossed < fewest:
+            fewest = crossed
+            best = [list(layer) for layer in layers]
+    layers[:] = best
+
+
+def _isotonic(values: Sequence[float]) -> list[float]:
+    """Return the non-decreasing sequence nearest ``values`` in squared distance, by pooling adjacent violators."""
+    blocks: list[list[float]] = []
+    for value in values:
+        blocks.append([value, 1.0])
+        while len(blocks) > 1 and blocks[-2][0] > blocks[-1][0]:
+            upper_level, upper_weight = blocks.pop()
+            lower_level, lower_weight = blocks.pop()
+            weight = lower_weight + upper_weight
+            pooled = lower_level * lower_weight + upper_level * upper_weight
+            blocks.append([pooled / weight, weight])
+    fitted: list[float] = []
+    for level, weight in blocks:
+        fitted.extend([level] * int(weight))
+    return fitted
+
+
+def _gap(first: int, second: int, real: int) -> float:
+    """Return the gap between neighbours ``first`` and ``second``, narrower beside a placeholder."""
+    return NODE_GAP if first < real and second < real else DUMMY_GAP
+
+
+def _pack(
+    layer: Sequence[int],
+    wanted: Sequence[float],
+    across: Sequence[float],
+    real: int,
+    centre: list[float],
+) -> None:
+    """Set the ``centre`` of each node of ``layer`` nearest ``wanted``, keeping its order and gaps."""
+    offsets: list[float] = []
+    reach = 0.0
+    for position, node in enumerate(layer):
+        if position:
+            previous = layer[position - 1]
+            reach += (across[previous] + across[node]) / 2 + _gap(previous, node, real)
+        offsets.append(reach)
+    shifted = [want - offset for want, offset in zip(wanted, offsets, strict=True)]
+    for node, level, offset in zip(layer, _isotonic(shifted), offsets, strict=True):
+        centre[node] = level + offset
+
+
+def _place(
+    layers: Sequence[list[int]],
+    chains: Sequence[list[int]],
+    across: Sequence[float],
+    real: int,
+) -> list[float]:
+    """Return each node's centre across its layer, drawn toward its neighbours with no overlap."""
+    neighbours: dict[int, list[int]] = {}
+    for chain in chains:
+        for upper, lower in zip(chain, chain[1:], strict=False):
+            neighbours.setdefault(upper, []).append(lower)
+            neighbours.setdefault(lower, []).append(upper)
+    centre = [0.0] * len(across)
+    for layer in layers:
+        _pack(layer, [0.0] * len(layer), across, real, centre)
+    for _round in range(PLACE_ROUNDS):
+        for layer in [*layers, *layers[::-1]]:
+            wanted: list[float] = []
+            for node in layer:
+                near = neighbours.get(node, [])
+                count = len(near)
+                total = sum(centre[other] for other in near)
+                wanted.append(total / count if count else centre[node])
+            _pack(layer, wanted, across, real, centre)
+    low = min(
+        (centre[node] - across[node] / 2 for layer in layers for node in layer),
+        default=0.0,
+    )
+    return [level - low for level in centre]
+
+
+def _spread(count: int, span: float, decision: bool) -> list[float]:
+    """Return ``count`` port offsets centred on a box side ``span`` points long."""
+    if decision or count < 2:
+        return [0.0] * count
+    step = min(PORT_STEP, (span - 2 * PORT_INSET) / (count - 1))
+    return [(slot - (count - 1) / 2) * step for slot in range(count)]
+
+
+def _overlaps(
+    first: tuple[tuple[float, float], tuple[float, float]],
+    second: tuple[tuple[float, float], tuple[float, float]],
+) -> bool:
+    """Return whether two rectangles, each a centre and a half size, overlap."""
+    (x1, y1), (w1, h1) = first
+    (x2, y2), (w2, h2) = second
+    return abs(x1 - x2) < w1 + w2 and abs(y1 - y2) < h1 + h2
+
+
+@dataclass(frozen=True)
+class _Plan:
+    """A layered diagram's layer for each node, its layers, each arc's chain of nodes, and its flipped arcs."""
+
+    layer_of: list[int]
+    layers: list[list[int]]
+    chains: list[list[int]]
+    flipped: set[int]
+
+
+def _plan(count: int, flows: Sequence[tuple[int, int]]) -> _Plan:
+    """Return the layers of ``count`` nodes joined by ``flows``, a placeholder node in each layer an arrow skips."""
+    flipped = _back_edges(count, flows)
+    arcs = [
+        (head, tail) if index in flipped else (tail, head)
+        for index, (tail, head) in enumerate(flows)
+    ]
+    rank = _ranks(count, arcs)
+    layer_of = list(rank)
+    chains: list[list[int]] = []
+    for tail, head in arcs:
+        chain = [tail]
+        for step in range(rank[tail] + 1, rank[head]):
+            layer_of.append(step)
+            chain.append(len(layer_of) - 1)
+        chain.append(head)
+        chains.append(chain)
+    layers: list[list[int]] = [[] for _ in range(max(layer_of, default=0) + 1)]
+    for node, layer in enumerate(layer_of):
+        layers[layer].append(node)
+    return _Plan(layer_of, layers, chains, flipped)
+
+
+@dataclass(frozen=True)
+class _Placed:
+    """Every node's size and centre along and across the layers, and where its layer starts and ends."""
+
+    along: list[float]
+    across: list[float]
+    middle: list[float]
+    level: list[float]
+    start: list[float]
+    end: list[float]
+
+
+def _channels(
+    plan: _Plan,
+    flows: Sequence[tuple[int, int, tuple[str, ...], bool]],
+    horizontal: bool,
+) -> list[float]:
+    """Return the gap after each layer, widened to stack every arrow label set in it."""
+    channel = [LAYER_GAP] * max(len(plan.layers) - 1, 0)
+    for index, chain in enumerate(plan.chains):
+        wide, tall = note_size(flows[index][2])
+        if wide:
+            first = plan.layer_of[chain[-2] if index in plan.flipped else chain[0]]
+            channel[first] += (wide if horizontal else tall) + 2 * LABEL_PAD
+    return channel
+
+
+def _breadth(layer: Sequence[int], across: Sequence[float], real: int) -> float:
+    """Return the room ``layer`` needs across, its nodes side by side with their gaps."""
+    total = 0.0
+    for position, node in enumerate(layer):
+        total += across[node]
+        if position:
+            total += _gap(layer[position - 1], node, real)
+    return total
+
+
+def _fits_page(
+    size: tuple[float, float], frame: tuple[float, float], floor: float
+) -> bool:
+    """Return whether a drawing of ``size`` fits ``frame`` with labels of ``floor`` points or more."""
+    wide, tall = size
+    return (
+        wide * floor <= frame[0] * BOX_POINTS and tall * floor <= frame[1] * BOX_POINTS
+    )
+
+
+def _to_page(
+    point: tuple[float, float], horizontal: bool, size: tuple[float, float]
+) -> tuple[float, float]:
+    """Return the page position of ``point``, given along and across the layers of a drawing ``size``."""
+    along, across = point
+    return (along, size[1] - across) if horizontal else (across, size[1] - along)
+
+
+def _routes(
+    plan: _Plan,
+    flows: Sequence[tuple[int, int, tuple[str, ...], bool]],
+    boxes: Sequence[NodeBox],
+    placed: _Placed,
+    horizontal: bool,
+) -> list[Route]:
+    """Return one ``Route`` per flow, run along each layer and slanted between layers, labels kept clear."""
+    leaving: dict[int, list[int]] = {}
+    arriving: dict[int, list[int]] = {}
+    for index, chain in enumerate(plan.chains):
+        leaving.setdefault(chain[0], []).append(index)
+        arriving.setdefault(chain[-1], []).append(index)
+    ports: dict[tuple[int, int], float] = {}
+    for end, groups, neighbour in ((0, leaving, 1), (1, arriving, -2)):
+        for node, indices in groups.items():
+            ranked = sorted(
+                (placed.level[plan.chains[index][neighbour]], index)
+                for index in indices
+            )
+            span = boxes[node].height if horizontal else boxes[node].width
+            offsets = _spread(len(ranked), span, boxes[node].decision)
+            for (_level, index), offset in zip(ranked, offsets, strict=True):
+                ports[index, end] = offset
+    paths: list[list[tuple[float, float]]] = []
+    for index, chain in enumerate(plan.chains):
+        path = _path(chain, (ports[index, 0], ports[index, 1]), placed)
+        if index in plan.flipped:
+            path.reverse()
+        paths.append(path)
+    taken = [
+        (
+            (placed.middle[node], placed.level[node]),
+            (placed.along[node] / 2, placed.across[node] / 2),
+        )
+        for node in range(len(boxes))
+    ]
+    taken += [(path[-1], (ARROW_LENGTH, ARROW_LENGTH)) for path in paths]
+    routes: list[Route] = []
+    for index, path in enumerate(paths):
+        note = flows[index][2]
+        spot = _note_spot((path[1], path[2]), note, taken, horizontal)
+        routes.append(Route(tuple(path), note, spot, flows[index][3]))
+    return routes
+
+
+def _path(
+    chain: Sequence[int], ports: tuple[float, float], placed: _Placed
+) -> list[tuple[float, float]]:
+    """Return a chain's points: straight along every layer it crosses, slanted only in the gaps between."""
+    tail, head = chain[0], chain[-1]
+    leave = placed.middle[tail] + placed.along[tail] / 2
+    enter = placed.middle[head] - placed.along[head] / 2
+    out_level = placed.level[tail] + ports[0]
+    in_level = placed.level[head] + ports[1]
+    points = [
+        (leave, out_level),
+        (max(placed.end[tail], leave + 2 * ARROW_LENGTH), out_level),
+    ]
+    for node in chain[1:-1]:
+        points.append((placed.start[node], placed.level[node]))
+        points.append((placed.end[node], placed.level[node]))
+    points.append((min(placed.start[head], enter - 2 * ARROW_LENGTH), in_level))
+    points.append((enter, in_level))
+    return points
+
+
+def _stretched(
+    boxes: Sequence[NodeBox], chains: Sequence[list[int]], horizontal: bool
+) -> list[NodeBox]:
+    """Return ``boxes``, each side lengthened until its arrow ends stand ``PORT_STEP`` apart."""
+    ends = [[0, 0] for _ in boxes]
+    for chain in chains:
+        ends[chain[0]][0] += 1
+        ends[chain[-1]][1] += 1
+    out: list[NodeBox] = []
+    for box, (leaving, arriving) in zip(boxes, ends, strict=True):
+        need = (max(leaving, arriving) - 1) * PORT_STEP + 2 * PORT_INSET
+        if box.decision:
+            out.append(box)
+        elif horizontal:
+            out.append(NodeBox(box.lines, box.width, max(box.height, need)))
+        else:
+            out.append(NodeBox(box.lines, max(box.width, need), box.height))
+    return out
+
+
+def _note_spot(
+    segment: tuple[tuple[float, float], tuple[float, float]],
+    note: tuple[str, ...],
+    taken: list[tuple[tuple[float, float], tuple[float, float]]],
+    horizontal: bool,
+) -> tuple[float, float]:
+    """Return the first spot along ``segment`` where ``note`` clears every rectangle in ``taken``."""
+    start, end = segment
+    wide, tall = note_size(note)
+    half = (wide / 2, tall / 2) if horizontal else (tall / 2, wide / 2)
+    spots = [
+        (start[0] + share * (end[0] - start[0]), start[1] + share * (end[1] - start[1]))
+        for share in LABEL_SPOTS
+    ]
+    if not note:
+        return spots[0]
+    for spot in spots:
+        if not any(_overlaps((spot, half), other) for other in taken):
+            taken.append((spot, half))
+            return spot
+    taken.append((spots[0], half))
+    return spots[0]
+
+
+def _loops(
+    loops: Sequence[tuple[int, int, tuple[str, ...], bool]],
+    boxes: Sequence[NodeBox],
+    placed: _Placed,
+    horizontal: bool,
+) -> list[Route]:
+    """Return one ``Route`` per arrow from a box to itself, looped out past the box's far side."""
+    routes: list[Route] = []
+    turns: dict[int, int] = {}
+    for node, _target, note, dotted in loops:
+        turns[node] = turns.get(node, 0) + 1
+        box = boxes[node]
+        reach = (box.width if horizontal else box.height) / 4
+        edge = placed.level[node] + (box.height if horizontal else box.width) / 2
+        far = edge + LOOP_SPAN * turns[node]
+        middle = placed.middle[node]
+        points = (
+            (middle - reach, edge),
+            (middle - reach, far),
+            (middle + reach, far),
+            (middle + reach, edge),
+        )
+        wide, tall = note_size(note)
+        depth = tall if horizontal else wide
+        spot = (middle, far + depth / 2 + LABEL_PAD)
+        routes.append(Route(points, note, spot, dotted))
+    return routes
+
+
+def layered(
+    diagram: Diagram,
+    horizontal: bool,
+    wrap: float,
+    fit: tuple[tuple[float, float], float],
+) -> Layout | None:
+    """Return ``diagram`` in layers, left to right when ``horizontal``, or None when it cannot fit readably."""
+    frame, floor = fit
+    names = list(diagram.nodes)
+    number = {name: index for index, name in enumerate(names)}
+    links = [
+        (number[source], number[target], note_lines(label), dotted)
+        for source, target, label, dotted in diagram.edges
+    ]
+    flows = [link for link in links if link[0] != link[1]]
+    loops = [link for link in links if link[0] == link[1]]
+    boxes = [node_box(name, wrap, decision=name in diagram.decisions) for name in names]
+    loop_room = [0.0] * len(names)
+    for node, _target, note, _dotted in loops:
+        wide, tall = note_size(note)
+        loop_room[node] += LOOP_SPAN + (tall if horizontal else wide) + LABEL_PAD
+    plan = _plan(len(names), [(tail, head) for tail, head, _note, _dotted in flows])
+    boxes = _stretched(boxes, plan.chains, horizontal)
+    dummies = len(plan.layer_of) - len(names)
+    along = [box.width if horizontal else box.height for box in boxes]
+    across = [
+        (box.height if horizontal else box.width) + 2 * room
+        for box, room in zip(boxes, loop_room, strict=True)
+    ]
+    along += [0.0] * dummies
+    across += [DUMMY_SPAN] * dummies
+    channel = _channels(plan, flows, horizontal)
+    extent = [
+        max((along[node] for node in layer), default=0.0) for layer in plan.layers
+    ]
+    length = sum(extent) + sum(channel)
+    breadth = max(
+        (_breadth(layer, across, len(names)) for layer in plan.layers), default=0.0
+    )
+    bound = (length, breadth) if horizontal else (breadth, length)
+    if not _fits_page(bound, frame, floor):
+        return None
+    _order(plan.layers, plan.chains)
+    level = _place(plan.layers, plan.chains, across, len(names))
+    starts: list[float] = []
+    cursor = 0.0
+    for index, size in enumerate(extent):
+        starts.append(cursor)
+        cursor += size + (channel[index] if index < len(channel) else 0.0)
+    middle = [starts[layer] + extent[layer] / 2 for layer in plan.layer_of]
+    deep = max(
+        (level[node] + across[node] / 2 for node in range(len(level))), default=0.0
+    )
+    size_on_page = (cursor, deep) if horizontal else (deep, cursor)
+    if not _fits_page(size_on_page, frame, floor):
+        return None
+    start = [starts[layer] for layer in plan.layer_of]
+    end = [starts[layer] + extent[layer] for layer in plan.layer_of]
+    placed = _Placed(along, across, middle, level, start, end)
+    routes = _routes(plan, flows, boxes, placed, horizontal)
+    routes += _loops(loops, boxes, placed, horizontal)
+    corners: list[tuple[NodeBox, tuple[float, float]]] = []
+    for index, box in enumerate(boxes):
+        centre = _to_page((middle[index], level[index]), horizontal, size_on_page)
+        corners.append((box, (centre[0] - box.width / 2, centre[1] - box.height / 2)))
+    paged = tuple(
+        Route(
+            tuple(_to_page(point, horizontal, size_on_page) for point in route.points),
+            route.note,
+            _to_page(route.note_at, horizontal, size_on_page),
+            route.dotted,
+        )
+        for route in routes
+    )
+    return Layout(tuple(corners), paged, size_on_page[0], size_on_page[1])
+
+
+class LayeredDrawing(Flowable):
+    """A whole layered diagram drawn at ``factor`` as one form."""
+
+    def __init__(self, form: str, layout: Layout, factor: float) -> None:
+        """Hold the form name, the placed ``layout`` and the ``factor`` it is drawn at."""
+        super().__init__()
+        self.form = form
+        self.layout = layout
+        self.factor = factor
+
+    def wrap(self, aW: float, aH: float) -> tuple[float, float]:
+        """Return the layout's size times ``factor``."""
+        del aW, aH
+        self.width = self.layout.width * self.factor
+        self.height = self.layout.height * self.factor
+        return self.width, self.height
+
+    def draw(self) -> None:
+        """Draw every route, then every box, then every arrow label, as one form."""
+        canv = self.canv
+        canv.beginForm(self.form, 0, 0, self.width, self.height)
+        canv.scale(self.factor, self.factor)
+        for route in self.layout.routes:
+            draw_arrow(canv, route.points, dotted=route.dotted)
+        for box, corner in self.layout.boxes:
+            draw_box(canv, box, corner)
+        for route in self.layout.routes:
+            if route.note:
+                draw_note(canv, route.note, route.note_at)
+        canv.endForm()
+        canv.doForm(self.form)
+
+
+@dataclass(frozen=True)
+class Drawing:
+    """The flowables that draw one diagram, and the note a split drawing opens with."""
+
+    parts: tuple[Flowable, ...]
+    note: str
+
+
+def _hub(diagram: Diagram) -> str | None:
+    """Return the first box every arrow touches, when no arrow returns to its own box."""
+    edges = diagram.edges
+    if not edges or any(source == target for source, target, _l, _d in edges):
+        return None
+    touched = {name for source, target, _l, _d in edges for name in (source, target)}
+    if set(diagram.nodes) - touched:
+        return None
+    for node in diagram.nodes:
+        if all(node in (source, target) for source, target, _l, _d in edges):
+            return node
+    return None
+
+
+def _factor(layout: Layout, frame: tuple[float, float]) -> float:
+    """Return the factor that fits ``layout`` inside ``frame``, never above one."""
+    return min(
+        1.0, frame[0] / max(layout.width, 1.0), frame[1] / max(layout.height, 1.0)
+    )
+
+
+def _fan_out(diagram: Diagram, form: str, room: float) -> list[Flowable]:
+    """Return one butterfly per box with arrows out, and one per box with no arrow at all."""
+    parts: list[Flowable] = []
+    for node in diagram.nodes:
+        outward = [
+            (target, label, dotted)
+            for source, target, label, dotted in diagram.edges
+            if source == node
+        ]
+        touched = any(
+            node in (source, target) for source, target, _l, _d in diagram.edges
+        )
+        if outward or not touched:
+            name = f"{form}_{len(parts) + 1}"
+            parts.append(butterfly(name, node, ((), outward), room, diagram.decisions))
+    return parts
+
+
+def draw_diagram(
+    diagram: Diagram, form: str, frame: tuple[float, float], floor: float
+) -> Drawing:
+    """Return ``diagram`` drawn whole and scaled to ``frame`` with labels of ``floor`` points or more, else split."""
+    across = diagram.direction in ACROSS
+    hub = _hub(diagram)
+    if across and hub is not None:
+        inward = [(s, label, dot) for s, t, label, dot in diagram.edges if t == hub]
+        outward = [(t, label, dot) for s, t, label, dot in diagram.edges if s == hub]
+        part = butterfly(
+            f"{form}_1", hub, (inward, outward), frame[0], diagram.decisions
+        )
+        return Drawing((part,), "")
+    for horizontal in (across, not across):
+        layouts = [
+            layered(diagram, horizontal, wrap, (frame, floor)) for wrap in BOX_WRAPS
+        ]
+        readable = [layout for layout in layouts if layout is not None]
+        if readable:
+            best = max(readable, key=lambda layout: _factor(layout, frame))
+            whole = LayeredDrawing(f"{form}_1_1", best, _factor(best, frame))
+            return Drawing((whole,), "")
+    parts = _fan_out(diagram, form, frame[0])
+    return Drawing(tuple(parts), SPLIT_NOTE.format(parts=len(parts)))
+
+
+def _diagram_flowables(
+    block: Block, name: str, styles: dict[str, ParagraphStyle]
+) -> list[object]:
+    diagram = parse_mermaid(block.text)
+    if not diagram.nodes:
+        listing = Preformatted("\n".join(diagram.source), styles["mono"])
+        return [_boxed(listing), Spacer(1, space("pad_s"))]
+    drawing = draw_diagram(diagram, name, (FRAME_WIDTH, FRAME_HEIGHT), MONO_POINT_FLOOR)
+    out: list[object] = []
+    if drawing.note:
+        out.append(Paragraph(escape(drawing.note), styles["caption"]))
+    for index, part in enumerate(drawing.parts):
+        if index:
+            out.append(Spacer(1, space("pad_s")))
+        out.append(part)
     out.append(Spacer(1, space("pad_s")))
     return out
 
@@ -1323,17 +2434,27 @@ def _block_flowables(
         return _table_flowables(block, styles)
     if block.kind == "code":
         return _code_flowables(block, styles)
-    if block.kind == "diagram":
-        return _diagram_flowables(block, styles)
     return _text_flowables(block, styles)
+
+
+def diagram_name(page: Path, ordinal: int) -> str:
+    """Return the form name of the ``ordinal``-th diagram on ``page``, unique across the manual."""
+    stem = re.sub(r"[^A-Za-z0-9]+", "-", f"{page.parent.name}-{page.stem}")
+    return f"diagram_{stem}_{ordinal}"
 
 
 def _file_flowables(
     row: ManifestRow, manual: Manual, styles: dict[str, ParagraphStyle]
 ) -> list[object]:
     out: list[object] = []
+    drawn = 0
     for block in parse_markdown(row.path.read_text(encoding="utf-8")):
-        out.extend(_block_flowables(block, row, manual, styles))
+        if block.kind == "diagram":
+            drawn += 1
+            name = diagram_name(row.path, drawn)
+            out.extend(_diagram_flowables(block, name, styles))
+        else:
+            out.extend(_block_flowables(block, row, manual, styles))
     return out
 
 
