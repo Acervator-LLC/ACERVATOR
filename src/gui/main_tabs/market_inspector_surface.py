@@ -3754,7 +3754,7 @@ def placements_of(typed: Any, asset_class: Any, reads: Any = None) -> list:
 
 
 def market_rules_map(reads: Any = None) -> dict:
-    """Each base's ``(MarketRules, price)`` off the market table the venue in
+    """Each base's ``trading_rules`` tuple off the market table the venue in
     ``reads`` holds, else empty, and a row then reads ``sizing.TRADEABLE_UNKNOWN``."""
     if not reads:
         return {}
@@ -3847,9 +3847,14 @@ def ticker_tradeable(
     """
     held = (rules_map or {}).get(str(symbol).upper())
     if held is None:
-        return sizing.tradeable_answer(MarketRules(read=False), None, excess_usd)
-    rules, price = held
-    return sizing.tradeable_answer(rules, price, excess_usd)
+        unread = sizing.quote_rate(symbol, None)
+        return sizing.tradeable_answer(
+            MarketRules(read=False), None, excess_usd, rate=unread
+        )
+    rules, price, market = held
+    rated = (rules_map or {}).get(sizing.rate_quote(market))
+    rate = sizing.quote_rate(market, rated[1] if rated else None)
+    return sizing.tradeable_answer(rules, price, excess_usd, rate=rate)
 
 
 def ticker_offer(

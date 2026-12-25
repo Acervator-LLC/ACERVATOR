@@ -503,6 +503,7 @@ if _HAS_QT:
                 MARKET_PRICE_KEY,
                 UNTRADEABLE_LABEL_FORMAT,
                 asset_status_text,
+                row_rate,
                 rules_reason,
                 variant_line,
             )
@@ -516,7 +517,9 @@ if _HAS_QT:
             eid = self._exchange.currentData()
             rules = self._target_rules[at]
             price = as_finite_float(row.get(MARKET_PRICE_KEY))
-            reason = rules_reason(rules, price, self._sector, eid, self._bot_excess())
+            reason = rules_reason(
+                rules, price, self._sector, eid, self._bot_excess(), rate=row_rate(row)
+            )
             label = self._target_labels[at]
             if reason:
                 label = UNTRADEABLE_LABEL_FORMAT.format(label=label, reason=reason)
@@ -536,12 +539,12 @@ if _HAS_QT:
             self.read_picked()
 
         def read_picked(self) -> None:
-            """Run ``write_picked``, then ask ``picked_price`` once for a shown row holding no price and no note."""
+            """Run ``write_picked``, then ask ``picked_reads`` once for a shown row holding no price and no note."""
             from .main_tabs.bot_wizard_surface import (
                 MARKET_PRICE_KEY,
                 MARKET_PRICE_NOTE_KEY,
                 PRICE_READ_DOING,
-                picked_price,
+                picked_reads,
             )
             from .venue_wait import VenueWait
 
@@ -560,26 +563,17 @@ if _HAS_QT:
                 self,
                 eid.capitalize(),
                 PRICE_READ_DOING,
-                lambda: picked_price(eid, symbol, connectors, schedule),
+                lambda: picked_reads(eid, symbol, connectors, schedule),
                 lambda answer: self._price_landed(row, answer),
-                lambda exc: self._price_landed(row, (None, str(exc))),
+                lambda exc: self._price_landed(row, {MARKET_PRICE_NOTE_KEY: str(exc)}),
                 self._status.setText,
             )
             self._price_waits[symbol] = wait
             wait.start()
 
-        def _price_landed(self, row: dict, answer) -> None:
-            """Keep the price or the note ``answer`` carries on ``row``, then run ``write_picked``."""
-            from .main_tabs.bot_wizard_surface import (
-                MARKET_PRICE_KEY,
-                MARKET_PRICE_NOTE_KEY,
-            )
-
-            price, note = answer
-            if price is None:
-                row[MARKET_PRICE_NOTE_KEY] = note
-            else:
-                row[MARKET_PRICE_KEY] = price
+        def _price_landed(self, row: dict, answer: dict) -> None:
+            """Keep the keys ``answer`` carries on ``row``, then run ``write_picked``."""
+            row.update(answer)
             self.write_picked()
 
         def end_price_waits(self) -> None:
@@ -631,6 +625,12 @@ if _HAS_QT:
             at = self._target.currentIndex()
             held = getattr(self, "_target_rules", [])
             return held[at] if 0 <= at < len(held) else None
+
+        def target_rate(self):
+            """``row_rate`` of the market row the target combo shows."""
+            from .main_tabs.bot_wizard_surface import row_rate
+
+            return row_rate(self._picked_row())
 
         def _update_info(self):
             sym = self._target.currentData()
@@ -1573,10 +1573,13 @@ if _HAS_QT:
             expires: bool = False,
             rules=None,
             sector: str = "",
+            *,
+            rate,
         ) -> None:
-            """Hold the picked market's unit rule, price, expiry, rules and sector, then rewrite the unit lines and groups."""
+            """Hold the picked market's rule, price, rate, expiry, rules and sector, then rewrite the unit lines and groups."""
             self._unit_rule = unit_rule or ""
             self._unit_price = price
+            self._unit_rate = rate
             self._unit_market_picked = bool(picked)
             self._unit_rules = rules
             self._unit_sector = sector
@@ -1588,6 +1591,7 @@ if _HAS_QT:
             """Rewrite each unit line and gate the Whole-Unit group."""
             from .main_tabs.bot_wizard_surface import (
                 picked_variant,
+                row_rate,
                 unit_notes,
                 whole_unit_offered,
             )
@@ -1600,6 +1604,7 @@ if _HAS_QT:
                     getattr(self, "_unit_price", None),
                     self._target_balance.value(),
                     self._scrumming_interval.value(),
+                    getattr(self, "_unit_rate", None) or row_rate({}),
                 )
             )
             self._market_whole_unit = whole
@@ -2056,7 +2061,9 @@ if _HAS_QT:
                 except Exception as _tf_exc:  # noqa: BLE001 - TF-filter best-effort
                     logger.debug("params_page.set_exchange_id failed: %s", _tf_exc)
                 if self._mode_page.is_extractor():
-                    self._params_page.set_market("", None, picked=False)
+                    self._params_page.set_market(
+                        "", None, picked=False, rate=self._asset_page.target_rate()
+                    )
                 else:
                     self._params_page.set_market(
                         self._asset_page.target_unit_rule(),
@@ -2065,6 +2072,7 @@ if _HAS_QT:
                         expires=self._asset_page.target_expires(),
                         rules=self._asset_page.target_rules(),
                         sector=self._asset_page._sector,
+                        rate=self._asset_page.target_rate(),
                     )
             elif page_id == PAGE_PHANTOM:
                 try:

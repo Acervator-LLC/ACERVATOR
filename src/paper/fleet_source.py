@@ -56,7 +56,7 @@ from ..trading.container.config import (
     pushed_target_usd,
     stored_list,
 )
-from ..trading.scrumming.sizing import DRAWDOWN_STATE, priced_usd
+from ..trading.scrumming.sizing import DRAWDOWN_STATE, priced_usd, quote_rate
 from ..trading.scrumming.target_ramp import RAMP_MODES
 from ..trading.smart_wire import mature_profit_usd
 from ..trading.target_bands import fleet_ammo
@@ -251,7 +251,7 @@ class PaperBot:
     current_price: float = 0.0
     holdings: float = 0.0
     position_value_usd: float = 0.0
-    quote_to_usd: float = 1.0
+    quote_to_usd: Optional[float] = None
     live_target_usd: float = 0.0
     total_trades: int = 0
     active_buys: int = 0
@@ -404,8 +404,8 @@ def paper_bot_from_record(
     landing_candles = as_finite_float(config.get("bb_landing_strip_candles"))
     price = as_finite_float(stats.get("current_price"))
     position_value = as_finite_float(stats.get("position_value"))
-    quote_rate = as_finite_float(saved.get("quote_to_usd"))
-    quote = (1.0 if quote_rate is None else quote_rate) or 1.0
+    saved_rate = as_finite_float(saved.get("quote_to_usd"))
+    quote = saved_rate if saved_rate is not None and saved_rate > 0.0 else None
     grown_target = as_finite_float(saved.get("target_balance"))
     trades = as_finite_float(stats.get("total_trades"))
     buys = as_finite_float(stats.get("active_buy_orders"))
@@ -922,7 +922,7 @@ def aggregate_stats(bots: Sequence[PaperBot]) -> dict:
     ``FleetAggregationMixin.get_aggregate_stats`` keys the live fleet's and
     summed by its arithmetic: the wallet is the largest ``cash_balance_usd``,
     a position is ``priced_usd`` of ``holdings``, ``current_price`` and
-    ``quote_to_usd`` when both are positive and ``position_value_usd``
+    ``quote_rate`` when each is positive and ``position_value_usd``
     otherwise, maturity is read only where ``exchange_data_fresh_ts`` is
     positive, and each YTD sum falls back to the lifetime sum at zero. The AMMO
     total and the two territory counts are ``fleet_ammo`` over one reading per
@@ -961,10 +961,9 @@ def aggregate_stats(bots: Sequence[PaperBot]) -> dict:
         if bot.cash_balance_usd > wallet_cash_usd:
             wallet_cash_usd = bot.cash_balance_usd
         position_value = bot.position_value_usd
-        if bot.holdings > 0 and bot.current_price > 0:
-            position_value = priced_usd(
-                bot.holdings, bot.current_price, bot.quote_to_usd
-            )
+        rate = quote_rate(bot.symbol, bot.quote_to_usd).usd
+        if bot.holdings > 0 and bot.current_price > 0 and rate is not None:
+            position_value = priced_usd(bot.holdings, bot.current_price, rate)
         crypto_position_value_usd += position_value
         # The Ammo cells read the grown target, so the total reads it too.
         ammo_readings.append((position_value, bot.live_target_usd, bot.target_usd))
