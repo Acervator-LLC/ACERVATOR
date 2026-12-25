@@ -116,10 +116,11 @@ from ..trading.ta_engine import (
 )
 from ..trading.vote_floor import (
     HungerCount,
-    confidence_floor,
+    SidePair,
     hunger_skew,
     next_hunger,
-    position_boost,
+    side_boosts,
+    side_floors,
 )
 from .fleet_source import NEW_ORIGIN, SimBot
 from .portfolios import asset_class, trading_venue
@@ -1108,25 +1109,24 @@ def ta_direction(
     hunger: float = 0.0,
     upper_zone: bool = False,
     lower_zone: bool = False,
-) -> tuple[bool, bool, str, float, float]:
-    """``(is_bullish, is_bearish, direction_name, confidence, floor)`` of one window at ``confidence_floor`` with ``hunger``;
-    True on the side ``upper_zone`` or ``lower_zone`` names, where ``zone_timing`` sets when.
-    """
+) -> tuple[bool, bool, str, float, SidePair]:
+    """``(is_bullish, is_bearish, direction_name, confidence, floors)`` at ``side_floors`` with ``hunger``; True on the side ``upper_zone`` or ``lower_zone`` names."""
     if summary is None:
-        return False, False, NEUTRAL, 0.0, 0.0
+        return False, False, NEUTRAL, 0.0, SidePair(0.0, 0.0)
     direction = summary.consensus_direction
     confidence = float(summary.consensus_confidence)
-    boost = position_boost(summary.signals, band_position, window)
-    floor = confidence_floor(summary.signals, boost, hunger)
+    floors = side_floors(
+        summary.signals, side_boosts(summary.signals, band_position, window), hunger
+    )
     is_bullish, is_bearish = vote_sides(
-        direction, confidence, floor, None, summary.signals
+        direction, confidence, floors.scrum, floors.fold, None, summary.signals
     )
     return (
         is_bullish or upper_zone,
         is_bearish or lower_zone,
         direction.name,
         confidence,
-        floor,
+        floors,
     )
 
 
@@ -1249,7 +1249,7 @@ def tape_context(
     lower_zone = zone.lower or touch.side == FOLD_SIDE
     htf_blocks_scrum = htf_bias_name == BULLISH
     htf_blocks_fold = htf_bias_name == BEARISH
-    is_bullish, is_bearish, direction_name, confidence, floor = ta_direction(
+    is_bullish, is_bearish, direction_name, confidence, floors = ta_direction(
         summary, bb_pos, window, hunger, upper_zone, lower_zone
     )
     trend_hold, trend_strength = trend_reading(window)
@@ -1310,7 +1310,8 @@ def tape_context(
         efficiency_ratio=signal_detail(summary, "kaufman_er", "er"),
         z_score=signal_detail(summary, "zscore", "z"),
         eff_confidence=confidence,
-        ta_conf_floor=floor,
+        scrum_conf_floor=floors.scrum,
+        fold_conf_floor=floors.fold,
         bb_upper_zone=upper_zone,
         bb_lower_zone=lower_zone,
         zone_deeper=zone.scrum_deeper or zone.fold_deeper,

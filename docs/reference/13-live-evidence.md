@@ -18,8 +18,8 @@ function-complexity inventories.
 git ls-files "*.csv" "*.xlsx"                   nothing tracked
 
 git log --all --diff-filter=ADR --name-only     every path the history touched
-    docs/audits/2026-08-04_function_complexity_inventory.csv
-    docs/engineering-notes/2026-08-04_function_complexity_inventory.csv
+    docs/audits/2026-08-04_function_complexity_inventory.csv              removed in c932a06e
+    docs/engineering-notes/2026-08-04_function_complexity_inventory.csv   removed in 5e80a361
 ```
 
 ## The venue holds the authority
@@ -39,9 +39,7 @@ async def sync_ytd_trade_count(self) -> Optional[int]:
     """Walk ``get_my_trades`` from the YTD anchor to the present in 30-day windows."""
 ```
 
-The anchor is 2026-04-01T00:00:00Z. [The Appendix](../manual/10-live-trade-history.md) records
-the fleet's first fill as 12 April, so the anchor is a floor eleven days before
-the earliest fill the venue holds. It is fixed because the start of a record does
+The anchor is 2026-04-01T00:00:00Z. It is fixed because the start of a record does
 not move; a rolling date would drop the oldest fills out of the count.
 
 | Field the walk writes | Value written |
@@ -92,7 +90,6 @@ nothing.
 ```python
 # src/trading/scrumming/reconciliation.py
 TRADE_COUNT_NO_READING = 0
-YTD_USD_NO_READING = 0.0
 ```
 
 Driven against a stubbed venue, with no order placed, on a bot holding 4242
@@ -230,20 +227,21 @@ overtaking table earlier on this page carries all six.
 
 ## The connectors
 
-Three classes subclass `ExchangeInterface`. The interface declares seventeen
-members, sixteen of them abstract. The seventeenth is the venue trade call, and
-it carries a body that raises until a subclass overrides it.
+Three classes subclass `ExchangeInterface`. The interface declares 27 methods,
+its 3 properties and 1 static method among them, and 16 are abstract. Two of
+the 11 with a body, the venue trade call and the order lookup by client id,
+raise until a subclass overrides them.
 
 ```python
 class ExchangeInterface(ABC):       # src/exchange/base.py
-    async def get_my_trades(...):   # the one non-abstract member, raises NotImplementedError
+    async def get_my_trades(...):   # one of 11 with a body, raises NotImplementedError
 ```
 
 | Implementation | Module | Reaches |
 | --- | --- | --- |
 | `CCXTConnector` | `src/exchange/ccxt_connector.py` | any venue id in `SUPPORTED_EXCHANGES`, through ccxt |
-| `FleetSimExchange` | `sim_exchange` | stored `CandleSeries` rows over real symbols; no venue |
-| `NuclearSimExchange` | `nuclear_sim_exchange` | synthetic `TAPEA`/`TAPEB` tapes; no venue |
+| `RobinhoodCryptoConnector` and `BrokerExchange` | `src/exchange/robinhood_connector.py` and `src/stocks/broker_exchange.py` | Robinhood's crypto markets without ccxt, and one broker through the `BrokerBase` it holds |
+| the two simulator exchanges | removed in `e568197b`, with their modules | stored candle rows and synthetic `TAPEA`/`TAPEB` tapes; no venue |
 The Simulator rebuild removed the files above; they are not in the tree.
 
 No connector method attaches a backend. The Stone Tablet backend answers ccxt's
@@ -352,42 +350,28 @@ src/exchange/       23 modules, 20 inside the entry point's import closure
 
 ## What the exchange tests exercise
 
+No test exercises the exchange code: commit 05449360 removed the test files, and
+merge a5c53547 carried that removal into current.
+
 | Measurement | Count |
 | --- | --- |
-| test files under `tests/` | 535 |
-| of those, naming `src.exchange` | 70 |
-| `test_*` callables in those 70 files | 2,080 |
+| files under `tests/` | 1, `tests/conftest.py` |
+| of those, naming `src.exchange` or `src/exchange` | 0 |
+| test functions in that file | 0 of its 32 functions |
+| interface methods that file names | 0 of 27 |
 
-Sixteen of the seventeen interface members appear in at least one of those 70
-files. The seventeenth, the asset logo lookup, appears in none.
-
-```
-member                  files naming it
-    exchange_id             28
-    connect                 22
-    place_order              9
-    get_ticker               7
-    get_asset_logo_url       0
-```
-
-The same 70 files reach some modules far more than others, and leave five of the
-23 with no test importing them at all.
+What checks a change to a file under `src/exchange/` is the CI workflow,
+`.github/workflows/ci.yml`. Four of its jobs run on such a change:
 
 ```
-module                  files importing it
-    ccxt_connector          20
-    base                    14
-    currency_rate_monitor    7
-    history_helpers          7
-    history_read_contract    7
-    tablet_backend           7
-
-    api_docs                 0
-    chart_data               0
-    crypto_assets            0
-    idempotency              0
-    position_health          0
+changes      marks the change as code: the file matches none of its non-functional patterns
+lint         black --check and flake8 over src, tests, tools and the root Python files
+archetypes   the coding archetype on each changed file: ruff, mypy, pyright, bandit,
+             vulture, semgrep and pylint, with six rules of its own
+ci-gate      reads the other jobs' results; the rules on current require it alone
 ```
+
+The fifth job, `shell`, runs only when the desktop shell changes.
 
 ## How a test stands in for a venue
 
@@ -401,7 +385,7 @@ and no connector method attaches it.
 
 ### The five stand-ins, overtaken
 
-OVERTAKEN, quoted whole:
+OVERTAKEN, quoted; later edits changed its file citations:
 
 > "Each check measures the shape of a call and the code around it, never a
 > venue's answer. Five stand-ins do that work."
@@ -410,9 +394,9 @@ OVERTAKEN, quoted whole:
 | Stand-in | Where | Replaces |
 | --- | --- | --- |
 | a fake `ccxt` module put into `sys.modules` | 2 of the 70 files | the venue library, sync and async support both |
-| an emptied `PREFLIGHT_URLS` | `test_connect_does_not_block_calling_thread` | the pre-flight HTTP call inside `sync_connect` |
+| an emptied `PREFLIGHT_URLS` | 1 test file, removed in `05449360` | the pre-flight HTTP call inside `sync_connect` |
 | a `socket.socket.connect` that raises | 19 test files | the wire itself, for the whole file |
-| `venue_precision_metadata.json` | `test_venue_precision_is_decimal_places` | published market metadata for 13 venues, captured from a public `load_markets` with no credential |
+| `venue_precision_metadata.json` | 1 test file, removed in `05449360` | published market metadata for 13 venues, captured from a public `load_markets` with no credential |
 | `TabletBackend` | `unreached/exchange/tablet_backend.py` | the ccxt surface beneath a real connector |
 ```
 
@@ -512,7 +496,7 @@ the next order reads the market again and the check comes back as soon as the
 venue does.
 
 ```
-LIMITS NOT READ: TONE/USD market record could not be obtained, so no minimum
+LIMITS NOT READ: {symbol} market record could not be obtained, so no minimum
 size or cost is known for this SELL of 20.0000000000. The venue enforces its
 own; Acervator checks nothing here.
 ```
@@ -563,7 +547,7 @@ not repaired here.
 ## The slippage guard has never turned an order away
 
 Every live scrum and every live fold passes one more guard before the order
-leaves. The guard is `verify_hit`, in `src/core/execution_discipline.py`. Two
+leaves. Two
 places call it: `src/trading/scrumming/execution.py, in _execute_sell` and
 `src/trading/scrumming/execution.py, in _execute_buy`. Its job is to refuse a
 trade whose slippage would be too large. It has refused none.
@@ -617,7 +601,7 @@ guard needs a real slippage reading, which is the gap between the bot's price
 and the venue's own book. Where that spread comes from is not settled, so the
 guard stays as it is and this page records what it does.
 
-**The guard this section records, the random draw and the sampler that read it, is overtaken.** It is not edited and not removed.
+**The guard this section records, the random draw and the sampler that read it, is overtaken.** The section stands as written, less the one sentence that named the removed sampler.
 
 Now: neither is in `src/core/execution_discipline.py`. Nothing called them, and the next section records the guard that reads the venue's book.
 
@@ -1013,9 +997,9 @@ history holds. Neither opens on disk, and that is the point the block makes: the
 tree tracks no spreadsheet file, and these two are the only spreadsheet paths any
 commit ever added, deleted or renamed.
 
-- `docs/audits/2026-08-04_function_complexity_inventory.csv` — a function
+- `docs/audits/2026-08-04_function_complexity_inventory.csv`, removed in `c932a06e` — a function
   complexity inventory, deleted. Nothing replaced it, and `docs/audits` holds no
   file matching `complexity` today.
-- `docs/engineering-notes/2026-08-04_function_complexity_inventory.csv` — the same
+- `docs/engineering-notes/2026-08-04_function_complexity_inventory.csv`, removed in `5e80a361` — renamed from the
   inventory at an earlier path. The whole `docs/engineering-notes` directory is
   gone.

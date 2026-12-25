@@ -555,36 +555,37 @@ trend_override = abs(delta) >= _interval_usd * 2.0 or band_travel_triggered
 
 Traditional TA treats a signal (e.g., RSI > 70) as context-independent. Position-Aware TA encodes the current Bollinger Band position as context: RSI > 70 near the upper band confirms overbought (sell bias), but RSI > 70 near the lower band is a failed oversold — a trap for mean-reversion buyers. The system applies this inversion systematically across all oscillator signals. In other words, it attempts to strengthen the price to Bollinger Band relationship by reading additional indicators with relation to it. If you have the landing strip, band travel, opposing trade distance, and a bullish or bearish confidence score from the Indicator Voting Panel, it is likely a trading event will occur. In the end, many of these functions were layered in one after the other until I saw the platform take most trades that I would myself manually execute most of the time.
 
-**Functional.** The band context enters at the bot, not inside the voters. The
-tick reads the band position once, marks the upper quarter and the middle band,
-and accumulates a skew from the votes that arrive. A bullish vortex adds 0.12 at
-the upper band and takes 0.05 back in the middle. A bullish MACD adds 0.08 and
-takes 0.03 on the same test. Ichimoku and Stochastic RSI move the skew on
-direction alone, with no band term at all.
+**Functional.** The band context enters at the bot, not inside the voters. Each
+side reads its own skew from the votes that arrive. The sale's skew reads the
+upper quarter of the band, the middle band and the bullish votes: a bullish
+Vortex adds 0.12 at the upper band and takes 0.05 back in the middle, and a
+bullish MACD adds 0.08 and takes 0.03 on the same test. The buy's skew reads the
+mirror: the lower quarter, the middle band and the bearish votes. The Stochastic
+RSI and the swing move each side's skew by the same mirror, and Ichimoku moves
+both skews on direction alone.
 
 `src/trading/vote_floor.py` — `vortex_favour`
 
 ```python
-if signal.direction != SignalDirection.BULLISH:
+if signal.direction != frame.deeper:
     return NO_FAVOUR
-if at_upper and signal.confidence > VORTEX_MIN_CONFIDENCE:
-    return VORTEX_UPPER_FAVOUR
-return VORTEX_MIDDLE_FAVOUR if in_middle else NO_FAVOUR
+if frame.at_band and signal.confidence > VORTEX_MIN_CONFIDENCE:
+    return VORTEX_BAND_FAVOUR
+return VORTEX_MIDDLE_FAVOUR if frame.in_middle else NO_FAVOUR
 ```
 
-**Design intention.** The skew relaxes or tightens the confidence floor the vote
-has to clear. A floor of 0.30 becomes 0.2679 at a skew of plus 0.12 and 0.3158
-at a skew of minus 0.05. A skew of minus one returns infinity, which no
-confidence can clear, so a fully contradicted reading is refused outright rather
-than discounted.
+**Design intention.** Each side's skew relaxes or tightens that side's
+confidence floor. A bullish or neutral vote has to clear the sale's floor for a
+sale, and a bearish or neutral vote the buy's floor for a buy. The floor of 0.25
+becomes 0.2232 at a skew of plus 0.12 and 0.2632 at a skew of minus 0.05. A
+skew of minus one returns infinity, which no confidence can clear, so a fully
+contradicted reading is refused outright rather than discounted.
 
-`src/trading/scrumming_bot.py` — `ScrummingBot.tick`, the two floors it reads
+`src/trading/scrumming_bot.py` — `ScrummingBot.tick`, each side's floor with and without hunger
 
 ```python
-_eff_conf_floor = vote_floor.confidence_floor(
-    summary.signals, position_boost, hunger_skew
-)
-_floor_no_hunger = vote_floor.confidence_floor(summary.signals, position_boost)
+_eff_floors = vote_floor.side_floors(summary.signals, boosts, hunger_skew)
+_floors_no_hunger = vote_floor.side_floors(summary.signals, boosts)
 ```
 
 The inversion does not reach the oscillator modules. Each indicator computes
@@ -875,10 +876,8 @@ lines.
 `src/trading/scrumming_bot.py` — `ScrummingBot.tick`
 
 ```python
-_eff_conf_floor = vote_floor.confidence_floor(
-    summary.signals, position_boost, hunger_skew
-)
-_floor_no_hunger = vote_floor.confidence_floor(summary.signals, position_boost)
+_eff_floors = vote_floor.side_floors(summary.signals, boosts, hunger_skew)
+_floors_no_hunger = vote_floor.side_floors(summary.signals, boosts)
 ```
 
 The count follows his entry. A new candle adds one only in the dead zone: the

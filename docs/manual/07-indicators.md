@@ -1108,13 +1108,13 @@ def consensus_direction(self) -> SignalDirection:
 
 ### The confidence floor
 
-The floor starts at 0.25. It is divided by one plus the skew, which is the position boost and the hunger skew added together. It then rises to just above what two indicators reach on their own: the vote run with the two heaviest voters at full confidence and the rest at none, at the bot's weights on that read. A vote therefore needs a third agreeing indicator at every skew, and the floor can rise above 0.25. A skew at or below -1 gives an infinite floor. The DIST sale and the hedge top-up read a second floor, the same one without hunger.
+Each side has its own floor. A bullish or neutral vote has to clear the sale's floor for a sale, and a bearish or neutral vote the buy's floor for a buy. Each floor starts at 0.25. It is divided by one plus that side's skew, which is that side's position boost and the hunger skew added together. It then rises to just above what two indicators reach on their own: the vote run with the two heaviest voters at full confidence and the rest at none, at the bot's weights on that read. A vote therefore needs a third agreeing indicator at every skew, and the floor can rise above 0.25. A skew at or below -1 gives an infinite floor. The DIST sale and the hedge top-up read the sale's floor without hunger.
 
-Code: `src/trading/ta_engine.py, in three_indicator_floor`
+Code: `src/trading/ta_engine.py, in three_indicator_floor`; `src/trading/ta_engine.py, in vote_sides`
 
-One function gives this floor to every caller: a Live bot's tick, a Paper bot's check, the Simulator's back test, the Validation replay and the Market Inspector scan. Each caller takes the position boost from one function too, so each eases the floor by the same boost on the same votes. Paper, the back test and the replay count each bot's hunger through the functions Live counts through. [Hunger and satiety](05-novel-concepts.md#hunger-and-satiety) states where their dead zone differs from Live's. The scan and the replay's stood-down run hold no position, so they read no hunger.
+One function gives both floors to every caller: a Live bot's tick, a Paper bot's check, the Simulator's back test, the Validation replay and the Market Inspector scan. Each caller takes both position boosts from one function too, so each eases each side's floor by that side's boost on the same votes. Paper, the back test and the replay count each bot's hunger through the functions Live counts through. [Hunger and satiety](05-novel-concepts.md#hunger-and-satiety) states where their dead zone differs from Live's. The scan and the replay's stood-down run hold no position, so they read no hunger.
 
-Code: `src/trading/vote_floor.py, in confidence_floor`; `src/trading/vote_floor.py, in position_boost`
+Code: `src/trading/vote_floor.py, in side_floors`; `src/trading/vote_floor.py, in side_boosts`; `src/trading/vote_floor.py, in confidence_floor`
 
 ```python
 denominator = 1.0 + (boost + hunger)
