@@ -50,7 +50,7 @@ PoA and Quint sit over an empty page. No click, key or drag opens either one. If
 
 Code: `src/gui/main_window.py, in MainWindow._add_inactive_tabs`; `src/gui/main_window.py, in MainWindow._join_inactive_tabs`; `src/gui/main_tabs/main_window_surface.py, in joined_tabs`
 
-Each tab shows a one-sentence description when the pointer rests on it. Both builds show the same sentences.
+Each tab shows a short description when the pointer rests on it. Both builds show the same words.
 
 Code: `src/gui/main_tabs/main_window_surface.py, in TAB_TOOLTIPS`; `src/gui/main_window.py, in MainWindow._describe_main_tabs`
 
@@ -352,7 +352,7 @@ Code: `tools/conversion_scope.py, in used_names`; `tools/conversion_scope.py, in
 | --- | --- | --- |
 | in scope | The React build draws the module, or the running window builds a class from it | `tools/conversion_scope.py, in built_modules` |
 | React side | The module exists because of the React build, so it needs no React module of its own | `tools/conversion_scope.py, in react_pairs` |
-| not a screen | The window reaches the module, and the module defines no screen | `tools/conversion_state.py, in plumbing_reason` |
+| not a screen | The window reaches the module, and the module defines no class or only marks a package | `tools/conversion_state.py, in plumbing_reason` |
 | shelved | Nothing the window builds reaches the module | `tools/conversion_scope.py, in verdict` |
 
 Seven rows name a Qt module in the unreached folder, and no module imports any of the seven.
@@ -365,7 +365,7 @@ Code: `src/gui/variant_surface.py, in _qt_paper_trader`; `src/gui/variant_surfac
 
 ### The module table
 
-The table holds 68 rows. A JavaScript module serves 52 of them. The React build draws 39 inside the window, and only the Electron shell draws 2. The running window reaches 45.
+The table holds 68 rows. A JavaScript module serves 52 of them. The React build draws 39 inside the window, and only the Electron shell draws 2. The scope rule reads 45 rows in scope.
 
 Code: `tools/conversion_scope.py, in scope_cells`
 
@@ -442,7 +442,7 @@ Code: `tools/conversion_scope.py, in scope_cells`
 
 ### The Electron shell
 
-The Electron desktop shell loads every JavaScript module on its generated list, and one tool writes that list. Each module registers a panel with the shell's panel host by name.
+The Electron desktop shell loads every JavaScript module on its generated list, and one tool writes that list. A module that draws a panel registers it with the shell's panel host, under the module's own file name.
 
 Code: `tools/sync_renderer_modules.py, in MANIFEST`; `desktop/renderer/panel_host.js, in register`
 
@@ -456,7 +456,7 @@ Code: `desktop/renderer/panel_host.js, in mount`
 
 The shell page links the style sheets of the History table, the Live Bot Settings window, the Market Inspector and the Status tab. Their rules name each colour by a token rather than writing it out.
 
-Code: `tools/sync_renderer_modules.py, in INDEX_HTML`; `src/gui/web/history_panel.js, in TOOLTIP_DELAY_PROPERTY`
+Code: `tools/sync_renderer_modules.py, in INDEX_HTML`
 
 In the shell, the Live Bot Settings window fills each tab page through that tab's own loader. Each tab asks for the bot the window built, and one page is on screen at a time.
 
