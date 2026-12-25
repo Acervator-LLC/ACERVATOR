@@ -18,6 +18,10 @@ The replay behind these three stands down the Minimum Opposing Trade Distance an
 
 A second replay carries each bot's holding (`src/simulator/holding_replay.py, in replay_bot`). At its first read the holding is worth the bot's Target Balance, one reading per bot from its gate log. The bot's last recorded trade before that read sets the side and the pivot price the Minimum Opposing Trade Distance reads. Each read runs the chain the Target Delta points to, so the interval and the opposing distance hold as they hold live. The replay reads each window in three passes. Stood down reads it as the first replay does. Following the record re-zeroes the holding at each recorded fill. On its own fills re-zeroes it at each fill the replay makes.
 
+Each read judges the vote against the floor a live bot reads, eased by the same position boost.
+
+Code: `src/simulator/back_test.py, in ta_direction`; `src/trading/vote_floor.py, in confidence_floor`
+
 Each cell counts the recorded automatic trades the pass fired within one candle of.
 
 | The pass | Sales, 18 November to 2 December | Buys, 18 November to 2 December | Sales, 3 to 17 December | Buys, 3 to 17 December |
@@ -62,7 +66,7 @@ Following the record, these holds stood alone on a read.
 | Band pace | none on this side | 305 | none on this side | 489 |
 | Continuing trend | 82 | 33 | 91 | 47 |
 | Zone timing, the vote | 58 | 74 | 51 | 116 |
-| Band proximity | none | 4 | none | 3 |
+| Band proximity | none | 2 | none | 6 |
 
 ADX trend suppression and the Efficiency Ratio regime held no read alone in any pass of either window. The windows hold 170,570 and 164,272 reads. Following the record, on the scrum side, they refused 7,833 and 3,004 reads in sample, each on a read another gate also refused.
 

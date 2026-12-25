@@ -334,7 +334,15 @@ Traditional TA treats a signal (e.g., RSI > 70) as context-independent. Position
 
 #### The band position on the vote
 
-The band context enters at the bot, not inside the voters. The tick reads the band position once, marks the upper quarter and the middle band, and adds a position boost from the votes that arrive. A bullish Vortex adds 0.12 at the upper band and takes 0.05 back in the middle. A bullish MACD adds 0.08 and takes 0.03 on the same test. Ichimoku and Stochastic RSI move the boost on direction alone, with no band term (`src/trading/scrumming_bot.py, in ScrummingBot.tick`).
+The band context enters after the vote, not inside the voters. One function reads the band position once, marks the upper quarter and the middle band, and adds a position boost from the votes that arrive. A bullish Vortex over 0.5 confidence adds 0.12 at the upper band, and a bullish Vortex takes 0.05 back in the middle. A bullish MACD over 0.3 confidence adds 0.08 and takes 0.03 on the same test. Ichimoku adds 0.05 when bullish and takes 0.05 when bearish, at any band position. A Stochastic RSI over 0.7 confidence adds 0.10 when bearish and takes 0.08 when bullish, at any band position. The swing adds the last term once 60 candles are held. When the newest 20 candles reach a higher high and a higher low than the 20 before them, it adds 0.05 at the upper band and takes 0.08 in the middle. A lower high and a lower low add 0.05 at any band position.
+
+Code: `src/trading/vote_floor.py, in position_boost`
+
+A Live bot's tick and the Market Inspector scan read this one function. A Paper bot's check, the Simulator's back test and the Validation replay read it through the back test's vote. Each caller therefore eases its floor by the same boost on the same votes.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`; `src/trading/ata_gate_scan.py, in build_context`
+
+Code: `src/simulator/back_test.py, in ta_direction`
 
 The boost eases or tightens the confidence floor the vote has to clear: the floor is 0.25 over one plus the boost. A boost of plus 0.12 gives 0.2232 and a boost of minus 0.05 gives 0.2632. A boost of minus one gives infinity, which no confidence can clear, so a fully contradicted reading is refused outright.
 
@@ -342,13 +350,17 @@ The floor sits just above the vote's two-indicator line at every boost, no boost
 
 Each indicator computes from candles alone. The band position appears in six indicator modules only: Bollinger, band proximity, landing strip, M top, spring and W bottom. Neither the RSI module nor the Stochastic RSI module takes a band argument, so outside the BB Tolerance zone the band context re-weights the vote after the fact. Inside the zone the zone timing re-reads four oscillator readings at the band as votes for the turn, as [the BB Tolerance rows on the Trading Tab page](06-trading-tab.md#trading-parameters) state (`src/trading/vote_boost.py, in radar_signals`). On the first bar of a new MACD histogram colour, every reading takes the MACD as a turn, at the larger of its own reading that way and how near price sits to the band on that side (`src/trading/vote_boost.py, in colour_turn_signals`).
 
-`src/trading/scrumming_bot.py, in _skewed_confidence_floor`
+Code: `src/trading/vote_floor.py, in confidence_floor`
 
 ```python
-denominator = 1.0 + skew
+denominator = 1.0 + (boost + hunger)
 if denominator <= 0.0:
     return math.inf
-eased = floor if math.isnan(denominator) else floor / denominator
+eased = (
+    TA_CONFIDENCE_FLOOR
+    if math.isnan(denominator)
+    else TA_CONFIDENCE_FLOOR / denominator
+)
 return three_indicator_floor(eased, signals)
 ```
 
@@ -417,15 +429,27 @@ These elements were implemented as part of an effort to boost accumulation and s
 
 Hunger is built, and off on every bot until its Hunger box is ticked. Hunger counts the candles that pass in the dead zone while the position is off target and nothing fills. Satiety sets the count back to zero. The count becomes a skew on the TA confidence floor, so after a long idle stretch a weaker vote clears the floor.
 
-Each live Scrumming bot has a Hunger tick box and a Hunger Pace box. The gain per idle candle is the 0.20 ceiling over the typed pace, so that many idle candles reach the ceiling, and the gain is zero until the box is ticked (`src/trading/container/config.py, in BotConfig.hunger_gain_per_candle`).
+Each Scrumming bot in Live, Paper and the Simulator has a Hunger tick box and a Hunger Pace box. The gain per idle candle is the 0.20 ceiling over the typed pace, so that many idle candles reach the ceiling, and the gain is zero until the box is ticked.
 
-The tick adds one when the newest candle of the bot's TA timeframe carries a newer timestamp, and only in the dead zone: the Target Delta at the interval or past it, the opposing trade distance clear on its side, and price inside the band on that side. A candle inside the interval, short of the distance, or past the band adds nothing and does not end the count (`src/trading/scrumming_bot.py, in ScrummingBot._count_hunger_candle`). A hard circuit-breaker trip stops the count. A fill sets it to zero, and so does a tick inside the at-target dust band. The count lives in memory, so a restart starts it at zero.
+Code: `src/trading/container/config.py, in hunger_gain_per_candle`
+
+The tick adds one when the newest candle of the bot's TA timeframe carries a newer timestamp, and only in the dead zone: the Target Delta at the interval or past it, the opposing trade distance clear on its side, and price inside the band on that side. A candle inside the interval, short of the distance, or past the band adds nothing and does not end the count. A hard circuit-breaker trip stops the count. A fill sets it to zero, and so does a tick inside the at-target dust band. The count lives in memory, so a restart starts it at zero.
+
+Code: `src/trading/vote_floor.py, in count_hunger_candle`
+
+A Paper bot's check and each back-test step count by the same rule. Each sets the count to zero at its own fill and inside the dust band. Paper and the back test keep no opposing trade distance, so for them the dead zone starts at the interval.
+
+Code: `src/trading/vote_floor.py, in next_hunger`; `src/simulator/back_test.py, in tape_hunger`
+
+Each read of the replay's two runs that hold a position counts by the same rule, and reads the opposing trade distance as Live does. A recorded fill and a fill the replay makes each set the count to zero.
+
+Code: `src/simulator/holding_replay.py, in holding_read`
 
 The skew is the count times the gain, held at the ceiling. It joins the position boost on the floor, so the floor is 0.25 over one plus their sum, held just above the two-indicator line as entry 5 states. At the 0.20 ceiling alone the floor is 0.2083. Hunger reaches the scrum and fold chains only, and the distribution sale and the hedge top-up read the floor without it. Inside the BB Tolerance zone the TA gate passes and zone timing sets when the bot trades, against a line hunger does not move, so hunger acts on a trade the vote decides outside the zone.
 
 The bot log names hunger while it acts. A HUNGER line gives the count and the floor it sets alone, and a SATIETY line names the fill or the return to target that ended it.
 
-`src/trading/scrumming_bot.py, in _in_hunger_zone`
+Code: `src/trading/vote_floor.py, in in_hunger_zone`
 
 ```python
 if not distance_clear or band is None:

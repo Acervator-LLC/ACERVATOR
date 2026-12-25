@@ -785,17 +785,22 @@ def asset_session(asset: Any) -> Optional[str]:
 def asset_rules(asset: Any) -> MarketRules:
     """The ``MarketRules`` one Webull record publishes.
 
-    ``read`` is False for anything that is not a record, an unpublished rule is
-    None, ``contract_size`` carries a contract's own ``size`` and ``expiry_ms``
-    the date ``asset_expiry_ms`` reads.
+    ``read`` is False for a non-record, an equity takes 17 CFR 242.612's price
+    steps, ``contract_size`` is a contract's ``size`` and ``expiry_ms`` reads
+    ``asset_expiry_ms``.
     """
+    from .broker_base import US_EQUITY_PRICE_INCREMENT, US_EQUITY_PRICE_TIERS
+
     if not isinstance(asset, dict):
         return MarketRules(read=False)
+    published = increment_rule(asset)
+    equity = instrument_word(asset) == "EQUITY" and published is None
     return MarketRules(
         min_amount=size_increment(asset),
         min_cost=minimum_cost(asset),
         amount_increment=size_increment(asset),
-        price_increment=increment_rule(asset),
+        price_increment=US_EQUITY_PRICE_INCREMENT if equity else published,
+        price_tiers=US_EQUITY_PRICE_TIERS if equity else None,
         contract_size=contract_size(asset),
         session=asset_session(asset),
         order_types=asset_order_types(asset),

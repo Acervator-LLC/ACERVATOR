@@ -562,20 +562,14 @@ the upper band and takes 0.05 back in the middle. A bullish MACD adds 0.08 and
 takes 0.03 on the same test. Ichimoku and Stochastic RSI move the skew on
 direction alone, with no band term at all.
 
-`src/trading/scrumming_bot.py` — `ScrummingBot.tick`
+`src/trading/vote_floor.py` — `vortex_favour`
 
 ```python
-at_upper_bb = bb_pos > 0.75
-in_bb_middle = 0.35 <= bb_pos <= 0.65
-
-if (
-    sig.indicator == "vortex"
-    and sig.direction == SignalDirection.BULLISH
-):
-    if at_upper_bb and sig.confidence > 0.5:
-        position_boost += 0.12
-    elif in_bb_middle:
-        position_boost -= 0.05
+if signal.direction != SignalDirection.BULLISH:
+    return NO_FAVOUR
+if at_upper and signal.confidence > VORTEX_MIN_CONFIDENCE:
+    return VORTEX_UPPER_FAVOUR
+return VORTEX_MIDDLE_FAVOUR if in_middle else NO_FAVOUR
 ```
 
 **Design intention.** The skew relaxes or tightens the confidence floor the vote
@@ -584,10 +578,13 @@ at a skew of minus 0.05. A skew of minus one returns infinity, which no
 confidence can clear, so a fully contradicted reading is refused outright rather
 than discounted.
 
-`src/trading/scrumming_bot.py` — the two terms the floor reads
+`src/trading/scrumming_bot.py` — `ScrummingBot.tick`, the two floors it reads
 
 ```python
-_ta_conf_skew = position_boost + bb_confidence_boost
+_eff_conf_floor = vote_floor.confidence_floor(
+    summary.signals, position_boost, hunger_skew
+)
+_floor_no_hunger = vote_floor.confidence_floor(summary.signals, position_boost)
 ```
 
 The inversion does not reach the oscillator modules. Each indicator computes
@@ -632,13 +629,17 @@ when four of the twelve abstain. At the published weights it starts when the
 three lightest abstain. A bot with every weight at zero reads a line of 0.0, so
 its floor does not move.
 
-`src/trading/scrumming_bot.py` — `_skewed_confidence_floor`
+`src/trading/vote_floor.py` — `confidence_floor`
 
 ```python
-denominator = 1.0 + skew
+denominator = 1.0 + (boost + hunger)
 if denominator <= 0.0:
     return math.inf
-eased = floor if math.isnan(denominator) else floor / denominator
+eased = (
+    TA_CONFIDENCE_FLOOR
+    if math.isnan(denominator)
+    else TA_CONFIDENCE_FLOOR / denominator
+)
 return three_indicator_floor(eased, signals)
 ```
 
@@ -756,15 +757,16 @@ Each bot carries its own two figures. The gain is zero on every bot, so no bot
 trades differently today. No screen sets the gain, and no measurement sets its
 figure.
 
-Now: the gain is the 0.20 ceiling over the pace typed in each live Scrumming bot's Hunger Pace box, and none until its Hunger box is ticked (`src/trading/container/config.py, in BotConfig.hunger_gain_per_candle`).
+Now: the gain is the 0.20 ceiling over the pace typed in each live Scrumming bot's Hunger Pace box, and none until its Hunger box is ticked (`src/trading/container/config.py, in hunger_gain_per_candle`).
 
 `src/trading/container/config.py` — `BotConfig`
 
 ```python
-    # Floor skew each idle candle off target adds; 0.0 is off.
-    hunger_gain_per_candle: float = 0.0
+    hunger_enabled: bool = False
+    # Idle candles to full hunger, read through hunger_pace().
+    hunger_pace_candles: int = HUNGER_PACE_NONE
     # The most hunger_gain_per_candle may add to the floor skew.
-    hunger_skew_max: float = 0.20
+    hunger_skew_max: float = HUNGER_SKEW_MAX_DEFAULT
 ```
 
 The tick adds one when the newest candle of the bot's TA timeframe carries a
@@ -773,17 +775,14 @@ circuit-breaker trip stops the count. A fill sets it to zero, and so does a tick
 inside the at-target dust band. The count lives in memory, so a restart starts it
 again at zero.
 
-`src/trading/scrumming_bot.py` — `ScrummingBot._count_hunger_candle`
+`src/trading/vote_floor.py` — `count_hunger_candle`
 
 ```python
-        if not math.isfinite(stamp) or stamp <= self._hunger_candle_ts:
-            return
-        anchored = self._hunger_candle_ts > 0.0
-        self._hunger_candle_ts = stamp
-        if not anchored:
-            return
-        before = self._hunger_floor_skew()
-        self._hunger_candles += 1
+    if not math.isfinite(stamp) or stamp <= held.stamp:
+        return held
+    if held.stamp > 0.0:
+        return HungerCount(held.candles + 1, stamp)
+    return HungerCount(held.candles, stamp)
 ```
 
 Every fill the bot books reaches its clock figures once, so satiety sits there.
@@ -803,30 +802,16 @@ The skew is the count times the gain, held at the ceiling. It joins the favours
 the floor already divides by, so the floor is 0.25 divided by one plus their sum.
 At the 0.20 ceiling alone the floor is 0.2083.
 
-`src/trading/scrumming_bot.py` — `_hunger_skew`
+`src/trading/vote_floor.py` — `hunger_skew`
 
 ```python
-def _hunger_skew(idle_candles: int, gain_per_candle: object, skew_max: object) -> float:
-    """Return ``idle_candles`` times ``gain_per_candle``, capped at ``skew_max``.
-
-    ``gain_per_candle`` and ``skew_max`` must be finite and above zero, else it is 0.0.
-    """
-    gain = as_finite_float(gain_per_candle)
-    ceiling = as_finite_float(skew_max)
+    gain = as_finite_float(hunger_gain_per_candle(config))
+    ceiling = as_finite_float(
+        getattr(config, "hunger_skew_max", HUNGER_SKEW_MAX_DEFAULT)
+    )
     if gain is None or ceiling is None or gain <= 0.0 or ceiling <= 0.0:
         return 0.0
     return min(ceiling, idle_candles * gain)
-```
-
-`src/trading/scrumming_bot.py` — `ScrummingBot.tick`
-
-```python
-        _ta_conf_skew = position_boost + bb_confidence_boost
-        if hunger_skew:
-            _ta_conf_skew += hunger_skew
-        if _bb_priority_arm:
-            _ta_conf_skew += _BB_PRIORITY_SKEW
-        _eff_conf_floor = _skewed_confidence_floor(_ta_conf_skew)
 ```
 
 A lower floor changes three decisions and leaves a fourth alone. It releases a
@@ -890,19 +875,10 @@ lines.
 `src/trading/scrumming_bot.py` — `ScrummingBot.tick`
 
 ```python
-_ta_conf_skew = _favour_skew(
-    position_boost,
-    bb_confidence_boost,
-    hunger_skew,
-    priority_arm=_bb_priority_arm,
+_eff_conf_floor = vote_floor.confidence_floor(
+    summary.signals, position_boost, hunger_skew
 )
-_eff_conf_floor = _skewed_confidence_floor(_ta_conf_skew, summary.signals)
-_floor_no_hunger = _skewed_confidence_floor(
-    _favour_skew(
-        position_boost, bb_confidence_boost, 0.0, priority_arm=_bb_priority_arm
-    ),
-    summary.signals,
-)
+_floor_no_hunger = vote_floor.confidence_floor(summary.signals, position_boost)
 ```
 
 The count follows his entry. A new candle adds one only in the dead zone: the
@@ -911,7 +887,7 @@ and the price still inside the band on that side. A candle inside the interval,
 short of the distance, or past the band adds nothing. It does not end the count
 either; a fill or a return to target still does that.
 
-`src/trading/scrumming_bot.py` — `_in_hunger_zone`
+`src/trading/vote_floor.py` — `in_hunger_zone`
 
 ```python
 if not distance_clear or band is None:
@@ -929,15 +905,20 @@ confidence, at the bot's weights on that tick, and never rises above 0.25. At
 the published weights two indicators reach 0.1966, so the 0.20 ceiling alone
 still gives 0.2083.
 
-Now: the floor stays just above what two indicators reach at every skew, no skew included, so it rises over 0.25 wherever two indicators reach more (`src/trading/scrumming_bot.py, in _skewed_confidence_floor`).
+Now: the floor stays just above what two indicators reach at every skew, no skew included, so it rises over 0.25 wherever two indicators reach more (`src/trading/vote_floor.py, in confidence_floor`).
 
-`src/trading/scrumming_bot.py` — `_skewed_confidence_floor`
+`src/trading/vote_floor.py` — `confidence_floor`
 
 ```python
-if denominator <= 1.0:
-    return floor / denominator
-past_two = math.nextafter(two_indicator_ceiling(signals), math.inf)
-return min(floor, max(floor / denominator, past_two))
+denominator = 1.0 + (boost + hunger)
+if denominator <= 0.0:
+    return math.inf
+eased = (
+    TA_CONFIDENCE_FLOOR
+    if math.isnan(denominator)
+    else TA_CONFIDENCE_FLOOR / denominator
+)
+return three_indicator_floor(eased, signals)
 ```
 
 ### 9 - Accumulation Shadows

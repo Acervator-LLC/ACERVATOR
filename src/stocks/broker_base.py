@@ -43,6 +43,12 @@ NO_SESSION_MODE = (
     "the broker opened a session and names no route for it, so no order is sized"
 )
 
+#: The price step 17 CFR 242.612 lets every NMS stock take at and above $1.00: one cent.
+US_EQUITY_PRICE_INCREMENT = 0.01
+
+#: The step 17 CFR 242.612 sets below $1.00, as ``MarketRules.price_tiers`` reads it.
+US_EQUITY_PRICE_TIERS = ((1.0, 0.0001),)
+
 
 def session_mode_words(mode: Any) -> str:
     """The sentence the operator's screen carries for one session route.

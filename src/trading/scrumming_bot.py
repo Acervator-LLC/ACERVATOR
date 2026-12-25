@@ -50,7 +50,6 @@ from .ta_engine import (
     candles_from_raw,
     BBProximityResult,
     three_agree,
-    three_indicator_floor,
     two_indicator_ceiling,
     vote_sides,
     weights_from_settings,
@@ -297,10 +296,6 @@ def buy_ladder_refusal(
     return ""
 
 
-_TA_CONFIDENCE_FLOOR = 0.25
-"""Minimum TA confidence before a direction counts as actionable.
-"""
-
 _STRONG_TREND_MIN_BULL_SHARE = _STRONG_TREND_MIN_BULL_CANDLES / _STRONG_TREND_CANDLES
 """Share of the last 20 candles that must close up to call it a trend.
 
@@ -327,48 +322,6 @@ twice the interval, and the comment at that arm says it exists to catch
 harvests "during strong trends". That is the sell the operator's
 exception is about, so that is the reading the exception uses.
 """
-
-
-def _skewed_confidence_floor(
-    skew: float, signals: Sequence[Signal], floor: float = _TA_CONFIDENCE_FLOOR
-) -> float:
-    """``three_indicator_floor`` of ``floor`` over one plus ``skew``, or of ``floor``
-    for a NaN skew; skew <= -1 gives infinity."""
-    denominator = 1.0 + skew
-    if denominator <= 0.0:
-        return math.inf
-    eased = floor if math.isnan(denominator) else floor / denominator
-    return three_indicator_floor(eased, signals)
-
-
-def _in_hunger_zone(
-    delta: float,
-    price: float,
-    band: BBProximityResult | None,
-    *,
-    distance_clear: bool,
-) -> bool:
-    """Report whether ``distance_clear`` holds and ``price`` sits inside ``band`` on
-    the side ``delta`` needs: under ``upper``, over ``lower``."""
-    if not distance_clear or band is None:
-        return False
-    if delta > 0:
-        return price < band.upper
-    if delta < 0:
-        return price > band.lower
-    return False
-
-
-def _hunger_skew(idle_candles: int, gain_per_candle: object, skew_max: object) -> float:
-    """Return ``idle_candles`` times ``gain_per_candle``, capped at ``skew_max``.
-
-    ``gain_per_candle`` and ``skew_max`` must be finite and above zero, else it is 0.0.
-    """
-    gain = as_finite_float(gain_per_candle)
-    ceiling = as_finite_float(skew_max)
-    if gain is None or ceiling is None or gain <= 0.0 or ceiling <= 0.0:
-        return 0.0
-    return min(ceiling, idle_candles * gain)
 
 
 _USD_STABLE_QUOTES = frozenset(
@@ -3021,32 +2974,25 @@ class ScrummingBot(
         }
 
     def _hunger_floor_skew(self) -> float:
-        """Return ``_hunger_skew`` for ``_hunger_candles`` at this bot's two figures."""
-        return _hunger_skew(
-            self._hunger_candles,
-            self.config.hunger_gain_per_candle,
-            self.config.hunger_skew_max,
-        )
+        """Return ``hunger_skew`` for ``_hunger_candles`` at this bot's two figures."""
+        from .vote_floor import hunger_skew
+
+        return hunger_skew(self.config, self._hunger_candles)
 
     def _count_hunger_candle(
         self, candles: list, signals: Sequence[Signal], *, in_zone: bool
     ) -> None:
         """Add one to ``_hunger_candles`` for each newer candle ``candles`` ends on
         while ``in_zone``; ``_hunger_candle_ts`` holds the last one."""
-        if not in_zone:
-            return
-        try:
-            stamp = float(getattr(candles[-1], "timestamp", 0) or 0) if candles else 0.0
-        except (TypeError, ValueError):
-            return
-        if not math.isfinite(stamp) or stamp <= self._hunger_candle_ts:
-            return
-        anchored = self._hunger_candle_ts > 0.0
-        self._hunger_candle_ts = stamp
-        if not anchored:
-            return
+        from .vote_floor import HungerCount, confidence_floor, count_hunger_candle
+
         before = self._hunger_floor_skew()
-        self._hunger_candles += 1
+        counted = count_hunger_candle(
+            HungerCount(self._hunger_candles, self._hunger_candle_ts),
+            candles,
+            in_zone=in_zone,
+        )
+        self._hunger_candles, self._hunger_candle_ts = counted.candles, counted.stamp
         after = self._hunger_floor_skew()
         if after != before:
             self._bus.emit(
@@ -3057,7 +3003,7 @@ class ScrummingBot(
                     f"opposing trade distance and inside the band, with no "
                     f"fill. Hunger adds {after:+.2f} to the floor skew, which "
                     f"alone puts the confidence floor at "
-                    f"{_skewed_confidence_floor(after, signals):.4f}."
+                    f"{confidence_floor(signals, 0.0, after):.4f}."
                 ),
             )
 
@@ -3877,8 +3823,6 @@ class ScrummingBot(
             eff_direction = None
 
         bb_pos = bb_result.bb_position if bb_result else 0
-        at_upper_bb = bb_pos > 0.75
-        in_bb_middle = 0.35 <= bb_pos <= 0.65
 
         if bb_result is not None:
             _cur = max(0.0, min(1.0, float(bb_pos)))
@@ -3922,56 +3866,9 @@ class ScrummingBot(
             elif _reset_fired:
                 self._target_grow_last_side = None
 
-        position_boost = 0.0
-        if summary:
-            for sig in summary.signals:
-                if (
-                    sig.indicator == "vortex"
-                    and sig.direction == SignalDirection.BULLISH
-                ):
-                    if at_upper_bb and sig.confidence > 0.5:
-                        position_boost += 0.12
-                    elif in_bb_middle:
-                        position_boost -= 0.05
-                if sig.indicator == "macd" and sig.direction == SignalDirection.BULLISH:
-                    if at_upper_bb and sig.confidence > 0.3:
-                        position_boost += 0.08
-                    elif in_bb_middle:
-                        position_boost -= 0.03
-                if (
-                    sig.indicator == "ichimoku"
-                    and sig.direction == SignalDirection.BULLISH
-                ):
-                    position_boost += 0.05
-                elif (
-                    sig.indicator == "ichimoku"
-                    and sig.direction == SignalDirection.BEARISH
-                ):
-                    position_boost -= 0.05
-                if sig.indicator == "stochastic_rsi" and sig.confidence > 0.7:
-                    if sig.direction == SignalDirection.BEARISH:
-                        position_boost += 0.10
-                    elif sig.direction == SignalDirection.BULLISH:
-                        position_boost -= 0.08
+        from . import vote_floor
 
-        if len(candles) >= 60:
-            sw = 20
-            highs = [c.high for c in candles[-sw * 3 :]]
-            lows = [c.low for c in candles[-sw * 3 :]]
-            if len(highs) >= sw * 3:
-                rh = max(highs[-sw:])
-                ph = max(highs[-sw * 2 : -sw])
-                rl = min(lows[-sw:])
-                pl = min(lows[-sw * 2 : -sw])
-                uptrend = rh > ph and rl > pl
-                downtrend = rh < ph and rl < pl
-                if uptrend:
-                    if at_upper_bb:
-                        position_boost += 0.05
-                    elif in_bb_middle:
-                        position_boost -= 0.08
-                elif downtrend:
-                    position_boost += 0.05
+        position_boost = vote_floor.position_boost(summary.signals, bb_pos, candles)
 
         trend_hold = False
         trend_strength = 0.5
@@ -4054,7 +3951,7 @@ class ScrummingBot(
         self._count_hunger_candle(
             candles,
             summary.signals,
-            in_zone=_in_hunger_zone(
+            in_zone=vote_floor.in_hunger_zone(
                 delta, ticker.last, bb_result, distance_clear=_distance_clear
             ),
         )
@@ -4146,10 +4043,10 @@ class ScrummingBot(
         _bb_lower_zone = _bb_lower_zone or _late_side == FOLD_SIDE
         # _eff_conf_floor carries hunger for both chains; _floor_no_hunger serves
         # the DIST sale and the hedge top-up.
-        _eff_conf_floor = _skewed_confidence_floor(
-            position_boost + hunger_skew, summary.signals
+        _eff_conf_floor = vote_floor.confidence_floor(
+            summary.signals, position_boost, hunger_skew
         )
-        _floor_no_hunger = _skewed_confidence_floor(position_boost, summary.signals)
+        _floor_no_hunger = vote_floor.confidence_floor(summary.signals, position_boost)
 
         is_bullish, is_bearish = vote_sides(
             eff_direction, eff_confidence, _eff_conf_floor, None, summary.signals

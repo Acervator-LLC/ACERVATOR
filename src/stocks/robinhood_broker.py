@@ -506,18 +506,22 @@ WHOLE_SHARE_INCREMENT = 1.0
 def asset_rules(asset: Any) -> MarketRules:
     """The ``MarketRules`` one ``tradability_asset`` record publishes.
 
-    ``read`` is False for anything that is not a record, and a rule the record
-    does not name is None.
+    ``read`` is False for a non-record, and a record naming no price step takes
+    17 CFR 242.612's.
     """
+    from .broker_base import US_EQUITY_PRICE_INCREMENT, US_EQUITY_PRICE_TIERS
+
     if not isinstance(asset, dict):
         return MarketRules(read=False)
     step = rule_number(asset.get("min_trade_increment"))
     if step is None and asset.get("fractional") is False:
         step = WHOLE_SHARE_INCREMENT
+    published = rule_number(asset.get("price_increment"))
     return MarketRules(
         min_amount=rule_number(asset.get("min_order_size")),
         amount_increment=step,
-        price_increment=rule_number(asset.get("price_increment")),
+        price_increment=US_EQUITY_PRICE_INCREMENT if published is None else published,
+        price_tiers=US_EQUITY_PRICE_TIERS if published is None else None,
     )
 
 

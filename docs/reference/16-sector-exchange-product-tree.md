@@ -303,20 +303,25 @@ through their broker connectors. tastytrade does not: its own Orders page reads
 
 Code: `src/gui/main_tabs/asset_class_surface.py, in venues_for_class`; `src/exchange/ccxt_connector.py, in US_RESTRICTED_EXCHANGES`; `src/stocks/tastytrade_connector.py, in TastytradeConnector.SECTORS_SERVED`
 
-### Stocks, 10 venues
+### Stocks, 17 venues
 
 ```
-alpaca    etrade        fidelity (not offered)   ibkr      interactivebrokers
-schwab    tastytrade    tdameritrade          webull
-coinbase  through EXTRA_VENUE_CLASSES
+brokers     alpaca   etrade   ibkr     robinhood   schwab   tastytrade   webull
+exchanges   binance  bitget   coinbase cryptocom   gateio   kraken       kucoin
+            mexc     okx      okxus
 ```
 
-Nine ids name eight firms, because one firm carries two. None of the nine has
-been reached. Two of them publish no reachable API at all: the TD Ameritrade API
-was discontinued, and Fidelity publishes no retail trading API.
+Seven brokers trade a share. Ten exchanges trade an equity product or a stock
+token. The ids `fidelity`, `interactivebrokers` and `tdameritrade` are named in
+the code and answer no sector, so no venue list offers them.
 
-Coinbase is the tenth, and it is the only one of the ten whose products this
-repository has read.
+Each venue's stock order was read against that venue's own reference.
+[15-venue-compatibility.md](15-venue-compatibility.md) gives the reading per
+venue: the orders that take the documented form, the orders refused with the
+venue's own reason, and the references that could not be read. Coinbase is the
+one venue that has traded.
+
+Code: `src/gui/main_tabs/asset_class_surface.py, in venues_for_class`; `src/exchange/ccxt_connector.py, in VENUE_ORDER_FORMS`
 
 ### Commodities, 1 venue
 

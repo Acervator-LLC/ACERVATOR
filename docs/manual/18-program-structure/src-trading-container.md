@@ -4,7 +4,7 @@ Reference. One chart for each of the 8 Python modules in `src/trading/container/
 
 ### src/trading/container/__init__.py
 
-Imported by 75. Imports 3.
+Imported by 76. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -83,6 +83,7 @@ flowchart LR
     n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"] --> n_src_trading_container___init___py
     n_src_trading_value_record_py["src/trading/value_record.py"] --> n_src_trading_container___init___py
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_container___init___py
+    n_src_trading_vote_floor_py["src/trading/vote_floor.py"] --> n_src_trading_container___init___py
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_container___init___py
     n_src_trading_container___init___py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_trading_container___init___py --> n_src_trading_container_registry_py["src/trading/container/registry.py"]
@@ -124,7 +125,7 @@ flowchart LR
 
 ### src/trading/container/config.py
 
-Imported by 74. Imports 5.
+Imported by 75. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -202,6 +203,7 @@ flowchart LR
     n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"] --> n_src_trading_container_config_py
     n_src_trading_value_record_py["src/trading/value_record.py"] --> n_src_trading_container_config_py
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_container_config_py
+    n_src_trading_vote_floor_py["src/trading/vote_floor.py"] --> n_src_trading_container_config_py
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_container_config_py
     n_src_trading_container_config_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_trading_container_config_py --> n_src_core_settings_py["src/core/settings.py"]
