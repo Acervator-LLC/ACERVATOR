@@ -5467,11 +5467,12 @@ resident of the United States", and state "Resale or transfer of UTS to U.S.
 Persons or within the United States is prohibited."
 
 An OKX INC account holder is a United States resident by the Licenses page's own
-definition of the company. So the 135 markets the stocks sector holds on this
-venue are products the venue's own terms forbid that account to hold. The
-recording still names them stocks, because that is the sector they are in, and
-nothing in this program refuses a sector. **Whether a bot opens in that sector
-is the operator's call, and this unit builds no mechanism either way.**
+definition of the company. So the stock markets this venue lists are products
+the venue's own terms forbid that account to hold. The recording still names
+them stocks, because that is the sector they are in. An order into one of them
+is refused before it is sent, and the refusal names those terms.
+
+Code: `src/exchange/ccxt_connector.py, in UNIFIED_TOKENIZED_STOCK_REFUSAL`; `src/exchange/ccxt_connector.py, in is_stock_market`
 
 ### OKX US publishes the same numbered categories as OKX
 
@@ -6436,8 +6437,14 @@ machine. No credential was used and no order was placed or previewed.
 
 | sector | endpoint | the size field | what it counts |
 | ------ | -------- | -------------- | -------------- |
-| crypto, stocks (spot), commodities (spot), forex | `POST api.kucoin.com/api/v1/orders` | `size` | a unit count in the base currency |
+| crypto, stocks (spot), commodities (spot), forex | `POST api.kucoin.com/api/v1/hf/orders` | `size` | a unit count in the base currency |
 | futures and perpetuals, stocks (perp), commodities (perp) | `POST api-futures.kucoin.com/api/v1/orders` | `size` | a lot count, with `leverage` 1 |
+
+A contract order now stops before the futures route. The futures Add Order page
+served no parameter table, so every KuCoin contract order is refused before it
+is sent, and the refusal names that page.
+
+Code: `src/exchange/ccxt_connector.py, in KUCOIN_CONTRACT_REFUSAL`
 
 `size` carries the same unit on the buy and on the sell, in every sector.
 `src/trading/scrumming/sizing.py, at CITED_CASH_MARKET_BUY` keeps its four
@@ -6449,9 +6456,9 @@ funds field named as cash in the Hold section: "For market price buy/sell orders
 that require specific funds, we will hold the required funds in from your
 account." ccxt sends `funds` only when the caller passes a `cost` parameter, and
 `src/exchange/ccxt_connector.py, in place_order` builds its `extra_params` from
-the client order id and the time-in-force alone, so no order this program places
-can carry it. A market buy was read on the wire as `size` 0.001 against a
-sell's `size` 0.001.
+the client order id, the time in force and the fields the venue's own record
+names. None of them is `cost`, so no order this program places can carry it. A
+market buy was read on the wire as `size` 0.001 against a sell's `size` 0.001.
 
 A third route exists for a Unified Trading Account, and it states the unit in a
 field of its own. `POST api.kucoin.com/api/ua/v1/unified/order/place` carries
@@ -6533,6 +6540,9 @@ page that exists.
 | forex | 9 | 10 | 14, 12 of them wrong | 2 |
 | indices | 15 | 16 | 0 | 0 |
 | futures and perpetuals | 16 | 16 | 681 | 527 |
+
+Every KuCoin contract order is now refused before it is sent, so a contract
+market in these counts reads and charts and trades no order.
 
 Two offered counts move, because forex and indices gained the id. The Add form's
 set equals the screen's set in all six sectors, measured both ways with nothing
@@ -7205,9 +7215,10 @@ the venue's own default. Its contract route takes no cash field at all: the same
 composition on `BTC/USDT:USDT` read
 `{"symbol":"BTC_USDT","vol":1.0,"type":6,"openType":2,"side":1}` on both sides.
 
-### The contract order route is under maintenance, in the venue's own words
+### The contract order route, in the venue's two references
 
-mexc's own contract reference marks six of its own order endpoints:
+mexc's older contract reference, at `mexcdevelop.github.io`, marks six of its own
+order endpoints:
 
 ```
 Order (Under maintenance)
@@ -7218,16 +7229,19 @@ Cancel all orders under a contract (Under maintenance)
 Trigger order (Under maintenance)
 ```
 
-The documented path is `POST api/v1/private/order/submit`. The path `ccxt`
-composes is `POST /api/v1/private/order/create`, which that reference does not
-document at all. Both are on `api.mexc.com`, and the contract list itself carries
+That reference documents `POST api/v1/private/order/submit`, and not the path
+`ccxt` composes, `POST /api/v1/private/order/create`. The venue's current Place
+Order page, at `www.mexc.com/api-docs`, documents that path and carries no notice
+of maintenance. Both are on `api.mexc.com`, and the contract list itself carries
 `apiAllowed` — true on 1168 of its 1197 markets and false on 29.
 
-This is a venue-side state on the contract host, not a missing door, and the
-spot host carries no such notice. Every sector except indices and futures_perps
-holds spot markets that reach the live spot route, so the contract notice costs
-indices its whole market list and futures_perps its whole market list, and costs
-the other four nothing.
+The order `ccxt` composes does not match the current page in its side, its type
+and its leverage, so every MEXC contract order is refused before it is sent.
+Every sector except indices and futures_perps also holds spot markets, which
+reach the spot route. The refusal leaves indices and futures_perps no market
+that trades, and leaves each of the other four its spot markets.
+
+Code: `src/exchange/ccxt_connector.py, in MEXC_CONTRACT_REFUSAL`
 
 ### The eight connections
 
@@ -7238,7 +7252,7 @@ the other four nothing.
 | 3 | the operator can enter its credentials | the Exchanges tab draws a mexc button on all six and the Add form names "Mexc (mexc)" on each |
 | 4 | a Start press builds its connector | `CCXTConnector("mexc")` builds; an invented id raises `ValueError` |
 | 5 | its market rules record on connect | `record_venue` wrote 3087 rows and `recorded_classes` read all six sectors back |
-| 6 | its orders carry the shape the venue publishes | `market_order_types` reads each spot market's own orderTypes: 32 of 1536 name no MARKET and read limit only, read 2026-12-24; every other market reads "market and limit" |
+| 6 | its orders carry the shape the venue publishes | `market_order_types` reads each spot market's own orderTypes: 32 of 1536 name no MARKET and read limit only, read 2026-12-24; every other market reads "market and limit"; every contract order is refused before it is sent |
 | 7 | a built variant selects for it | `variant_holds_market` reads true on all 3087 markets; 10 inverse perpetuals still refuse on `size_shape_refusal` |
 | 8 | its gate decisions log under it | `gate_log_path` composes `trade/gate/mexc/<sector>/gate.log` for all six |
 
@@ -7301,13 +7315,14 @@ indices          yes-if
 futures_perps    yes-if
 ```
 
-Each yes-if names the same first cost: mexc's own contract reference marks its
-order endpoints under maintenance, and every market in those two sectors is a
-contract. futures_perps names a second cost of its own: 10 of its 697 markets
-are coin-margined inverse perpetuals whose only permitted shape is a cash
-amount, which this issue's row 6 has not built, so those ten read and chart and
-refuse an order. The other 687 size, and so do all 71 index markets. What waits
-is the venue lifting its own notice, and row 6 landing. Neither sector is a "no",
+Each yes-if names the same first cost: every MEXC contract order is refused until
+the derivative sectors build the side, type and leverage the current Place Order
+page names, and every market in those two sectors is a contract. futures_perps
+names a second cost of its own: 10 of its 697 markets are coin-margined inverse
+perpetuals whose only permitted shape is a cash amount, which this issue's row 6
+has not built, so those ten read and chart and refuse an order. The other 687 and
+all 71 index markets size, and the send then refuses them. What waits is that
+contract order, and a variant that sizes a cash amount. Neither sector is a "no",
 because the door exists.
 
 The full readings are in
@@ -10744,6 +10759,157 @@ OVERTAKEN, quoted whole:
 True today: 167 spot and 409 contract. The 167 spot markets select Stock
 Scrumming and the 409 contracts select Whole Unit Scrumming, because the venue
 publishes `volUnit` `1` on every one.
+
+## A stock order on the exchanges that list stock tokens, and on three brokers
+
+Each venue's order call was read from its own reference on 2026-12-24. One scrum
+and one fold of each stocks-sector variant passed the real order path to the
+point where the request leaves, and a stand-in recorded each request and sent
+nothing. Every rule a venue sets for a stock token order lives in that venue's
+one order form.
+
+Code: `src/exchange/ccxt_connector.py, in VENUE_ORDER_FORMS`; `src/exchange/ccxt_connector.py, in StockOrderForm`
+
+### Two lists of stock markets that ccxt's own load leaves out
+
+The library's market load does not ask for Binance's equities or for Kraken's
+xStock pairs. The connector now reads both lists, marks each record a stock, and
+adds it to the market list the order path reads:
+
+```
+binance   GET /sapi/v1/equity/market/exchangeInfo      price step 0.01
+kraken    GET /0/public/AssetPairs?aclass_base=tokenized_asset
+```
+
+Binance's Place Equity Order page gives a price "Maximum 2 decimal places", so
+each Binance equity record takes a price step of 0.01. Kraken's tradable pairs
+page gives the class "tokenized_asset = tokenized asset pairs, i.e. xStocks".
+Driven on the old code, neither list loaded a market. Driven now, both load.
+
+Code: `src/exchange/ccxt_connector.py, in VENUE_STOCK_MARKET_READS`; `src/exchange/ccxt_connector.py, in fetch_stock_markets`
+
+### Binance
+
+The Place Equity Order page takes a client id of 32 to 36 characters, and the
+program's own id holds 21. An equity order now carries that id with its own hash
+added, 32 characters, so one decision keeps one id.
+
+The page names the time in force and the session a limit order takes: "DAY
+(default) / GTC. GTC is only supported for LIMIT orders; a fractional-share GTC
+order must be paired with tradingSession = EXTENDED or 24H." The equity record's
+own flags pick the session, and a market order names none:
+
+```
+overnightSupported true      tradingSession 24H
+extendedSession true         tradingSession EXTENDED
+neither                      tradingSession RTH
+limit order                  timeInForce GTC, or DAY for a fraction in RTH
+immediate-or-cancel buy      a DAY limit, since the page names no IOC
+market sell                  quantity
+market buy                   notional
+```
+
+A whole-share market buy needs a price taken from a book, and Binance publishes
+no book for an equity. So that buy is refused before it is sent.
+
+Code: `src/exchange/ccxt_connector.py, in equity_client_id`; `src/exchange/ccxt_connector.py, in binance_stock_fields`
+
+### Bitget
+
+The Reality Trading Guide states that "The regular UTA Place Order and Cancel
+Order endpoints and the WebSocket place-order/cancel-order channels now support
+Reality trading pairs". The Place Order page names a separate Reality route,
+open to whitelisted accounts alone, and the library sent every stock token order
+there. A stock token order now goes to the regular route:
+
+```
+before   POST /api/v3/trade/place-reality-order
+after    POST /api/v3/trade/place-order     category SPOT
+```
+
+The page gives the size of a spot market buy in "quote coin", so a market buy
+names its cost. A stock token's book is served to whitelisted keys alone, so a
+whole-share market buy, which needs a book, is refused before it is sent.
+
+Code: `src/exchange/ccxt_connector.py, in stock_route_order`
+
+### Kraken
+
+Add Order states that `asset_class` "is required on requests for non-crypto
+pairs, i.e. use `tokenized_asset` for xStocks". Get Ticker Information, Get Order
+Book and Get OHLC Data each state the same. Every xStock order, ticker, book and
+candle read now carries it. The free-text client id of 18 characters is
+unchanged.
+
+Code: `src/exchange/ccxt_connector.py, in CCXTConnector._stock_params`
+
+### KuCoin
+
+The spot Add Order page names `POST https://api.kucoin.com/api/v1/hf/orders`.
+The library sent each spot order to a route the current reference does not
+document. Every KuCoin spot order now takes the documented route, a crypto spot
+order as well.
+
+Code: `src/exchange/ccxt_connector.py, in EXCHANGE_OPTIONS`
+
+The futures Add Order page served no parameter table, so the fields of a KuCoin
+contract order are not established. Every KuCoin contract order, in every sector,
+is refused before it is sent, and the refusal names that page.
+
+Code: `src/exchange/ccxt_connector.py, in KUCOIN_CONTRACT_REFUSAL`; `src/exchange/ccxt_connector.py, in order_refusal`
+
+### OKX and OKX US
+
+OKX's Place order section was read from the page's own served bytes. It takes
+`tdMode` cash on a spot order and a client id of "up to 32 characters", and its
+batch route takes the same fields as an array. OKX's spot and contract orders
+match it unchanged. An OKX US order into a tokenised stock is refused before it
+is sent, as the OKX US section above states.
+
+### MEXC
+
+The venue's own Place Order page names the contract route the library sends to,
+and it carries no notice of maintenance. A spot order matches its reference. A
+contract order the library builds does not match the page in three fields:
+
+```
+a sale              side 3, "open short"      the page names 4, "close long"
+a market order      type 6                    the page lists types 1 to 5
+an opening order    no leverage               "must be provided when opening a position"
+```
+
+These three fields are shared by every MEXC contract. So every MEXC contract
+order, in every sector, is refused before it is sent, and the refusal names the
+three fields.
+
+Code: `src/exchange/ccxt_connector.py, in MEXC_CONTRACT_REFUSAL`; `src/exchange/ccxt_connector.py, in order_refusal`
+
+### Gate.io and Crypto.com
+
+Neither reference could be read. Gate.io's served its overview and change log
+and no spot order table, and its Markdown archive answered 403. Crypto.com's
+served only its title. Each order goes as the library builds it, and its form is
+not established.
+
+### E*TRADE, Webull and Robinhood
+
+None of the three names a price step on its own pages. 17 CFR 242.612, read at
+law.cornell.edu on 2026-12-24, sets the step a broker may accept for an NMS
+stock: $0.01 at and above $1.00, or $0.005 where the stock's quoted spread
+qualifies, and $0.0001 below $1.00. A whole cent is a valid step for every stock
+at and above $1.00. An equity limit price now moves to the cent, and to the
+hundredth of a cent below $1.00:
+
+```
+20.123456    ->  20.12
+0.51234567   ->  0.5123
+500.123456   ->  500.12
+```
+
+Robinhood serves its order schema only after sign-in, so its order form is not
+established. A Robinhood record that names no price step takes the same steps.
+
+Code: `src/stocks/broker_base.py, in US_EQUITY_PRICE_TIERS`; `src/stocks/etrade_connector.py, in asset_rules`; `src/stocks/webull_connector.py, in asset_rules`; `src/stocks/robinhood_broker.py, in asset_rules`
 
 ## 2026-10-16 — a recorded market carries the venue that clears it
 

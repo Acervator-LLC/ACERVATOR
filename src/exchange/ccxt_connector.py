@@ -1150,6 +1150,8 @@ EXCHANGE_OPTIONS: dict[str, dict] = {
         },
         "brokenPairs": list(GEMINI_BROKEN_PAIRS),
     },
+    # KuCoin's spot Add Order reference names ``POST /api/v1/hf/orders``, ccxt's ``hf`` route.
+    "kucoin": {"hf": True},
 }
 
 # Each venue's REST host as its own API page names it, where ccxt's hostname differs.
@@ -1195,14 +1197,85 @@ def integer_id(client_order_id: str) -> int:
     return int(digest[:CID_HEX_CHARS], 16)
 
 
+#: The shortest client id Binance's Place Equity Order page takes: ``^[a-zA-Z0-9-_]{32,36}$``.
+EQUITY_ID_CHARS: int = 32
+
+
+def equity_client_id(client_order_id: str) -> str:
+    """``client_order_id`` and the hex SHA-256 of it, cut to ``EQUITY_ID_CHARS`` characters."""
+    import hashlib
+
+    digest = hashlib.sha256(client_order_id.encode("utf-8")).hexdigest()
+    return f"{client_order_id}-{digest}"[:EQUITY_ID_CHARS]
+
+
+#: The ``tradingSession`` words Binance's Place Equity Order page names for a limit order.
+EQUITY_SESSION_ALL_DAY = "24H"
+EQUITY_SESSION_EXTENDED = "EXTENDED"
+EQUITY_SESSION_REGULAR = "RTH"
+
+
+def binance_stock_fields(market: Any, order_type: OrderType, amount: float) -> dict:
+    """The ``tradingSession`` and ``timeInForce`` one Binance equity order takes, off its record's session flags."""
+    if order_type == OrderType.MARKET:
+        return {}
+    info = (market or {}).get("info") or {}
+    session = EQUITY_SESSION_REGULAR
+    if info.get("extendedSession") is True:
+        session = EQUITY_SESSION_EXTENDED
+    if info.get("overnightSupported") is True:
+        session = EQUITY_SESSION_ALL_DAY
+    whole = float(amount).is_integer()
+    rests = order_type == OrderType.LIMIT and (
+        whole or session != EQUITY_SESSION_REGULAR
+    )
+    return {"tradingSession": session, "timeInForce": "GTC" if rests else "DAY"}
+
+
+#: Why an OKX US bot sends no order into a tokenised stock.
+UNIFIED_TOKENIZED_STOCK_REFUSAL = (
+    "OKX's Unified Tokenized Stock Trading Terms take a holder who is not a U.S. "
+    "Person under Reg S and not resident in the United States, and OKX US serves "
+    "United States residents"
+)
+
+#: Why every MEXC contract order is refused before it is sent.
+MEXC_CONTRACT_REFUSAL = (
+    "MEXC's contract Place Order page takes side 4 to close a long, an order type "
+    "from 1 to 5 and a leverage on an opening order, and the order the library "
+    "builds carries side 3 for a sale, type 6 for a market order and no leverage"
+)
+
+#: Why every KuCoin contract order is refused before it is sent.
+KUCOIN_CONTRACT_REFUSAL = (
+    "KuCoin's futures Add Order page served no parameter table, so the fields of "
+    "a contract order are not established"
+)
+
+
+@dataclass(frozen=True)
+class StockOrderForm:
+    """One venue's stock token order rules, which ``CCXTConnector.place_order`` reads for an ``is_stock_market`` record."""
+
+    id_form: Optional[Callable[[str], Any]] = None
+    params: tuple[tuple[str, Any], ...] = ()
+    fields: Optional[Callable[[Any, OrderType, float], dict]] = None
+    route: tuple[str, ...] = ()
+    buy_names_cost: bool = False
+    book_depth: bool = True
+    refusal: str = ""
+
+
 @dataclass(frozen=True)
 class VenueOrderForm:
-    """One venue's client id field and form, immediate-or-cancel fields, and equity order shapes."""
+    """One venue's documented order rules, which ``CCXTConnector.place_order`` reads."""
 
     id_field: str = CLIENT_ORDER_ID_FIELD_DEFAULT
     id_form: Callable[[str], Any] = same_id
     ioc_fields: tuple[tuple[str, Any], ...] = (("timeInForce", "IOC"),)
     equity_orders: tuple[tuple[str, str, str], ...] = ()
+    stock: StockOrderForm = StockOrderForm()
+    contract_refusal: str = ""
 
 
 #: The create-order field Coinbase's own page names for an equity order's session and display.
@@ -1224,12 +1297,34 @@ VENUE_ORDER_FORMS: dict[str, VenueOrderForm] = {
     "coinbase": VenueOrderForm(
         id_field="client_order_id", equity_orders=COINBASE_EQUITY_ORDERS
     ),
-    "binance": VenueOrderForm(id_field="newClientOrderId"),
+    "binance": VenueOrderForm(
+        id_field="newClientOrderId",
+        stock=StockOrderForm(id_form=equity_client_id, fields=binance_stock_fields),
+    ),
     "binanceus": VenueOrderForm(id_field="newClientOrderId"),
+    "bitget": VenueOrderForm(
+        stock=StockOrderForm(
+            route=(
+                "create_uta_order_request",
+                "privateUtaPostV3TradePlaceOrder",
+                "parse_order_response",
+            ),
+            buy_names_cost=True,
+            book_depth=False,
+        )
+    ),
     "cryptocom": VenueOrderForm(id_field="client_oid"),
     "okx": VenueOrderForm(id_form=letters_and_digits_id),
-    "okxus": VenueOrderForm(id_form=letters_and_digits_id),
-    "kraken": VenueOrderForm(id_form=free_text_id),
+    "okxus": VenueOrderForm(
+        id_form=letters_and_digits_id,
+        stock=StockOrderForm(refusal=UNIFIED_TOKENIZED_STOCK_REFUSAL),
+    ),
+    "kraken": VenueOrderForm(
+        id_form=free_text_id,
+        stock=StockOrderForm(params=(("asset_class", "tokenized_asset"),)),
+    ),
+    "kucoin": VenueOrderForm(contract_refusal=KUCOIN_CONTRACT_REFUSAL),
+    "mexc": VenueOrderForm(contract_refusal=MEXC_CONTRACT_REFUSAL),
     "bitfinex": VenueOrderForm(id_form=integer_id),
     "bitstamp": VenueOrderForm(ioc_fields=(("ioc_order", True),)),
 }
@@ -1241,6 +1336,14 @@ DEFAULT_ORDER_FORM = VenueOrderForm()
 def venue_order_form(exchange_id: str) -> VenueOrderForm:
     """The ``VENUE_ORDER_FORMS`` entry of ``exchange_id``, or ``DEFAULT_ORDER_FORM``."""
     return VENUE_ORDER_FORMS.get(venue_record_key(exchange_id), DEFAULT_ORDER_FORM)
+
+
+def order_refusal(exchange_id: str, market: Any, *, stock: bool) -> str:
+    """The ``StockOrderForm.refusal`` or ``VenueOrderForm.contract_refusal`` holding ``market`` back on ``exchange_id``, else empty."""
+    form = venue_order_form(exchange_id)
+    if stock and form.stock.refusal:
+        return form.stock.refusal
+    return form.contract_refusal if is_contract_market(market) else ""
 
 
 def equity_order(exchange_id: str, order_type: OrderType) -> Optional[tuple[str, dict]]:
@@ -1255,9 +1358,19 @@ def equity_order(exchange_id: str, order_type: OrderType) -> Optional[tuple[str,
     return None
 
 
-def venue_client_id(exchange_id: str, client_order_id: str) -> Any:
-    """``client_order_id`` in the form ``venue_order_form`` names for ``exchange_id``."""
-    return venue_order_form(exchange_id).id_form(client_order_id)
+def stock_route_order(
+    instance: Any, route: tuple[str, ...], market: Any, *order: Any
+) -> Any:
+    """The ``StockOrderForm.route`` builder, sender and parser of ``instance``, called on ``order`` in turn."""
+    build, send, parse = (getattr(instance, name) for name in route)
+    return parse(send(build(*order)), market)
+
+
+def venue_client_id(exchange_id: str, client_order_id: str, stock: bool = False) -> Any:
+    """``client_order_id`` in the ``venue_order_form`` form for ``exchange_id`` and ``stock``."""
+    form = venue_order_form(exchange_id)
+    named = form.stock.id_form if stock and form.stock.id_form else form.id_form
+    return named(client_order_id)
 
 
 def client_order_id_field(exchange_id: str) -> str:
@@ -1265,14 +1378,16 @@ def client_order_id_field(exchange_id: str) -> str:
     return venue_order_form(exchange_id).id_field
 
 
-def client_order_read(exchange_id: str, client_order_id: str) -> tuple[str, dict]:
+def client_order_read(
+    exchange_id: str, client_order_id: str, stock: bool = False
+) -> tuple[str, dict]:
     """The ``fetch_order`` id and params that read ``client_order_id`` on one venue.
 
     ccxt takes ``CLIENT_ORDER_ID_FIELD_DEFAULT`` on most venues, Crypto.com reads
     ``client_oid``, and Poloniex takes ``cid:`` on the id itself.
     """
     venue = venue_record_key(exchange_id)
-    held = str(venue_client_id(exchange_id, client_order_id))
+    held = str(venue_client_id(exchange_id, client_order_id, stock))
     if venue == "poloniex":
         return f"cid:{held}", {}
     if venue == "cryptocom":
@@ -1312,20 +1427,24 @@ def client_order_lists(
     return ()
 
 
-def echoed_client_order_id(exchange_id: str, client_order_id: str) -> str:
+def echoed_client_order_id(
+    exchange_id: str, client_order_id: str, stock: bool = False
+) -> str:
     """The ``clientOrderId`` ccxt parses from an order sent under ``client_order_id``:
     gate's ``create_order`` puts ``t-`` before an id not opening with ``t``."""
-    held = str(venue_client_id(exchange_id, client_order_id))
+    held = str(venue_client_id(exchange_id, client_order_id, stock))
     if venue_record_key(exchange_id) == "gateio" and not held.startswith("t"):
         return f"t-{held}"
     return held
 
 
-def names_client_order_id(exchange_id: str, row: Any, client_order_id: str) -> bool:
+def names_client_order_id(
+    exchange_id: str, row: Any, client_order_id: str, stock: bool = False
+) -> bool:
     """True where the ccxt order ``row`` carries ``echoed_client_order_id``."""
     return isinstance(row, dict) and str(
         row.get("clientOrderId") or ""
-    ) == echoed_client_order_id(exchange_id, client_order_id)
+    ) == echoed_client_order_id(exchange_id, client_order_id, stock)
 
 
 # Exchanges where fetchCurrencies must be disabled (deprecated v2 endpoints)
@@ -1357,6 +1476,67 @@ VENUE_PRODUCTS_METHOD: dict[str, str] = {
 VENUE_CLASS_PRODUCT_TYPES: dict[str, dict[str, str]] = {
     "coinbase": {"stocks": "EQUITY"},
 }
+
+
+@dataclass(frozen=True)
+class StockMarketRead:
+    """One venue's call listing the stock token markets ccxt's own market load leaves out."""
+
+    method: str
+    request: Mapping[str, Any] = MappingProxyType({})
+    rows_key: str = ""
+    kept_options: tuple[str, ...] = ()
+    price_step: Optional[float] = None
+
+
+#: Binance's Place Equity Order page gives ``price`` "Maximum 2 decimal places".
+BINANCE_EQUITY_PRICE_STEP = 0.01
+
+#: Each venue's stock token list: Binance's equity exchange information, and Kraken's pairs "i.e. xStocks".
+VENUE_STOCK_MARKET_READS: dict[str, StockMarketRead] = {
+    "binance": StockMarketRead(
+        method="sapiGetEquityMarketExchangeInfo",
+        rows_key="symbols",
+        price_step=BINANCE_EQUITY_PRICE_STEP,
+    ),
+    "kraken": StockMarketRead(
+        method="fetch_markets",
+        request=MappingProxyType({"aclass_base": "tokenized_asset"}),
+        kept_options=("marketsByAltname",),
+    ),
+}
+
+
+def fetch_stock_markets(exchange_id: str, instance: Any) -> list[dict]:
+    """Each record ``VENUE_STOCK_MARKET_READS`` lists for ``exchange_id``, marked ``STOCK_MARKET_KEY``, empty where it raised."""
+    read = VENUE_STOCK_MARKET_READS.get(venue_record_key(exchange_id))
+    if read is None:
+        return []
+    options = getattr(instance, "options", None)
+    if not isinstance(options, dict):
+        options = {}
+    kept = {key: dict(options.get(key) or {}) for key in read.kept_options}
+    try:
+        answer = getattr(instance, read.method)(dict(read.request))
+    except Exception as exc:
+        logger.warning("%s served no stock token markets: %s", exchange_id, exc)
+        return []
+    finally:
+        for key, held in kept.items():
+            options[key] = {**held, **(options.get(key) or {})}
+    rows = answer.get(read.rows_key) if read.rows_key else answer
+    found: list[dict] = []
+    for row in rows if isinstance(rows, list) else []:
+        record = instance.parse_market(row) if read.rows_key else row
+        if not isinstance(record, dict) or not record.get("symbol"):
+            continue
+        record[STOCK_MARKET_KEY] = True
+        precision = record.setdefault("precision", {})
+        if read.price_step is not None and precision.get("price") is None:
+            precision["price"] = read.price_step
+        found.append(record)
+    return found
+
 
 #: The field an asset-category row names its code under.
 ASSET_CODE_KEY = "currency"
@@ -1787,10 +1967,16 @@ class MarketRecordKeys:
     trading_disabled: str = ""
     order_types: str = ""
     market_orders: str = ""
+    stock_category: tuple[str, ...] = ()
 
+
+#: The ``instCategory`` field and the number OKX's instruments page gives stocks: "3: Stocks".
+OKX_STOCK_CATEGORY = ("instCategory", "3")
 
 #: Each venue's own market-record keys, as its page or ccxt's documented row names them.
 MARKET_RECORD_KEYS: dict[str, MarketRecordKeys] = {
+    "okx": MarketRecordKeys(stock_category=OKX_STOCK_CATEGORY),
+    "okxus": MarketRecordKeys(stock_category=OKX_STOCK_CATEGORY),
     "coinbase": MarketRecordKeys(
         quote_step=QuoteStepKey(("quote_increment",)),
         session="fcm_trading_session_details",
@@ -2429,6 +2615,18 @@ def is_equity_market(market: Any) -> bool:
     return str((market or {}).get("type") or "").lower() == EQUITY_MARKET_TYPE
 
 
+def is_stock_market(market: Any, exchange_id: str) -> bool:
+    """Whether one record sets ``STOCK_MARKET_KEY`` or carries its venue's ``stock_category`` word."""
+    held = market or {}
+    if held.get(STOCK_MARKET_KEY) is True:
+        return True
+    category = market_record_keys(exchange_id).stock_category
+    info = held.get("info")
+    if not category or not isinstance(info, dict):
+        return False
+    return str(info.get(category[0])) == category[1]
+
+
 def is_listed_market(market: Any) -> bool:
     """Whether the venue still lists one loaded market record, False only where
     its own ``LISTED_MARKET_KEY`` reads False.
@@ -2908,7 +3106,11 @@ async def venue_markets(
             if is_listed_market(record) and symbol not in products:
                 products[symbol] = record
                 listed[symbol] = (product_type, named)
+    stock_records = await step(fetch_stock_markets, exchange_id, instance)
     records = listed_records(table, products)
+    for record in stock_records:
+        if is_listed_market(record):
+            records.setdefault(str(record["symbol"]), record)
     held: dict[str, tuple[str, str]] = {}
     for symbol, record in products.items():
         standing = records[symbol]
@@ -4058,7 +4260,9 @@ class CCXTConnector(ExchangeInterface):
         await self._rate_limit()
         _log = get_api_log()
         with caller_records():
-            raw, timing = await self._call_sync_timed(self._ex.fetch_ticker, symbol)
+            raw, timing = await self._call_sync_timed(
+                self._ex.fetch_ticker, symbol, self._stock_params(symbol)
+            )
         ticker = Ticker(
             symbol=symbol,
             bid=float(raw.get("bid", 0) or 0),
@@ -4185,7 +4389,13 @@ class CCXTConnector(ExchangeInterface):
     async def get_orderbook(self, symbol: str, limit: int = 20) -> OrderBook:
         self._ensure_connected()
         await self._rate_limit()
-        raw = await self._call_sync(self._ex.fetch_order_book, symbol, limit)
+        depth: Optional[int] = limit
+        stock = is_stock_market(self._order_market(symbol), self._exchange_id)
+        if stock and not venue_order_form(self._exchange_id).stock.book_depth:
+            depth = None
+        raw = await self._call_sync(
+            self._ex.fetch_order_book, symbol, depth, self._stock_params(symbol)
+        )
         return OrderBook(
             symbol=symbol,
             bids=[(float(p), float(a)) for p, a in raw.get("bids", [])],
@@ -4220,6 +4430,7 @@ class CCXTConnector(ExchangeInterface):
                 timeframe,
                 None if since is None else int(since),
                 int(limit),
+                self._stock_params(symbol),
             )
         _log.record(
             exchange=self._exchange_id,
@@ -4360,7 +4571,9 @@ class CCXTConnector(ExchangeInterface):
                         "the venue prices a MARKET BUY as amount times price, "
                         "and this order names no price",
                     ):
-                        ticker = await self._call_sync(self._ex.fetch_ticker, symbol)
+                        ticker = await self._call_sync(
+                            self._ex.fetch_ticker, symbol, self._stock_params(symbol)
+                        )
                 exec_price = float(ticker.get("last", 0) or ticker.get("ask", 0) or 0)
                 if exec_price <= 0:
                     exec_price = None
@@ -4478,6 +4691,19 @@ class CCXTConnector(ExchangeInterface):
         _log = get_api_log()
 
         _market = self._order_market(symbol)
+        _stock = is_stock_market(_market, self._exchange_id)
+        _stock_form = venue_order_form(self._exchange_id).stock
+        if _refusal := order_refusal(self._exchange_id, _market, stock=_stock):
+            _log.record(
+                exchange=self._exchange_id,
+                action="ORDER_REFUSED",
+                reason=f"{self._exchange_id} order not sent for {symbol}: {_refusal}",
+                endpoint="create_order",
+                result="Not sent.",
+                level="warning",
+                data_usage="No order reaches the venue and no fill is booked.",
+            )
+            raise OrderRefused(_refusal)
         amount = self._ex.amount_to_precision(symbol, amount)
 
         exec_price = price
@@ -4514,7 +4740,7 @@ class CCXTConnector(ExchangeInterface):
         extra_params: dict = {}
         if client_order_id:
             extra_params[client_order_id_field(self._exchange_id)] = venue_client_id(
-                self._exchange_id, client_order_id
+                self._exchange_id, client_order_id, _stock
             )
 
         _ccxt_type = order_type.value
@@ -4534,21 +4760,42 @@ class CCXTConnector(ExchangeInterface):
                     order_type.value,
                     _ccxt_type,
                 )
+        elif _stock and _stock_form.fields is not None:
+            # The venue's equity page names its own time in force, so ``fields`` replaces ``ioc_fields``.
+            if order_type == OrderType.IOC_LIMIT:
+                _ccxt_type = "limit"
+            extra_params.update(_stock_form.fields(_market, order_type, float(amount)))
         elif order_type == OrderType.IOC_LIMIT:
             # ccxt has no ioc_limit type: send limit with the venue's own ``ioc_fields``.
             _ccxt_type = "limit"
             extra_params.update(venue_order_form(self._exchange_id).ioc_fields)
+        if _stock:
+            extra_params.update(_stock_form.params)
 
-        _order: list = [symbol, _ccxt_type, side.value, float(amount), exec_price]
+        _sent_amount = float(amount)
+        if (
+            _stock
+            and _stock_form.buy_names_cost
+            and side == OrderSide.BUY
+            and order_type == OrderType.MARKET
+            and exec_price
+        ):
+            _sent_amount = float(amount) * exec_price
+        _order: list = [symbol, _ccxt_type, side.value, _sent_amount, exec_price]
         if extra_params:
             _order.append(extra_params)
+        _send: Callable[..., Any] = self._ex.create_order
+        if _stock and _stock_form.route:
+            _send = functools.partial(
+                stock_route_order, self._ex, _stock_form.route, _market
+            )
 
         def create_order(*order: Any) -> Any:
-            """``_ex.create_order``, or the ``OrderHeld`` ``hold_reason`` names."""
+            """``_send``, or the ``OrderHeld`` ``hold_reason`` names."""
             _POST_READ.hold_reason = hold_reason
             try:
                 refuse_held_order(hold_reason)
-                return self._ex.create_order(*order)
+                return _send(*order)
             except OrderHeld as refused:
                 return refused
             finally:
@@ -4652,16 +4899,18 @@ class CCXTConnector(ExchangeInterface):
         from ccxt.base.errors import OrderNotFound
 
         self._ensure_connected()
-        lists = client_order_lists(
-            self._exchange_id, client_order_id, self._ex.market(symbol)["id"]
-        )
+        market = self._ex.market(symbol)
+        stock = is_stock_market(market, self._exchange_id)
+        lists = client_order_lists(self._exchange_id, client_order_id, market["id"])
         for method, params in lists:
             await self._rate_limit()
             listed = await self._call_sync(
                 getattr(self._ex, method), symbol, int(sent_at * 1000), None, params
             )
             for row in listed or []:
-                if names_client_order_id(self._exchange_id, row, client_order_id):
+                if names_client_order_id(
+                    self._exchange_id, row, client_order_id, stock
+                ):
                     return self._parse_order(row)
         if lists:
             raise OrderNotFound(
@@ -4669,10 +4918,12 @@ class CCXTConnector(ExchangeInterface):
                 f"since the send"
             )
         await self._rate_limit()
-        order_id, params = client_order_read(self._exchange_id, client_order_id)
+        order_id, params = client_order_read(self._exchange_id, client_order_id, stock)
         raw = await self._call_sync(self._ex.fetch_order, order_id, symbol, params)
         named = str((raw if isinstance(raw, dict) else {}).get("clientOrderId") or "")
-        if named and not names_client_order_id(self._exchange_id, raw, client_order_id):
+        if named and not names_client_order_id(
+            self._exchange_id, raw, client_order_id, stock
+        ):
             raise OrderNotFound(
                 f"{self._exchange_id} answered {client_order_id} with the order "
                 f"under {named}"
@@ -5194,6 +5445,16 @@ class CCXTConnector(ExchangeInterface):
         self._join_sector_records()
         return self._ex.market(symbol)
 
+    def _stock_params(self, symbol: str) -> dict:
+        """``StockOrderForm.params`` where ``symbol`` names an ``is_stock_market`` record, else empty."""
+        try:
+            market = self._order_market(symbol)
+        except Exception:
+            return {}
+        if not is_stock_market(market, self._exchange_id):
+            return {}
+        return dict(venue_order_form(self._exchange_id).stock.params)
+
     def _sector_products(self) -> dict[str, dict]:
         """The first page of each ``VENUE_CLASS_PRODUCT_TYPES`` list this venue
         serves, read through ``fetch_product_page`` with no credential."""
@@ -5212,6 +5473,9 @@ class CCXTConnector(ExchangeInterface):
             for record in records:
                 if is_listed_market(record):
                     found[str(record["symbol"])] = record
+        for record in fetch_stock_markets(self._exchange_id, self._ex):
+            if is_listed_market(record):
+                found.setdefault(str(record["symbol"]), record)
         return found
 
     async def queue_read(
