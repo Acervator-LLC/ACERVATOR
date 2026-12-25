@@ -1,6 +1,6 @@
 # VWAP Charts and Trade Grading
 
-This reference page tells you what the manual build draws from your venue export. It also tells you where the gate log behind each trade is kept.
+This reference page tells you what the manual build draws from your trade record. It also tells you where the gate log behind each trade is kept.
 
 Code: `tools/build_product_manual.py, in write_evidence`; `src/core/log_paths.py, in gate_log_files`
 
@@ -8,13 +8,55 @@ The build draws one page for each base and one combined chart. A base is an asse
 
 Code: `tools/build_product_manual.py, in write_evidence_figures`; `tools/build_product_manual.py, in write_evidence_deck`; `tools/build_product_manual.py, in measurement_lines`
 
-The fill record is your own venue export. A fill is one trade that the venue completed. The repository holds no copy of the export, and this manual shows no row of it.
+The fill record is the History tab's stored trade record, and your venue export is its backup. A fill is one trade that the venue completed. The repository holds no copy of either one, and this manual shows no row of them.
 
-Code: `tools/build_product_manual.py, in EVIDENCE_DIR`; `tools/build_product_manual.py, in read_evidence`
+Code: `tools/build_product_manual.py, in read_store`; `tools/build_product_manual.py, in read_evidence`
 
 This page gives no figure from the record. The charts, the measurement table and the slides print those figures each time the build runs.
 
 Code: `tools/build_product_manual.py, in write_evidence`
+
+## The History store the build reads
+
+The History tab keeps each fill that it reads from the venue in its store. The store holds one file for each market, in a folder for each venue.
+
+Code: `src/exchange/history_store.py, in HistoryStore.record_fills`; `src/core/log_paths.py, in get_history_store_dir`
+
+The `--history-dir` flag names the store's folder. The build reads each market file and writes nothing into the folder. With no flag, the newest export is the whole record.
+
+Code: `tools/build_product_manual.py, in main`; `tools/build_product_manual.py, in read_store`
+
+The build reads the lines of each file with the store's own line reader. It never opens the store itself, because the store rewrites a file that holds a line it cannot read. The build counts each line that the reader cannot read, such as a last line that is half written, and prints that count.
+
+Code: `src/exchange/history_store.py, in read_lines`; `tools/build_product_manual.py, in read_store`; `tools/build_product_manual.py, in record_lines`
+
+The build charts each market that the venue prices in one of the two dollar quote currencies. It gives each fill its time to the whole second, as the export writes it. So the fills of one order share one time stamp.
+
+Code: `tools/build_product_manual.py, in read_store`; `tools/build_product_manual.py, in store_fill`
+
+### The window of the record
+
+The record runs from the start of the year to the start of the day on which the build runs, in UTC. A year-to-date export covers the same days. So the store's fills from earlier years stay out, and the build prints how many there are.
+
+Code: `tools/build_product_manual.py, in record_window`; `tools/build_product_manual.py, in record_reading`
+
+The fills of the day on which the build runs stay out until that day ends. So two builds on one day draw the same charts.
+
+Code: `tools/build_product_manual.py, in record_window`; `tools/build_product_manual.py, in record_fills`
+
+### Where the export fills in
+
+For each market, the venue answered some spans of time whole. The store keeps those spans in a file beside the market's file. Inside them, the store's fills count.
+
+Code: `tools/build_product_manual.py, in whole_reads`; `tools/build_product_manual.py, in record_fills`
+
+The newest export fills a market that the store does not hold, and each span outside the store's whole spans. After the last fill of the export, the store's fills count. So each fill counts once.
+
+Code: `tools/build_product_manual.py, in record_fills`; `tools/build_product_manual.py, in EXPORT_MARKET`; `tools/build_product_manual.py, in EXPORT_SPAN`
+
+The build reads the market of an export fill from the Notes column. It prints each base that the export filled, by its label, with its fill count, its dates and the cause.
+
+Code: `tools/build_product_manual.py, in MARKET_NOTE`; `tools/build_product_manual.py, in backup_lines`
 
 ## The venue export the build reads
 
@@ -26,9 +68,9 @@ The evidence folder is the evidence-input folder inside the artifacts folder of 
 
 Code: `tools/build_product_manual.py, in EVIDENCE_DIR`; `tools/build_product_manual.py, in main`
 
-Every chart on this page reads the newest export: the one whose last fill is the latest.
+The newest export is the one whose last fill is the latest. Its fills fill in where the store holds none.
 
-Code: `tools/build_product_manual.py, in newest_export`
+Code: `tools/build_product_manual.py, in newest_export`; `tools/build_product_manual.py, in record_fills`
 
 A row is a fill when its transaction type is a buy or a sell. Advanced Trade Buy and Buy are buys. Advanced Trade Sell and Sell are sells.
 
@@ -94,9 +136,9 @@ Two bases with the same fill count take their labels in the order they first app
 
 Code: `tools/build_product_manual.py, in base_labels`
 
-A base that the ranking export does not hold takes the next free number. These bases take their numbers in the order of their first fill in the newest export.
+A base that the ranking export does not hold takes the next free number. These bases take their numbers in the order of their first fill in the newest export. A base that no export holds comes after them, in the order of its first fill in the record.
 
-Code: `tools/build_product_manual.py, in labels_across`
+Code: `tools/build_product_manual.py, in labels_across`; `tools/build_product_manual.py, in extend_labels`
 
 So a label stays with its base while the same export does the ranking.
 
@@ -106,7 +148,7 @@ Each title, axis label and legend shows a label, a count or a fixed word. So no 
 
 Code: `tools/build_product_manual.py, in _draw_vwap`; `tools/build_product_manual.py, in asset_figure_name`
 
-The build groups the newest export's fills by label, never by asset name. It draws one page from each group.
+The build groups the record's fills by label, never by asset name. It draws one page from each group.
 
 Code: `tools/build_product_manual.py, in label_groups`
 
@@ -132,7 +174,7 @@ A falling line says that the average cost fell as more units were bought. It is 
 
 Code: `tools/build_product_manual.py, in trajectory`
 
-The sell-over-buy ratio is the final sell VWAP divided by the final buy VWAP of one base, across every fill in the export. The two lines of a page end at these two values.
+The sell-over-buy ratio is the final sell VWAP divided by the final buy VWAP of one base, across every fill in the record. The two lines of a page end at these two values.
 
 Code: `tools/build_product_manual.py, in base_rows`; `tools/build_product_manual.py, in sell_over_buy`
 
@@ -152,7 +194,7 @@ The measurement table divides the two averages for every base, with no such floo
 
 Code: `tools/build_product_manual.py, in measurement_lines`
 
-The platform's own average entry price is not the buy line. It follows the open position only. A buy re-weights it, a sale leaves it alone, and a full close sets it back to zero. The buy line counts every buy in the export and never resets.
+The platform's own average entry price is not the buy line. It follows the open position only. A buy re-weights it, a sale leaves it alone, and a full close sets it back to zero. The buy line counts every buy in the record and never resets.
 
 Code: `src/exchange/position_health.py, in avg_entry_after`; `src/exchange/position_health.py, in compute_position_health`
 
@@ -168,7 +210,11 @@ Code: `tools/build_product_manual.py, in _draw_combined`
 
 A rule at 1.0 marks the first value. The legend sits below the plot in four columns, and gives each label with its fill count.
 
-Code: `tools/build_product_manual.py, in _draw_combined`; `tools/build_product_manual.py, in LEGEND_COLUMNS`
+Code: `tools/build_product_manual.py, in _draw_combined`; `tools/build_product_manual.py, in PAGE_COMBINED_LAYOUT`
+
+The chart is 7 inches wide and 5 inches tall.
+
+Code: `tools/build_product_manual.py, in PAGE_COMBINED`
 
 The note under the chart counts the charted bases. It also says that the two dollar quote currencies are left out.
 
@@ -201,13 +247,17 @@ Code: `tools/design_system.py, in COLORS`; `src/core/contrast.py, in contrast_ra
 
 ## How to read a base's page
 
-Each labelled base in the newest export gets one upright page. Three panels share one time axis: the price panel, the pair panel and the net-units panel.
+Each labelled base in the record gets one upright page. Three panels share one time axis: the price panel, the pair panel and the net-units panel.
 
 Code: `tools/build_product_manual.py, in _write_asset_vwap`; `tools/build_product_manual.py, in _draw_vwap`
 
-The chart is 8.5 inches wide and 10.2 inches tall. The build keeps the caption and the chart together on one page.
+The chart is 7 inches wide, the width of the page's text, and 8.5 inches tall. Its height leaves room on the page for the tallest heading and a caption of two lines. So the heading, the chart and the caption fit on one page.
 
-Code: `tools/build_product_manual.py, in ASSET_PAGE_SIZE`; `tools/build_product_manual.py, in _figure_flowables`
+Code: `tools/build_product_manual.py, in PAGE_CHART`; `tools/build_product_manual.py, in page_text_room`; `tools/build_product_manual.py, in _figure_flowables`
+
+The build draws each chart at the size of its frame and never crops it. A chart that draws past the edge of its frame stops the build with an error.
+
+Code: `tools/build_product_manual.py, in chart_png`
 
 The price panel's title gives the label, the fill count and the band setting. Its price axis gives the label, the word price and the dollar quote code. So the page names its base by the label alone.
 
@@ -221,15 +271,15 @@ Code: `tools/design_system.py, in COLORS`; `tools/design_system.py, in TYPE`
 
 The price panel takes the upper half of the page. The pair panel sits under it, and the net-units panel sits at the bottom.
 
-Code: `tools/build_product_manual.py, in PRICE_PANEL`; `tools/build_product_manual.py, in PAIRS_PANEL`; `tools/build_product_manual.py, in UNITS_PANEL`
+Code: `tools/build_product_manual.py, in PAGE_BASE`; `tools/build_product_manual.py, in BaseLayout`
 
 The chart legend sits at the foot of the page, in three columns. It names the band, the candles, the Fold and Scrum triangles, and the two VWAP lines, in that order.
 
-Code: `tools/build_product_manual.py, in VWAP_LEGEND_AT`; `tools/build_product_manual.py, in VWAP_LEGEND_COLUMNS`
+Code: `tools/build_product_manual.py, in PAGE_BASE`; `tools/build_product_manual.py, in LegendSpot`
 
 The pair legend sits under the pair panel, in two columns. So no legend covers a candle, an order or a line.
 
-Code: `tools/build_product_manual.py, in PAIRS_LEGEND_AT`; `tools/build_product_manual.py, in PAIRS_LEGEND_COLUMNS`
+Code: `tools/build_product_manual.py, in PAGE_BASE`; `tools/build_product_manual.py, in _place_legend`
 
 ### The price panel
 
@@ -244,7 +294,7 @@ Code: `tools/build_product_manual.py, in _draw_vwap`
 | Each Fold, a buy order | An up triangle at its price, on its own candle | `tools/build_product_manual.py, in _draw_orders`; `tools/build_product_manual.py, in ORDER_MARKS` |
 | Each Scrum, a sell order | A down triangle at its price, on its own candle | `tools/build_product_manual.py, in _draw_orders`; `tools/build_product_manual.py, in ORDER_MARKS` |
 | The running buy VWAP and the running sell VWAP | Two lines, each in the colour of its side's triangles | `tools/build_product_manual.py, in _draw_vwap` |
-| The part of the window before the first candle, and the part after the last | A hatch, with the dates written in it | `tools/build_product_manual.py, in _draw_uncovered` |
+| The part of the window before the first candle, and the part after the last | A hatch, with its dates written from its outer edge | `tools/build_product_manual.py, in _draw_uncovered` |
 
 A triangle is 9 points across, half the size of the second heading. Its thin edge takes the page colour.
 
@@ -396,7 +446,7 @@ Code: `tools/build_product_manual.py, in main`
 
 ### Where a chart draws a hatch
 
-A chart hatches the part of its window before its first candle, and the part after its last. It writes the dates in the hatch, and draws no band there. A gap between two candles gets no hatch.
+A chart hatches the part of its window before its first candle, and the part after its last. It writes the dates from the outer edge of the hatch, so they stay inside the chart, and it draws no band there. A gap between two candles gets no hatch.
 
 Code: `tools/build_product_manual.py, in lacking_spans`; `tools/build_product_manual.py, in _draw_uncovered`
 
@@ -576,12 +626,13 @@ Code: `tools/build_product_manual.py, in measurement_lines`
 | What it prints | Code |
 | --- | --- |
 | The count of exports read | `tools/build_product_manual.py, in measurement_lines` |
-| The newest export's reading: its physical rows, its body rows, its fills on a charted base, its charted bases, its first and last fill, its rows that carry no fill, and its drops by cause | `tools/build_product_manual.py, in _reading_lines`; `tools/build_product_manual.py, in export_reading` |
+| The record's reading: the store's market files and fills, the export's fills, the fills on a charted base, the charted bases, the first and last fill, the day the record ends before, the store's fills from earlier years, the store's lines that no reader reads, and the newest export's rows that carry no fill, by cause | `tools/build_product_manual.py, in _reading_lines`; `tools/build_product_manual.py, in record_reading` |
+| Each base that the export filled, with its fill count, its dates and the cause | `tools/build_product_manual.py, in backup_lines` |
 | One row per base: its fills, buys and sells, its first and final buy VWAP, their ratio as an index, and its window | `tools/build_product_manual.py, in base_rows`; `tools/build_product_manual.py, in measurement_lines` |
 | One row per base: its buys and sells, its buy and sell VWAP, and their ratio | `tools/build_product_manual.py, in measurement_lines` |
 | The pairs against the lower of buys and sells, as [Pairs against the lower of buys and sells](#pairs-against-the-lower-of-buys-and-sells) sets out | `tools/build_product_manual.py, in bound_lines` |
 
-Each page title's fill count matches its base's row, because both read the newest export.
+Each page title's fill count matches its base's row, because both read the same record.
 
 Code: `tools/build_product_manual.py, in _draw_vwap`; `tools/build_product_manual.py, in base_rows`
 
@@ -591,7 +642,7 @@ The same run writes [the evidence slide show](../prototyping-evidence/Prototypin
 
 Code: `tools/build_product_manual.py, in write_evidence`; `tools/build_product_manual.py, in DEFAULT_DECK`
 
-Every figure on a slide comes from the newest export. Every chart on a slide is one that this run drew. The `--deck` flag writes the slides to another file.
+Every figure on the slides before the TA report comes from the record. Every chart on a slide is one that this run drew for the slide. The `--deck` flag writes the slides to another file.
 
 Code: `tools/build_product_manual.py, in write_evidence_deck`; `tools/build_product_manual.py, in main`
 
@@ -599,11 +650,35 @@ The deck opens on its title slide. Then it sets out the record, the method, the 
 
 Code: `tools/build_product_manual.py, in _deck_title`; `tools/build_product_manual.py, in write_evidence_deck`
 
-Next comes one slide for each base, with its page. The deck closes on the band, the grader, what the deck does not claim, and where every figure came from.
+Next comes one slide for each base, with its chart. Then come the band, the grader, what the deck does not claim, and where every figure came from.
 
 Code: `tools/build_product_manual.py, in _deck_base`; `tools/build_product_manual.py, in _deck_provenance`
 
-The dates on the title slide run from the baseline day that the build holds to the last fill of the newest export.
+The deck closes on the TA report. The build draws it from [the TA report page](20-ta-report.md) at every run, so no slide is added by hand. One slide carries the page's opening. Then one slide carries each section of the page, in page order: its first table, or its text where it has no table. The Department Leads' readings become table slides, as many Leads to a slide as fit, and the themes across the ten follow them. Each text takes the largest type size at which it fits inside its slide.
+
+Code: `tools/build_product_manual.py, in _deck_ta_report`; `tools/build_product_manual.py, in lead_groups`; `tools/build_product_manual.py, in fitted_table_size`
+
+### The slide pictures
+
+One chart generator draws each chart twice: once at the size of the manual page, and once at the size of the slide frame. The slide frame is 12 inches wide and 5 inches tall.
+
+Code: `tools/build_product_manual.py, in chart_pictures`; `tools/build_product_manual.py, in SLIDE_CHART`
+
+A base's slide picture carries the three panels of its page, with the same type sizes. The panels share the width of the frame, and the two legends sit at its right. The combined chart's slide uses the same frame.
+
+Code: `tools/build_product_manual.py, in SLIDE_BASE`; `tools/build_product_manual.py, in SLIDE_COMBINED_LAYOUT`
+
+Each slide picture sits exactly in the one frame, at the size of the frame in pixels. The slide pictures go into the decks only, and the figures folder keeps the page pictures.
+
+Code: `tools/build_product_manual.py, in DECK_FRAME`; `tools/build_product_manual.py, in slide_pictures`; `tools/build_vwap_deck.py, in framed_picture`
+
+Before the build writes a deck, it reads the deck back. A picture of another size in pixels, or one in another frame, stops that deck. The build names the slide and the size of the picture, and exits with code 1. The file at the deck path stays as it was.
+
+Code: `tools/build_product_manual.py, in deck_frame_faults`; `tools/build_product_manual.py, in write_evidence_deck`; `tools/build_product_manual.py, in write_evidence`
+
+### The dates and the second deck
+
+The dates on the title slide run from the baseline day that the build holds to the last fill of the record.
 
 Code: `tools/build_product_manual.py, in _deck_title`; `tools/build_product_manual.py, in BASELINE_DAY`
 
@@ -617,7 +692,7 @@ Code: `tools/build_product_manual.py, in _write_live_evidence`; `tools/build_pro
 
 ## The pages, one per base
 
-Each heading below holds the page of one labelled base, drawn from the newest export. The sections above tell what each panel draws.
+Each heading below holds the page of one labelled base, drawn from the record. The sections above tell what each panel draws.
 
 Code: `tools/build_product_manual.py, in _write_asset_vwap`; `tools/build_product_manual.py, in asset_figure_name`
 
@@ -780,6 +855,26 @@ Code: `tools/build_product_manual.py, in _write_asset_vwap`; `tools/build_produc
 ### A40
 
 ![A40's page: its prices and orders, its pairs, and its net units.](figures/vwap_a40.png)
+
+### A41
+
+![A41's page: its prices and orders, its pairs, and its net units.](figures/vwap_a41.png)
+
+### A42
+
+![A42's page: its prices and orders, its pairs, and its net units.](figures/vwap_a42.png)
+
+### A43
+
+![A43's page: its prices and orders, its pairs, and its net units.](figures/vwap_a43.png)
+
+### A44
+
+![A44's page: its prices and orders, its pairs, and its net units.](figures/vwap_a44.png)
+
+### A45
+
+![A45's page: its prices and orders, its pairs, and its net units.](figures/vwap_a45.png)
 
 ## Trade grading
 

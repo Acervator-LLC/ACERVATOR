@@ -1617,6 +1617,8 @@ class TickPhaseMixin:
                 )
             return FIRST_BUY_CLAIMS_UNREAD
 
+        from ...core.notifications import send_low_balance
+
         _quote_free = _quote_free_raw - _sibling_claims
         if _quote_free < 0:
             self._underfunded_log_counter = (
@@ -1638,6 +1640,11 @@ class TickPhaseMixin:
                         f"target_balance OR add base-currency funds OR "
                         f"pause a sibling bot to release its claim."
                     ),
+                )
+                send_low_balance(
+                    self.config.symbol,
+                    f"the {self.config.base_currency} free after the other bots' "
+                    f"claims is ${_quote_free:.2f}, so the first buy waits",
                 )
             return FIRST_BUY_OVER_ALLOCATION
 
@@ -1680,6 +1687,7 @@ class TickPhaseMixin:
                     if _sibling_claims > 0
                     else f"${_quote_free:.2f}"
                 )
+                _need_usd = buy_cost * (1.0 + fee_pct / 100.0)
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
@@ -1687,13 +1695,18 @@ class TickPhaseMixin:
                         f"INITIAL ENTRY BLOCKED: insufficient "
                         f"{self.config.base_currency} — have "
                         f"{_have_str}, need "
-                        f"${buy_cost * (1.0 + fee_pct / 100.0):.2f}, the "
+                        f"${_need_usd:.2f}, the "
                         f"${buy_cost:.2f} Target Delta and its {fee_pct:g}% fee. "
                         f"({self.config.target_asset} position: "
                         f"{self._current_holdings:.6f} @ "
                         f"${ticker.last:.8f} = "
                         f"${current_value:.2f})"
                     ),
+                )
+                send_low_balance(
+                    self.config.symbol,
+                    f"the first buy needs ${_need_usd:.2f} and the "
+                    f"{self.config.base_currency} free is {_have_str}",
                 )
             return FIRST_BUY_WALLET_SHORT
         self._underfunded_log_counter = 0

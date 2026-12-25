@@ -36,7 +36,7 @@ Code: `src/gui/alerts_tab.py, in AlertsTab.refresh`; `src/core/notifications.py,
 
 ## What the Event Routing table is for
 
-The Event Routing table has one row for each of the 14 events that can raise an alert. It has one column for each of the four channels that carry an alert. A cell reads Yes when the event goes to that channel, and No when it does not.
+The Event Routing table has one row for each of the 16 events that can raise an alert. It has one column for each of the four channels that carry an alert. A cell reads Yes when the event goes to that channel, and No when it does not.
 
 Code: `src/core/notifications.py, in AlertEvent`; `src/gui/main_tabs/alerts_tab_surface.py, in routed_text`
 
@@ -87,29 +87,31 @@ Code: `src/core/notifications.py, in NotificationManager.configure_telegram`; `s
 
 ## Which events reach the message channels
 
-Telegram and SMS are the two message channels. One list in the code pairs 11 of the 14 events with a box on Settings > SMS. A paired event goes to In-App, Telegram and SMS. An event that is not paired goes to In-App, and to any channel its own default adds.
+Telegram and SMS are the two message channels. One list in the code pairs 13 of the 16 events with a box on Settings > SMS. A paired event goes to In-App, Telegram and SMS. An event that is not paired goes to In-App, and to any channel its own default adds.
 
 Code: `src/core/notifications.py, in EVENT_MESSAGE_KIND`; `src/core/notifications.py, in message_channels_for`
 
-The table lists the events in the order the screen shows them. It gives each event's priority, its channels at launch, its wait between two alerts, and what raises it in the running program. Nothing in the program raises seven of the events. The screen spells P/L as Pnl and TA as Ta in these names.
+The table lists the events in the order the screen shows them. It gives each event's priority, its channels at launch, its wait between two alerts, and what raises it in the running program. Nothing in the program raises three of the events. The screen spells P/L as Pnl, TA as Ta and API as Api in these names.
 
 Code: `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`; `src/gui/main_tabs/alerts_tab_surface.py, in event_title`
 
 | Event | Priority | Channels at launch | Wait between two alerts | What raises it | Code |
 | --- | --- | --- | --- | --- | --- |
-| Bot Started | low | In-App, Telegram, SMS | 60 seconds | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
-| Bot Stopped | medium | In-App, Telegram, SMS | 60 seconds | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
-| Bot Error | high | In-App, Sound, Telegram, SMS | 60 seconds | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
-| Bot Paused By Risk | critical | In-App, Sound, Telegram, SMS | none | A hard circuit breaker trip, which pauses the bot | `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._send_hold_alert` |
+| Bot Started | low | In-App, Telegram, SMS | 60 seconds | A bot's Start, as its trading loop begins | `src/trading/bot_container.py, in BotContainer.start`; `src/core/notifications.py, in NotificationManager._on_bot_state` |
+| Bot Stopped | medium | In-App, Telegram, SMS | 60 seconds | A bot's Stop or Restart, and each running bot at the program's close | `src/trading/bot_container.py, in BotContainer.stop`; `src/core/notifications.py, in NotificationManager._on_bot_state` |
+| Bot Error | high | In-App, Sound, Telegram, SMS | 60 seconds | The first failed tick of a run of failed ticks | `src/trading/bot_container.py, in BotContainer._run_with_guard`; `src/core/notifications.py, in NotificationManager._on_bot_state` |
+| Bot Paused By Risk | critical | In-App, Sound, Telegram, SMS | none | A hard circuit breaker trip, which pauses the bot. No risk rule pauses a bot. | `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._send_hold_alert` |
 | Buy Filled | low | In-App, Telegram, SMS | 10 seconds | Each buy fill that a bot books | `src/core/notifications.py, in NotificationManager._on_trade_filled`; `src/core/notifications.py, in FILL_COOLDOWN_S` |
 | Sell Filled | low | In-App, Telegram, SMS | 10 seconds | Each sell fill that a bot books | `src/core/notifications.py, in NotificationManager._on_trade_filled`; `src/core/notifications.py, in FILL_COOLDOWN_S` |
 | Pnl Milestone | medium | In-App, Telegram, SMS | 1 hour | The fleet's realised profit passes a new multiple of the P/L threshold on Settings > SMS | `src/core/notifications.py, in NotificationManager.check_pnl_milestone` |
-| Drawdown Warning | high | In-App, Sound, Telegram, SMS | 5 minutes | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
-| Drawdown Critical | critical | In-App, Sound, Telegram, SMS | 10 minutes | A critical risk alert at a dashboard refresh | `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/trading/risk_manager.py, in RiskManager.evaluate` |
+| Drawdown Warning | high | In-App, Sound, Telegram, SMS | 5 minutes | A warning risk alert at a dashboard refresh | `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts` |
+| Drawdown Critical | critical | In-App, Sound, Telegram, SMS | 10 minutes | A critical risk alert at a dashboard refresh | `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts`; `src/trading/risk_manager.py, in RiskManager.evaluate` |
 | Ta Consensus Flip | medium | In-App | 5 minutes | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
 | Spread Detected | low | In-App | 2 minutes | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
 | Connection Lost | high | In-App, Sound, Telegram, SMS | 60 seconds | An exchange call goes unanswered, once until the exchange answers again | `src/exchange/ccxt_connector.py, in note_venue_refusal` |
 | Connection Restored | medium | In-App, Telegram, SMS | 60 seconds | The exchange answers again after a lost connection | `src/exchange/ccxt_connector.py, in note_venue_answered` |
+| Api Error | high | In-App, Telegram, SMS | 1 hour | An exchange call the venue refuses with an answer, such as a rate limit or a rejected key. On a broker or on Robinhood, also a call that gets no answer. | `src/exchange/ccxt_connector.py, in note_venue_refusal`; `src/exchange/api_logger.py, in note_failed_call` |
+| Low Balance | high | In-App, Telegram, SMS | 1 hour | A buy, a first buy or a Manual Fire fold that the free cash cannot cover | `src/core/notifications.py, in send_low_balance`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._buy_exceeds_free_cash` |
 | Daily Summary | low | In-App, Telegram | 23 hours | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
 
 An alert raised during its wait goes to no channel, not even In-App. The Notification History table does not list it.
@@ -125,16 +127,18 @@ Code: `src/core/notifications.py, in EVENT_MESSAGE_KIND`; `src/core/sms_engine.p
 | Buy fills | Buy Filled | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 | Sell fills | Sell Filled | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 | Bot state changes (start/stop/error) | Bot Started, Bot Stopped, Bot Error, Bot Paused By Risk | `src/core/sms_engine.py, in EVENT_SWITCHES` |
+| API errors and failures | Api Error | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 | P/L threshold alerts | Pnl Milestone, Drawdown Warning, Drawdown Critical | `src/core/sms_engine.py, in EVENT_SWITCHES` |
+| Low balance warnings | Low Balance | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 | Exchange connection status | Connection Lost, Connection Restored | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 
-No event names the API errors and failures box or the Low balance warnings box. So those two boxes send nothing.
-
-Code: `src/core/notifications.py, in EVENT_MESSAGE_KIND`
-
-A text message goes only while Enable SMS notifications and the event's own box are both ticked. The engine also drops a message past Max messages per hour, or inside Min time between messages. A Yes in the SMS column sends the event to the SMS engine, and the boxes still decide.
+A text message goes only while Enable SMS notifications and the event's own box are both ticked. With Delivery on Immediate, the engine also drops a message past Max messages per hour, or inside Min time between messages. A Yes in the SMS column sends the event to the SMS engine, and the boxes still decide.
 
 Code: `src/core/sms_engine.py, in SMSEngine.send`
+
+With Delivery on a batch length, the engine holds each message and sends one batch at the end of each interval of that length. [The Settings page](settings.md) gives the batch rules.
+
+Code: `src/core/sms_engine.py, in SMSEngine.send`; `src/core/sms_engine.py, in SMSEngine._send_queue`
 
 The SMS channel writes a line in the log when it sends nothing for one of three reasons. Enable SMS notifications is off, no box names the event, or the event's box is off. It writes no line when the engine drops a message for the hourly limit, or for the time between messages.
 
@@ -170,13 +174,17 @@ A fill report that breaks this rule raises no alert. The log then gets one line 
 
 Code: `src/core/notifications.py, in NotificationManager._on_trade_filled`; `src/core/emit_contracts.py, in FillShapeError`
 
-The notification manager sends each fill alert in the background. So a slow Telegram message never holds up a bot.
+The notification manager runs the channels of every alert on one background thread, in the order the alerts came. So a slow Telegram message or mail server never holds up a bot or the window.
 
-Code: `src/core/notifications.py, in FILL_ALERT_THREAD`
+Code: `src/core/notifications.py, in ALERT_THREAD`; `src/core/notifications.py, in NotificationManager.send`
 
 A Telegram message shows an icon for the priority and the title in bold, with the message on the next line. A text message starts with QAT and the time in square brackets, then the title, a colon and the message.
 
 Code: `src/core/notifications.py, in NotificationManager._send_telegram`; `src/core/notifications.py, in NotificationManager._send_sms`; `src/core/sms_engine.py, in SMSEngine.send`
+
+A batch starts with QAT, the time and the count of notices. Then each notice takes one line: the time it came, its title, a colon and its message.
+
+Code: `src/core/sms_engine.py, in batch_messages`
 
 ## The Notification History table
 
@@ -210,13 +218,17 @@ Both builds of the screen are complete, and both draw the same six columns. They
 
 Code: `tools/spec_common.py, in retired_src_modules`
 
-The notification manager runs without the screen. The launch builds it before the window opens, and from then on it listens for each fill. The window takes the same notification manager.
+The notification manager runs without the screen. The launch builds it before the window opens, and from then on it listens for each fill and each bot's start, stop and failed tick. The window takes the same notification manager.
 
-Code: `main.py, in main`; `src/core/notifications.py, in get_notification_manager`; `src/gui/main_window.py, in MainWindow.__init__`
+Code: `main.py, in main`; `src/core/notifications.py, in get_notification_manager`; `src/core/notifications.py, in NotificationManager.attach_to_bus`; `src/gui/main_window.py, in MainWindow.__init__`
 
-Each dashboard refresh hands the notification manager two things. One is each critical risk alert, as a Drawdown Critical alert. The other is the fleet's total realised profit, for the milestone check. [The header strip](../06-trading-tab.md#the-header-strip) gives how often the refresh runs.
+At the program's close, the notification manager finishes every alert it holds. Then the SMS engine sends what its batch holds.
 
-Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.check_pnl_milestone`
+Code: `main.py, in main`; `src/core/notifications.py, in NotificationManager.drain`; `src/core/sms_engine.py, in SMSEngine.send_queued`
+
+Each dashboard refresh hands the notification manager two things. One is each risk alert: a warning one as a Drawdown Warning alert, and a critical one as a Drawdown Critical alert. The other is the fleet's total realised profit, for the milestone check. [The header strip](../06-trading-tab.md#the-header-strip) gives how often the refresh runs.
+
+Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts`; `src/core/notifications.py, in NotificationManager.check_pnl_milestone`
 
 Run from the source folder, the module that describes the screen loads only when a request for the screen arrives. A request comes only through the desktop bridge. The bridge runs only when the desktop shell starts the program with its bridge option. So a session that never asks for the screen never loads that module.
 
