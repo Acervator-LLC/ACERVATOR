@@ -121,30 +121,6 @@ HARD_BREAKER_FORMAT = (
 HARD_BREAKER_NO_CANDLE = "the window carried no candle the move reader could read"
 NO_SOFT_SIDE_TEXT = "none"
 
-#: ``ScrummingBot.tick`` reads the same two zones off ``bb_pos``.
-UPPER_ZONE_FLOOR = 0.75
-MIDDLE_ZONE = (0.35, 0.65)
-
-#: The voter favours ``ScrummingBot.tick`` sums into ``position_boost``.
-VORTEX_UPPER_FAVOUR = 0.12
-VORTEX_MIDDLE_FAVOUR = -0.05
-VORTEX_MIN_CONFIDENCE = 0.5
-MACD_UPPER_FAVOUR = 0.08
-MACD_MIDDLE_FAVOUR = -0.03
-MACD_MIN_CONFIDENCE = 0.3
-ICHIMOKU_BULL_FAVOUR = 0.05
-ICHIMOKU_BEAR_FAVOUR = -0.05
-STOCH_MIN_CONFIDENCE = 0.7
-STOCH_BEAR_FAVOUR = 0.10
-STOCH_BULL_FAVOUR = -0.08
-
-#: The swing favours ``ScrummingBot.tick`` sums into the same total.
-SWING_UPTREND_UPPER_FAVOUR = 0.05
-SWING_UPTREND_MIDDLE_FAVOUR = -0.08
-SWING_DOWNTREND_FAVOUR = 0.05
-SWING_WINDOW = 20
-SWING_CANDLES = SWING_WINDOW * 3
-
 #: ``ScrummingBot.tick`` reads the trend from the last 20 candles.
 TREND_CANDLES = 20
 TREND_MIN_BULL_CANDLES = 13
@@ -354,108 +330,6 @@ def band_touch(price: Any, band: Any, candles: Any) -> tuple:
     return (at_upper, at_lower)
 
 
-def swing_favour(candles: Any, band_position: Any) -> float:
-    """The higher-high and higher-low favour over three ``SWING_WINDOW`` windows.
-
-    ``ScrummingBot.tick`` adds the same favour to ``position_boost``.
-    """
-    held = list(candles or [])
-    if len(held) < SWING_CANDLES:
-        return NO_WEIGHT
-    highs = [float(one.high) for one in held[-SWING_CANDLES:]]
-    lows = [float(one.low) for one in held[-SWING_CANDLES:]]
-    recent_high = max(highs[-SWING_WINDOW:])
-    prior_high = max(highs[-SWING_WINDOW * 2 : -SWING_WINDOW])
-    recent_low = min(lows[-SWING_WINDOW:])
-    prior_low = min(lows[-SWING_WINDOW * 2 : -SWING_WINDOW])
-    at_upper = float(band_position) > UPPER_ZONE_FLOOR
-    in_middle = MIDDLE_ZONE[0] <= float(band_position) <= MIDDLE_ZONE[1]
-    if recent_high > prior_high and recent_low > prior_low:
-        if at_upper:
-            return SWING_UPTREND_UPPER_FAVOUR
-        return SWING_UPTREND_MIDDLE_FAVOUR if in_middle else NO_WEIGHT
-    if recent_high < prior_high and recent_low < prior_low:
-        return SWING_DOWNTREND_FAVOUR
-    return NO_WEIGHT
-
-
-def vortex_favour(signal: Any, at_upper: Any, in_middle: Any) -> float:
-    """The vortex favour, on a bullish vote at ``VORTEX_MIN_CONFIDENCE``."""
-    if signal.direction != SignalDirection.BULLISH:
-        return NO_WEIGHT
-    if at_upper and signal.confidence > VORTEX_MIN_CONFIDENCE:
-        return VORTEX_UPPER_FAVOUR
-    return VORTEX_MIDDLE_FAVOUR if in_middle else NO_WEIGHT
-
-
-def macd_favour(signal: Any, at_upper: Any, in_middle: Any) -> float:
-    """The macd favour, on a bullish vote at ``MACD_MIN_CONFIDENCE``."""
-    if signal.direction != SignalDirection.BULLISH:
-        return NO_WEIGHT
-    if at_upper and signal.confidence > MACD_MIN_CONFIDENCE:
-        return MACD_UPPER_FAVOUR
-    return MACD_MIDDLE_FAVOUR if in_middle else NO_WEIGHT
-
-
-def ichimoku_favour(signal: Any, at_upper: Any, in_middle: Any) -> float:
-    """The ichimoku favour, one value per direction and no band zone."""
-    del at_upper, in_middle
-    if signal.direction == SignalDirection.BULLISH:
-        return ICHIMOKU_BULL_FAVOUR
-    if signal.direction == SignalDirection.BEARISH:
-        return ICHIMOKU_BEAR_FAVOUR
-    return NO_WEIGHT
-
-
-def stochastic_favour(signal: Any, at_upper: Any, in_middle: Any) -> float:
-    """The stochastic_rsi favour, above ``STOCH_MIN_CONFIDENCE`` only."""
-    del at_upper, in_middle
-    if signal.confidence <= STOCH_MIN_CONFIDENCE:
-        return NO_WEIGHT
-    if signal.direction == SignalDirection.BEARISH:
-        return STOCH_BEAR_FAVOUR
-    return (
-        STOCH_BULL_FAVOUR if signal.direction == SignalDirection.BULLISH else NO_WEIGHT
-    )
-
-
-#: The four voters ``ScrummingBot.tick`` reads for ``position_boost``.
-VOTER_FAVOURS = {
-    "vortex": vortex_favour,
-    "macd": macd_favour,
-    "ichimoku": ichimoku_favour,
-    "stochastic_rsi": stochastic_favour,
-}
-
-
-def voter_favour(summary: Any, band_position: Any) -> float:
-    """Every ``VOTER_FAVOURS`` reading off ``summary``, summed.
-
-    ``ScrummingBot.tick`` sums the same four into ``position_boost``.
-    """
-    at_upper = float(band_position) > UPPER_ZONE_FLOOR
-    in_middle = MIDDLE_ZONE[0] <= float(band_position) <= MIDDLE_ZONE[1]
-    found = NO_WEIGHT
-    for one in getattr(summary, "signals", []) or []:
-        favour = VOTER_FAVOURS.get(one.indicator)
-        if favour is not None:
-            found += favour(one, at_upper, in_middle)
-    return found
-
-
-def confidence_floor(summary: Any, band: Any, candles: Any) -> float:
-    """The TA confidence floor a scan judges ``summary`` direction at.
-
-    ``voter_favour`` and ``swing_favour`` are the ``position_boost``
-    ``ScrummingBot.tick`` hands ``_skewed_confidence_floor``; a scan holds no hunger.
-    """
-    from .scrumming_bot import _skewed_confidence_floor
-
-    position = float(getattr(band, BAND_POSITION_KEY, MIDLINE_POSITION))
-    skew = voter_favour(summary, position) + swing_favour(candles, position)
-    return _skewed_confidence_floor(skew, getattr(summary, "signals", None) or [])
-
-
 def bull_candle_count(candles: Any) -> int:
     """How many of the last ``TREND_CANDLES`` candles closed above their open."""
     held = list(candles or [])[-TREND_CANDLES:]
@@ -569,6 +443,8 @@ def build_context(
     carries what a scan holds, and ``read_chain`` stands the six
     ``POSITION_BOUND_GATES`` down.
     """
+    from . import vote_floor
+
     held = settings if settings is not None else scan_settings(symbol)
     distance_held = distance_settings(held)
     price = float(candles[-1].close) if candles else NO_BAND_VALUE
@@ -577,12 +453,13 @@ def build_context(
     scrum_side = side == SIDE_SCRUM
     timing = zone.scrum if scrum_side else zone.fold
     in_zone = zone.upper if scrum_side else zone.lower
-    floor = confidence_floor(summary, band, candles)
+    signals = getattr(summary, "signals", None) or []
+    floor = vote_floor.confidence_floor(
+        signals, vote_floor.position_boost(signals, bb_pos, candles)
+    )
     direction = getattr(summary, "consensus_direction", SignalDirection.NEUTRAL)
     confidence = float(getattr(summary, "consensus_confidence", NO_WEIGHT))
-    is_bullish, is_bearish = vote_sides(
-        direction, confidence, floor, None, getattr(summary, "signals", None) or []
-    )
+    is_bullish, is_bearish = vote_sides(direction, confidence, floor, None, signals)
     trend_strength = bull_candle_count(candles) / TREND_CANDLES
     trend_hold = trend_strength > TREND_MIN_BULL_SHARE
     _, breaker = breaker_reading(candles, held)

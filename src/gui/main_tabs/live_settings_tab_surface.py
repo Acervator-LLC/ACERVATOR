@@ -1160,7 +1160,6 @@ CONTROL_SPECS = (
         "field": "hunger_enabled",
         "reading": HUNGER_SWITCH_READING,
         "default": False,
-        "hunger_only": True,
     },
     {
         "name": "hunger_pace",
@@ -1173,7 +1172,6 @@ CONTROL_SPECS = (
         "range": (HUNGER_PACE_NONE, HUNGER_PACE_MAX_CANDLES),
         "suffix": HUNGER_PACE_SUFFIX,
         "special_value_text": HUNGER_PACE_NONE_TEXT,
-        "hunger_only": True,
     },
     {
         "name": "shadow_enabled",
@@ -1661,9 +1659,6 @@ class LiveSettingsTabModel:
     makes it, so a run that refuses part way keeps what it recorded.
     """
 
-    #: False where the bot's engine runs no hunger; ``_shows`` then drops each
-    #: ``hunger_only`` row.
-    runs_hunger: bool = True
     #: False where the bot's engine opens no Shadow Tranche; ``_shows`` then drops
     #: each ``shadow_only`` row.
     runs_shadow: bool = True
@@ -1730,8 +1725,6 @@ class LiveSettingsTabModel:
         from ...trading.bot_variants import owns
 
         if not owns(self.variant, spec["name"], control_owners(spec)):
-            return False
-        if spec.get("hunger_only") and not self.runs_hunger:
             return False
         if spec.get("shadow_only") and not self.runs_shadow:
             return False

@@ -52,6 +52,8 @@ from ..core.log_paths import FLEET_FILE_NAME, get_sim_dir, resolve_fleet_path
 from ..exchange.ytd_trade_store import SIDE_BUY, SIDE_SELL, YtdFileEntry, YtdTrade
 from ..trading.container.config import (
     DETONATION_CONFIDENCE_MIN_DEFAULT,
+    HUNGER_PACE_NONE,
+    HUNGER_SKEW_MAX_DEFAULT,
     LANDING_STRIP_BOOST_PCT_DEFAULT,
     POSITION_CEILING_MULTIPLE_DEFAULT,
     PROXIMITY_BOOST_PCT_DEFAULT,
@@ -204,6 +206,9 @@ class SimBot:
     scrum_defer_to_htf: bool = True
     fold_require_ta_bearish: bool = True
     fold_defer_to_htf: bool = True
+    hunger_enabled: bool = False
+    hunger_pace_candles: int = HUNGER_PACE_NONE
+    hunger_skew_max: float = HUNGER_SKEW_MAX_DEFAULT
     stack_mode: bool = STACK_MODE_DEFAULT
     mode: str = SCRUMMING_MODE
     state: str = ""
@@ -426,6 +431,9 @@ def _sim_bot_from_record(
         scrum_defer_to_htf=bool(config.get("scrum_defer_to_htf", True)),
         fold_require_ta_bearish=bool(config.get("fold_require_ta_bearish", True)),
         fold_defer_to_htf=bool(config.get("fold_defer_to_htf", True)),
+        hunger_enabled=config.get("hunger_enabled") is True,
+        hunger_pace_candles=config.get("hunger_pace_candles", HUNGER_PACE_NONE),
+        hunger_skew_max=config.get("hunger_skew_max", HUNGER_SKEW_MAX_DEFAULT),
         stack_mode=bool(config.get("stack_mode", STACK_MODE_DEFAULT)),
         mode=str(config.get("mode") or SCRUMMING_MODE),
         state=str(record.get("state_when_saved") or ""),
