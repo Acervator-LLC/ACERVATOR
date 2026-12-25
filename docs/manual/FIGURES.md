@@ -87,8 +87,9 @@ the code behind that screen.
 ## The evidence figures
 
 `write_evidence_figures` in `tools/build_product_manual.py` draws this set
-before the build lays out a page, from the newest venue export under
-`artifacts/evidence-input/transactions/`, which git ignores.
+before the build lays out a page. It reads the History store's market files,
+and the newest venue export fills each market and span the store does not hold.
+The repository holds neither record.
 [10-live-trade-history.md](10-live-trade-history.md) embeds and describes each
 one.
 
@@ -97,8 +98,8 @@ one.
   carry the label the manual uses, never the asset's name.
 - `_write_hodl_units`, `_write_hodl_shares` and `_write_market` draw the three
   `evidence_*.png` figures.
-- A clone with no export draws none of them, and the build lays out the tracked
-  copies.
+- A clone with no export and no History store draws none of them, and the build
+  lays out the tracked copies.
 
 `tools/build_product_manual.py, in asset_figure_name`
 
