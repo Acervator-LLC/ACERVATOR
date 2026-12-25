@@ -311,10 +311,7 @@ class SMSEngine:
         self._config = replace(self._config, phone_number=str(phone))
 
     def send(self, message: str, event_type: str) -> bool:
-        """Send *message*, or queue it for the ``delivery`` batch, when the switch ``event_type`` names is on.
-
-        ``event_type`` is one ``EVENT_SWITCHES`` key with no default, and every refusal returns False.
-        """
+        """Send *message*, or queue it for the ``delivery`` batch, while the ``EVENT_SWITCHES`` switch ``event_type`` names is on."""
         with self._lock:
             if not self._config.enabled:
                 logger.debug("%s off; %s not sent", SETTINGS_GROUP, event_type)

@@ -796,10 +796,7 @@ VENUE_REFUSAL_WORDS: dict[str, str] = {
 
 
 def note_venue_refusal(exchange_id: str, exc: BaseException) -> str:
-    """Record one ``exchange_id`` refusal where it changes the venue's state, send its alert, and name its class.
-
-    A lost connection calls ``record_connection_lost`` and sends ``CONNECTION_LOST``; any other refusal sends ``send_api_error``, and a rejected credential also calls ``forget``.
-    """
+    """Record one ``exchange_id`` refusal in ``credential_state``, send its ``CONNECTION_LOST`` or ``send_api_error`` alert, and name its class."""
     from ..core.notifications import send_api_error
     from .credential_state import (
         CONNECTION_LOST,

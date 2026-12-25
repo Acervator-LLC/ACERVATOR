@@ -1614,13 +1614,7 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         headers: dict[str, str],
         line_written: bool = False,
     ) -> dict:
-        """Send one signed request to ``TRADING_HOST`` and answer its JSON.
-
-        The one method here that reaches the network, which a caller that must
-        not reach Robinhood replaces; ``record_venue_call`` writes each request's
-        reason line, answered or not, and ``note_failed_call`` alone runs where
-        ``line_written`` says ``PLACE_ORDER`` wrote it.
-        """
+        """Send one signed request to ``TRADING_HOST``, answer its JSON, and write ``record_venue_call`` or ``note_failed_call`` for it."""
         import aiohttp
 
         from .api_logger import note_failed_call, record_venue_call

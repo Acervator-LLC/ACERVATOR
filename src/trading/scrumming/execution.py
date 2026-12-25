@@ -1157,9 +1157,7 @@ class ExecutionEngineMixin:
     async def _buy_exceeds_free_cash(
         self, cost_usd: float, price: float, watch: OrderWatch
     ) -> bool:
-        """True where ``cost_usd`` and its fee do not fit ``_free_cash``, kept on ``watch``; the line
-        ``free_cash_shortfall`` words, and ``send_low_balance``, run once per ``_cash_waited`` figure and press.
-        """
+        """True where ``cost_usd`` and its fee do not fit ``_free_cash``; each new ``_cash_waited`` figure logs once and calls ``send_low_balance``."""
         from ...core.notifications import send_low_balance
         from .sizing import FREE_CASH_UNREAD, free_cash_shortfall
 

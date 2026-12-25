@@ -122,9 +122,7 @@ def record_venue_call(
     status: int,
     elapsed_ms: float,
 ) -> dict:
-    """One ``get_api_log`` entry for a ``method`` call on ``path`` answering ``status``, 0 for none, after
-    ``note_failed_call``; its reason is ``why_now``, its level error outside 200 to 299.
-    """
+    """One ``get_api_log`` entry for a ``method`` call on ``path`` answering ``status``, after ``note_failed_call``."""
     note_failed_call(exchange, method, path, status)
     endpoint = _call_endpoint(path)
     return get_api_log().record(

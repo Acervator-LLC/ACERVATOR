@@ -1,12 +1,4 @@
-"""``NotificationManager.send`` admits one ``AlertEvent`` under its ``AlertRule``
-and runs each ``AlertChannel`` the rule names on ``ALERT_THREAD``.
-
-``NotificationManager.attach_to_bus`` subscribes ``FILL_TOPIC`` and
-``BOT_STATE_TOPICS``, so fills and bot state changes raise their events with no
-window in the path. ``EVENT_MESSAGE_KIND`` pairs an ``AlertEvent`` with the
-``sms_engine`` event kind it reports, and ``message_channels_for`` gives every
-paired event the ``TELEGRAM`` and ``SMS`` channels.
-"""
+"""``NotificationManager.send`` admits each ``AlertEvent`` under its ``AlertRule`` and runs its channels on ``ALERT_THREAD``."""
 
 from __future__ import annotations
 
@@ -400,10 +392,7 @@ class NotificationManager:
             return ""
 
     def attach_to_bus(self, bus) -> None:
-        """Subscribe ``FILL_TOPIC`` and ``BOT_STATE_TOPICS`` so a fill or a bot state change raises its event.
-
-        A second call drops the earlier ``_bus_unsubscribes`` first.
-        """
+        """Subscribe ``FILL_TOPIC`` and ``BOT_STATE_TOPICS``, first dropping the earlier ``_bus_unsubscribes``."""
         for unsubscribe in self._bus_unsubscribes:
             try:
                 unsubscribe()
