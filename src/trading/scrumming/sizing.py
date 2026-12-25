@@ -680,6 +680,73 @@ def priced_usd(units: float, price: float, quote_to_usd: float = 1.0) -> float:
     return units * price * quote_to_usd
 
 
+#: The quotes the program counts as dollars, so a market quoted in one reads no rate.
+_USD_STABLE_QUOTES = frozenset(
+    {
+        "USD",
+        "USDC",
+        "USDT",
+        "USDS",
+        "USDP",
+        "USDD",
+        "DAI",
+        "BUSD",
+        "GUSD",
+        "TUSD",
+        "PYUSD",
+        "FDUSD",
+    }
+)
+
+
+def is_usd_stable_quote(currency: str) -> bool:
+    """Return True when ``currency`` is a USD-equivalent stable quote."""
+    return (currency or "").upper() in _USD_STABLE_QUOTES
+
+
+def rate_quote(symbol: str) -> str:
+    """The quote ``symbol`` reads a dollar rate for, empty for a dollar quote or a symbol naming none."""
+    from ...exchange.market_rules_store import quote_currency
+
+    quote = quote_currency(symbol).upper()
+    return "" if is_usd_stable_quote(quote) else quote
+
+
+def rate_symbol(quote: str) -> str:
+    """The market whose last price is one unit of ``quote`` in dollars."""
+    return f"{quote}/USD"
+
+
+@dataclass(frozen=True)
+class QuoteRate:
+    """``rate_quote`` of one market and the dollars one unit of it buys, None while unread."""
+
+    quote: str
+    usd: Optional[float]
+
+
+def quote_rate(symbol: Any, rate: Any) -> QuoteRate:
+    """``symbol``'s ``QuoteRate``: 1.0 where ``rate_quote`` names no quote, else ``rate`` while finite and positive."""
+    quote = rate_quote(str(symbol or ""))
+    if not quote:
+        return QuoteRate("", 1.0)
+    if type(rate) not in (int, float) or not math.isfinite(rate) or rate <= 0.0:
+        return QuoteRate(quote, None)
+    return QuoteRate(quote, float(rate))
+
+
+def quote_usd(amount: Optional[float], rate: QuoteRate) -> Optional[float]:
+    """``amount`` of the quote currency in dollars at ``rate``, None while either is unread."""
+    if amount is None or rate.usd is None:
+        return None
+    return amount * rate.usd
+
+
+def rate_unread(cost: Optional[float], rate: QuoteRate) -> bool:
+    """True while a quote-currency ``cost`` is priced and ``rate`` holds no dollar rate for it."""
+    return cost is not None and rate.usd is None
+
+
 def target_delta_usd(position_usd: float, target_balance: float) -> float:
     """The Target Delta: ``position_usd`` less ``target_balance``, positive above
     target."""
@@ -2032,11 +2099,12 @@ def shape_unit_rule(shape: Any) -> Optional[str]:
     return None
 
 
-#: The three answers ``tradeable_answer`` gives, and ``TRADEABLE_UNKNOWN`` is
-#: never read as either other.
+#: The four answers ``tradeable_answer`` gives; neither ``TRADEABLE_UNKNOWN`` nor
+#: ``TRADEABLE_NO_RATE`` is ever read as yes or no.
 TRADEABLE_YES = "can size a scrum"
 TRADEABLE_NO = "cannot size a scrum"
 TRADEABLE_UNKNOWN = "size rules not read"
+TRADEABLE_NO_RATE = "no dollar rate read"
 
 #: The Target Balance and interval a caller holding no bot assumes.
 ASSUMED_TARGET_BALANCE_USD = 350.0
@@ -2113,39 +2181,55 @@ def smallest_amount_units(rules: Any) -> Optional[float]:
     )
 
 
-def smallest_amount_usd(rules: Any, price: Optional[float]) -> Optional[float]:
-    """``smallest_amount_units`` at ``price``, None while either is unread or ``price`` is not positive."""
+def smallest_amount_cost(rules: Any, price: Optional[float]) -> Optional[float]:
+    """``smallest_amount_units`` at ``price`` in the quote currency, None while either is unread or ``price`` is not positive."""
     units = smallest_amount_units(rules)
     if units is None or price is None or not math.isfinite(price) or price <= 0.0:
         return None
     return units * float(price)
 
 
-def smallest_order_usd(rules: Any, price: Optional[float]) -> Optional[float]:
-    """The larger of ``smallest_amount_usd`` and a published ``min_cost``, None while the venue published neither or ``price`` is unread."""
+def smallest_amount_usd(
+    rules: Any, price: Optional[float], *, rate: QuoteRate
+) -> Optional[float]:
+    """``smallest_amount_cost`` in dollars through ``quote_usd`` at ``rate``."""
+    return quote_usd(smallest_amount_cost(rules, price), rate)
+
+
+def smallest_order_cost(rules: Any, price: Optional[float]) -> Optional[float]:
+    """The larger of ``smallest_amount_cost`` and a published ``min_cost``, None while the venue published neither or ``price`` is unread."""
     cost = getattr(rules, "min_cost", None)
     cost_published = cost is not None and math.isfinite(cost)
-    floor_usd = float(cost) if cost_published else 0.0
+    floor = float(cost) if cost_published else 0.0
     if getattr(rules, "smallest_amount", None) is None:
-        return floor_usd if cost_published else None
-    amount_usd = smallest_amount_usd(rules, price)
-    if amount_usd is None:
+        return floor if cost_published else None
+    amount = smallest_amount_cost(rules, price)
+    if amount is None:
         return None
-    return max(floor_usd, amount_usd)
+    return max(floor, amount)
 
 
-def whole_unit_order_usd(rules: Any, price: Optional[float]) -> Optional[float]:
+def smallest_order_usd(
+    rules: Any, price: Optional[float], *, rate: QuoteRate
+) -> Optional[float]:
+    """``smallest_order_cost`` in dollars through ``quote_usd`` at ``rate``."""
+    return quote_usd(smallest_order_cost(rules, price), rate)
+
+
+def whole_unit_order_usd(
+    rules: Any, price: Optional[float], *, rate: QuoteRate
+) -> Optional[float]:
     """``smallest_amount_usd`` while ``recorded_unit_rule`` reads ``WHOLE_UNITS``, else None."""
     if recorded_unit_rule(rules) != WHOLE_UNITS:
         return None
-    return smallest_amount_usd(rules, price)
+    return smallest_amount_usd(rules, price, rate=rate)
 
 
 def smallest_whole_order_over_excess(
-    rules: Any, price: Optional[float], excess_usd: float
+    rules: Any, price: Optional[float], excess_usd: float, *, rate: QuoteRate
 ) -> bool:
     """True while ``whole_unit_order_usd`` at ``price`` costs more than a positive finite ``excess_usd``."""
-    unit_usd = whole_unit_order_usd(rules, price)
+    unit_usd = whole_unit_order_usd(rules, price, rate=rate)
     return (
         unit_usd is not None
         and math.isfinite(excess_usd)
@@ -2158,6 +2242,8 @@ def tradeable_answer(
     rules: Any,
     price: Optional[float] = None,
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
+    *,
+    rate: QuoteRate,
 ) -> str:
     """Whether ``excess_usd`` meets the smallest order ``rules`` accept.
 
@@ -2175,8 +2261,10 @@ def tradeable_answer(
         return TRADEABLE_UNKNOWN
     if not math.isfinite(excess_usd) or excess_usd <= 0.0:
         return TRADEABLE_UNKNOWN
-    floor_usd = smallest_order_usd(rules, price)
+    floor_usd = smallest_order_usd(rules, price, rate=rate)
     if floor_usd is None:
+        if rate_unread(smallest_order_cost(rules, price), rate):
+            return TRADEABLE_NO_RATE
         return TRADEABLE_UNKNOWN
     return TRADEABLE_YES if floor_usd <= excess_usd else TRADEABLE_NO
 
@@ -2281,6 +2369,13 @@ CONTRACT_FITS_NO_VARIANT_FORMAT = (
 CONTRACT_STEP_IN_PARTS = "steps in parts of one contract"
 CONTRACT_STEP_UNPUBLISHED = "publishes no size step"
 
+#: What ``untradeable_reason`` names for a market whose ``variant_test_cost`` has no dollar rate.
+NO_QUOTE_RATE_FORMAT = (
+    "This market's smallest order, {units:g} units, costs {cost:g} {quote}, and "
+    "no {pair} rate has been read, so it cannot be set against the "
+    "${excess:,.2f} excess"
+)
+
 
 # OVERTAKEN in venue_variant's docstring below: "``VARIANT_WHOLE_UNIT`` while
 # ``tradeable_answer`` reads ``TRADEABLE_NO``, ``VARIANT_LIMIT_ONLY`` while the
@@ -2300,6 +2395,8 @@ def venue_variant(
     rules: Any,
     price: Optional[float] = None,
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
+    *,
+    rate: QuoteRate,
 ) -> str:
     """The order-formatting mechanic one market's own rules carry, the second
     axis a ``SECTOR_VARIANTS`` variant reads while sizing.
@@ -2313,7 +2410,7 @@ def venue_variant(
         return MECHANIC_EXPIRY
     if permits_size_shapes(rules):
         return MECHANIC_PERMITTED_SHAPE
-    if smallest_whole_order_over_excess(rules, price, excess_usd):
+    if smallest_whole_order_over_excess(rules, price, excess_usd, rate=rate):
         return MECHANIC_SMALLEST_ORDER_OVER_EXCESS
     if getattr(rules, "order_types", None) == ORDER_TYPES_LIMIT_ONLY:
         return MECHANIC_LIMIT_ONLY
@@ -2325,6 +2422,8 @@ def sector_variant(
     rules: Any = None,
     price: Optional[float] = None,
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
+    *,
+    rate: QuoteRate,
 ) -> str:
     """The variant one market trades under: ``SECTOR_VARIANTS`` names it, and
     ``VARIANT_WHOLE_UNIT`` answers first while ``smallest_whole_order_over_excess``
@@ -2334,7 +2433,7 @@ def sector_variant(
     ``SECTOR_VARIANT_UNBUILT_FORMAT`` for a sector ``SECTOR_VARIANTS`` has no
     row for, which ``VARIANTS_BUILT`` lacks.
     """
-    if smallest_whole_order_over_excess(rules, price, excess_usd):
+    if smallest_whole_order_over_excess(rules, price, excess_usd, rate=rate):
         return VARIANT_WHOLE_UNIT
     named = str(asset_class or "")
     if not named:
@@ -2349,11 +2448,13 @@ def market_permits_close(
     rules: Any,
     price: Optional[float] = None,
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
+    *,
+    rate: QuoteRate,
 ) -> bool:
     """True only while ``venue_variant`` reads ``MECHANIC_EXPIRY`` for one
     market, whose sell carries the expiry notice
     ``BotContainer.guarded_place_order`` emits."""
-    return venue_variant(rules, price, excess_usd) == MECHANIC_EXPIRY
+    return venue_variant(rules, price, excess_usd, rate=rate) == MECHANIC_EXPIRY
 
 
 def variant_built(variant: Any) -> bool:
@@ -2382,6 +2483,8 @@ def market_replaces_market_order(
     price: Optional[float] = None,
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
     moment_s: Any = None,
+    *,
+    rate: QuoteRate,
 ) -> bool:
     """True while ``session_order_types`` reads ``ORDER_TYPES_LIMIT_ONLY`` for
     the market's own session at ``moment_s``, while the record itself declares
@@ -2398,23 +2501,37 @@ def market_replaces_market_order(
         return True
     if getattr(rules, "order_types", None) == ORDER_TYPES_LIMIT_ONLY:
         return True
-    return venue_variant(rules, price, excess_usd) == MECHANIC_LIMIT_ONLY
+    return venue_variant(rules, price, excess_usd, rate=rate) == MECHANIC_LIMIT_ONLY
 
 
 def variant_trades_market(
     rules: Any,
     price: Optional[float] = None,
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
+    *,
+    rate: QuoteRate,
 ) -> bool:
     """True while the program holds the variant one market selects, with no
     class and no venue asked, so ``market_unit_rule`` reads the recorded step."""
-    return variant_holds_market(rules, "", "", price, excess_usd)
+    return variant_holds_market(rules, "", "", price, excess_usd, rate=rate)
+
+
+def variant_test_cost(rules: Any, price: Optional[float]) -> Optional[float]:
+    """``smallest_amount_cost`` of a market ``sector_variant`` or ``contract_fits_no_variant`` sets against the excess, else None."""
+    if rules is None or not getattr(rules, "read", False):
+        return None
+    whole = recorded_unit_rule(rules) == WHOLE_UNITS
+    if not whole and not contract_size_divides(getattr(rules, "contract_size", None)):
+        return None
+    return smallest_amount_cost(rules, price)
 
 
 def contract_fits_no_variant(
     rules: Any,
     price: Optional[float] = None,
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
+    *,
+    rate: QuoteRate,
 ) -> bool:
     """True while a market with a published ``contract_size`` steps outside ``WHOLE_UNITS`` and ``smallest_amount_usd`` exceeds ``excess_usd``."""
     if rules is None or not getattr(rules, "read", False):
@@ -2423,7 +2540,7 @@ def contract_fits_no_variant(
         return False
     if recorded_unit_rule(rules) == WHOLE_UNITS:
         return False
-    order_usd = smallest_amount_usd(rules, price)
+    order_usd = smallest_amount_usd(rules, price, rate=rate)
     return (
         order_usd is not None
         and math.isfinite(excess_usd)
@@ -2438,12 +2555,16 @@ def variant_holds_market(
     venue: str = "",
     price: Optional[float] = None,
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
+    *,
+    rate: QuoteRate,
 ) -> bool:
-    """True while ``VARIANTS_BUILT`` holds ``sector_variant``, ``contract_fits_no_variant`` reads False, and a Whole Unit market sizes in ``WHOLE_UNITS``."""
-    variant = sector_variant(asset_class, rules, price, excess_usd)
+    """True while ``VARIANTS_BUILT`` holds ``sector_variant``, ``rate_unread`` and ``contract_fits_no_variant`` read False, and Whole Unit sizes ``WHOLE_UNITS``."""
+    variant = sector_variant(asset_class, rules, price, excess_usd, rate=rate)
     if not variant_built(variant):
         return False
-    if contract_fits_no_variant(rules, price, excess_usd):
+    if rate_unread(variant_test_cost(rules, price), rate):
+        return False
+    if contract_fits_no_variant(rules, price, excess_usd, rate=rate):
         return False
     if variant != VARIANT_WHOLE_UNIT:
         return True
@@ -2456,14 +2577,16 @@ def variant_refuses_sale(
     venue: str = "",
     price: Optional[float] = None,
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
+    *,
+    rate: QuoteRate,
 ) -> bool:
     """True while a sale out of one market refuses as a buy into it refuses:
     ``variant_holds_market`` denies the market and ``market_permits_close``
     denies the mechanic, the pair ``BotContainer.guarded_place_order`` reads for
     a sell.
     """
-    held = variant_holds_market(rules, asset_class, venue, price, excess_usd)
-    return not held and not market_permits_close(rules, price, excess_usd)
+    held = variant_holds_market(rules, asset_class, venue, price, excess_usd, rate=rate)
+    return not held and not market_permits_close(rules, price, excess_usd, rate=rate)
 
 
 def untradeable_reason(
@@ -2472,20 +2595,31 @@ def untradeable_reason(
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
     asset_class: str = "",
     venue: str = "",
+    *,
+    rate: QuoteRate,
 ) -> str:
     """Why ``variant_holds_market`` refuses one market, in its order of tests, empty while it holds the market."""
-    variant = sector_variant(asset_class, rules, price, excess_usd)
-    if variant_holds_market(rules, asset_class, venue, price, excess_usd):
+    variant = sector_variant(asset_class, rules, price, excess_usd, rate=rate)
+    if variant_holds_market(rules, asset_class, venue, price, excess_usd, rate=rate):
         return ""
     if not variant_built(variant):
         return UNTRADEABLE_REASON_FORMAT.format(
             variant=variant,
             market=SECTOR_MARKET_FORMAT.format(sector=str(asset_class or "")),
         )
-    if contract_fits_no_variant(rules, price, excess_usd):
+    tested = variant_test_cost(rules, price)
+    if rate_unread(tested, rate):
+        return NO_QUOTE_RATE_FORMAT.format(
+            units=smallest_amount_units(rules),
+            cost=tested,
+            quote=rate.quote,
+            pair=rate_symbol(rate.quote),
+            excess=excess_usd,
+        )
+    if contract_fits_no_variant(rules, price, excess_usd, rate=rate):
         return CONTRACT_FITS_NO_VARIANT_FORMAT.format(
             units=smallest_amount_units(rules),
-            cost=smallest_amount_usd(rules, price),
+            cost=smallest_amount_usd(rules, price, rate=rate),
             excess=excess_usd,
             step=(
                 CONTRACT_STEP_IN_PARTS
@@ -4857,6 +4991,7 @@ __all__ = [
     "MARKET_BUY_NAMES_CASH",
     "NO_MARKET_ORDER",
     "NO_PERMITTED_SHAPE_FORMAT",
+    "NO_QUOTE_RATE_FORMAT",
     "ORDER_SIDES",
     "ORDER_TYPES_DECLARED",
     "ORDER_TYPES_LIMIT_ONLY",
@@ -4881,7 +5016,9 @@ __all__ = [
     "TAPER_DROP",
     "TAPER_START_RATIO",
     "TOLERANCE_TRIGGER_FORMAT",
+    "QuoteRate",
     "TRADEABLE_NO",
+    "TRADEABLE_NO_RATE",
     "TRADEABLE_UNKNOWN",
     "TRADEABLE_YES",
     "TRANCHE_FIRE_SOURCE",
@@ -4929,6 +5066,7 @@ __all__ = [
     "grained_units",
     "growth_cycle_side",
     "interval_sale_profit_usd",
+    "is_usd_stable_quote",
     "market_buy_names_cash",
     "market_permits_close",
     "market_replaces_market_order",
@@ -4949,6 +5087,11 @@ __all__ = [
     "position_minimum_refusal",
     "price_toward_side",
     "priced_usd",
+    "quote_rate",
+    "quote_usd",
+    "rate_quote",
+    "rate_symbol",
+    "rate_unread",
     "ratio_to_ceiling",
     "recorded_unit_rule",
     "rezero_price",
@@ -4973,8 +5116,10 @@ __all__ = [
     "size_shape_refusal",
     "single_unit_tolerance_usd",
     "sized_units",
+    "smallest_amount_cost",
     "smallest_amount_units",
     "smallest_amount_usd",
+    "smallest_order_cost",
     "smallest_order_usd",
     "spend_less_unsettled_usd",
     "taker_limit_price",
@@ -5000,6 +5145,7 @@ __all__ = [
     "variant_built",
     "variant_holds_market",
     "variant_refuses_sale",
+    "variant_test_cost",
     "variant_trades_market",
     "venue_base_sector",
     "venue_clearing_reach",

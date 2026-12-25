@@ -566,8 +566,10 @@ Code: `src/trading/scrumming/sizing.py, in tradeable_answer`; `src/trading/scrum
         return TRADEABLE_UNKNOWN
     if not math.isfinite(excess_usd) or excess_usd <= 0.0:
         return TRADEABLE_UNKNOWN
-    floor_usd = smallest_order_usd(rules, price)
+    floor_usd = smallest_order_usd(rules, price, rate=rate)
     if floor_usd is None:
+        if rate_unread(smallest_order_cost(rules, price), rate):
+            return TRADEABLE_NO_RATE
         return TRADEABLE_UNKNOWN
     return TRADEABLE_YES if floor_usd <= excess_usd else TRADEABLE_NO
 ```
@@ -577,8 +579,9 @@ Code: `src/trading/scrumming/sizing.py, in tradeable_answer`; `src/trading/scrum
 | yes | `can size a scrum` | the smallest order the venue accepts costs no more than the excess | `src/trading/scrumming/sizing.py, in TRADEABLE_YES` |
 | no | `cannot size a scrum` | it costs more, so a scrum would have nothing to submit | `src/trading/scrumming/sizing.py, in TRADEABLE_NO` |
 | unknown | `size rules not read` | no market record is held, no price is known, or the venue published no size rule and no minimum cost | `src/trading/scrumming/sizing.py, in TRADEABLE_UNKNOWN` |
+| no rate | `no dollar rate read` | the market's quote is not a dollar, and no price of its dollar pair was read | `src/trading/scrumming/sizing.py, in TRADEABLE_NO_RATE` |
 
-An unknown never counts as either of the other two, and such a market stays on the list. The field keeps a market that answers no off the offered list, and counts and names it.
+Neither an unknown nor a missing rate counts as yes or no, and such a market stays on the list. The field keeps a market that answers no off the offered list, and counts and names it.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in TICKER_UNTRADEABLE_FORMAT`; `src/gui/main_tabs/market_inspector_surface.py, in untradeable_line`
 
@@ -625,21 +628,25 @@ The ticker field labels a row before any bot exists. The fleet's largest excess 
 
 Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`; `src/trading/scrumming/sizing.py, in bot_scrum_excess_usd`
 
-The smallest order the venue accepts is its published minimum size at the venue's own last price. On a contract market that minimum counts contracts, so the program first multiplies it by the units one contract stands for. It never falls under the venue's minimum order cost. With no published size rule and no minimum cost, the floor is unknown rather than zero.
+The smallest order the venue accepts is its published minimum size at the venue's own last price. On a contract market that minimum counts contracts, so the program first multiplies it by the units one contract stands for. It never falls under the venue's minimum order cost. With no published size rule and no minimum cost, the floor is unknown rather than zero. The program then turns the floor into dollars at the market's quote rate, the rate the Trading tab's Select Asset Pair page describes.
 
-Code: `src/trading/scrumming/sizing.py, in smallest_order_usd`; `src/trading/scrumming/sizing.py, in smallest_amount_usd`
+Code: `src/trading/scrumming/sizing.py, in smallest_order_cost`; `src/trading/scrumming/sizing.py, in smallest_order_usd`
 
 ```python
     cost = getattr(rules, "min_cost", None)
     cost_published = cost is not None and math.isfinite(cost)
-    floor_usd = float(cost) if cost_published else 0.0
+    floor = float(cost) if cost_published else 0.0
     if getattr(rules, "smallest_amount", None) is None:
-        return floor_usd if cost_published else None
-    amount_usd = smallest_amount_usd(rules, price)
-    if amount_usd is None:
+        return floor if cost_published else None
+    amount = smallest_amount_cost(rules, price)
+    if amount is None:
         return None
-    return max(floor_usd, amount_usd)
+    return max(floor, amount)
 ```
+
+The ticker field's table holds only markets quoted in USD, USDC or USDT, and each of those is a dollar, so each answer there turns at one. Each row of the table carries its market's symbol, so the answer reads that market's own quote.
+
+Code: `src/exchange/market_inspector_fetcher.py, in trading_rules`; `src/gui/main_tabs/market_inspector_surface.py, in ticker_tradeable`
 
 The size rules and the price come off the market table the named venue has already loaded, one row per market. No venue is asked. The ticker field reads them for the venue the Exchange box names, and answers all three ways. The crypto rows a sector scan lists carry no size rules, so on that path every crypto row answers unknown.
 
