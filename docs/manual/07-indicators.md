@@ -985,7 +985,7 @@ flowchart TD
     DEAD --> DIR["BULLISH / BEARISH / NEUTRAL"]
     DIR --> EFF["ScrummingBot.tick: is_bullish, is_bearish"]
     CONF --> EFF
-    FLOOR["_skewed_confidence_floor: 0.25 relaxed by the skew"] --> EFF
+    FLOOR["confidence_floor: 0.25 relaxed by the skew"] --> EFF
     CANDLES --> BBP[detect_bb_proximity]
     BBP --> BBPOS[bb_position]
     BBPOS --> DT{"band_zone: within BB Tolerance on the Target Delta's side"}
@@ -1108,15 +1108,23 @@ def consensus_direction(self) -> SignalDirection:
 
 ### The confidence floor
 
-The floor starts at 0.25. The bot divides it by one plus the skew, which is the position boost and the hunger skew added together. It then raises the floor to just above what two indicators reach on their own: the vote run with the two heaviest voters at full confidence and the rest at none, at the bot's weights on that tick (`src/trading/ta_engine.py, in three_indicator_floor`). A vote therefore needs a third agreeing indicator at every skew, and the floor can rise above 0.25. A skew at or below -1 gives an infinite floor. The DIST sale and the hedge top-up read a second floor, the same one without hunger.
+The floor starts at 0.25. It is divided by one plus the skew, which is the position boost and the hunger skew added together. It then rises to just above what two indicators reach on their own: the vote run with the two heaviest voters at full confidence and the rest at none, at the bot's weights on that read. A vote therefore needs a third agreeing indicator at every skew, and the floor can rise above 0.25. A skew at or below -1 gives an infinite floor. The DIST sale and the hedge top-up read a second floor, the same one without hunger.
 
-`src/trading/scrumming_bot.py, in _skewed_confidence_floor`
+Code: `src/trading/ta_engine.py, in three_indicator_floor`
+
+One function gives this floor to every caller: a Live bot's tick, a Paper bot's check, the Simulator's back test, the Validation replay and the Market Inspector scan. Each caller takes the position boost from one function too, so each eases the floor by the same boost on the same votes. Paper, the back test and the replay count each bot's hunger through the functions Live counts through. [Hunger and satiety](05-novel-concepts.md#hunger-and-satiety) states where their dead zone differs from Live's. The scan and the replay's stood-down run hold no position, so they read no hunger.
+
+Code: `src/trading/vote_floor.py, in confidence_floor`; `src/trading/vote_floor.py, in position_boost`
 
 ```python
-denominator = 1.0 + skew
+denominator = 1.0 + (boost + hunger)
 if denominator <= 0.0:
     return math.inf
-eased = floor if math.isnan(denominator) else floor / denominator
+eased = (
+    TA_CONFIDENCE_FLOOR
+    if math.isnan(denominator)
+    else TA_CONFIDENCE_FLOOR / denominator
+)
 return three_indicator_floor(eased, signals)
 ```
 

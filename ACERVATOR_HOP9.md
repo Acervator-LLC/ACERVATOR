@@ -1463,8 +1463,6 @@ Open on `current`:
   (`gh issue view 1622`, row 20's Status).
 - The React Bot Swarm page's layer buttons do nothing when pressed
   (`src/gui/web/bot_visualizer.js`, in `LayerHeader`); recorded on #23.
-- Paper and the Simulator judge the vote at the plain floor
-  (`src/simulator/back_test.py`, in `ta_direction`); recorded on #433.
 - The Extractor does not read the three-indicator line, and takes it in its
   release work: `grep -c three_agree src/trading/extractor_bot.py` reads 0.
 - The New User Procedure's step 15 picture still shows the retired Scrum Fold

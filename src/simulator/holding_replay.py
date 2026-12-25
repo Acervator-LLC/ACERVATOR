@@ -47,6 +47,7 @@ from .back_test import (
     tape_context,
     tape_zone_read,
 )
+from ..trading.vote_floor import HungerCount, hunger_skew, next_hunger
 from .fleet_source import LIVE_ORIGIN, SimBot
 from .gate_log_source import TRADE_DIR_NAME, GateLogSource
 from .tablet_source import TabletSource
@@ -138,6 +139,7 @@ class Holding:
     armed_fold: bool = False
     ref_scrum: float = 0.0
     ref_fold: float = 0.0
+    hunger: HungerCount = field(default_factory=HungerCount)
 
     def value_usd(self, price: float) -> float:
         """``units`` at ``price``."""
@@ -186,6 +188,7 @@ class Holding:
         self.last_side, self.pivot_price = side, float(price)
         self.armed_scrum = self.armed_fold = False
         self.ref_scrum = self.ref_fold = 0.0
+        self.hunger = HungerCount()
 
 
 @dataclass(frozen=True)
@@ -470,11 +473,19 @@ def read_context(
     read: TapeRead,
     summary: Any,
     opposing: dict,
+    hunger: float = 0.0,
 ) -> GateContext:
     """``tape_context`` at ``holding``, with ``zone_ramp_mode``'s fire, the candle's own open and ``opposing``."""
     zone = tape_zone_read(bot, holding, window, summary)
     context = tape_context(
-        bot, holding, window, read.reading, summary, read.htf, zone=zone
+        bot,
+        holding,
+        window,
+        read.reading,
+        summary,
+        read.htf,
+        zone=zone,
+        hunger=hunger,
     )
     in_zone = context.bb_upper_zone or context.bb_lower_zone
     return replace(
@@ -577,6 +588,7 @@ def follow_record(
             holding.fill(one.side, one.price)
         else:
             holding.units += one.units if one.side == FOLD else -one.units
+            holding.hunger = HungerCount()
         cursor += 1
     return cursor
 
@@ -695,13 +707,24 @@ def holding_read(
     holding.arm(delta, price)
     side = side_of(delta)
     below = delta_below_interval(delta, interval_usd)
+    opposing = holding.opposing_fields(price, distance_pct)
+    clear = opposing["hyst_ok_scrum_side" if delta > 0 else "hyst_ok_fold_side"]
+    holding.hunger = next_hunger(
+        holding.hunger,
+        window,
+        delta,
+        price,
+        read.reading,
+        distance_clear=clear and not below,
+        target_usd=holding.target_usd,
+    )
     if not side or (below and not keep_holds):
         return 0, {}
-    opposing = holding.opposing_fields(price, distance_pct)
+    hunger = hunger_skew(bot, holding.hunger.candles)
     context = shared_context(
         shared,
-        (read.index, side, holding.units, *opposing.values()),
-        partial(read_context, bot, holding, window, read, summary, opposing),
+        (read.index, side, holding.units, hunger, *opposing.values()),
+        partial(read_context, bot, holding, window, read, summary, opposing, hunger),
     )
     outcome = chains[side].evaluate(context)
     names = tuple(name for name, _message in outcome.blocked)

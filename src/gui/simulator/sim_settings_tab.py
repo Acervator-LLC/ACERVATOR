@@ -810,6 +810,8 @@ class SimSettingsTabMixin(SettingsTabMixin):
         )
         gf.addRow(self._gate_fold_htf)
 
+        self._add_hunger_rows(gf, cfg)
+
         layout.addWidget(gates_group)
 
         if cfg.mode.value == "extractor":
