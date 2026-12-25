@@ -2494,14 +2494,14 @@ Code: `src/trading/ata_gate_scan.py, in side_zone`; `src/trading/ata_gate_scan.p
     return zone, zone_ramp_mode(zone.upper or zone.lower, bool(cartridge_reached))
 ```
 
-The scan's TA confidence floor comes from the one function a bot's floor comes from, with the same position boost and no hunger, because a scan holds no position. No band reaches the vote, so a strip does not pick a side of the scan's vote.
+The scan's two TA confidence floors come from the functions a bot's floors come from, with the same position boosts and no hunger, because a scan holds no position. Each chain's TA gate reads its own side's floor. No band reaches the vote, so a strip does not pick a side of the scan's vote.
 
-Code: `src/trading/vote_floor.py, in confidence_floor`; `src/trading/ata_gate_scan.py, in build_context`
+Code: `src/trading/vote_floor.py, in side_floors`; `src/trading/ata_gate_scan.py, in build_context`
 
 ```python
     signals = getattr(summary, "signals", None) or []
-    floor = vote_floor.confidence_floor(
-        signals, vote_floor.position_boost(signals, bb_pos, candles)
+    floors = vote_floor.side_floors(
+        signals, vote_floor.side_boosts(signals, bb_pos, candles)
     )
 ```
 
