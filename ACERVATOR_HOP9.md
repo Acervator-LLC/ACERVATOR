@@ -1325,8 +1325,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   smallest_amount_units`). A contract that steps in parts of one contract while
   its smallest order costs more than the excess has no built variant, and each
   order on it is refused with the reason (`src/trading/scrumming/sizing.py, in
-  contract_fits_no_variant`). The derivative sectors' records and error names
-  follow.
+  contract_fits_no_variant`). When you pick a market, the bot wizard reads its
+  price once and its Bot Variant row names the variant, or that reason, in both
+  builds (`src/gui/main_tabs/bot_wizard_surface.py, in variant_line`). The
+  derivative sectors' other findings follow the body's Build order.
 - **#55, the Charts tab. Rows 7 and 13 are built.** Each trade the History holds
   marks the chart with its hermetic character, its ink a twentieth of the price
   pane tall and never clipped. One function draws every mark, in both builds,
@@ -1342,9 +1344,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   replays the whole paint list and reads its clock from the same module
   (`main.py, in SplashScreen.paintEvent`). Row 5 waits on decision 2, and row 9
   is next (`gh issue view 980`).
-- **#2040, the manual in plain language. Rows 6, 7, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 22, 25, 26 and 28 are built.**
-  Sixteen pages read in short, plain sentences. One is the tab index page,
-  [docs/manual/08-tabs.md](docs/manual/08-tabs.md). Four more are the Charts page,
+- **#2040, the manual in plain language. Rows 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 22, 25, 26 and 28 are built.**
+  Eighteen pages read in short, plain sentences. Two are the tab index page,
+  [docs/manual/08-tabs.md](docs/manual/08-tabs.md), and the Subsystem Detail page,
+  [docs/manual/08-tabs/README.md](docs/manual/08-tabs/README.md). Four more are the Charts page,
   [docs/manual/08-tabs/asset-charts.md](docs/manual/08-tabs/asset-charts.md),
   the Bot Swarm page,
   [docs/manual/08-tabs/bot-swarm.md](docs/manual/08-tabs/bot-swarm.md), the
@@ -1373,13 +1376,15 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   [docs/manual/19-innovation-score.md](docs/manual/19-innovation-score.md). The
   Notifications and Alerts page,
   [docs/manual/08-tabs/alerts.md](docs/manual/08-tabs/alerts.md), names each event,
-  the channels it reaches and what raises it. Each says what
+  the channels it reaches and what raises it. The Proof of Accumulation page,
+  [docs/manual/08-tabs/proof-of-accumulation.md](docs/manual/08-tabs/proof-of-accumulation.md),
+  states the design as his design, and says that neither of its two tabs opens. Each says what
   the operator sees and does. After each paragraph and Now: line, a line that starts
   with "Code:" names the module and symbol behind it. Each table keeps its paths
   in a last column named Code, and no path sits inside a sentence. Each settings
   row on the Simulator page names its range and default. His sentences
   on a page take proofreading corrections only, each listed before and after on
-  the issue. The other 13 rows take the same shape, one part to a unit
+  the issue. The other 11 rows take the same shape, one part to a unit
   (`gh issue view 2040`).
 - **#407, the Inspector tab. Rows 20 to 25 are built.** Neither build
   draws the "Include active markets" switch, and the Opposing Trades zone keeps

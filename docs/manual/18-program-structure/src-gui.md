@@ -292,7 +292,7 @@ flowchart LR
 
 ### src/gui/bot_wizard.py
 
-Imported by 6. Imports 25.
+Imported by 6. Imports 27.
 
 ```mermaid
 flowchart LR
@@ -328,6 +328,8 @@ flowchart LR
     n_src_gui_bot_wizard_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_gui_bot_wizard_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_gui_bot_wizard_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
+    n_src_gui_bot_wizard_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_gui_bot_wizard_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
 ### src/gui/buy_confirmation_dialog.py
@@ -1075,7 +1077,7 @@ flowchart LR
 
 ### src/gui/react_bot_wizard.py
 
-Imported by 1. Imports 3.
+Imported by 1. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -1084,6 +1086,7 @@ flowchart LR
     n_src_gui_react_bot_wizard_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_react_bot_wizard_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]
     n_src_gui_react_bot_wizard_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
+    n_src_gui_react_bot_wizard_py --> n_src_gui_venue_wait_py["src/gui/venue_wait.py"]
 ```
 
 ### src/gui/react_buy_confirmation.py
@@ -1814,7 +1817,7 @@ flowchart LR
 
 ### src/gui/venue_wait.py
 
-Imported by 4. Imports 2.
+Imported by 5. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -1822,6 +1825,7 @@ flowchart LR
     n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_gui_venue_wait_py
     n_src_gui_fleet_creation_py["src/gui/fleet_creation.py"] --> n_src_gui_venue_wait_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_venue_wait_py
+    n_src_gui_react_bot_wizard_py["src/gui/react_bot_wizard.py"] --> n_src_gui_venue_wait_py
     n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"] --> n_src_gui_venue_wait_py
     n_src_gui_venue_wait_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_venue_wait_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]

@@ -266,6 +266,10 @@ if _HAS_WEBENGINE:
             self._sector = surface.normalise_sector(sector)
             self._steps: dict = {}
             self._page_ready = False
+            self._connectors: Callable[[], Any] = dict
+            self._schedule: Any = None
+            self._price_waits: dict = {}
+            self._picked_index: Any = None
             self._payload = self.model()
 
             self.setAccessibleName(ACCESSIBLE_NAME)
@@ -284,6 +288,61 @@ if _HAS_WEBENGINE:
             self._web.loadFinished.connect(self._on_load_finished)
             self._web.setHtml(dialog_html(theme))
             layout.addWidget(self._web, 1)
+            self.finished.connect(self.end_price_waits)
+
+        def set_exchange_source(self, connectors: Any, schedule: Any) -> None:
+            """Take the getter of the window's held connections and the ``schedule`` ``picked_price`` asks through."""
+            self._connectors = connectors
+            self._schedule = schedule
+
+        def end_price_waits(self, code: int = 0) -> None:
+            """End every price read on its way once the dialog closes with ``code``, so a late answer draws nothing."""
+            del code
+            for wait in self._price_waits.values():
+                wait.end()
+
+        def ask_picked_price(self) -> bool:
+            """Ask ``picked_price`` once for the picked market's row while it holds no price and no note."""
+            from .venue_wait import VenueWait
+
+            asset = self._payload.get("asset_page") or {}
+            symbol = str(asset.get("target_symbol") or "")
+            venue = str((asset.get("config") or {}).get(surface.EXCHANGE_ID_KEY) or "")
+            rows = (self._markets or {}).get(venue) or []
+            row = next(
+                (one for one in rows if one.get(surface.MARKET_SYMBOL_KEY) == symbol),
+                None,
+            )
+            if row is None or not symbol:
+                return False
+            if surface.MARKET_PRICE_KEY in row or surface.MARKET_PRICE_NOTE_KEY in row:
+                return False
+            held = self._price_waits.get(symbol)
+            if held is not None and held.on_way:
+                return False
+            connectors = self._connectors()
+            schedule = self._schedule
+            wait = VenueWait(
+                self,
+                venue.capitalize(),
+                surface.PRICE_READ_DOING,
+                lambda: surface.picked_price(venue, symbol, connectors, schedule),
+                lambda answer: self.price_landed(row, answer),
+                lambda exc: self.price_landed(row, (None, str(exc))),
+                logger.debug,
+            )
+            self._price_waits[symbol] = wait
+            wait.start()
+            return True
+
+        def price_landed(self, row: dict, answer: Any) -> bool:
+            """Keep the price or the note ``answer`` carries on ``row``, then ``redraw`` the page."""
+            price, note = answer
+            if price is None:
+                row[surface.MARKET_PRICE_NOTE_KEY] = note
+            else:
+                row[surface.MARKET_PRICE_KEY] = price
+            return self.redraw()
 
         @property
         def page_ready(self) -> bool:
@@ -306,7 +365,7 @@ if _HAS_WEBENGINE:
             asked.setdefault("markets", self._markets)
             asked.setdefault("timeframes", self._timeframes)
             asked.setdefault("sector", self._sector)
-            return surface.view_model(asked)
+            return surface.view_model(asked, variant_row=True)
 
         def payload(self) -> dict:
             """The payload the page was last drawn from."""
@@ -333,6 +392,10 @@ if _HAS_WEBENGINE:
             self._steps = steps
             self._payload = self.model(steps)
             self._web.page().runJavaScript(answer_script(call_id, self._payload))
+            picked = steps.get("target_index")
+            if picked is not None and picked != self._picked_index:
+                self.ask_picked_price()
+            self._picked_index = picked
             self.close_on(self._payload)
             return True
 

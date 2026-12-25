@@ -464,7 +464,7 @@ flowchart LR
 
 ### src/gui/main_tabs/bot_wizard_surface.py
 
-Imported by 19. Imports 20.
+Imported by 19. Imports 22.
 
 ```mermaid
 flowchart LR
@@ -493,7 +493,9 @@ flowchart LR
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_core_settings_py["src/core/settings.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
+    n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_exchange_public_market_py["src/exchange/public_market.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]

@@ -818,7 +818,7 @@ Code: `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`
 | Mail Port (1 to 65535, 587) | The outgoing mail port. Reads `smtp_port`. | `src/core/sms_engine.py, in SMSEngine._send_email_gateway` |
 | Buy fills (on) | Sends a message when a buy fills. Reads `notify_buy_fills`. | `src/core/notifications.py, in NotificationManager._on_trade_filled` |
 | Sell fills (on) | Sends a message when a sell fills. Reads `notify_sell_fills`. | `src/core/notifications.py, in NotificationManager._on_trade_filled` |
-| Bot state changes (start/stop/error) (on) | Sends no message. Nothing raises a bot start, stop, error or risk-pause alert. Reads `notify_bot_state_changes`. | `src/core/notifications.py, in EVENT_MESSAGE_KIND` |
+| Bot state changes (start/stop/error) (on) | Sends a message when a hard circuit breaker trips and pauses a bot. Nothing raises a bot start, stop or error alert. Reads `notify_bot_state_changes`. | `src/core/notifications.py, in EVENT_MESSAGE_KIND`; `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._send_hold_alert` |
 | API errors and failures (on) | Sends no message. No alert event reaches this box. Reads `notify_errors`. | `src/core/notifications.py, in EVENT_MESSAGE_KIND` |
 | P/L threshold alerts (off) | Sends a message when realised profit passes a new multiple of P/L threshold. A critical risk alert sends one too. Reads `notify_pl_threshold`. | `src/core/notifications.py, in NotificationManager.check_pnl_milestone` |
 | P/L threshold ($1 to $100,000, $100) | Sets that multiple. Reads `pl_threshold_amount`. | `src/core/notifications.py, in NotificationManager._pnl_threshold` |
