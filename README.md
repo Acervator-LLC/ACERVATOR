@@ -149,9 +149,9 @@ If Acervator has assisted your wealth accumulation efforts or you wish to suppor
 
 USDT 0x6Eb5bc78f43b71F5f09B87ED54e7FF3bD8a3428B
 
-ETH 0x8b1022d836d19aA848Ebc9E09A6FC2921d9EB7d41
+ETH 0x8b1022d836d19aA848Ebc9E09A6FC2921d9EB7d4
 
-BTC 3HutPgxaMTftWQY3KyRkC7Dckp6A1zdfdp0
+BTC 3HutPgxaMTftWQY3KyRkC7Dckp6A1zdfdp
 
 BTC 2 bc1qn3mkssem0k2tyhwl5yeea4hj222k8j9rr6ruff
 
