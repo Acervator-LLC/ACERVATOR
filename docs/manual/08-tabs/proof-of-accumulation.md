@@ -40,7 +40,7 @@ Code: `src/gui/main_tabs/main_window_surface.py, in TAB_TOOLTIPS`; `src/gui/main
 
 ## Quintessence
 
-In the design, Quintessence is the currency of Proof of Accumulation. A user earns Quintessence each time one of the user's bots certifies a trade. The user spends it to enter a PoA event. The Quint tab is for the wallet that holds it.
+In the design, Quintessence is the currency of Proof of Accumulation. A user earns Quintessence each time one of the user's bots certifies a trade. Proof of Accumulation charges every fee in Quintessence. The Quint tab is for the wallet that holds it.
 
 Code: `src/gui/main_tabs/main_window_surface.py, in TAB_TOOLTIPS`
 
