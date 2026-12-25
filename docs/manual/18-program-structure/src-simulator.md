@@ -32,7 +32,7 @@ flowchart LR
 
 ### src/simulator/back_test.py
 
-Imported by 14. Imports 33.
+Imported by 14. Imports 34.
 
 ```mermaid
 flowchart LR
@@ -83,6 +83,7 @@ flowchart LR
     n_src_simulator_back_test_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_simulator_back_test_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
     n_src_simulator_back_test_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
+    n_src_simulator_back_test_py --> n_src_trading_vote_floor_py["src/trading/vote_floor.py"]
     n_src_simulator_back_test_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
@@ -148,7 +149,7 @@ flowchart LR
 
 ### src/simulator/holding_replay.py
 
-Imported by 1. Imports 22. Run by 1.
+Imported by 1. Imports 23. Run by 1.
 
 ```mermaid
 flowchart LR
@@ -177,6 +178,7 @@ flowchart LR
     n_src_simulator_holding_replay_py --> n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"]
     n_src_simulator_holding_replay_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_simulator_holding_replay_py --> n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"]
+    n_src_simulator_holding_replay_py --> n_src_trading_vote_floor_py["src/trading/vote_floor.py"]
 ```
 
 ### src/simulator/parity_report.py

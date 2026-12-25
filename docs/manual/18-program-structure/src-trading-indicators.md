@@ -4,7 +4,7 @@ Reference. One chart for each of the 25 Python modules in `src/trading/indicator
 
 ### src/trading/indicators/__init__.py
 
-Imported by 26. Imports 22.
+Imported by 27. Imports 22.
 
 ```mermaid
 flowchart LR
@@ -34,6 +34,7 @@ flowchart LR
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators___init___py
     n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"] --> n_src_trading_indicators___init___py
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_indicators___init___py
+    n_src_trading_vote_floor_py["src/trading/vote_floor.py"] --> n_src_trading_indicators___init___py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_indicators___init___py
     n_src_trading_indicators___init___py --> n_src_trading_indicators_adx_py["src/trading/indicators/adx.py"]
     n_src_trading_indicators___init___py --> n_src_trading_indicators_atr_py["src/trading/indicators/atr.py"]
@@ -88,7 +89,7 @@ flowchart LR
 
 ### src/trading/indicators/bb_proximity.py
 
-Imported by 11. Imports 3.
+Imported by 12. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -104,6 +105,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_indicators_bb_proximity_py
+    n_src_trading_vote_floor_py["src/trading/vote_floor.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_indicators_bb_proximity_py --> n_src_trading_indicators_heikin_ashi_py["src/trading/indicators/heikin_ashi.py"]
     n_src_trading_indicators_bb_proximity_py --> n_src_trading_indicators_helpers_py["src/trading/indicators/helpers.py"]
     n_src_trading_indicators_bb_proximity_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
@@ -337,7 +339,7 @@ flowchart LR
 
 ### src/trading/indicators/types.py
 
-Imported by 35. Imports 0.
+Imported by 36. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -376,6 +378,7 @@ flowchart LR
     n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_indicators_types_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_types_py
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_indicators_types_py
+    n_src_trading_vote_floor_py["src/trading/vote_floor.py"] --> n_src_trading_indicators_types_py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_indicators_types_py
 ```
 

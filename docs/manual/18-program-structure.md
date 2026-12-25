@@ -37,18 +37,18 @@ It does not read a module that another loads by a name built while the program r
 | [src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | 25 modules |
 | [src-trading-scrumming.md](18-program-structure/src-trading-scrumming.md) | 15 modules |
 | [src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | 7 modules |
-| [src-trading.md](18-program-structure/src-trading.md) | 48 modules |
+| [src-trading.md](18-program-structure/src-trading.md) | 49 modules |
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 95 scripts |
 
-The pages draw 473 Python modules and 95 scripts.
+The pages draw 474 Python modules and 95 scripts.
 
 ## Cycle Groups
 
 A cycle group is two or more modules that import each other round a loop.
 pydeps reads 13 of them.
 
-### Group 1, 87 Modules
+### Group 1, 88 Modules
 
 ```mermaid
 flowchart LR
@@ -194,6 +194,7 @@ flowchart LR
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"]
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
+    n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_vote_floor_py["src/trading/vote_floor.py"]
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_gui_native_chart_py["src/gui/native_chart.py"]
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"]
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_ata_spm_push_py["src/trading/ata_spm_push.py"]
@@ -434,6 +435,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
+    n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_vote_floor_py["src/trading/vote_floor.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
@@ -463,6 +465,9 @@ flowchart LR
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
+    n_src_trading_vote_floor_py["src/trading/vote_floor.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_src_trading_vote_floor_py["src/trading/vote_floor.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_vote_floor_py["src/trading/vote_floor.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"] --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]

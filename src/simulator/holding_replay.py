@@ -588,6 +588,7 @@ def follow_record(
             holding.fill(one.side, one.price)
         else:
             holding.units += one.units if one.side == FOLD else -one.units
+            holding.hunger = HungerCount()
         cursor += 1
     return cursor
 
