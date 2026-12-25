@@ -50,9 +50,11 @@ from ...core.settings import (
     ExchangeConfig,
 )
 from ...core.sms_engine import (
+    BATCH_INTERVALS,
     CARRIER_GATEWAYS,
     EMAIL_GATEWAY,
     FIELD_BOUNDS,
+    IMMEDIATE,
     SETTINGS_GROUP,
     TWILIO,
     SMSConfig,
@@ -62,6 +64,11 @@ from ...trading.ta_engine import DEFAULT_WEIGHTS
 from ..color_alpha import ALPHA_HIGHEST, rgba
 from .indicator_panel_surface import ABSENT_CELL_TEXT
 from .init_wizard_surface import PHRASE_FIELD_PROMPT
+
+#: The SMS Delivery box's choices: each message at once, or one batch per ``BATCH_INTERVALS`` length.
+SMS_DELIVERY_ITEMS = (("Immediate", IMMEDIATE),) + tuple(
+    (f"Batch every {interval}", interval) for interval in BATCH_INTERVALS
+)
 
 #: The API Key and API Secret words the Add form opens with, before a venue press.
 OPENING_CREDENTIAL_HINTS = credential_hints("")
@@ -864,6 +871,7 @@ SMS_CONFIG_FIELDS = (
     ("notify_connection_status", "sms_connection"),
     ("max_messages_per_hour", "sms_max_hour"),
     ("cooldown_seconds", "sms_cooldown"),
+    ("delivery", "sms_delivery"),
 )
 #: The store key both builds persist the SMS page into, read off the engine so
 #: the page cannot name a group the engine does not read.
@@ -1595,6 +1603,19 @@ CONTROL_SPECS: tuple[dict, ...] = (
     {
         "tab": SMS_TAB,
         "group": SMS_RATE_GROUP_TITLE,
+        "label": "Delivery:",
+        "name": "sms_delivery",
+        "tooltip": (
+            "Send each message at once, or hold them and send one batch at the end "
+            "of each interval of the chosen chart length."
+        ),
+        "kind": COMBO_DATA,
+        "items": SMS_DELIVERY_ITEMS,
+        "min_height": SMS_CONTROL_MIN_HEIGHT,
+    },
+    {
+        "tab": SMS_TAB,
+        "group": SMS_RATE_GROUP_TITLE,
         "label": "Max messages per hour:",
         "name": "sms_max_hour",
         "tooltip": "The most messages sent in one hour.",
@@ -2059,7 +2080,14 @@ LAYOUT = {
                 (
                     GROUP,
                     SMS_RATE_GROUP_TITLE,
-                    (FORM, ((CONTROL, "sms_max_hour"), (CONTROL, "sms_cooldown"))),
+                    (
+                        FORM,
+                        (
+                            (CONTROL, "sms_delivery"),
+                            (CONTROL, "sms_max_hour"),
+                            (CONTROL, "sms_cooldown"),
+                        ),
+                    ),
                 ),
                 (STRETCH,),
             ),

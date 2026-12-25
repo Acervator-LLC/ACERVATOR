@@ -742,6 +742,8 @@ if _HAS_QT:
         strip_folded: bool = False
         scale_tags: Optional[list] = None
 
+    from src.exchange.timeframes import CHART_TIMEFRAMES
+
     class ChartPainter:
         """The chart's drawing state and ``paint_to``, with no window behind it.
 
@@ -913,7 +915,7 @@ if _HAS_QT:
             "ERROR_TEXT": ("chart_bear", 255),
         }
 
-        TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1d", "1w"]
+        TIMEFRAMES = CHART_TIMEFRAMES
 
         #: Only a chart in a window draws the resize grip; an image has no edge to drag.
         DRAWS_GRIP = False
@@ -3656,7 +3658,7 @@ if _HAS_QT:
         entry's ``starts_on``, its box ``TOGGLE_BOX_PX`` square.
         """
 
-        TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1d", "1w"]
+        TIMEFRAMES = CHART_TIMEFRAMES
 
         TOGGLE_ROW_SPACING_PX = 6
         TOGGLE_ROW_MARGIN_PX = 4

@@ -32,6 +32,7 @@ import time
 from typing import Any, Optional, Protocol, Sequence
 
 from .. import design_system as ds
+from ...exchange.timeframes import CHART_TIMEFRAMES
 from ...trading.indicators.zscore import VWMA_LENGTH, ZSCORE_LENGTH
 
 Color = tuple[int, int, int, int]
@@ -65,7 +66,7 @@ METHOD = "native_chart.state"
 
 ACCESSIBLE_NAME = "Candlestick Chart"
 
-TIMEFRAMES = ("1m", "5m", "15m", "1h", "4h", "1d", "1w")
+TIMEFRAMES = CHART_TIMEFRAMES
 DEFAULT_TIMEFRAME = "1h"
 DEFAULT_STATUS_TEXT = "Waiting for data..."
 
