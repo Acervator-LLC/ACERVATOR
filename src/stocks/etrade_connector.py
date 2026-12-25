@@ -676,16 +676,21 @@ def asset_rules(asset: Any) -> MarketRules:
     """The ``MarketRules`` one of the venue's own quote records publishes, with
     ``read`` False for a record this connector did not obtain.
 
-    No E*TRADE route publishes a per-symbol price step or a settlement term, so
-    ``price_increment`` and ``settlement_days`` stay None for every market.
+    No E*TRADE route publishes a price step, so an equity takes 17 CFR 242.612's
+    steps, and ``settlement_days`` stays None.
     """
+    from .broker_base import US_EQUITY_PRICE_INCREMENT, US_EQUITY_PRICE_TIERS
+
     if not isinstance(asset, dict) or not asset:
         return MarketRules(read=False)
     step = size_increment(asset)
+    equity = security_type(asset) == SECURITY_TYPE_EQ
     return MarketRules(
         min_amount=step,
         min_cost=minimum_cost(asset),
         amount_increment=step,
+        price_increment=US_EQUITY_PRICE_INCREMENT if equity else None,
+        price_tiers=US_EQUITY_PRICE_TIERS if equity else None,
         contract_size=contract_size(asset),
         session=asset_session(asset),
         order_types=asset_order_types(asset),

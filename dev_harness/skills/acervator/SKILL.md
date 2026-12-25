@@ -40,7 +40,7 @@ The PDF prints the parts of the part table in `docs/manual/README.md`, in this o
 | 1 Overview | `docs/manual/03-executive-summary.md` | what the platform is |
 | 2 Concepts | `docs/manual/05-novel-concepts.md` | the concepts this product invented, PhantomBots among them |
 | 3 Operating Acervator | `docs/manual/06-trading-tab.md` | the Live tab and the hedge |
-| 3 Operating Acervator | `docs/manual/08-tabs.md` and `docs/manual/08-tabs/` | the tab set, the table of every converted file, and one page per tab |
+| 3 Operating Acervator | `docs/manual/08-tabs.md` and `docs/manual/08-tabs/` | the tab set, the module table of both builds, and one page per tab |
 | 4 Reference | `docs/manual/07-indicators.md` | every indicator, and the gate chain |
 | 4 Reference | `docs/manual/12-adr-index-and-glossary.md` | decisions and vocabulary |
 | 4 Reference | `docs/manual/18-program-structure.md` and `docs/manual/18-program-structure/` | each module's callers and callees, drawn from current code |
@@ -82,10 +82,9 @@ One page per tab:
 | Status | `docs/manual/08-tabs/system-status.md` |
 | the tab index | `docs/manual/08-tabs/README.md` |
 
-**The table of every converted file lives in `docs/manual/08-tabs.md`**, one row
-per file, with its module, its bridge method, its manifest entry, whether it
-registers, whether it ships, and whether it renders. `python -m tools.conversion_table`
-rewrites its cells from the shipped bundle.
+**The module table lives in `docs/manual/08-tabs.md`**, one row per Qt module,
+saying whether a JavaScript module serves it, whether the React build draws it,
+and whether the running window reaches it, each cell read from the current code.
 
 ## The issues — what the work is
 
