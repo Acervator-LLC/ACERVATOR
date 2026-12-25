@@ -1,8 +1,8 @@
 """Slide primitives, and the New User Procedure deck ``build_procedure`` composes.
 
-``blank``, ``text_box``, ``picture``, ``heading``, ``source_note`` and ``table``
-place one element on a slide; ``tools/build_product_manual.py`` composes the
-evidence deck with them.
+``blank``, ``text_box``, ``picture``, ``framed_picture``, ``heading``,
+``source_note`` and ``table`` place one element on a slide;
+``tools/build_product_manual.py`` composes the evidence deck with them.
 
     python -m tools.build_vwap_deck --deck new-user
 """
@@ -13,6 +13,7 @@ import argparse
 import re
 import sys
 from dataclasses import dataclass, field
+from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -145,6 +146,15 @@ def picture(slide: Slide, path: Path, box: Box, ledger: Ledger) -> None:
     shape.left = emu(box.left + (box.width - shape.width) / 2)
     shape.top = emu(box.top + (box.height - shape.height) / 2)
     ledger.placed.append(path)
+
+
+def framed_picture(
+    slide: Slide, png: bytes, box: Box, name: str, ledger: Ledger
+) -> None:
+    """Place picture bytes ``png`` exactly over ``box`` and record ``name`` in
+    ``ledger``."""
+    slide.shapes.add_picture(BytesIO(png), box.left, box.top, box.width, box.height)
+    ledger.placed.append(Path(name))
 
 
 def heading(slide: Slide, title: str, reading: str = "") -> None:
