@@ -1011,8 +1011,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   recorded trade sets the pivot the Minimum Opposing Trade Distance reads. Each
   fill re-zeroes it, so the interval and the opposing distance run in it
   (`src/simulator/holding_replay.py, in replay_bot`). The same module runs a
-  window from the command line, with a stood-down pass and the TA report's
-  seven changes (`src/simulator/holding_replay.py, in main`).
+  window from the command line, with a stood-down pass, the TA report's
+  seven changes and row 99's two holds (`src/simulator/holding_replay.py, in main`).
   Row 95 is built: ADX trend suppression and the Efficiency Ratio regime stand
   in both chains at the same levels, and both release rules pass them on a fold
   as on a scrum (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
@@ -1033,6 +1033,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   three modules moved to `unreached/trading/indicators/` and the indicator
   package and the TA engine import them no more (`unreached/README.md`). The
   Keltner band position voter Part 6 printed was never built.
+  Row 99 is verified: a hold while three of the four trend readers point into
+  the move, and a hold while the replay's 15m bias does, each on both sides,
+  showed no gain out of sample, so neither reaches a chain. Both stay in the
+  replay's changes (`src/simulator/holding_replay.py, in ReadingHold`), and
+  each run counts the automatic trades fired against each reading from the
+  voting records (`src/simulator/holding_replay.py, in trade_readings`).
   Row 101 is built: a tie a published formula states reads on the decimals
   the venue quoted, at every price scale. ADX gives a tied up and down move to
   neither side, the Money Flow Index credits neither flow on an unchanged

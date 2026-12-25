@@ -128,6 +128,43 @@ Code: `unreached/trading/indicators/w_bottom.py, in detect_w_bottom`; `unreached
 
 Code: `unreached/trading/indicators/spring.py, in detect_volume_confirmed_spring`
 
+## Trades against the trend readers and the higher timeframe
+
+Two readings point with or against each automatic trade. The first is the four trend readers' majority. That is three or more of Vortex, Ichimoku, ADX and Supertrend reading the trend the same way, each by its published rule. The second is the higher timeframe's bias, the 15m vote that a five-minute bot's phantom weighs. A trade is against a reading when the reading points into the move: up at a sale, down at a buy.
+
+From 26 November to 17 December, each automatic trade takes the trend readers' majority from the voting record its bot wrote at the fill. The replay gives the higher timeframe's bias at the last five-minute close before the fill. A trade moved further when a five-minute close within the hour passed its fill price by one band width against it. Each share is of the trades whose hour the candles read.
+
+| Reading | Side | Against | Moved further | With | Moved further | Neither |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| The trend readers' majority | Sales | 398 | 12% | 3 | none | 8 |
+| The trend readers' majority | Buys | 445 | 10% | 7 | none | 16 |
+| The higher timeframe | Sales | 1 | 1 of 1 | none | none | 408 |
+| The higher timeframe | Buys | 4 | none | none | none | 463 |
+
+The trend readers pointed into the move at 398 of 409 automatic sales and 445 of 468 buys, so only 10 trades fired with them. All the automatic buys together met a further fall of one band width within the hour at 48 of 464. The higher timeframe's bias read neutral at 871 of 876 fills.
+
+Code: `src/simulator/holding_replay.py, in trade_readings`; `src/simulator/holding_replay.py, in readings_summary`
+
+The replay builds the 15m candles from the five-minute candles and weighs their vote as Live weighs its phantom's. The gate logs hold Live's own bias field from 12 December. The field is empty at each of the 163 fills they hold up to 17 December.
+
+Code: `src/simulator/holding_replay.py, in tape_reads`; `src/trading/phantom_balance.py, in weigh_higher_tf_bias`
+
+Live's higher-timeframe defer holds a sale on a bullish bias and a buy on a bearish one, and the band touch releases it.
+
+Code: `src/trading/gate_chain.py, in HTFDeferGate`; `src/trading/scrumming_bot.py, in ScrummingBot.tick`
+
+Each reading then ran as a hold, one change on its own fills, on both sides of the market. A sale waits while the reading points up, and a buy waits while it points down. Neither release rule passes the hold. Each window's cell gives the bots that end it with more units and with fewer, and the exact two-sided sign test's p. The last two cells read 3 to 17 December, sales then buys.
+
+| The change | 18 November to 2 December | 3 to 17 December | Decisions changed | Recorded trades fired within one candle |
+| --- | --- | --- | --- | --- |
+| Baseline | none | none | none | 93 / 61 |
+| The trend readers' majority holds a trade against it | 20 / 19, p 1.0 | 23 / 17, p 0.43 | 412 / 565 | 0 / 1 |
+| The higher timeframe holds a trade against it | 0 / 0 | 0 / 0 | 2 / 15 | 90 / 64 |
+
+Neither hold shows a gain out of sample. Neither fires near as many recorded trades as the shipped chains do, so neither reaches a chain. These runs read the candle cache past the tablets' end after its last rewrite. Their baseline fires near 3 more sales and 3 more buys than the out-of-sample section's baseline.
+
+Code: `src/simulator/holding_replay.py, in ReadingHold`; `src/simulator/holding_replay.py, in CHANGES`
+
 ## Where the automatic trades filled against the band
 
 Each row reads the band the bot recorded at the moment it fired, against the price the trade filled at. Only trades from 26 November on carry the recorded band.
@@ -329,7 +366,7 @@ Trend following, mechanical rules, trader-psychology regulation.
 - **Last reading, Part 6.** Pushed back: “no classical trend-following primitives (MA crossover, Donchian channels, channel breakout)”. Status: “deliberately not built; it would be a second trading system inside the same engine”.
 - **Satisfied now.** Inside the zone, the interval alone held 1,152 scrum and 2,770 fold reads (this report: what held a trade). New Trading Rule 1 alone held 35 and 1,635. The vote alone held 16 and 206.
 - **Improved since.** Two rules are fixed tests of the candles: `src/trading/gate_chain.py, in CandleColourGate`, added on 3 December, and `ContinuingTrendGate`, added on 9 December.
-- **Pushes back.** The decision not to build trend following stands, and so does the objection. The four trend readers vote and hold nothing. At fired trades, Vortex, Ichimoku, ADX and Supertrend pointed further into the move at 82% to 90% (this report: the twelve voters). The effect of a hold on their majority is not measured. The reading is the replay with that hold added.
+- **Pushes back.** The decision not to build trend following stands, and so does the objection. The four trend readers vote and hold nothing. At fired trades, Vortex, Ichimoku, ADX and Supertrend pointed further into the move at 82% to 90% (this report: the twelve voters). A hold on their majority, on both sides, left 23 bots with more units and 17 with fewer out of sample, p 0.43. It fired near almost no recorded trade (this report: trades against the trend readers). It reaches no chain.
 
 ### L7, Capital Allocation Lead
 
@@ -361,9 +398,9 @@ Multi-scale gating, alignment, trader discipline.
 *"One screen again. This report reads five-minute candles, so it cannot tell me whether the tide agreed with the ripple."*
 
 - **Last reading, Part 6.** Pushed back: “two phantom timeframes, not three”. Status: “closed”, by “a 30m phantom and a 2-of-3 agreement rule”.
-- **Satisfied now.** The higher-timeframe defer gate stands in both chains, `src/trading/gate_chain.py, in HTFDeferGate`. `src/trading/scrumming_bot.py, in ScrummingBot.tick` sets the sale's higher-timeframe block when the bias reads bullish.
+- **Satisfied now.** The higher-timeframe defer gate stands in both chains. The tick blocks a sale when the bias reads bullish and a buy when it reads bearish (this report: trades against the trend readers).
 - **Improved since.** No code this report can date after the last reading.
-- **Pushes back.** The replay and the fill readings use five-minute candles only (this report: the opening). The higher-timeframe gate is not among the holds that stood alone inside the zone, 6 to 17 December (this report: what held a trade). Its effect is not measured. The reading is the share of automatic trades since 26 November fired against the higher-timeframe bias, from the voting records.
+- **Pushes back.** The replay and the fill readings read five-minute candles only, and the replay builds its 15m bias from them (this report: the opening). The higher-timeframe gate is not among the holds that stood alone inside the zone, 6 to 17 December (this report: what held a trade). Live's own bias field is empty at all 163 fills the gate logs hold from 12 to 17 December. The replay's 15m bias read neutral at 871 of 876 automatic trades from 26 November to 17 December, and against 1 sale and 4 buys. A hold against it changed 2 sales and 15 buys out of sample. Every bot still ended with the same units (this report: trades against the trend readers).
 
 ### L10, Grand Advisor
 
@@ -374,16 +411,16 @@ The line of least resistance, pyramiding with conviction.
 - **Last reading, Part 6.** Pushed back: “the line is best read from tape and order-book depth, and Acervator reads candles and band positions”. Status: “deliberately not built at retail scale”.
 - **Satisfied now.** The portfolio holds 1.39 times the units the same money would hold (this report: holding against just holding).
 - **Improved since.** A buy that touches the lower band now waits while the band walks, `src/trading/gate_chain.py, in ContinuingTrendGate`. It was added on 9 December.
-- **Pushes back.** The decision not to read tape or order-book depth stands, and so does the objection. At fired trades, the trend readers pointed further into the move most of the time (this report: the twelve voters). ADX did so at 90% of sales and 86% of buys, Vortex at 86% and 82%. Whether a buy against that line meets a further fall is not measured. The reading is the share of automatic buys after which the five-minute close fell another band width within the hour.
+- **Pushes back.** The decision not to read tape or order-book depth stands, and so does the objection. At fired trades, the trend readers pointed further into the move most of the time (this report: the twelve voters). ADX did so at 90% of sales and 86% of buys, Vortex at 86% and 82%. From 26 November to 17 December, 10% of the buys fired against the trend readers' majority fell one more band width within the hour. None of the 7 buys fired with it did (this report: trades against the trend readers).
 
 ### Across the ten
 
 - **The band decides.** L2, L3, L4 and L9 meet one fact: six gates never decided a trade (this report: what held a trade). The vote alone held 16 scrum and 206 fold reads inside the zone. The one lever with a measured effect is BB Tolerance as a share of the band width (this report: what to change).
-- **Measured and not reached.** Replayed in their published forms, the spring with the upthrust (L1) and the W-bottom with the M-top (L2) left every bot holding the same units. None reaches a chain, and the three detectors are kept outside the program. The Keltner band position voter Part 6 printed (L4) was never built.
+- **Measured and not reached.** Replayed in their published forms, the spring with the upthrust (L1) and the W-bottom with the M-top (L2) left every bot holding the same units. None reaches a chain, and the three detectors are kept outside the program. The Keltner band position voter Part 6 printed (L4) was never built. A hold on the trend readers' majority (L6, L10) and a hold against the higher timeframe (L9) showed no gain out of sample. Neither reaches a chain.
 - **Mirrors.** One reading has no twin on the other side of the market. Band pace stands on the fold side only, by the operator's ruling (L2). The volume score now scores each term's twin (L1), and ADX and the Efficiency Ratio stand on both sides (L3).
 - **Measurement.** The replay now carries each bot's holding (L7). Out of sample no change repeats its gain on both sides (L8). The window is eight months (L5).
 - **The outcome.** The bots hold 1.39 times the units of just holding (this report: holding against just holding). 30 of 39 assets are ahead and 9 are behind.
 
 ## What this page does not claim
 
-Both replays read one price per five-minute candle. The first stands down the holds that need a holding. Its distances compare one change with the same baseline, not the distances the bots filled at. It ran outside the product and fired within one candle of 195 of 214 recorded automatic sales and 196 of 283 recorded automatic buys. Its trade-by-trade output is not kept, so the one trade a side that the product's stood-down pass reads differently is not named. The replay with a holding takes one Target Balance per bot, from the gate logs of 6 to 18 December. It runs today's gate chains, which hold gates the older trades ran without. The band readings for 2 to 17 December come from the bands the bots recorded, and the charts now carry the fetched candles for those dates. A holding ratio reads units at one price per asset; it is not profit and reads no fee. A Lead's voice and verdict are simulated; its figures and code citations are not.
+Both replays read one price per five-minute candle. The first stands down the holds that need a holding. Its distances compare one change with the same baseline, not the distances the bots filled at. It ran outside the product and fired within one candle of 195 of 214 recorded automatic sales and 196 of 283 recorded automatic buys. Its trade-by-trade output is not kept, so the one trade a side that the product's stood-down pass reads differently is not named. The replay with a holding takes one Target Balance per bot, from the gate logs of 6 to 18 December. It runs today's gate chains, which hold gates the older trades ran without. The band readings for 2 to 17 December come from the bands the bots recorded, and the charts now carry the fetched candles for those dates. A holding ratio reads units at one price per asset; it is not profit and reads no fee. The replay's higher timeframe is a 15m vote built from five-minute candles, not read from the venue's own 15m candles. A Lead's voice and verdict are simulated; its figures and code citations are not.
