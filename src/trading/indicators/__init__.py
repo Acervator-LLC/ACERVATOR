@@ -46,12 +46,10 @@ from .heikin_ashi import HACandle, compute_heikin_ashi
 from .ichimoku import IchimokuCloud
 from .kaufman_er import KaufmanERIndicator
 from .landing_strip import TighteningResult, detect_landing_strip_v2
-from .m_top import detect_m_top
 from .macd import MACD
 from .macd_taper import detect_macd_taper
 from .rsi import RSIIndicator
 from .slingshot import SlingshotIndicator
-from .spring import detect_volume_confirmed_spring
 from .stochastic_rsi import StochasticRSI
 from .supertrend import SupertrendIndicator
 from .types import (
@@ -74,7 +72,6 @@ from .vortex import (
     VX_FLOOR_PCT,
     VortexIndicator,
 )
-from .w_bottom import detect_w_bottom
 from .zscore import ZScoreIndicator
 
 #: The module that holds each indicator. The guard test reads this, so
@@ -89,17 +86,14 @@ INDICATOR_MODULES = {
     "ichimoku": "IchimokuCloud",
     "kaufman_er": "KaufmanERIndicator",
     "landing_strip": "detect_landing_strip_v2",
-    "m_top": "detect_m_top",
     "macd": "MACD",
     "macd_taper": "detect_macd_taper",
     "rsi": "RSIIndicator",
     "slingshot": "SlingshotIndicator",
-    "spring": "detect_volume_confirmed_spring",
     "stochastic_rsi": "StochasticRSI",
     "supertrend": "SupertrendIndicator",
     "volume": "VolumeAnalysis",
     "vortex": "VortexIndicator",
-    "w_bottom": "detect_w_bottom",
     "zscore": "ZScoreIndicator",
 }
 
@@ -148,8 +142,5 @@ __all__ = [
     "compute_heikin_ashi",
     "detect_bb_proximity",
     "detect_landing_strip_v2",
-    "detect_m_top",
     "detect_macd_taper",
-    "detect_volume_confirmed_spring",
-    "detect_w_bottom",
 ]

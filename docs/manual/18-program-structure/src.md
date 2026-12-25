@@ -4,7 +4,7 @@ Reference. One chart for each of the 3 Python modules in `src/`, read as [Progra
 
 ### src/__init__.py
 
-Imported by 210. Imports 1.
+Imported by 211. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -218,6 +218,7 @@ flowchart LR
     n_unreached_gui_react_status_log_py["unreached/gui/react_status_log.py"] --> n_src___init___py
     n_unreached_gui_stock_main_window_py["unreached/gui/stock_main_window.py"] --> n_src___init___py
     n_unreached_gui_usb_auth_widget_py["unreached/gui/usb_auth_widget.py"] --> n_src___init___py
+    n_unreached_trading_indicators_spring_py["unreached/trading/indicators/spring.py"] --> n_src___init___py
     n_unreached_trading_stone_tablets_ra_import_py["unreached/trading/stone_tablets/ra_import.py"] --> n_src___init___py
     n_src___init___py --> n_src__version_py["src/_version.py"]
 ```

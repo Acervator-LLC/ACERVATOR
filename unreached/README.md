@@ -40,6 +40,8 @@ root still resolves it correctly.
 | `trading/stone_tablets/parity_harness.py` | Simulator replay fills, measured against the live trades they should reproduce. |
 | `trading/stone_tablets/ra_import.py` | Every Portfolio Battery symbol imported as an RA Stone Tablet, with a coverage report. |
 
+[The reversal detectors](#the-reversal-detectors) under `trading/indicators/` have a table of their own.
+
 ## The modules the butterfly audit moved
 
 The 21 rows from `core/system_load_oscillator.py` down left `src/` together. No
@@ -57,6 +59,25 @@ python -m unreached.trading.stone_tablets.ra_import
 `src/trading/logo_library.py` stays in `src/`: the manual starts it by hand with
 `python -m src.trading.logo_library`. `src/core/usb_auth.py` stays too: the
 kiosk preflight imports it.
+
+## The reversal detectors
+
+The three files under `trading/indicators/` left `src/trading/indicators/`
+together. The indicator package and the TA engine imported them and named them
+in their export lists, and no gate, voter, chain or screen called them.
+
+| file | what it was for |
+|---|---|
+| `trading/indicators/w_bottom.py` | Two dips with a band position under 0.10, the second higher in price, and no break of the high between them. |
+| `trading/indicators/m_top.py` | The same test at the upper band: two peaks over 0.90, the second lower in price, and no break of the low between them. |
+| `trading/indicators/spring.py` | A band position under 0.20, a lower Landing Strip and a bullish On-Balance Volume divergence, read off the vote. Wyckoff's spring holds none of the three. |
+
+Before the move, each pair was built in its published form and replayed against
+the shipped chains: Bollinger's W-bottom with his M-top, and Wyckoff's spring
+with his upthrust. Each released its own side of the chain. Neither pair left any
+bot holding other units than the shipped chains leave it, in either window, so
+neither reaches a chain. The files here keep the code they held in `src/`, and
+the spring's two relative imports name their modules from the repository root.
 
 ## Why they are here
 

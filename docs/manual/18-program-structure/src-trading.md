@@ -4,7 +4,7 @@ Reference. One chart for each of the 49 Python modules in `src/trading/`, read a
 
 ### src/trading/__init__.py
 
-Imported by 129. Imports 0.
+Imported by 130. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -137,6 +137,7 @@ flowchart LR
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading___init___py
     n_tools_scrumming_v3_sim_py["tools/scrumming_v3_sim.py"] --> n_src_trading___init___py
     n_unreached_gui_live_bot_window_py["unreached/gui/live_bot_window.py"] --> n_src_trading___init___py
+    n_unreached_trading_indicators_spring_py["unreached/trading/indicators/spring.py"] --> n_src_trading___init___py
     n_unreached_trading_stone_tablets_ra_import_py["unreached/trading/stone_tablets/ra_import.py"] --> n_src_trading___init___py
 ```
 
@@ -1017,7 +1018,7 @@ flowchart LR
 
 ### src/trading/ta_engine.py
 
-Imported by 35. Imports 31.
+Imported by 35. Imports 28.
 
 ```mermaid
 flowchart LR
@@ -1073,18 +1074,15 @@ flowchart LR
     n_src_trading_ta_engine_py --> n_src_trading_indicators_ichimoku_py["src/trading/indicators/ichimoku.py"]
     n_src_trading_ta_engine_py --> n_src_trading_indicators_kaufman_er_py["src/trading/indicators/kaufman_er.py"]
     n_src_trading_ta_engine_py --> n_src_trading_indicators_landing_strip_py["src/trading/indicators/landing_strip.py"]
-    n_src_trading_ta_engine_py --> n_src_trading_indicators_m_top_py["src/trading/indicators/m_top.py"]
     n_src_trading_ta_engine_py --> n_src_trading_indicators_macd_py["src/trading/indicators/macd.py"]
     n_src_trading_ta_engine_py --> n_src_trading_indicators_macd_taper_py["src/trading/indicators/macd_taper.py"]
     n_src_trading_ta_engine_py --> n_src_trading_indicators_rsi_py["src/trading/indicators/rsi.py"]
     n_src_trading_ta_engine_py --> n_src_trading_indicators_slingshot_py["src/trading/indicators/slingshot.py"]
-    n_src_trading_ta_engine_py --> n_src_trading_indicators_spring_py["src/trading/indicators/spring.py"]
     n_src_trading_ta_engine_py --> n_src_trading_indicators_stochastic_rsi_py["src/trading/indicators/stochastic_rsi.py"]
     n_src_trading_ta_engine_py --> n_src_trading_indicators_supertrend_py["src/trading/indicators/supertrend.py"]
     n_src_trading_ta_engine_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
     n_src_trading_ta_engine_py --> n_src_trading_indicators_volume_py["src/trading/indicators/volume.py"]
     n_src_trading_ta_engine_py --> n_src_trading_indicators_vortex_py["src/trading/indicators/vortex.py"]
-    n_src_trading_ta_engine_py --> n_src_trading_indicators_w_bottom_py["src/trading/indicators/w_bottom.py"]
     n_src_trading_ta_engine_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
     n_src_trading_ta_engine_py --> n_src_trading_ta_invariants_py["src/trading/ta_invariants.py"]
     n_src_trading_ta_engine_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]

@@ -1,4 +1,4 @@
-"""Wyckoff Spring -- a composite of three confirmations.
+"""A composite of three confirmations, not Wyckoff's spring.
 
 ``detect_volume_confirmed_spring`` reads fields off the ``VotingSummary``
 and ``BBProximityResult`` it is given, computing no arithmetic of its own
@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from typing import Optional, TYPE_CHECKING
 
-from .types import (
+from src.trading.indicators.types import (
     VotingSummary,
 )
 
 if TYPE_CHECKING:  # a TYPE, never a computation
-    from .bb_proximity import BBProximityResult
+    from src.trading.indicators.bb_proximity import BBProximityResult
 
 
 def detect_volume_confirmed_spring(
@@ -22,7 +22,7 @@ def detect_volume_confirmed_spring(
     bb_proximity: Optional[BBProximityResult] = None,
     bb_pos_threshold: float = 0.20,
 ) -> dict:
-    """Report a Wyckoff Spring: three confirmations read off ``voting_summary``.
+    """Report three confirmations read off ``voting_summary``.
 
     ``triggered`` is True only when ``bb_position`` from the
     ``bollinger_bands`` signal is below ``bb_pos_threshold``, when

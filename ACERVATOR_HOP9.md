@@ -1015,6 +1015,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/indicators/stochastic_rsi.py, in OVERSOLD_K`). Vortex reads
   the side VI+ stands on at a gap of any size, and either line at 1.30 caps
   its vote (`src/trading/indicators/vortex.py, in VortexIndicator.compute`).
+  Row 97 is verified: the spring, W-bottom and M-top detectors, which nothing
+  called, were replayed in their published forms, the spring with Wyckoff's
+  upthrust and the W-bottom with the M-top, each releasing its own side of the
+  chain. Neither pair left a bot holding other units in either window, so the
+  three modules moved to `unreached/trading/indicators/` and the indicator
+  package and the TA engine import them no more (`unreached/README.md`). The
+  Keltner band position voter Part 6 printed was never built.
   Row 101 is built: a tie a published formula states reads on the decimals
   the venue quoted, at every price scale. ADX gives a tied up and down move to
   neither side, the Money Flow Index credits neither flow on an unchanged
