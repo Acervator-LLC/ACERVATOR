@@ -9,7 +9,7 @@ import threading
 import time
 from dataclasses import dataclass, field, replace
 from enum import Enum, auto
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from .emit_contracts import FILL_TOPIC, FillShapeError, SettledFill, read_settled_fill
 from .sms_engine import (
@@ -17,11 +17,17 @@ from .sms_engine import (
     EVENT_BOT_STATE,
     EVENT_BUY_FILL,
     EVENT_CONNECTION,
+    EVENT_CONSENSUS_FLIP,
+    EVENT_DAILY_SUMMARY,
     EVENT_ERROR,
     EVENT_PL_THRESHOLD,
     EVENT_SELL_FILL,
+    EVENT_SPREAD,
     HOURLY_WINDOW_S,
 )
+
+if TYPE_CHECKING:
+    from ..trading.indicators.types import SignalDirection
 
 logger = logging.getLogger("acervator.notifications")
 
@@ -87,10 +93,13 @@ EVENT_MESSAGE_KIND: dict[AlertEvent, str] = {
     AlertEvent.PNL_MILESTONE: EVENT_PL_THRESHOLD,
     AlertEvent.DRAWDOWN_WARNING: EVENT_PL_THRESHOLD,
     AlertEvent.DRAWDOWN_CRITICAL: EVENT_PL_THRESHOLD,
+    AlertEvent.TA_CONSENSUS_FLIP: EVENT_CONSENSUS_FLIP,
+    AlertEvent.SPREAD_DETECTED: EVENT_SPREAD,
     AlertEvent.CONNECTION_LOST: EVENT_CONNECTION,
     AlertEvent.CONNECTION_RESTORED: EVENT_CONNECTION,
     AlertEvent.API_ERROR: EVENT_ERROR,
     AlertEvent.LOW_BALANCE: EVENT_BALANCE_WARNING,
+    AlertEvent.DAILY_SUMMARY: EVENT_DAILY_SUMMARY,
 }
 
 #: The channels every event reaches, before its own message pairing is read.
@@ -101,9 +110,6 @@ MESSAGE_CHANNELS: tuple[AlertChannel, ...] = (AlertChannel.TELEGRAM, AlertChanne
 
 #: The ``extra`` an event asking for the alert sound passes.
 SOUND_EXTRA: tuple[AlertChannel, ...] = (AlertChannel.SOUND,)
-
-#: The ``extra`` an event asking for Telegram without a message pairing passes.
-TELEGRAM_EXTRA: tuple[AlertChannel, ...] = (AlertChannel.TELEGRAM,)
 
 #: Seconds between two fill alerts of one side. The engine's own
 #: ``cooldown_seconds`` and ``max_messages_per_hour`` bound the messages again.
@@ -152,6 +158,17 @@ RISK_SEVERITY_EVENTS: dict[str, AlertEvent] = {
 API_ERROR_TITLE_FORMAT = "{venue} API error"
 LOW_BALANCE_TITLE_FORMAT = "Low balance: {market}"
 
+#: The title ``check_daily_summary`` gives a day, its date written by ``DAY_FORMAT``.
+DAILY_SUMMARY_TITLE_FORMAT = "Daily summary: {day}"
+DAY_FORMAT = "%Y-%m-%d"
+
+#: The title and the words ``note_consensus`` gives one bot's turned vote.
+CONSENSUS_FLIP_TITLE_FORMAT = "TA consensus flip: {market}"
+CONSENSUS_FLIP_WORDS_FORMAT = "{held} to {landed} at confidence {confidence:.2f}"
+
+#: The title ``send_spread_detected`` gives its alert.
+SPREAD_TITLE_FORMAT = "Spread detected: {subject}"
+
 
 def fill_alert_event(side: Any) -> Optional[AlertEvent]:
     """The alert one fill's side raises, or None for a side no event names."""
@@ -195,6 +212,17 @@ def message_channels_for(
     if message_kind(event) is not None:
         taken += [one for one in MESSAGE_CHANNELS if one not in taken]
     return taken
+
+
+def consensus_turn(
+    held: Optional[SignalDirection], landed: SignalDirection
+) -> tuple[Optional[SignalDirection], bool]:
+    """The side ``landed`` leaves held after ``held``, and whether it lands opposite; NEUTRAL keeps ``held``."""
+    from ..trading.indicators.types import SignalDirection
+
+    if landed is SignalDirection.NEUTRAL:
+        return held, False
+    return landed, held is not None and held is not landed
 
 
 @dataclass
@@ -315,10 +343,9 @@ class NotificationManager:
         ),
         AlertEvent.DAILY_SUMMARY: AlertRule(
             event=AlertEvent.DAILY_SUMMARY,
-            channels=message_channels_for(AlertEvent.DAILY_SUMMARY, TELEGRAM_EXTRA),
+            channels=message_channels_for(AlertEvent.DAILY_SUMMARY),
             priority=AlertPriority.LOW,
-            cooldown_seconds=82800,
-        ),  # 23 hours
+        ),
     }
 
     def __init__(self):
@@ -335,6 +362,8 @@ class NotificationManager:
         # Which whole multiples of pl_threshold_amount have already been sent.
         self._pnl_steps_reached: set[int] = set()
         self._pnl_step: float = 0.0
+        self._summary_day: Optional[tuple[float, str]] = None
+        self._consensus_sides: dict[str, SignalDirection] = {}
         self._admit_lock = threading.Lock()
         self._deliveries: queue.Queue = queue.Queue()
         self._deliverer: Optional[threading.Thread] = None
@@ -591,6 +620,38 @@ class NotificationManager:
             logger.debug("P/L threshold unreadable: %s", exc)
             return 0.0
 
+    def check_daily_summary(self, day_start_s: float, words: str) -> None:
+        """Hold ``words`` for the day ``day_start_s`` opens, never an earlier day, and send the held day when a later opens."""
+        held = self._summary_day
+        if held is not None and day_start_s < held[0]:
+            return
+        self._summary_day = (day_start_s, words)
+        if held is None or day_start_s == held[0]:
+            return
+        day = time.strftime(DAY_FORMAT, time.localtime(held[0]))
+        self.send(
+            AlertEvent.DAILY_SUMMARY,
+            DAILY_SUMMARY_TITLE_FORMAT.format(day=day),
+            held[1],
+        )
+
+    def note_consensus(
+        self, bot_id: str, market: str, landed: SignalDirection, confidence: float
+    ) -> None:
+        """Raise ``TA_CONSENSUS_FLIP`` where ``landed`` turns ``bot_id``'s vote to the side it did not hold."""
+        held = self._consensus_sides.get(bot_id)
+        side, turned = consensus_turn(held, landed)
+        if side is not None:
+            self._consensus_sides[bot_id] = side
+        if turned and held is not None:
+            self.send(
+                AlertEvent.TA_CONSENSUS_FLIP,
+                CONSENSUS_FLIP_TITLE_FORMAT.format(market=market),
+                CONSENSUS_FLIP_WORDS_FORMAT.format(
+                    held=held.name, landed=landed.name, confidence=confidence
+                ),
+            )
+
     def acknowledge_all(self):
         """Mark all notifications as acknowledged."""
         for n in self._history:
@@ -723,6 +784,23 @@ def send_low_balance(market: str, words: str) -> None:
     _send_quietly(
         AlertEvent.LOW_BALANCE, LOW_BALANCE_TITLE_FORMAT.format(market=market), words
     )
+
+
+def send_spread_detected(subject: str, words: str) -> None:
+    """Send ``SPREAD_DETECTED`` naming ``subject`` and, in ``words``, the spread found."""
+    _send_quietly(
+        AlertEvent.SPREAD_DETECTED, SPREAD_TITLE_FORMAT.format(subject=subject), words
+    )
+
+
+def note_consensus_vote(bot_id: str, market: str, summary: Any) -> None:
+    """Hand one ``VotingSummary`` to ``NotificationManager.note_consensus``, and log any fault it raises."""
+    try:
+        get_notification_manager().note_consensus(
+            bot_id, market, summary.consensus_direction, summary.consensus_confidence
+        )
+    except Exception as exc:
+        logger.warning("vote of bot %s not read for a flip: %s", bot_id, exc)
 
 
 def _send_quietly(event: AlertEvent, title: str, message: str) -> None:

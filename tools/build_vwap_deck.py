@@ -13,6 +13,7 @@ import argparse
 import re
 import sys
 from dataclasses import dataclass, field
+from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -147,6 +148,15 @@ def picture(slide: Slide, path: Path, box: Box, ledger: Ledger) -> None:
     ledger.placed.append(path)
 
 
+def framed_picture(
+    slide: Slide, png: bytes, box: Box, name: str, ledger: Ledger
+) -> None:
+    """Place picture bytes ``png`` exactly over ``box`` and record ``name`` in
+    ``ledger``."""
+    slide.shapes.add_picture(BytesIO(png), box.left, box.top, box.width, box.height)
+    ledger.placed.append(Path(name))
+
+
 def heading(slide: Slide, title: str, reading: str = "") -> None:
     """Place a slide's title, and the one line that reads its figure."""
     text_box(
@@ -179,7 +189,16 @@ def source_note(slide: Slide, note: str) -> None:
     )
 
 
-def table(slide: Slide, header: list[str], rows: list[list[str]], box: Box) -> None:
+def table(
+    slide: Slide,
+    header: list[str],
+    rows: list[list[str]],
+    box: Box,
+    *,
+    size: int = 11,
+    widths: list[int] | None = None,
+    heights: list[int] | None = None,
+) -> None:
     """Place one table, its header on the accent ground."""
     shape = slide.shapes.add_table(
         len(rows) + 1,
@@ -190,13 +209,17 @@ def table(slide: Slide, header: list[str], rows: list[list[str]], box: Box) -> N
         box.height,
     )
     grid = shape.table
+    for column, width in enumerate(widths or ()):
+        grid.columns[column].width = emu(width)
+    for at, height in enumerate(heights or ()):
+        grid.rows[at].height = emu(height)
     for column, name in enumerate(header):
         cell = grid.cell(0, column)
         cell.fill.solid()
         cell.fill.fore_color.rgb = ACCENT
         cell.text = name
         run = cell.text_frame.paragraphs[0].runs[0]
-        run.font.size = Pt(12)
+        run.font.size = Pt(size + 1)
         run.font.bold = True
         run.font.color.rgb = BG
     for index, row in enumerate(rows, start=1):
@@ -205,9 +228,10 @@ def table(slide: Slide, header: list[str], rows: list[list[str]], box: Box) -> N
             cell.fill.solid()
             cell.fill.fore_color.rgb = BG
             cell.text = value
-            for run in cell.text_frame.paragraphs[0].runs:
-                run.font.size = Pt(11)
-                run.font.color.rgb = INK
+            for para in cell.text_frame.paragraphs:
+                for run in para.runs:
+                    run.font.size = Pt(size)
+                    run.font.color.rgb = INK
 
 
 PROCEDURE_DIR = REPO_ROOT / "docs" / "new-user-procedure"

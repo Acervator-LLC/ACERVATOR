@@ -17,23 +17,27 @@ import json
 import math
 import re
 import sys
+import textwrap
 import time
 import urllib.parse
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from dataclasses import dataclass, fields
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
+from io import BytesIO
 from statistics import median
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 from urllib.error import HTTPError
 
 import numpy as np
 import pptx
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.dates import DateFormatter, date2num
 from matplotlib.figure import Figure
 from pptx.enum.text import PP_ALIGN
+from pptx.parts.image import Image as SlideImage
 from pptx.util import Inches
 from pypdf import PdfReader
 from reportlab.lib.colors import HexColor
@@ -58,6 +62,14 @@ from reportlab.platypus import (
 from src.core.io_utils import atomic_write_json
 from src.core.retry import exponential_delay, retry_sync
 from src.core.safe_url import SafeRequest, safe_urlopen
+from src.exchange.history_store import (
+    READS_SUFFIX,
+    RECORDS_SUFFIX,
+    covering,
+    finite,
+    merged_spans,
+    read_lines,
+)
 from src.trading import trade_grader
 from src.trading.ata_gate_scan import band_touch
 from src.trading.indicators.bollinger import BollingerBands
@@ -89,8 +101,8 @@ from tools.build_vwap_deck import MARGIN as SLIDE_MARGIN
 from tools.build_vwap_deck import (
     blank,
     emu,
+    framed_picture,
     heading,
-    picture,
     source_note,
     table,
     text_box,
@@ -2976,24 +2988,12 @@ BAND_FILL_ALPHA = 0.55
 STEP_DOT_MAX_FILLS = 30
 COMBINED_BASES = 8
 RANKED_BASES = 38
-ASSET_PAGE_SIZE = (8.5, 10.2)
-PRICE_PANEL = (0.1, 0.485, 0.85, 0.455)
-PAIRS_PANEL = (0.1, 0.29, 0.85, 0.135)
-UNITS_PANEL = (0.1, 0.1, 0.85, 0.095)
-PAIRS_LEGEND_AT = (0.525, 0.233)
-PAIRS_LEGEND_COLUMNS = 2
-VWAP_LEGEND_AT = (0.525, 0.0)
-VWAP_LEGEND_COLUMNS = 3
 SANS_X_HEIGHT_EM = 1120 / 2048
 DOT_PT = size("cap") * SANS_X_HEIGHT_EM
 ORDER_MARKER_PT = size("h2") / 2
 ORDER_EDGE_PT = 0.4
 DATA_LINE_PT = 1.4
 PRESERVED_PEN = 3
-COMBINED_PANEL = (0.08, 0.22, 0.74, 0.62)
-COMBINED_LEGEND_AT = (0.45, 0.07)
-COMBINED_NOTE_AT = (0.08, 0.02)
-LEGEND_COLUMNS = 4
 AXIS_LEGEND_AT = (0.5, -0.16)
 BUY_PEN = 0
 SELL_PEN = 5
@@ -3001,9 +3001,112 @@ DECK_TITLE = "Ekthelius's Prototyping Trading Evidence"
 DEFAULT_DECK = (
     REPO_ROOT / "docs" / "prototyping-evidence" / "Prototyping-Trading-Evidence.pptx"
 )
-DECK_ASSET_BOX = Box(SLIDE_MARGIN, Inches(1.76), BODY_W, Inches(4.9))
 RATIO_MIN_SIDE_FILLS = 4
 WORKED_BUYS = ((10.0, 1.0), (20.0, 3.0))
+STORE_MARKETS = "*/*" + RECORDS_SUFFIX
+MARKET_NOTE = re.compile(r" on (?P<market>\S+) at ")
+EXPORT_MARKET = "a market the store does not hold"
+EXPORT_SPAN = "a span the store does not hold"
+EMU_PER_INCH = Inches(1)
+EMU_PER_PIXEL = EMU_PER_INCH // FIGURE_DPI
+SLIDE_CHART_TOP = Inches(1.76)
+
+
+@dataclass(frozen=True)
+class ChartFrame:
+    """One chart picture's width and height in pixels at ``FIGURE_DPI``."""
+
+    width_px: int
+    height_px: int
+
+    def inches(self) -> tuple[float, float]:
+        """Return the frame's width and height in inches at ``FIGURE_DPI``."""
+        return self.width_px / FIGURE_DPI, self.height_px / FIGURE_DPI
+
+
+@dataclass(frozen=True)
+class LegendSpot:
+    """Where a legend's ``loc`` corner sits on its figure, and its ``columns``."""
+
+    x: float
+    y: float
+    loc: Literal["lower center", "upper left"]
+    columns: int
+
+
+@dataclass(frozen=True)
+class BaseLayout:
+    """Where ``_draw_vwap`` puts the three panels and the two legends on ``frame``."""
+
+    frame: ChartFrame
+    price: tuple[float, float, float, float]
+    pairs: tuple[float, float, float, float]
+    units: tuple[float, float, float, float]
+    legend: LegendSpot
+    pairs_legend: LegendSpot
+
+
+@dataclass(frozen=True)
+class CombinedLayout:
+    """Where ``_draw_combined`` puts its axis, its legend and its note on ``frame``."""
+
+    frame: ChartFrame
+    panel: tuple[float, float, float, float]
+    legend: LegendSpot
+    note: tuple[float, float]
+
+
+def page_text_room() -> float:
+    """Return the points the tallest heading and a two-line caption take beside a chart
+    on one page."""
+    styles = build_styles()
+    heading_pt = max(
+        styles[name].spaceBefore + styles[name].leading + styles[name].spaceAfter
+        for name in set(HEADING_STYLES.values())
+    )
+    return heading_pt + 2 * styles["caption"].leading
+
+
+PAGE_CHART = ChartFrame(
+    round(FRAME_WIDTH / inch * FIGURE_DPI),
+    math.floor((FRAME_HEIGHT - page_text_room()) / inch * FIGURE_DPI),
+)
+PAGE_COMBINED = ChartFrame(PAGE_CHART.width_px, 5 * FIGURE_DPI)
+SLIDE_CHART = ChartFrame(12 * FIGURE_DPI, 5 * FIGURE_DPI)
+PAGE_BASE = BaseLayout(
+    PAGE_CHART,
+    price=(0.15, 0.50, 0.80, 0.44),
+    pairs=(0.15, 0.29, 0.80, 0.13),
+    units=(0.15, 0.10, 0.80, 0.09),
+    legend=LegendSpot(0.5, 0.005, "lower center", 3),
+    pairs_legend=LegendSpot(0.55, 0.235, "lower center", 2),
+)
+SLIDE_BASE = BaseLayout(
+    SLIDE_CHART,
+    price=(0.09, 0.52, 0.60, 0.38),
+    pairs=(0.09, 0.27, 0.60, 0.13),
+    units=(0.09, 0.09, 0.60, 0.10),
+    legend=LegendSpot(0.72, 0.90, "upper left", 1),
+    pairs_legend=LegendSpot(0.72, 0.42, "upper left", 1),
+)
+PAGE_COMBINED_LAYOUT = CombinedLayout(
+    PAGE_COMBINED,
+    panel=(0.12, 0.32, 0.83, 0.53),
+    legend=LegendSpot(0.535, 0.07, "lower center", 4),
+    note=(0.12, 0.015),
+)
+SLIDE_COMBINED_LAYOUT = CombinedLayout(
+    SLIDE_CHART,
+    panel=(0.08, 0.15, 0.69, 0.71),
+    legend=LegendSpot(0.79, 0.86, "upper left", 1),
+    note=(0.08, 0.02),
+)
+DECK_FRAME = Box(
+    emu(SLIDE_MARGIN + (BODY_W - SLIDE_CHART.width_px * EMU_PER_PIXEL) // 2),
+    SLIDE_CHART_TOP,
+    emu(SLIDE_CHART.width_px * EMU_PER_PIXEL),
+    emu(SLIDE_CHART.height_px * EMU_PER_PIXEL),
+)
 
 
 @dataclass(frozen=True)
@@ -3035,36 +3138,80 @@ class BaseRow:
 
 
 @dataclass(frozen=True)
-class ExportReading:
-    """One export's row counts, its charted bases and the window its fills span.
+class RecordWindow:
+    """The UTC span the record covers, from ``opens`` up to and not including
+    ``ends``."""
 
-    It carries no file name, because a venue export is named for the account that
-    produced it."""
+    opens: datetime
+    ends: datetime
 
-    physical_rows: int
-    body_rows: int
+
+@dataclass(frozen=True)
+class StoreMarket:
+    """One History store market file's ``market`` name, ``base``, fills and whole
+    ``reads``."""
+
+    market: str
+    base: str
+    fills: tuple[Fill, ...]
+    reads: tuple[tuple[float, float], ...]
+
+
+@dataclass(frozen=True)
+class StoreReading:
+    """The market ``files`` ``read_store`` read, the dollar ``markets`` among them, and
+    the ``unread`` lines."""
+
+    files: int
+    markets: tuple[StoreMarket, ...]
+    unread: int
+
+
+@dataclass(frozen=True)
+class BackupStretch:
+    """The newest export's ``fills`` of one ``asset`` that the record takes for
+    ``cause``."""
+
+    asset: str
+    cause: str
     fills: int
-    bases: int
-    drops: Counter[str]
     opened: datetime
     closed: datetime
 
 
 @dataclass(frozen=True)
+class RecordReading:
+    """The record's sources, counts and ``window``, which ``record_reading`` reads
+    once."""
+
+    store_files: int
+    store_fills: int
+    unread_lines: int
+    earlier_fills: int
+    export_fills: int
+    export_drops: Counter[str]
+    fills: int
+    bases: int
+    opened: datetime
+    closed: datetime
+    window: RecordWindow
+
+
+@dataclass(frozen=True)
 class Evidence:
-    """The newest export's labels, fills and reading, its tablet rows and the
-    ``fill_slots`` rows its VWAP charts draw, read once for ``write_evidence_figures``
-    and ``write_evidence_deck``."""
+    """The record's labels, fills, reading, export stretches and candle rows, read once
+    for ``write_evidence_figures`` and ``write_evidence_deck``."""
 
     exports: int
     labels: dict[str, str]
     fills: list[Fill]
-    reading: ExportReading
+    reading: RecordReading
     candles: dict[str, list[list[float]]]
     filled_candles: dict[str, list[list[float]]]
     pairs: tuple[tuple[str, BasePairs], ...] = ()
     market_cycles: tuple[tuple[str, int], ...] = ()
     live_evidence_fills: tuple[Fill, ...] = ()
+    backup: tuple[BackupStretch, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -3103,11 +3250,11 @@ class BandBar:
 
 @dataclass(frozen=True)
 class DeckSource:
-    """The ``Evidence``, its fills grouped by label and one ``BaseRow`` per label, for
-    the slides."""
+    """The ``Evidence``, its ``pictures`` drawn on ``SLIDE_BASE``, its fills grouped by
+    label, and one ``BaseRow`` per label."""
 
     evidence: Evidence
-    figures_dir: Path
+    pictures: dict[str, bytes]
     groups: dict[str, list[Fill]]
     rows: dict[str, BaseRow]
 
@@ -3158,9 +3305,10 @@ def export_rows(src: Path) -> list[dict[str, str]]:
     raise ValueError(message)
 
 
-def load_fills(src: Path) -> tuple[list[Fill], Counter[str]]:
-    """Return the fills and drop causes, refusing a non-positive price or quantity."""
-    fills: list[Fill] = []
+def market_fills(src: Path) -> tuple[list[tuple[Fill, str]], Counter[str]]:
+    """Return each fill with the market its ``MARKET_NOTE`` names, and the drop causes,
+    refusing a non-positive price or quantity."""
+    held: list[tuple[Fill, str]] = []
     drops: Counter[str] = Counter()
     for number, row in enumerate(export_rows(src), 1):
         kind = row[EXPORT_HEADER_CELL]
@@ -3180,17 +3328,23 @@ def load_fills(src: Path) -> tuple[list[Fill], Counter[str]]:
         if not (0.0 < price < math.inf and 0.0 < qty < math.inf):
             message = f"body row {number} carries no positive price and quantity"
             raise ValueError(message)
-        fills.append(
-            Fill(
-                asset=asset,
-                when=parse_stamp(row["Timestamp"]),
-                side=side,
-                price=price,
-                qty=qty,
-                fee=parse_money(row.get(FEE_CELL, "")),
-            )
+        named = MARKET_NOTE.search(row.get("Notes", ""))
+        fill = Fill(
+            asset=asset,
+            when=parse_stamp(row["Timestamp"]),
+            side=side,
+            price=price,
+            qty=qty,
+            fee=parse_money(row.get(FEE_CELL, "")),
         )
-    return fills, drops
+        held.append((fill, named.group("market").upper() if named else ""))
+    return held, drops
+
+
+def load_fills(src: Path) -> tuple[list[Fill], Counter[str]]:
+    """Return the fills ``market_fills`` reads from ``src``, and the drop causes."""
+    held, drops = market_fills(src)
+    return [fill for fill, _ in held], drops
 
 
 def trajectory(
@@ -3249,18 +3403,24 @@ def label_export(indexed: Mapping[Path, list[Fill]]) -> Path:
 
 def labels_across(indexed: Mapping[Path, list[Fill]]) -> dict[str, str]:
     """Return each base's A-label, ``label_export`` ranking the bases it carries and
-    ``first_fill`` ordering the rest."""
+    ``extend_labels`` numbering the rest from the newest export."""
     pinned = base_labels(indexed[label_export(indexed)])
+    return extend_labels(pinned, indexed[newest_export(indexed)])
+
+
+def extend_labels(labels: Mapping[str, str], fills: Sequence[Fill]) -> dict[str, str]:
+    """Return ``labels`` with each base of ``fills`` they lack numbered next, ordered by
+    its first fill."""
     first_fill: dict[str, datetime] = {}
     counts: Counter[str] = Counter()
-    for fill in indexed[newest_export(indexed)]:
-        if fill.asset in pinned:
+    for fill in fills:
+        if fill.asset in labels:
             continue
         counts[fill.asset] += 1
         first_fill[fill.asset] = min(fill.when, first_fill.get(fill.asset, fill.when))
     arrived = sorted(first_fill, key=lambda a: (first_fill[a], -counts[a], a))
-    out = dict(pinned)
-    for n, asset in enumerate(arrived, len(pinned) + 1):
+    out = dict(labels)
+    for n, asset in enumerate(arrived, len(labels) + 1):
         out[asset] = f"A{n:02d}"
     return out
 
@@ -3428,6 +3588,48 @@ def _save(figure: Figure, target: Path) -> str:
     figure.savefig(target, facecolor=ink("bg"), bbox_inches="tight", dpi="figure")
     figure.clear()
     return "wrote"
+
+
+def _chart_figure(frame: ChartFrame) -> Figure:
+    """Return an Agg ``Figure`` of ``frame``'s size at ``FIGURE_DPI``, on the page
+    ground."""
+    apply_rcparams()
+    figure = Figure(figsize=frame.inches(), dpi=FIGURE_DPI, facecolor=ink("bg"))
+    FigureCanvasAgg(figure)
+    return figure
+
+
+def picture_pixels(png: bytes) -> tuple[int, int]:
+    """Return the width and height in pixels that ``SlideImage`` reads from picture
+    bytes ``png``."""
+    width_px, height_px = SlideImage.from_blob(png).size
+    return int(width_px), int(height_px)
+
+
+def chart_png(figure: Figure, frame: ChartFrame) -> bytes:
+    """Return ``figure`` as PNG bytes of ``frame``'s pixels, refusing any artist drawn
+    past the frame's edge."""
+    width_in, height_in = frame.inches()
+    drawn = figure.get_tightbbox()
+    buffer = BytesIO()
+    figure.savefig(buffer, format="png", facecolor=ink("bg"), dpi=FIGURE_DPI)
+    figure.clear()
+    png = buffer.getvalue()
+    pixels = picture_pixels(png)
+    inside = (
+        drawn.x0 >= 0.0
+        and drawn.y0 >= 0.0
+        and drawn.x1 <= width_in
+        and drawn.y1 <= height_in
+    )
+    if not inside or pixels != (frame.width_px, frame.height_px):
+        message = (
+            f"a chart of {pixels[0]} by {pixels[1]} pixels drawn from"
+            f" {drawn.x0:.3f} to {drawn.x1:.3f} by {drawn.y0:.3f} to {drawn.y1:.3f}"
+            f" inches leaves its {width_in:g} by {height_in:g} inch frame"
+        )
+        raise ValueError(message)
+    return png
 
 
 def asset_figure_name(kind: str, label: str) -> str:
@@ -3794,7 +3996,7 @@ def _draw_pairs(gains: Axes, pairs: Sequence[CyclePair], cycles: int) -> None:
     gains.set_title(
         f"{counts[SCRUM_FOLD]} {SCRUM_FOLD} and {counts[FOLD_SCRUM]} {FOLD_SCRUM}"
         f" pairs, {beside}\n{gained} gained after fees; median gain"
-        f" {median(shares):+.2f}% of the sale, each split into captured and preserved",
+        f" {median(shares):+.2f}% of the sale,\neach split into captured and preserved",
         loc="left",
         fontsize=size("cap"),
         color=ink("ink_strong"),
@@ -3802,7 +4004,9 @@ def _draw_pairs(gains: Axes, pairs: Sequence[CyclePair], cycles: int) -> None:
 
 
 def _draw_uncovered(axis: Axes, spans: Sequence[tuple[int, int]]) -> None:
-    """Hatch each of ``spans`` on axis and name its dates with ``uncovered_text``."""
+    """Hatch each of ``spans`` on axis and name its dates with ``uncovered_text``
+    from its outer edge."""
+    left, right = axis.get_xlim()
     for first, last in spans:
         opening = float(date2num(utc_ms(first)))
         closing = float(date2num(utc_ms(last + BAND_BAR_MS)))
@@ -3815,32 +4019,17 @@ def _draw_uncovered(axis: Axes, spans: Sequence[tuple[int, int]]) -> None:
             linewidth=0.0,
             zorder=0,
         )
+        leftward = opening + closing < left + right
         axis.text(
-            (opening + closing) / 2,
+            opening if leftward else closing,
             0.02,
             uncovered_text([(first, last)]),
             transform=axis.get_xaxis_transform(),
-            ha="center",
+            ha="left" if leftward else "right",
             va="bottom",
             fontsize=size("cap"),
             color=ink("ink_mute"),
         )
-
-
-def _page_figure(dpi: float = FIGURE_DPI) -> Figure:
-    """Return a ``Figure`` the ``GRID`` page size at ``dpi``, on the page ground."""
-    apply_rcparams()
-    return Figure(
-        figsize=(space("page_w_in"), space("page_h_in")),
-        dpi=dpi,
-        facecolor=ink("bg"),
-    )
-
-
-def _asset_page() -> Figure:
-    """Return a ``Figure`` ``ASSET_PAGE_SIZE`` at ``FIGURE_DPI``, on the page ground."""
-    apply_rcparams()
-    return Figure(figsize=ASSET_PAGE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg"))
 
 
 def sale_ratio_text(ratio: float | None) -> str:
@@ -3879,7 +4068,22 @@ def _label_price_axis(axis: Axes, prices: Sequence[float]) -> None:
     _label_plain_axis(axis.yaxis)
 
 
+def _place_legend(
+    figure: Figure, handles: Sequence[Any], names: Sequence[str], spot: LegendSpot
+) -> None:
+    """Add ``figure``'s legend of ``handles`` and ``names``, its ``spot.loc`` corner at
+    ``spot``."""
+    figure.legend(
+        handles,
+        names,
+        loc=spot.loc,
+        bbox_to_anchor=(spot.x, spot.y),
+        ncols=spot.columns,
+    )
+
+
 def _draw_vwap(
+    layout: BaseLayout,
     label: str,
     fills: Sequence[Fill],
     rows: Sequence[Sequence[float]],
@@ -3887,16 +4091,17 @@ def _draw_vwap(
     ratio: float | None = None,
     cycles: int = 0,
 ) -> Figure:
-    """Return ``label``'s one page: its whole window, its pairs beside its ``cycles`` and its net units."""
+    """Return ``label``'s chart on ``layout``: its whole window, its pairs beside its
+    ``cycles`` and its net units."""
     times, buy_v, sell_v, held = trajectory(fills)
     stamps = np.asarray([bar_time(when) for when in times])
     candles = window_candles(rows, fills)
     start_ms, _ = chart_window(fills)
     drawn = [candle for candle in candles if candle.timestamp >= start_ms]
-    figure = _asset_page()
-    price = figure.add_axes(PRICE_PANEL)
-    changes = figure.add_axes(PAIRS_PANEL, sharex=price)
-    units = figure.add_axes(UNITS_PANEL, sharex=price)
+    figure = _chart_figure(layout.frame)
+    price = figure.add_axes(layout.price)
+    changes = figure.add_axes(layout.pairs, sharex=price)
+    units = figure.add_axes(layout.units, sharex=price)
     note = _draw_band(price, candle_band(candles))
     _draw_candles(price, drawn)
     pens = _draw_orders(price, venue_orders(fills))
@@ -3918,21 +4123,10 @@ def _draw_vwap(
     _label_price_axis(price, [fill.price for fill in fills])
     price.set_ylabel(f"{label} price, USD")
     price.set_title(f"{label} — {len(fills)} fills, {note}")
-    figure.legend(
-        *price.get_legend_handles_labels(),
-        loc="lower center",
-        bbox_to_anchor=VWAP_LEGEND_AT,
-        ncols=VWAP_LEGEND_COLUMNS,
-    )
+    _place_legend(figure, *price.get_legend_handles_labels(), layout.legend)
     pair_handles, pair_names = changes.get_legend_handles_labels()
     if pair_handles:
-        figure.legend(
-            pair_handles,
-            pair_names,
-            loc="lower center",
-            bbox_to_anchor=PAIRS_LEGEND_AT,
-            ncols=PAIRS_LEGEND_COLUMNS,
-        )
+        _place_legend(figure, pair_handles, pair_names, layout.pairs_legend)
     price.tick_params(labelbottom=False)
     changes.tick_params(labelbottom=False)
     units.fill_between(
@@ -3972,12 +4166,15 @@ def busiest(groups: Mapping[str, Sequence[Fill]]) -> list[str]:
     return sorted(groups, key=lambda label: len(groups[label]), reverse=True)
 
 
-def _draw_combined(groups: Mapping[str, Sequence[Fill]]) -> Figure:
-    """Return a chart of the ``COMBINED_BASES`` busiest labels' indexed buy VWAPs."""
+def _draw_combined(
+    groups: Mapping[str, Sequence[Fill]], layout: CombinedLayout
+) -> Figure:
+    """Return a chart on ``layout`` of the ``COMBINED_BASES`` busiest labels' indexed
+    buy VWAPs."""
     ranked = busiest(groups)
     pens = accessible_series()
-    figure = _page_figure()
-    axis = figure.add_axes(COMBINED_PANEL)
+    figure = _chart_figure(layout.frame)
+    axis = figure.add_axes(layout.panel)
     for place, label in enumerate(ranked[:COMBINED_BASES]):
         times, buy_v, _, _ = trajectory(groups[label])
         first = next((value for value in buy_v if not math.isnan(value)), 0.0)
@@ -3994,17 +4191,12 @@ def _draw_combined(groups: Mapping[str, Sequence[Fill]]) -> Figure:
     axis.axhline(1.0, color=ink("rule"), lw=0.8)
     _label_plain_axis(axis.yaxis)
     axis.set_ylabel("running buy VWAP / first buy VWAP")
-    axis.set_title("Running buy VWAP, each asset indexed to its own first buy VWAP")
-    figure.legend(
-        *axis.get_legend_handles_labels(),
-        loc="lower center",
-        bbox_to_anchor=COMBINED_LEGEND_AT,
-        ncols=LEGEND_COLUMNS,
-    )
+    axis.set_title("Running buy VWAP, each asset indexed\nto its own first buy VWAP")
+    _place_legend(figure, *axis.get_legend_handles_labels(), layout.legend)
     axis.xaxis.set_major_formatter(DateFormatter("%d %b"))
     quotes = " and ".join(sorted(QUOTE_ASSETS))
     figure.text(
-        *COMBINED_NOTE_AT,
+        *layout.note,
         f"{len(groups)} charted bases. {quotes} are excluded as quote currencies.",
         fontsize=size("cap"),
         color=ink("ink_mute"),
@@ -4015,41 +4207,64 @@ def _draw_combined(groups: Mapping[str, Sequence[Fill]]) -> Figure:
 RETIRED_FIGURES = ("cycle", "trace")
 
 
-def _write_asset_vwap(
-    figures_dir: Path,
-    labels: Mapping[str, str],
-    fills: Sequence[Fill],
-    candles: Mapping[str, list[list[float]]],
-    pairs: Mapping[str, Sequence[CyclePair]] | None = None,
-    cycles: Mapping[str, int] | None = None,
-) -> list[tuple[str, str]]:
-    """Write ``vwap_combined.png`` and one page per label; drop ``RETIRED_FIGURES``."""
-    groups = label_groups(labels, fills)
-    rows = label_candles(labels, candles)
-    ratios = {row.label: sell_over_buy(row) for row in base_rows(fills, labels)}
-    held_pairs = pairs or {}
-    held_cycles = cycles or {}
-    combined = "vwap_combined.png"
-    out = [(combined, _save(_draw_combined(groups), figures_dir / combined))]
-    for label in sorted(labels.values()):
-        for kind in RETIRED_FIGURES:
-            (figures_dir / asset_figure_name(kind, label)).unlink(missing_ok=True)
+def chart_pictures(
+    evidence: Evidence, base: BaseLayout, combined: CombinedLayout
+) -> list[tuple[str, bytes, str]]:
+    """Return ``vwap_combined.png`` and each label's chart as PNG bytes on ``base`` or
+    ``combined``, each with its note."""
+    groups = label_groups(evidence.labels, evidence.fills)
+    rows = label_candles(evidence.labels, evidence.filled_candles)
+    ratios = {
+        row.label: sell_over_buy(row)
+        for row in base_rows(evidence.fills, evidence.labels)
+    }
+    pairs = {label: one.pairs for label, one in evidence.pairs}
+    cycles = dict(evidence.market_cycles)
+    combined_png = chart_png(_draw_combined(groups, combined), combined.frame)
+    out = [("vwap_combined.png", combined_png, "")]
+    for label in sorted(evidence.labels.values()):
         name = asset_figure_name("vwap", label)
         held = groups.get(label)
         if not held:
-            out.append((name, f"absent - no fill for {label} in the newest export"))
+            out.append((name, b"", f"absent - no fill for {label} in the record"))
             continue
-        page = _draw_vwap(
+        chart = _draw_vwap(
+            base,
             label,
             held,
             rows[label],
-            held_pairs.get(label, ()),
+            pairs.get(label, ()),
             ratios.get(label),
-            held_cycles.get(label, 0),
+            cycles.get(label, 0),
         )
-        outcome = _save(page, figures_dir / name)
         gaps = uncovered_text(uncovered_spans(rows[label], held))
-        out.append((name, f"{outcome} - {gaps}" if gaps else outcome))
+        out.append((name, chart_png(chart, base.frame), gaps))
+    return out
+
+
+def slide_pictures(evidence: Evidence | None) -> dict[str, bytes]:
+    """Return each ``chart_pictures`` PNG drawn on ``SLIDE_BASE`` and
+    ``SLIDE_COMBINED_LAYOUT``, by file name."""
+    if evidence is None:
+        return {}
+    drawn = chart_pictures(evidence, SLIDE_BASE, SLIDE_COMBINED_LAYOUT)
+    return {name: png for name, png, _ in drawn if png}
+
+
+def _write_asset_vwap(figures_dir: Path, evidence: Evidence) -> list[tuple[str, str]]:
+    """Write each ``chart_pictures`` PNG drawn on ``PAGE_BASE`` into ``figures_dir``,
+    and drop ``RETIRED_FIGURES``."""
+    for label in sorted(evidence.labels.values()):
+        for kind in RETIRED_FIGURES:
+            (figures_dir / asset_figure_name(kind, label)).unlink(missing_ok=True)
+    out: list[tuple[str, str]] = []
+    for name, png, note in chart_pictures(evidence, PAGE_BASE, PAGE_COMBINED_LAYOUT):
+        if not png:
+            out.append((name, note))
+            continue
+        figures_dir.mkdir(parents=True, exist_ok=True)
+        (figures_dir / name).write_bytes(png)
+        out.append((name, f"wrote - {note}" if note else "wrote"))
     return out
 
 
@@ -4272,14 +4487,175 @@ def labelled_exports(
     return indexed, labels_across(indexed) if indexed else {}
 
 
+def store_market_name(raw: bytes) -> tuple[str, str]:
+    """Return the exchange and symbol the first readable line of a market file names,
+    else two empty strings."""
+    for line in raw.split(b"\n"):
+        try:
+            held = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(held, dict) and held.get("exchange") and held.get("symbol"):
+            return str(held["exchange"]), str(held["symbol"])
+    return "", ""
+
+
+def whole_reads(records: Path) -> tuple[tuple[float, float], ...]:
+    """Return the merged spans the ``READS_SUFFIX`` file beside ``records`` holds, or
+    none where it is absent or unreadable."""
+    path = records.with_name(records.name.removesuffix(RECORDS_SUFFIX) + READS_SUFFIX)
+    try:
+        held = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ()
+    spans = held.get("reads") if isinstance(held, dict) else None
+    if not isinstance(spans, list):
+        return ()
+    pairs = [
+        (finite(one[0]), finite(one[1]))
+        for one in spans
+        if isinstance(one, list) and len(one) == 2
+    ]
+    return tuple(merged_spans(pair for pair in pairs if None not in pair))
+
+
+def store_fill(row: Mapping[str, Any], base: str) -> Fill:
+    """Return a ``read_lines`` fill row as a ``Fill`` of ``base``, its stamp cut to the
+    whole second."""
+    dollars = str(row["fee_currency"]).upper() in QUOTE_ASSETS
+    return Fill(
+        asset=base,
+        when=datetime.fromtimestamp(math.floor(row["timestamp"]), tz=timezone.utc),
+        side=str(row["side"]).lower(),
+        price=float(row["price"]),
+        qty=float(row["amount"]),
+        fee=float(row["fee"]) if dollars else 0.0,
+    )
+
+
+def read_store(history_dir: Path) -> StoreReading:
+    """Return each dollar market file under ``history_dir`` as ``read_lines`` reads it,
+    and write nothing there."""
+    paths = sorted(history_dir.glob(STORE_MARKETS))
+    markets: list[StoreMarket] = []
+    unread = 0
+    for path in paths:
+        raw = path.read_bytes()
+        exchange, symbol = store_market_name(raw)
+        record, _, damaged = read_lines(raw, exchange, symbol)
+        unread += len(damaged)
+        base, _, quote = symbol.upper().partition("/")
+        if not base or quote not in QUOTE_ASSETS or base in QUOTE_ASSETS:
+            continue
+        fills = tuple(store_fill(row, base) for row in record.fills.values())
+        markets.append(StoreMarket(f"{base}-{quote}", base, fills, whole_reads(path)))
+    return StoreReading(len(paths), tuple(markets), unread)
+
+
+def record_window(now: datetime) -> RecordWindow:
+    """Return the year-to-date ``RecordWindow`` that ends where the UTC day of ``now``
+    starts."""
+    day = now.astimezone(timezone.utc)
+    ends = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+    opens = datetime((ends - timedelta(days=1)).year, 1, 1, tzinfo=timezone.utc)
+    return RecordWindow(opens, ends)
+
+
+def record_fills(
+    store: StoreReading,
+    exported: Sequence[tuple[Fill, str]],
+    window: RecordWindow,
+) -> tuple[list[Fill], list[BackupStretch]]:
+    """Return the ``window`` fills, each taken once from ``store`` or ``exported``, and
+    the export stretches taken."""
+    held = {market.market: market for market in store.markets}
+    export_end = max((fill.when for fill, _ in exported), default=None)
+    fills: list[Fill] = []
+    for market in store.markets:
+        for fill in market.fills:
+            whole = covering(market.reads, fill.when.timestamp()) is not None
+            after_export = export_end is None or fill.when > export_end
+            if window.opens <= fill.when < window.ends and (whole or after_export):
+                fills.append(fill)
+    taken: dict[tuple[str, str], list[Fill]] = {}
+    for fill, market_name in exported:
+        if not window.opens <= fill.when < window.ends:
+            continue
+        owner = held.get(market_name)
+        if owner is None:
+            cause = EXPORT_MARKET
+        elif covering(owner.reads, fill.when.timestamp()) is None:
+            cause = EXPORT_SPAN
+        else:
+            continue
+        fills.append(fill)
+        taken.setdefault((fill.asset, cause), []).append(fill)
+    stretches = [
+        BackupStretch(
+            asset,
+            cause,
+            len(group),
+            min(one.when for one in group),
+            max(one.when for one in group),
+        )
+        for (asset, cause), group in sorted(taken.items())
+    ]
+    fills.sort(key=lambda one: (one.when, one.asset, one.side, one.price, one.qty))
+    return fills, stretches
+
+
+def record_reading(
+    store: StoreReading,
+    fills: Sequence[Fill],
+    stretches: Sequence[BackupStretch],
+    drops: Counter[str],
+    window: RecordWindow,
+) -> RecordReading:
+    """Return the ``RecordReading`` of the record ``fills`` and ``stretches`` drew from
+    ``store`` and the newest export."""
+    export_fills = sum(one.fills for one in stretches)
+    earlier = sum(
+        1
+        for market in store.markets
+        for fill in market.fills
+        if fill.when < window.opens
+    )
+    return RecordReading(
+        store_files=store.files,
+        store_fills=len(fills) - export_fills,
+        unread_lines=store.unread,
+        earlier_fills=earlier,
+        export_fills=export_fills,
+        export_drops=drops,
+        fills=len(fills),
+        bases=len({fill.asset for fill in fills}),
+        opened=min(fill.when for fill in fills),
+        closed=max(fill.when for fill in fills),
+        window=window,
+    )
+
+
 def read_evidence(
-    evidence_dir: Path, motd_pct: float = DEFAULT_MOTD_PCT
+    evidence_dir: Path,
+    motd_pct: float = DEFAULT_MOTD_PCT,
+    history_dir: Path | None = None,
+    now: datetime | None = None,
 ) -> Evidence | None:
-    """Return ``evidence_dir``'s newest ``Evidence``, its pairs at ``motd_pct``, or None."""
+    """Return the record's ``Evidence`` from ``history_dir`` and the newest export, its
+    pairs at ``motd_pct``, or None."""
     indexed, labels = labelled_exports(evidence_dir)
-    if not indexed:
+    store = (
+        read_store(history_dir) if history_dir is not None else StoreReading(0, (), 0)
+    )
+    exported: list[tuple[Fill, str]] = []
+    drops: Counter[str] = Counter()
+    if indexed:
+        exported, drops = market_fills(newest_export(indexed))
+    window = record_window(now or datetime.now(timezone.utc))
+    fills, stretches = record_fills(store, exported, window)
+    if not fills:
         return None
-    newest = newest_export(indexed)
+    labels = extend_labels(labels, fills)
     dated = {
         path: export_fills
         for path, export_fills in indexed.items()
@@ -4293,14 +4669,14 @@ def read_evidence(
         for asset, rows in candles.items()
     }
     by_asset: dict[str, list[Fill]] = {}
-    for fill in indexed[newest]:
+    for fill in fills:
         by_asset.setdefault(fill.asset, []).append(fill)
     ranked = sorted(by_asset.items(), key=lambda one: labels[one[0]])
     return Evidence(
         exports=len(indexed),
         labels=labels,
-        fills=indexed[newest],
-        reading=export_reading(newest),
+        fills=fills,
+        reading=record_reading(store, fills, stretches, drops, window),
         candles=candles,
         filled_candles=filled,
         pairs=tuple(
@@ -4312,6 +4688,7 @@ def read_evidence(
             for asset, held in ranked
         ),
         live_evidence_fills=tuple(indexed[newest_export(dated)]) if dated else (),
+        backup=tuple(stretches),
     )
 
 
@@ -4330,19 +4707,13 @@ def write_evidence_figures(
     ]
     if evidence is None:
         missing = evidence_dir / TRANSACTIONS_FOLDER
-        return [(name, f"absent - no venue export under {missing}") for name in names]
-    labels, fills, candles = evidence.labels, evidence.fills, evidence.candles
-    pairs = {label: base.pairs for label, base in evidence.pairs}
-    out = _write_asset_vwap(
-        figures_dir,
-        labels,
-        fills,
-        evidence.filled_candles,
-        pairs,
-        dict(evidence.market_cycles),
-    )
+        return [
+            (name, f"absent - no fill in the History store or under {missing}")
+            for name in names
+        ]
+    out = _write_asset_vwap(figures_dir, evidence)
     out += _write_live_evidence(
-        figures_dir, labels, candles, evidence.live_evidence_fills
+        figures_dir, evidence.labels, evidence.candles, evidence.live_evidence_fills
     )
     return out
 
@@ -4413,40 +4784,59 @@ def base_rows(fills: Sequence[Fill], labels: Mapping[str, str]) -> list[BaseRow]
     return out
 
 
-def export_reading(src: Path) -> ExportReading:
-    """Return ``src``'s ``ExportReading`` over its physical, body and fill rows.
-
-    ``load_fills`` supplies the drop causes, so every body row carrying no fill is
-    counted under the cause that dropped it."""
-    physical = src.read_text(encoding="utf-8-sig").splitlines()
-    fills, drops = load_fills(src)
-    return ExportReading(
-        physical_rows=len(physical),
-        body_rows=len(export_rows(src)),
-        fills=len(fills),
-        bases=len({fill.asset for fill in fills}),
-        drops=drops,
-        opened=min(fill.when for fill in fills),
-        closed=max(fill.when for fill in fills),
-    )
-
-
-def _reading_lines(reading: ExportReading) -> list[str]:
-    """Return the ``ExportReading`` rows as the manual's side-by-side table writes
-    them."""
+def _reading_lines(reading: RecordReading) -> list[str]:
+    """Return the ``RecordReading`` rows as the measurement table and the record slide
+    write them."""
     causes = "; ".join(
-        f"{cause} {count}" for cause, count in sorted(reading.drops.items())
+        f"{cause} {count}" for cause, count in sorted(reading.export_drops.items())
     )
     return [
-        f"Physical rows | {reading.physical_rows:,}",
-        f"Body rows | {reading.body_rows:,}",
+        f"History store market files | {reading.store_files}",
+        f"Fills from the History store | {reading.store_fills:,}",
+        f"Fills from the newest export | {reading.export_fills:,}",
         f"Fills on a charted base | {reading.fills:,}",
         f"Charted bases | {reading.bases}",
         f"First fill | {day_label(reading.opened)}",
         f"Last fill | {day_label(reading.closed)}",
-        f"Rows carrying no fill | {sum(reading.drops.values())}",
-        f"Drops by cause | {causes}",
+        f"The record ends before | {day_label(reading.window.ends)}",
+        f"Store fills before {reading.window.opens.year} | {reading.earlier_fills:,}",
+        f"Store lines no reading reads | {reading.unread_lines}",
+        f"Export rows carrying no fill | {sum(reading.export_drops.values())}",
+        f"Drops by cause | {causes or 'none'}",
     ]
+
+
+def backup_lines(evidence: Evidence) -> list[str]:
+    """Return one line per ``BackupStretch`` of ``evidence``: its label, fills, dates
+    and cause."""
+    return [
+        f"{evidence.labels[one.asset]}: {one.fills} fills,"
+        f" {day_label(one.opened)} to {day_label(one.closed)}, {one.cause}"
+        for one in evidence.backup
+    ]
+
+
+def record_lines(evidence: Evidence | None, history_dir: Path | None) -> list[str]:
+    """Return the line naming what ``read_evidence`` read from the History store, then
+    each ``backup_lines`` entry."""
+    if history_dir is None:
+        head = (
+            "history store: no folder named, so the newest export is the whole record"
+        )
+    elif evidence is None:
+        head = "history store: no fill in the record's window"
+    else:
+        reading = evidence.reading
+        head = (
+            f"history store: {reading.store_files} market files,"
+            f" {reading.store_fills:,} fills in the record,"
+            f" {reading.earlier_fills:,} before {reading.window.opens.year},"
+            f" {reading.unread_lines} lines unread; the record ends before"
+            f" {day_label(reading.window.ends)}"
+        )
+    if evidence is None:
+        return [head]
+    return [head, *(f"export fills {line}" for line in backup_lines(evidence))]
 
 
 def cause_text(unpaired: Sequence[tuple[str, int]]) -> str:
@@ -4492,22 +4882,16 @@ def bound_lines(evidence: Evidence) -> list[str]:
     return out
 
 
-def measurement_lines(
-    evidence_dir: Path, motd_pct: float = DEFAULT_MOTD_PCT
-) -> list[str]:
-    """Return the reading and the two tables the manual's VWAP part publishes.
-
-    ``labels_across`` names every base, so no line carries a ticker, an account or an
-    export file name."""
-    paths = export_files(evidence_dir)
-    if not paths:
+def measurement_lines(evidence: Evidence | None, evidence_dir: Path) -> list[str]:
+    """Return the record's reading and the tables the manual's VWAP part publishes, each
+    base named by its label."""
+    if evidence is None:
         missing = evidence_dir / TRANSACTIONS_FOLDER
-        return [f"absent - no venue export under {missing}"]
-    indexed = {path: load_fills(path)[0] for path in paths}
-    labels = labels_across(indexed)
-    rows = base_rows(indexed[newest_export(indexed)], labels)
-    out = [f"exports read: {len(paths)}", ""]
-    out += _reading_lines(export_reading(newest_export(indexed)))
+        return [f"absent - no fill in the History store or under {missing}"]
+    rows = base_rows(evidence.fills, evidence.labels)
+    out = [f"exports read: {evidence.exports}", ""]
+    out += _reading_lines(evidence.reading)
+    out += [f"export fills {line}" for line in backup_lines(evidence)]
     out += [
         "",
         "| Asset | Fills | Buy | Sell | First buy VWAP | Final buy VWAP "
@@ -4532,10 +4916,7 @@ def measurement_lines(
             f"| {row.label} | {row.buys} | {row.sells} | {row.final_buy_vwap:g} "
             f"| {row.sell_vwap:g} | {ratio:.3f} |"
         )
-    evidence = read_evidence(evidence_dir, motd_pct)
-    if evidence is not None:
-        out += bound_lines(evidence)
-    return out
+    return out + bound_lines(evidence)
 
 
 def band_tally(fills: Sequence[Fill], rows: Sequence[Sequence[float]]) -> BandTally:
@@ -4581,7 +4962,7 @@ def buy_index(row: BaseRow) -> float:
     return row.final_buy_vwap / row.first_buy_vwap if row.first_buy_vwap else 0.0
 
 
-def _deck_window(reading: ExportReading) -> str:
+def _deck_window(reading: RecordReading) -> str:
     """Return the fill count, base count and window of ``reading`` as one line."""
     return (
         f"{reading.fills:,} fills on {reading.bases} bases,"
@@ -4589,21 +4970,15 @@ def _deck_window(reading: ExportReading) -> str:
     )
 
 
-def _deck_picture(
-    slide: Slide,
-    source: DeckSource,
-    name: str,
-    box: Box,
-    ledger: Ledger,
-) -> None:
-    """Place figure ``name`` from ``source.figures_dir``, or record it absent in
-    ``ledger``."""
-    path = source.figures_dir / name
-    if path.is_file():
-        picture(slide, path, box, ledger)
+def _deck_picture(slide: Slide, source: DeckSource, name: str, ledger: Ledger) -> None:
+    """Place ``source.pictures[name]`` exactly over ``DECK_FRAME``, or record ``name``
+    absent in ``ledger``."""
+    png = source.pictures.get(name)
+    if png:
+        framed_picture(slide, png, DECK_FRAME, name, ledger)
         return
     ledger.stated_absent.append(name)
-    text_box(slide, box, f"{name} is absent.", size=12, color=MUTE)
+    text_box(slide, DECK_FRAME, f"{name} is absent.", size=12, color=MUTE)
 
 
 def _deck_title(prs: Presentation, source: DeckSource) -> str:
@@ -4636,21 +5011,22 @@ def _deck_title(prs: Presentation, source: DeckSource) -> str:
 
 
 def _deck_record(prs: Presentation, source: DeckSource) -> None:
-    """Add the slide carrying the ``export_reading`` row counts of the newest export."""
+    """Add the slide carrying the ``RecordReading`` rows of the record."""
     slide = blank(prs)
     heading(
         slide,
         "What the record holds",
-        "The fill record is the operator's own venue export. No row of it is"
-        " reproduced here. Every figure is an aggregate over that record.",
+        "The fill record is the History tab's stored trade record, with the"
+        " operator's venue export as its backup. No row of either is reproduced"
+        " here. Every figure is an aggregate over that record.",
     )
     table(
         slide,
-        ["Reading", "The newest export"],
+        ["Reading", "The record"],
         [line.split(" | ", 1) for line in _reading_lines(source.evidence.reading)],
         Box(SLIDE_MARGIN, Inches(2.0), BODY_W, Inches(4.2)),
     )
-    source_note(slide, "tools/build_product_manual.py, in export_reading")
+    source_note(slide, "tools/build_product_manual.py, in record_reading")
 
 
 def _deck_method(prs: Presentation) -> None:
@@ -4681,7 +5057,8 @@ def _deck_method(prs: Presentation) -> None:
 
 
 def _deck_combined(prs: Presentation, source: DeckSource, ledger: Ledger) -> None:
-    """Add the slide carrying ``vwap_combined.png``."""
+    """Add the slide carrying ``vwap_combined.png`` as ``SLIDE_COMBINED_LAYOUT`` draws
+    it."""
     slide = blank(prs)
     heading(
         slide,
@@ -4690,9 +5067,8 @@ def _deck_combined(prs: Presentation, source: DeckSource, ledger: Ledger) -> Non
         " value, so a base priced in cents and one priced in thousands share one"
         " axis.",
     )
-    box = Box(SLIDE_MARGIN, Inches(1.8), BODY_W, Inches(5.1))
-    _deck_picture(slide, source, "vwap_combined.png", box, ledger)
-    source_note(slide, "figures/vwap_combined.png")
+    _deck_picture(slide, source, "vwap_combined.png", ledger)
+    source_note(slide, "tools/build_product_manual.py, in _draw_combined")
 
 
 def _deck_line_ends(prs: Presentation, source: DeckSource) -> None:
@@ -4796,18 +5172,11 @@ def _deck_ratio(prs: Presentation, source: DeckSource) -> None:
     source_note(slide, "tools/build_product_manual.py, in sell_over_buy")
 
 
-def _deck_asset_figure(
-    slide: Slide, source: DeckSource, name: str, ledger: Ledger
-) -> None:
-    """Place figure ``name`` in ``DECK_ASSET_BOX`` and cite it in the source note."""
-    _deck_picture(slide, source, name, DECK_ASSET_BOX, ledger)
-    source_note(slide, f"figures/{name}")
-
-
 def _deck_base(
     prs: Presentation, source: DeckSource, label: str, ledger: Ledger
 ) -> None:
-    """Add one slide carrying ``label``'s one-page chart and its two lines' ends."""
+    """Add one slide carrying ``label``'s chart as ``SLIDE_BASE`` draws it, and its two
+    lines' ends."""
     row = source.rows[label]
     ratio_text = sale_ratio_text(sell_over_buy(row))
     slide = blank(prs)
@@ -4818,7 +5187,8 @@ def _deck_base(
         f" {buy_index(row):.3f}; sell over buy {ratio_text};"
         f" {day_label(row.opened)} to {day_label(row.closed)}.",
     )
-    _deck_asset_figure(slide, source, asset_figure_name("vwap", label), ledger)
+    _deck_picture(slide, source, asset_figure_name("vwap", label), ledger)
+    source_note(slide, "tools/build_product_manual.py, in _draw_vwap")
 
 
 def _share(tally: BandTally) -> str:
@@ -5058,11 +5428,6 @@ def _deck_limits(prs: Presentation, source: DeckSource) -> None:
 
 def _deck_provenance(prs: Presentation, source: DeckSource, ledger: Ledger) -> None:
     """Add the slide naming where every figure came from and the rebuilding command."""
-    figures = (
-        "docs/manual/figures/"
-        if source.figures_dir.resolve() == DEFAULT_FIGURES_DIR.resolve()
-        else "the folder --figures-dir names"
-    )
     slide = blank(prs)
     heading(slide, "Where every figure came from")
     table(
@@ -5070,14 +5435,19 @@ def _deck_provenance(prs: Presentation, source: DeckSource, ledger: Ledger) -> N
         ["Reading", "Value"],
         [
             ["The builder", "tools/build_product_manual.py"],
-            ["The figures", figures],
-            ["Figures on these slides", str(ledger.embedded())],
+            ["The slide pictures", "drawn by this run at the slide frame's size"],
+            ["Pictures on these slides", str(ledger.embedded())],
             ["Absences stated rather than drawn", ledger.absences()],
-            ["The export these slides read", _deck_window(source.evidence.reading)],
+            ["The record these slides read", _deck_window(source.evidence.reading)],
             ["Exports in the input folder", str(source.evidence.exports)],
             [
+                "The TA report slides",
+                f"drawn by this run from docs/manual/{TA_REPORT_FILE}",
+            ],
+            [
                 "The one command",
-                "python -m tools.build_product_manual --evidence-dir <folder>",
+                "python -m tools.build_product_manual --evidence-dir <folder>"
+                " --history-dir <folder>",
             ],
         ],
         Box(SLIDE_MARGIN, Inches(1.6), BODY_W, Inches(3.7)),
@@ -5086,28 +5456,343 @@ def _deck_provenance(prs: Presentation, source: DeckSource, ledger: Ledger) -> N
         slide,
         Box(SLIDE_MARGIN, Inches(5.7), BODY_W, Inches(1.3)),
         "The deck is a build output. The command above draws the figures, these"
-        " slides and the manual from one export, so nobody edits a slide by hand.",
+        " slides and the manual from one record, so nobody edits a slide by hand.",
         size=13,
         color=MUTE,
     )
     source_note(slide, "tools/build_product_manual.py, in write_evidence_deck")
 
 
+TA_REPORT_FILE = "20-ta-report.md"
+TA_LEADS_HEADER = (
+    "Lead",
+    "Verdict, in its simulated voice",
+    "Where it still pushes back",
+)
+TA_THEMES_HEADER = ("Theme", "Across the ten")
+TA_PUSHES_BACK = "Pushes back."
+TA_READING = Box(SLIDE_MARGIN, Inches(1.06), BODY_W, Inches(0.62))
+TA_PROSE = Box(SLIDE_MARGIN, Inches(1.3), BODY_W, Inches(5.5))
+TA_TABLE = Box(SLIDE_MARGIN, Inches(1.8), BODY_W, Inches(5.0))
+TA_READING_SIZE = 13
+TA_TEXT_SIZES = (15, 14, 13, 12, 11, 10)
+TA_TABLE_SIZES = (11, 10, 9)
+TA_COLUMN_FLOOR = 0.12
+GLYPH_EM = 0.55
+LINE_EM = 1.25
+EMU_PER_POINT = 12700
+TEXT_INSET_PT = 7.2
+SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])")
+LEAD_LABEL = re.compile(r"^\*\*(?P<label>[^*]+)\*\*\s*(?P<text>.*)$", re.S)
+
+
+@dataclass(frozen=True)
+class TaSection:
+    """One ``##`` section of the TA report page: its ``heading`` and ``blocks``."""
+
+    heading: str
+    blocks: tuple[Block, ...]
+
+
+def ta_sections(text: str) -> tuple[str, tuple[str, ...], tuple[TaSection, ...]]:
+    """Return the TA report page's title, opening paragraphs and ``TaSection`` list,
+    in page order."""
+    title = ""
+    opening: list[str] = []
+    sections: list[TaSection] = []
+    for block in parse_markdown(text):
+        if block.kind == "heading" and block.level == 1:
+            title = plain(block.text)
+        elif block.kind == "heading" and block.level == 2:
+            sections.append(TaSection(plain(block.text), ()))
+        elif sections:
+            sections[-1] = TaSection(
+                sections[-1].heading, (*sections[-1].blocks, block)
+            )
+        elif block.kind == "para":
+            opening.append(plain(block.text))
+    return title, tuple(opening), tuple(sections)
+
+
+def prose_lines(blocks: Sequence[Block]) -> list[str]:
+    """Return each paragraph and bullet of ``blocks`` as plain text, without code
+    citations."""
+    return [
+        plain(block.text)
+        for block in blocks
+        if block.kind in ("para", "bullet")
+        and not block.text.startswith(("Code:", "`"))
+    ]
+
+
+def text_lines(text: str, size_pt: float, width: int) -> int:
+    """Return the lines ``text`` takes at ``size_pt`` in a box ``width`` EMU wide,
+    wrapped at words."""
+    room_pt = width / EMU_PER_POINT - 2 * TEXT_INSET_PT
+    per_line = max(1, int(room_pt / (size_pt * GLYPH_EM)))
+    return sum(max(1, len(textwrap.wrap(line, per_line))) for line in text.split("\n"))
+
+
+def text_fits(text: str, size_pt: float, box: Box) -> bool:
+    """True where ``text`` at ``size_pt`` takes no more than ``box``'s height."""
+    needed_pt = text_lines(text, size_pt, box.width) * size_pt * LINE_EM
+    share = (needed_pt + TEXT_INSET_PT) * EMU_PER_POINT / box.height
+    return share <= 1.0
+
+
+def slide_column_widths(rows: Sequence[Sequence[str]], width: int) -> list[int]:
+    """Return each column's EMU width across ``width``, by the root of its characters,
+    floored at ``TA_COLUMN_FLOOR``."""
+    weights = [
+        math.sqrt(1 + sum(len(row[column]) for row in rows))
+        for column in range(len(rows[0]))
+    ]
+    shares = [max(TA_COLUMN_FLOOR, weight / sum(weights)) for weight in weights]
+    widths = [int(width * share / sum(shares)) for share in shares[:-1]]
+    return [*widths, width - sum(widths)]
+
+
+def table_heights(
+    rows: Sequence[Sequence[str]], size_pt: float, widths: Sequence[int]
+) -> list[int]:
+    """Return each row's EMU height at ``size_pt`` in columns ``widths``, the header one
+    size larger."""
+    heights: list[int] = []
+    for at, row in enumerate(rows):
+        row_pt = size_pt + (at == 0)
+        lines = max(
+            text_lines(cell, row_pt, width)
+            for cell, width in zip(row, widths, strict=True)
+        )
+        row_emu = (lines * row_pt * LINE_EM + TEXT_INSET_PT) * EMU_PER_POINT
+        heights.append(math.ceil(row_emu))
+    return heights
+
+
+def table_fits(
+    rows: Sequence[Sequence[str]], size_pt: float, widths: Sequence[int], box: Box
+) -> bool:
+    """True where ``rows`` at ``size_pt`` in columns ``widths`` take no more than
+    ``box``'s height."""
+    share = sum(table_heights(rows, size_pt, widths)) / box.height
+    return share <= 1.0
+
+
+def fitted_text_size(text: str, box: Box, what: str) -> int:
+    """Return the largest of ``TA_TEXT_SIZES`` at which ``text`` fits ``box``,
+    refusing ``what`` where none does."""
+    for size_pt in TA_TEXT_SIZES:
+        if text_fits(text, size_pt, box):
+            return size_pt
+    message = f"{what} fits its slide at none of the sizes {list(TA_TEXT_SIZES)}"
+    raise ValueError(message)
+
+
+def fitted_table_size(
+    rows: Sequence[Sequence[str]], widths: Sequence[int], box: Box, what: str
+) -> int:
+    """Return the largest of ``TA_TABLE_SIZES`` at which ``rows`` in ``widths`` fit
+    ``box``, refusing ``what`` where none does."""
+    for size_pt in TA_TABLE_SIZES:
+        if table_fits(rows, size_pt, widths, box):
+            return size_pt
+    message = f"{what} fits its slide at none of the sizes {list(TA_TABLE_SIZES)}"
+    raise ValueError(message)
+
+
+def lead_sentences(text: str) -> str:
+    """Return the opening sentences of ``text`` that fit ``TA_READING`` at
+    ``TA_READING_SIZE``."""
+    kept = ""
+    for sentence in SENTENCE_BREAK.split(text):
+        trial = f"{kept} {sentence}".strip()
+        if not text_fits(trial, TA_READING_SIZE, TA_READING):
+            break
+        kept = trial
+    return kept
+
+
+def _ta_note(slide: Slide) -> None:
+    """Place the source note naming ``TA_REPORT_FILE`` on ``slide``."""
+    source_note(slide, f"docs/manual/{TA_REPORT_FILE}")
+
+
+def _ta_text_slide(prs: Presentation, title: str, paragraphs: Sequence[str]) -> None:
+    """Add one slide with ``title`` and ``paragraphs`` at the largest size that fits
+    ``TA_PROSE``."""
+    body = "\n\n".join(paragraphs)
+    size_pt = fitted_text_size(body, TA_PROSE, f"'{title}'")
+    slide = blank(prs)
+    heading(slide, title)
+    text_box(slide, TA_PROSE, body, size=size_pt)
+    _ta_note(slide)
+
+
+def _ta_table_slide(
+    prs: Presentation,
+    title: str,
+    reading: str,
+    rows: Sequence[Sequence[str]],
+    widths: Sequence[int],
+) -> None:
+    """Add one slide with ``title``, the ``reading`` line and the table ``rows`` in
+    ``widths``, at the largest size that fits."""
+    size_pt = fitted_table_size(rows, widths, TA_TABLE, f"'{title}'")
+    heights = table_heights(rows, size_pt, widths)
+    box = Box(TA_TABLE.left, TA_TABLE.top, TA_TABLE.width, emu(sum(heights)))
+    slide = blank(prs)
+    heading(slide, title, reading)
+    table(
+        slide,
+        list(rows[0]),
+        [list(row) for row in rows[1:]],
+        box,
+        size=size_pt,
+        widths=list(widths),
+        heights=heights,
+    )
+    _ta_note(slide)
+
+
+def lead_parts(blocks: Sequence[Block]) -> tuple[list[list[str]], list[list[str]]]:
+    """Return a row per Lead subsection of ``blocks`` and a row per bullet of the
+    subsection holding no verdict."""
+    leads: list[list[str]] = []
+    themes: list[list[str]] = []
+    name = ""
+    verdict = ""
+    for block in blocks:
+        text = block.text.strip()
+        if block.kind == "heading":
+            name, verdict = plain(text), ""
+        elif block.kind == "para" and text.startswith('*"'):
+            verdict = plain(text)
+            leads.append([name, verdict, ""])
+        elif block.kind == "bullet" and (found := LEAD_LABEL.match(text)):
+            label, body = found.group("label"), plain(found.group("text"))
+            if not verdict:
+                themes.append([label.rstrip("."), body])
+            elif label == TA_PUSHES_BACK and leads:
+                leads[-1][2] = f"{leads[-1][2]}\n{body}".strip()
+    return leads, themes
+
+
+def lead_groups(
+    leads: Sequence[list[str]], widths: Sequence[int]
+) -> list[list[list[str]]]:
+    """Return ``leads`` in groups, each holding as many Leads as fit ``TA_TABLE`` at the
+    largest table size."""
+    header = list(TA_LEADS_HEADER)
+    groups: list[list[list[str]]] = []
+    for lead in leads:
+        trial = [*groups[-1], lead] if groups else []
+        if trial and table_fits([header, *trial], TA_TABLE_SIZES[0], widths, TA_TABLE):
+            groups[-1] = trial
+        else:
+            groups.append([lead])
+    return groups
+
+
+def _ta_leads_slides(prs: Presentation, section: TaSection) -> None:
+    """Add the Department Leads' readings of ``section`` as table slides, as many Leads
+    to a slide as fit."""
+    leads, themes = lead_parts(section.blocks)
+    paragraphs = prose_lines(
+        tuple(block for block in section.blocks if block.kind == "para")[:1]
+    )
+    reading = lead_sentences(paragraphs[0]) if paragraphs else ""
+    header = list(TA_LEADS_HEADER)
+    widths = slide_column_widths([header, *leads], TA_TABLE.width)
+    for group in lead_groups(leads, widths):
+        first, last = group[0][0].split(",")[0], group[-1][0].split(",")[0]
+        span = first if first == last else f"{first} to {last}"
+        title = f"{section.heading}, {span}"
+        _ta_table_slide(prs, title, reading, [header, *group], widths)
+    if themes:
+        rows = [list(TA_THEMES_HEADER), *themes]
+        title = f"{section.heading}, {TA_THEMES_HEADER[1]}"
+        _ta_table_slide(prs, title, "", rows, slide_column_widths(rows, TA_TABLE.width))
+
+
+def _deck_ta_report(prs: Presentation, page: Path) -> None:
+    """Add the TA report from ``page``: its opening, then one slide per ``TaSection``,
+    the Leads as tables."""
+    title, opening, sections = ta_sections(page.read_text(encoding="utf-8"))
+    _ta_text_slide(prs, title, opening)
+    for section in sections:
+        if any(block.kind == "heading" for block in section.blocks):
+            _ta_leads_slides(prs, section)
+            continue
+        paragraphs = prose_lines(section.blocks)
+        tables = [block.rows for block in section.blocks if block.kind == "table"]
+        if not tables:
+            _ta_text_slide(prs, section.heading, paragraphs)
+            continue
+        reading = lead_sentences(paragraphs[0]) if paragraphs else ""
+        rows = [[plain(cell) for cell in row] for row in tables[0]]
+        widths = slide_column_widths(rows, TA_TABLE.width)
+        _ta_table_slide(prs, section.heading, reading, rows, widths)
+
+
+class DeckFrameError(RuntimeError):
+    """A deck ``deck_frame_faults`` refuses, with ``faults`` naming each slide and
+    picture size."""
+
+    def __init__(self, faults: Sequence[str]) -> None:
+        """Hold ``faults`` and name the first one in the message."""
+        super().__init__(faults[0])
+        self.faults = tuple(faults)
+
+
+def frame_pixels(frame: Box) -> tuple[int, int]:
+    """Return ``frame``'s width and height in pixels at ``FIGURE_DPI``."""
+    return (
+        round(frame.width * FIGURE_DPI / EMU_PER_INCH),
+        round(frame.height * FIGURE_DPI / EMU_PER_INCH),
+    )
+
+
+def deck_frame_faults(prs: Presentation, frame: Box = DECK_FRAME) -> list[str]:
+    """Return one line per picture of ``prs`` whose pixels or placed size differ from
+    ``frame`` at ``FIGURE_DPI``."""
+    want = frame_pixels(frame)
+    faults: list[str] = []
+    for number, slide in enumerate(prs.slides, 1):
+        for shape in slide.shapes:
+            image = getattr(shape, "image", None)
+            if image is None:
+                continue
+            width_px, height_px = image.size
+            placed = Box(shape.left, shape.top, shape.width, shape.height)
+            if (width_px, height_px) == want and placed == frame:
+                continue
+            faults.append(
+                f"slide {number}: a picture of {width_px} by {height_px} pixels in a"
+                f" frame of {shape.width / EMU_PER_INCH:.3f} by"
+                f" {shape.height / EMU_PER_INCH:.3f} inches, against {want[0]} by"
+                f" {want[1]} pixels in {frame.width / EMU_PER_INCH:.3f} by"
+                f" {frame.height / EMU_PER_INCH:.3f} inches"
+            )
+    return faults
+
+
 def write_evidence_deck(
     deck: Path,
-    figures_dir: Path,
+    pictures: Mapping[str, bytes],
     evidence: Evidence | None,
     *,
     account_dollars: bool = False,
+    ta_page: Path | None = None,
 ) -> str:
-    """Write the evidence slides to ``deck``, with ``account_dollars`` only where ``inside_repository`` is False."""
+    """Write the evidence slides, and the TA report from ``ta_page``, to ``deck`` once
+    ``deck_frame_faults`` reads none."""
     if evidence is None:
-        return "absent - no venue export"
+        return "absent - no fill in the History store or the newest export"
     if account_dollars and inside_repository(deck):
         return f"refused - {deck} is inside the repository, so it takes no dollars"
     groups = label_groups(evidence.labels, evidence.fills)
     rows = {row.label: row for row in base_rows(evidence.fills, evidence.labels)}
-    source = DeckSource(evidence, figures_dir, groups, rows)
+    source = DeckSource(evidence, dict(pictures), groups, rows)
     prs = pptx.Presentation()
     prs.slide_width = SLIDE_W
     prs.slide_height = SLIDE_H
@@ -5128,9 +5813,16 @@ def write_evidence_deck(
     _deck_grader(prs)
     _deck_limits(prs, source)
     _deck_provenance(prs, source, ledger)
+    if ta_page is not None:
+        _deck_ta_report(prs, ta_page)
     prs.core_properties.title = title
+    written = BytesIO()
+    prs.save(written)
+    faults = deck_frame_faults(pptx.Presentation(BytesIO(written.getvalue())))
+    if faults:
+        raise DeckFrameError(faults)
     deck.parent.mkdir(parents=True, exist_ok=True)
-    prs.save(str(deck))
+    deck.write_bytes(written.getvalue())
     absent = ledger.absences()
     return f"{len(prs.slides)} slides, {ledger.embedded()} figures, absent {absent}"
 
@@ -5356,21 +6048,25 @@ def write_cache_file(
     )
 
 
-def catch_up_charted(evidence_dir: Path) -> int:
-    """Run ``run_catch_up`` over the ``TABLETS_DIR`` tablets of the bases ``labelled_exports``
-    labels in ``evidence_dir``, and return its exit code."""
+def catch_up_charted(evidence_dir: Path, history_dir: Path | None = None) -> int:
+    """Run ``run_catch_up`` over the ``TABLETS_DIR`` tablets of the bases
+    ``read_evidence`` labels, and return its exit code."""
     from src.trading.stone_tablets.catch_up import run_catch_up
 
-    _, labels = labelled_exports(evidence_dir)
+    evidence = read_evidence(evidence_dir, history_dir=history_dir)
+    labels = evidence.labels if evidence is not None else {}
     return run_catch_up(TABLETS_DIR, frozenset(labels))
 
 
-def fill_candle_cache(evidence_dir: Path) -> Iterator[str]:
+def fill_candle_cache(
+    evidence_dir: Path, history_dir: Path | None = None
+) -> Iterator[str]:
     """Write each ``cache_plan`` base's file under ``CANDLE_CACHE_FOLDER``, yielding
     the request count before the first request and one line per base."""
-    evidence = read_evidence(evidence_dir)
+    evidence = read_evidence(evidence_dir, history_dir=history_dir)
     if evidence is None:
-        yield f"absent - no venue export under {evidence_dir / TRANSACTIONS_FOLDER}"
+        missing = evidence_dir / TRANSACTIONS_FOLDER
+        yield f"absent - no fill in the History store or under {missing}"
         return
     cache_dir = evidence_dir / CANDLE_CACHE_FOLDER
     closed_ms = bar_start_ms(datetime.now(timezone.utc)) - BAND_BAR_MS
@@ -5394,20 +6090,32 @@ def fill_candle_cache(evidence_dir: Path) -> Iterator[str]:
     yield from venue.refusals
 
 
-def write_evidence(args: argparse.Namespace) -> None:
-    """Write and print each evidence figure and deck from one ``read_evidence`` pass over ``args.evidence_dir``."""
-    evidence = read_evidence(args.evidence_dir, args.motd)
+def write_evidence(args: argparse.Namespace) -> bool:
+    """Write and print each figure and deck from one ``read_evidence`` pass, False where
+    ``DeckFrameError`` refuses a deck."""
+    evidence = read_evidence(args.evidence_dir, args.motd, args.history_dir)
+    for line in record_lines(evidence, args.history_dir):
+        print(console_safe(line))
     for figure, outcome in write_evidence_figures(
         args.figures_dir, args.evidence_dir, evidence
     ):
         print(console_safe(f"figure {figure}: {outcome}"))
-    deck = write_evidence_deck(args.deck, args.figures_dir, evidence)
-    print(console_safe(f"deck {args.deck.name}: {deck}"))
+    pictures = slide_pictures(evidence)
+    decks = [(args.deck, False)]
     if args.operator_deck is not None:
-        dollars = write_evidence_deck(
-            args.operator_deck, args.figures_dir, evidence, account_dollars=True
-        )
-        print(console_safe(f"deck {args.operator_deck.name}: {dollars}"))
+        decks.append((args.operator_deck, True))
+    ta_page = args.docs_dir / TA_REPORT_FILE
+    for deck, dollars in decks:
+        try:
+            outcome = write_evidence_deck(
+                deck, pictures, evidence, account_dollars=dollars, ta_page=ta_page
+            )
+        except DeckFrameError as refusal:
+            for fault in refusal.faults:
+                print(console_safe(f"deck {deck.name}: refused - {fault}"))
+            return False
+        print(console_safe(f"deck {deck.name}: {outcome}"))
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -5417,6 +6125,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--figures-dir", type=Path, default=DEFAULT_FIGURES_DIR)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--evidence-dir", type=Path, default=EVIDENCE_DIR)
+    parser.add_argument(
+        "--history-dir",
+        type=Path,
+        default=None,
+        help="read the History store's market files in this folder, writing nothing",
+    )
     parser.add_argument("--deck", type=Path, default=DEFAULT_DECK)
     parser.add_argument(
         "--motd",
@@ -5433,7 +6147,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--measure",
         action="store_true",
-        help="print the venue exports' reading and tables, and build no PDF",
+        help="print the record's reading and tables, and build no PDF",
     )
     parser.add_argument(
         "--fetch-candles",
@@ -5464,20 +6178,22 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.measure:
-        for line in measurement_lines(args.evidence_dir, args.motd):
+        evidence = read_evidence(args.evidence_dir, args.motd, args.history_dir)
+        for line in measurement_lines(evidence, args.evidence_dir):
             print(console_safe(line))
         return 0
 
     if args.fetch_candles:
-        if catch_up_charted(args.evidence_dir):
+        if catch_up_charted(args.evidence_dir, args.history_dir):
             return 1
-        for line in fill_candle_cache(args.evidence_dir):
+        for line in fill_candle_cache(args.evidence_dir, args.history_dir):
             print(console_safe(line), flush=True)
         return 0
 
-    for line in fill_candle_cache(args.evidence_dir):
+    for line in fill_candle_cache(args.evidence_dir, args.history_dir):
         print(console_safe(line), flush=True)
-    write_evidence(args)
+    if not write_evidence(args):
+        return 1
     result = build(args.docs_dir, args.figures_dir, args.output)
     for entry in result.entries:
         print(console_safe(f"{'    ' * entry.level}{entry.label}  {entry.page}"))
