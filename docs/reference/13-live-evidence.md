@@ -18,8 +18,8 @@ function-complexity inventories.
 git ls-files "*.csv" "*.xlsx"                   nothing tracked
 
 git log --all --diff-filter=ADR --name-only     every path the history touched
-    docs/audits/2026-08-04_function_complexity_inventory.csv
-    docs/engineering-notes/2026-08-04_function_complexity_inventory.csv
+    docs/audits/2026-08-04_function_complexity_inventory.csv              removed in c932a06e
+    docs/engineering-notes/2026-08-04_function_complexity_inventory.csv   removed in 5e80a361
 ```
 
 ## The venue holds the authority
@@ -39,9 +39,7 @@ async def sync_ytd_trade_count(self) -> Optional[int]:
     """Walk ``get_my_trades`` from the YTD anchor to the present in 30-day windows."""
 ```
 
-The anchor is 2026-04-01T00:00:00Z. [The Appendix](../manual/10-live-trade-history.md) records
-the fleet's first fill as 12 April, so the anchor is a floor eleven days before
-the earliest fill the venue holds. It is fixed because the start of a record does
+The anchor is 2026-04-01T00:00:00Z. It is fixed because the start of a record does
 not move; a rolling date would drop the oldest fills out of the count.
 
 | Field the walk writes | Value written |
@@ -92,7 +90,6 @@ nothing.
 ```python
 # src/trading/scrumming/reconciliation.py
 TRADE_COUNT_NO_READING = 0
-YTD_USD_NO_READING = 0.0
 ```
 
 Driven against a stubbed venue, with no order placed, on a bot holding 4242
@@ -242,8 +239,8 @@ class ExchangeInterface(ABC):       # src/exchange/base.py
 | Implementation | Module | Reaches |
 | --- | --- | --- |
 | `CCXTConnector` | `src/exchange/ccxt_connector.py` | any venue id in `SUPPORTED_EXCHANGES`, through ccxt |
-| `FleetSimExchange` | `sim_exchange` | stored `CandleSeries` rows over real symbols; no venue |
-| `NuclearSimExchange` | `nuclear_sim_exchange` | synthetic `TAPEA`/`TAPEB` tapes; no venue |
+| `RobinhoodCryptoConnector` and `BrokerExchange` | `src/exchange/robinhood_connector.py` and `src/stocks/broker_exchange.py` | Robinhood's crypto markets without ccxt, and one broker through the `BrokerBase` it holds |
+| the two simulator exchanges | removed in `e568197b`, with their modules | stored candle rows and synthetic `TAPEA`/`TAPEB` tapes; no venue |
 The Simulator rebuild removed the files above; they are not in the tree.
 
 No connector method attaches a backend. The Stone Tablet backend answers ccxt's
@@ -410,9 +407,9 @@ OVERTAKEN, quoted whole:
 | Stand-in | Where | Replaces |
 | --- | --- | --- |
 | a fake `ccxt` module put into `sys.modules` | 2 of the 70 files | the venue library, sync and async support both |
-| an emptied `PREFLIGHT_URLS` | `test_connect_does_not_block_calling_thread` | the pre-flight HTTP call inside `sync_connect` |
+| an emptied `PREFLIGHT_URLS` | 1 test file, removed in `05449360` | the pre-flight HTTP call inside `sync_connect` |
 | a `socket.socket.connect` that raises | 19 test files | the wire itself, for the whole file |
-| `venue_precision_metadata.json` | `test_venue_precision_is_decimal_places` | published market metadata for 13 venues, captured from a public `load_markets` with no credential |
+| `venue_precision_metadata.json` | 1 test file, removed in `05449360` | published market metadata for 13 venues, captured from a public `load_markets` with no credential |
 | `TabletBackend` | `unreached/exchange/tablet_backend.py` | the ccxt surface beneath a real connector |
 ```
 
@@ -512,7 +509,7 @@ the next order reads the market again and the check comes back as soon as the
 venue does.
 
 ```
-LIMITS NOT READ: TONE/USD market record could not be obtained, so no minimum
+LIMITS NOT READ: {symbol} market record could not be obtained, so no minimum
 size or cost is known for this SELL of 20.0000000000. The venue enforces its
 own; Acervator checks nothing here.
 ```
@@ -563,7 +560,7 @@ not repaired here.
 ## The slippage guard has never turned an order away
 
 Every live scrum and every live fold passes one more guard before the order
-leaves. The guard is `verify_hit`, in `src/core/execution_discipline.py`. Two
+leaves. Two
 places call it: `src/trading/scrumming/execution.py, in _execute_sell` and
 `src/trading/scrumming/execution.py, in _execute_buy`. Its job is to refuse a
 trade whose slippage would be too large. It has refused none.
@@ -1013,9 +1010,9 @@ history holds. Neither opens on disk, and that is the point the block makes: the
 tree tracks no spreadsheet file, and these two are the only spreadsheet paths any
 commit ever added, deleted or renamed.
 
-- `docs/audits/2026-08-04_function_complexity_inventory.csv` — a function
+- `docs/audits/2026-08-04_function_complexity_inventory.csv`, removed in `c932a06e` — a function
   complexity inventory, deleted. Nothing replaced it, and `docs/audits` holds no
   file matching `complexity` today.
-- `docs/engineering-notes/2026-08-04_function_complexity_inventory.csv` — the same
+- `docs/engineering-notes/2026-08-04_function_complexity_inventory.csv`, removed in `5e80a361` — renamed from the
   inventory at an earlier path. The whole `docs/engineering-notes` directory is
   gone.
