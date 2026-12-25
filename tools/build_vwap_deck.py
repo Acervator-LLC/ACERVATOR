@@ -1,8 +1,8 @@
 """Slide primitives, and the New User Procedure deck ``build_procedure`` composes.
 
-``blank``, ``text_box``, ``picture``, ``framed_picture``, ``heading``,
-``source_note`` and ``table`` place one element on a slide;
-``tools/build_product_manual.py`` composes the evidence deck with them.
+``blank``, ``text_box``, ``picture``, ``heading``, ``source_note`` and ``table``
+place one element on a slide; ``tools/build_product_manual.py`` composes the
+evidence deck with them.
 
     python -m tools.build_vwap_deck --deck new-user
 """
