@@ -1,121 +1,229 @@
 # Notifications and Alerts
 
-Reference. Two channel forms and a Save button on the left. The Event Routing
-table and the Notification History table on the right.
+This reference page tells you how the platform sends an alert, and what the Notifications and Alerts screen shows. An alert is a short message that the program sends when an event happens, such as a filled trade or a lost exchange connection.
+
+Code: `src/core/notifications.py, in AlertEvent`; `src/core/notifications.py, in NotificationManager.send`
+
+The notification manager is the part of the program that sends every alert. It runs from the launch, with or without the screen. The running window does not build the screen. [The state of this screen](#the-state-of-this-screen) tells you why, and what still runs.
+
+Code: `src/core/notifications.py, in get_notification_manager`; `src/gui/main_tabs/retired_tabs.py, in RetiredTabsMixin._install_retired_tab_sentinels`
+
+The screen has two halves. The left half holds a status line, an unread count, the Telegram Bot form, the SMS Alerts form and the Save Configuration button. The right half holds the Event Routing table and the Notification History table.
+
+Code: `src/gui/alerts_tab.py, in AlertsTab._setup_ui`; `src/gui/main_tabs/alerts_tab_surface.py, in WIDGETS`
+
+## The two forms
+
+The Telegram Bot form takes a bot token and a chat ID. The SMS Alerts form takes a phone number.
+
+Code: `src/gui/main_tabs/alerts_tab_surface.py, in WIDGETS`
+
+Save Configuration hands the bot token and the chat ID to the notification manager when you fill in both. It hands over the phone number when you fill it in. The values last until the program closes, because nothing writes them to disk.
+
+Code: `src/gui/alerts_tab.py, in AlertsTab._save_config`; `src/core/notifications.py, in NotificationManager.configure_telegram`
+
+The SMS engine is the part of the program that sends text messages. The phone number replaces the number that the SMS engine holds. The next save on Settings > SMS puts back the number that page stores.
+
+Code: `src/core/notifications.py, in NotificationManager.configure_sms`; `src/core/sms_engine.py, in SMSEngine.set_phone_number`; `src/gui/main_window.py, in MainWindow._on_settings_changed`
+
+With both Telegram fields filled, Test Telegram hands over the two values and then reports Failed under the form. The button gives the sending code one value too few, so no test message leaves.
+
+Code: `src/gui/alerts_tab.py, in AlertsTab._test_telegram`; `src/core/notifications.py, in NotificationManager._send_telegram`
+
+Each time the screen redraws, the status line reads Notifications: Active. It adds TG: Connected once the notification manager holds a bot token, and SMS: Connected once the SMS engine holds a phone number.
+
+Code: `src/gui/alerts_tab.py, in AlertsTab.refresh`; `src/core/notifications.py, in NotificationManager.get_config`
 
 ## What the Event Routing table is for
 
-The table is the map from an event to the channels that carry it. One row per
-event. One column per channel. A cell reads `Yes` when the event reaches that
-channel and `No` when it does not.
+The Event Routing table has one row for each of the 14 events that can raise an alert. It has one column for each of the four channels that carry an alert. A cell reads Yes when the event goes to that channel, and No when it does not.
 
-The operator clicks a routing cell to change it. The click writes the channel
-list the notification manager reads, so the next alert of that event follows
-the new reading.
+Code: `src/core/notifications.py, in AlertEvent`; `src/gui/main_tabs/alerts_tab_surface.py, in routed_text`
+
+Click a channel cell to turn it from Yes to No, or from No to Yes. The click changes the list of channels that the notification manager keeps for that event. So the next alert of that event goes to the new list. A click in the Event or Priority column changes nothing.
+
+Code: `src/gui/main_tabs/alerts_tab_surface.py, in toggle_route`; `src/gui/main_tabs/alerts_tab_surface.py, in routed_channel`; `src/core/notifications.py, in NotificationManager.set_route`; `src/core/notifications.py, in NotificationManager.set_rule`
+
+A change lasts until the program closes. Nothing writes the lists to disk, so each launch starts from the default lists.
+
+Code: `src/core/notifications.py, in NotificationManager.__init__`; `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`
 
 ```mermaid
 flowchart LR
-    A[click a routing cell] --> B[alerts_tab_surface, in toggle_route]
-    B --> C[notifications, in set_route]
-    C --> D[notifications, in set_rule]
-    D --> E[AlertRule.channels]
-    F[a filled trade] --> G[notifications, in send]
-    E --> G
-    G --> H[the channel handler]
+    A[A click on a channel cell] --> B[The event's list of channels changes]
+    C[An event happens, such as a filled trade] --> D[The notification manager reads the event's list]
+    B --> D
+    D --> E[Each channel on the list sends the alert]
 ```
 
-Both builds enter one method (`src/gui/alerts_tab.py, in AlertsTab._toggle_route`).
-The Qt table reaches it from a cell click, and the drawn page from the route its
-request carries (`src/gui/react_alerts_tab.py, in AlertsReactTab._apply_request`).
+Code: `src/gui/main_tabs/alerts_tab_surface.py, in toggle_route`; `src/core/notifications.py, in AlertRule`; `src/core/notifications.py, in NotificationManager.send`
 
-One function holds the flip itself, so one gesture writes one rule
-(`src/gui/main_tabs/alerts_tab_surface.py, in toggle_route`).
+Both builds of the screen hand a click to the same code, so a click does the same on either build. The Qt table calls it when you click a cell. The React page calls it when its request names a row and a column.
 
-## The columns come from one declaration
+Code: `src/gui/alerts_tab.py, in AlertsTab._toggle_route`; `src/gui/react_alerts_tab.py, in AlertsReactTab._apply_request`
 
-One declaration names one channel per column, with the heading above it
-(`src/gui/main_tabs/alerts_tab_surface.py, in ROUTING_COLUMNS`). The rules
-table's columns, their count and the routed channels are all read from it.
+## The table's columns
 
-| Column | Channel | What carries the message |
-| ------ | ------- | ------------------------ |
-| Event | — | the event name, titled |
-| Priority | — | the rule's priority word |
-| In-App | `IN_APP` | the log spool the window reads |
-| Telegram | `TELEGRAM` | the Telegram Bot API |
-| SMS | `SMS` | `src/core/sms_engine.py, in SMSEngine.send` |
-| Sound | `SOUND` | the alert sound engine |
+The table has six columns: Event, Priority, and one column for each channel. One list in the code names the four channel columns and their headings. Both builds take their columns from that list, so the two builds always show the same channels.
 
-The Qt table takes its count and its headings from those names. The drawn page
-takes the same headings from the payload
-(`src/gui/main_tabs/alerts_tab_surface.py, in build_view_model`). Removing one
-entry from the declaration removes that column from both builds together, so
-the two cannot disagree on a channel.
+Code: `src/gui/main_tabs/alerts_tab_surface.py, in ROUTING_COLUMNS`; `src/gui/main_tabs/alerts_tab_surface.py, in RULES_COLUMNS`; `src/gui/main_tabs/alerts_tab_surface.py, in build_view_model`
+
+| Column | What it shows, or how the channel carries an alert | Code |
+| --- | --- | --- |
+| Event | The event's name, with a capital at the start of each word, such as Buy Filled | `src/gui/main_tabs/alerts_tab_surface.py, in event_title` |
+| Priority | The event's priority: low, medium, high or critical | `src/core/notifications.py, in AlertPriority` |
+| In-App | One line in the program log, which the Console tab shows | `src/core/notifications.py, in NotificationManager._send_in_app`; `src/gui/main_tabs/console_tab_surface.py, in HANDLER_LOGGERS` |
+| Telegram | A message through the Telegram Bot API, to the chat that the Telegram Bot form names | `src/core/notifications.py, in NotificationManager._send_telegram` |
+| SMS | A text message through the SMS engine, by Twilio or by an email-to-text gateway, as Settings > SMS sets it | `src/core/notifications.py, in NotificationManager._send_sms`; `src/core/sms_engine.py, in SMSEngine.send` |
+| Sound | The alert tone for a critical alert, and the click for any other alert | `src/core/notifications.py, in NotificationManager._send_sound`; `src/core/sound_engine.py, in SoundEngine.play` |
+
+The Errors and Bot state changes boxes on Settings > Sound switch the alert tone and the click. Enable sound notifications switches every sound.
+
+Code: `src/core/sound_engine.py, in SoundEngine.play`
+
+The Telegram channel sends only after the Telegram Bot form sets a bot token and a chat ID. Nothing else in the program sets them. So while the window builds no Alerts screen, the Telegram channel sends nothing. Each time, it writes one line in the log that says Telegram is not configured.
+
+Code: `src/core/notifications.py, in NotificationManager.configure_telegram`; `src/core/notifications.py, in NotificationManager._send_telegram`
 
 ## Which events reach the message channels
 
-One table pairs an event with the SMS switch that gates it
-(`src/core/notifications.py, in EVENT_MESSAGE_KIND`). An event listed there also
-reaches Telegram and SMS (`src/core/notifications.py, in message_channels_for`).
-An event left out reaches the in-app spool and the sound engine alone.
+Telegram and SMS are the two message channels. One list in the code pairs 11 of the 14 events with a box on Settings > SMS. A paired event goes to In-App, Telegram and SMS. An event that is not paired goes to In-App, and to any channel its own default adds.
 
-Eleven of the fourteen events are paired. `Buy filled` and `Sell filled` are
-among them, so a filled trade reaches in-app, Telegram and SMS.
+Code: `src/core/notifications.py, in EVENT_MESSAGE_KIND`; `src/core/notifications.py, in message_channels_for`
 
-The switch on `Settings > SMS` gates the send as well. The SMS engine refuses,
-and writes the refusal to the log, when the group is off, when no switch names
-the event kind, or when the rate caps are reached
-(`src/core/sms_engine.py, in SMSEngine.send`). A ticked SMS cell routes the
-event and does not override the switch.
+The table lists the events in the order the screen shows them. It gives each event's priority, its channels at launch, its wait between two alerts, and what raises it in the running program. Nothing in the program raises seven of the events. The screen spells P/L as Pnl and TA as Ta in these names.
+
+Code: `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`; `src/gui/main_tabs/alerts_tab_surface.py, in event_title`
+
+| Event | Priority | Channels at launch | Wait between two alerts | What raises it | Code |
+| --- | --- | --- | --- | --- | --- |
+| Bot Started | low | In-App, Telegram, SMS | 60 seconds | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
+| Bot Stopped | medium | In-App, Telegram, SMS | 60 seconds | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
+| Bot Error | high | In-App, Sound, Telegram, SMS | 60 seconds | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
+| Bot Paused By Risk | critical | In-App, Sound, Telegram, SMS | none | A hard circuit breaker trip, which pauses the bot | `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._send_hold_alert` |
+| Buy Filled | low | In-App, Telegram, SMS | 10 seconds | Each buy fill that a bot books | `src/core/notifications.py, in NotificationManager._on_trade_filled`; `src/core/notifications.py, in FILL_COOLDOWN_S` |
+| Sell Filled | low | In-App, Telegram, SMS | 10 seconds | Each sell fill that a bot books | `src/core/notifications.py, in NotificationManager._on_trade_filled`; `src/core/notifications.py, in FILL_COOLDOWN_S` |
+| Pnl Milestone | medium | In-App, Telegram, SMS | 1 hour | The fleet's realised profit passes a new multiple of the P/L threshold on Settings > SMS | `src/core/notifications.py, in NotificationManager.check_pnl_milestone` |
+| Drawdown Warning | high | In-App, Sound, Telegram, SMS | 5 minutes | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
+| Drawdown Critical | critical | In-App, Sound, Telegram, SMS | 10 minutes | A critical risk alert at a dashboard refresh | `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/trading/risk_manager.py, in RiskManager.evaluate` |
+| Ta Consensus Flip | medium | In-App | 5 minutes | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
+| Spread Detected | low | In-App | 2 minutes | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
+| Connection Lost | high | In-App, Sound, Telegram, SMS | 60 seconds | An exchange call goes unanswered, once until the exchange answers again | `src/exchange/ccxt_connector.py, in note_venue_refusal` |
+| Connection Restored | medium | In-App, Telegram, SMS | 60 seconds | The exchange answers again after a lost connection | `src/exchange/ccxt_connector.py, in note_venue_answered` |
+| Daily Summary | low | In-App, Telegram | 23 hours | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
+
+An alert raised during its wait goes to no channel, not even In-App. The Notification History table does not list it.
+
+Code: `src/core/notifications.py, in NotificationManager.send`
+
+Each paired event names one box on Settings > SMS. The table gives each box and the events it switches.
+
+Code: `src/core/notifications.py, in EVENT_MESSAGE_KIND`; `src/core/sms_engine.py, in EVENT_SWITCHES`
+
+| Box on Settings > SMS | Events it switches | Code |
+| --- | --- | --- |
+| Buy fills | Buy Filled | `src/core/sms_engine.py, in EVENT_SWITCHES` |
+| Sell fills | Sell Filled | `src/core/sms_engine.py, in EVENT_SWITCHES` |
+| Bot state changes (start/stop/error) | Bot Started, Bot Stopped, Bot Error, Bot Paused By Risk | `src/core/sms_engine.py, in EVENT_SWITCHES` |
+| P/L threshold alerts | Pnl Milestone, Drawdown Warning, Drawdown Critical | `src/core/sms_engine.py, in EVENT_SWITCHES` |
+| Exchange connection status | Connection Lost, Connection Restored | `src/core/sms_engine.py, in EVENT_SWITCHES` |
+
+No event names the API errors and failures box or the Low balance warnings box. So those two boxes send nothing.
+
+Code: `src/core/notifications.py, in EVENT_MESSAGE_KIND`
+
+A text message goes only while Enable SMS notifications and the event's own box are both ticked. The engine also drops a message past Max messages per hour, or inside Min time between messages. A Yes in the SMS column sends the event to the SMS engine, and the boxes still decide.
+
+Code: `src/core/sms_engine.py, in SMSEngine.send`
+
+The SMS channel writes a line in the log when it sends nothing for one of three reasons. Enable SMS notifications is off, no box names the event, or the event's box is off. It writes no line when the engine drops a message for the hourly limit, or for the time between messages.
+
+Code: `src/core/notifications.py, in NotificationManager._send_sms`; `src/core/sms_engine.py, in SMSEngine.send`
+
+The launch hands the saved Settings > SMS values to the SMS engine before the first fill. Save on that page hands them over again at once.
+
+Code: `main.py, in main`; `src/core/sms_engine.py, in sms_config_from_settings`; `src/gui/main_window.py, in MainWindow._on_settings_changed`
 
 ## The dollar figure in a fill message
 
-A fill message prints the kind, the units, the price and the dollars of one fill
-(`src/core/notifications.py, in fill_message`). The dollars are the fill's own
-dollar field, as the contract reader returns it
-(`src/core/emit_contracts.py, in read_settled_fill`).
+A fill is one trade that the exchange completed. Each fill alert has a title, Buy filled or Sell filled, and a message. The message gives the trade's kind, its units, its price and its dollar value, in that order.
 
-Every place in the bot that books a fill sends it in one shape. The fill event's
-contract requires every field of that shape but the target growth map, the
-dollars among them (`src/core/emit_contracts.py, in SettledFill`). A fill that is
-not in that shape raises no alert, and the refusal is written to the log.
+Code: `src/core/notifications.py, in FILL_TITLES`; `src/core/notifications.py, in fill_message`
 
-`src/core/notifications.py, in fill_message`
+The kind is the bot's own name for the trade, such as SCRUM or FOLD. The message shows the units to six decimal places, the price to eight, and the dollars to two.
 
-```python
-    usd = _as_number(fill.usd)
-```
+Code: `src/core/emit_contracts.py, in TRADE_TYPES`; `src/core/notifications.py, in fill_message`
+
+So a fold of 1.5 units at $2, worth $3, reads `FOLD: 1.500000 units at $2.00000000, $3.00`.
+
+Code: `src/core/notifications.py, in fill_message`
+
+The dollar value is the fill's own dollar field. The notification manager reads each fill through one checker, which first makes sure the fill has the right fields.
+
+Code: `src/core/emit_contracts.py, in read_settled_fill`; `src/core/emit_contracts.py, in SettledFill`
+
+A bot reports each fill once, always with the same set of fields. Each report must carry every field of that set, the dollar value among them, with two exceptions. The Target growth details come only with a fold that ran the step that grows the Target Balance. Of the two fee fields, exactly one comes: the exchange's fee, or the reason the exchange gave none.
+
+Code: `src/trading/bot_container.py, in BotContainer._announce_fill`; `src/core/emit_contracts.py, in CONTRACTS`
+
+A fill report that breaks this rule raises no alert. The log then gets one line that names each fault.
+
+Code: `src/core/notifications.py, in NotificationManager._on_trade_filled`; `src/core/emit_contracts.py, in FillShapeError`
+
+The notification manager sends each fill alert in the background. So a slow Telegram message never holds up a bot.
+
+Code: `src/core/notifications.py, in FILL_ALERT_THREAD`
+
+A Telegram message shows an icon for the priority and the title in bold, with the message on the next line. A text message starts with QAT and the time in square brackets, then the title, a colon and the message.
+
+Code: `src/core/notifications.py, in NotificationManager._send_telegram`; `src/core/notifications.py, in NotificationManager._send_sms`; `src/core/sms_engine.py, in SMSEngine.send`
+
+## The Notification History table
+
+This table lists the newest 100 alerts, newest first. Its columns are Time, Priority, Title, Message and Channels. The Message column shows the first 60 characters.
+
+Code: `src/gui/alerts_tab.py, in AlertsTab.refresh`; `src/gui/main_tabs/alerts_tab_surface.py, in HISTORY_COLUMNS`
+
+The notification manager keeps the newest 1,000 alerts until the program closes.
+
+Code: `src/core/notifications.py, in NotificationManager.__init__`; `src/core/notifications.py, in NotificationManager.history`
+
+The Channels column names each channel on the event's list. A channel counts even when it sent nothing, as Telegram does with no bot token.
+
+Code: `src/core/notifications.py, in NotificationManager.send`
+
+An alert not yet read shows in bright text, and the unread count at the top of the left half counts it. Acknowledge All marks every alert as read.
+
+Code: `src/gui/alerts_tab.py, in AlertsTab.refresh`; `src/core/notifications.py, in NotificationManager.acknowledge_all`
 
 ## The state of this screen
 
-The variant table registers both builds under one name, and nothing asks it for
-that class (`src/gui/variant_surface.py, in ALERTS`). The window sets its Alerts
-page to nothing, so the running window builds no Alerts page and the dashboard
-refresh skips it
-(`src/gui/main_tabs/retired_tabs.py, in RetiredTabsMixin._install_retired_tab_sentinels`).
+The running window does not build this screen. The list of screens holds both builds under the name Notifications and Alerts, and no part of the window asks that list for it.
 
-Both builds of the screen are complete, and both draw the same six columns. Both
-stay in the source folder, and a packaged build carries neither, as
-[17-what-the-build-includes.md](../../reference/17-what-the-build-includes.md)
-states.
+Code: `src/gui/variant_surface.py, in ALERTS`; `src/gui/variant_surface.py, in surface_class`
 
-The engine behind this screen keeps running. The window builds the notification
-manager at launch, and each dashboard refresh hands it the fleet's total
-realised P/L for the milestone check
-(`src/gui/main_window.py, in MainWindow._refresh_dashboard`).
-[The header strip](../06-trading-tab.md#the-header-strip) gives the refresh's
-cadence.
+When the window builds its tabs, it marks its Alerts page as not built. So the dashboard refresh finds no Alerts page, and skips it.
 
-Run from the source folder, the page's surface loads only when a request for the
-page arrives, so a session that never asks for it never imports it. The page's
-bridge method is read from the one module that names every retired page's
-method. [How a screen reaches its renderer](README.md#how-a-screen-reaches-its-renderer)
-states what a packaged build answers.
+Code: `src/gui/main_tabs/retired_tabs.py, in RetiredTabsMixin._install_retired_tab_sentinels`; `src/gui/main_window.py, in MainWindow._refresh_dashboard`
 
-`src/gui/main_tabs/alerts_tab_surface.py, in METHOD`
+Both builds of the screen are complete, and both draw the same six columns. They stay in the source folder. A packaged build leaves out both, and the module that describes the screen too. [What the build includes](../../reference/17-what-the-build-includes.md) states the rule.
 
-```python
-METHOD = retired_surfaces.ALERTS_TAB_METHOD
-```
+Code: `tools/spec_common.py, in retired_src_modules`
+
+The notification manager runs without the screen. The launch builds it before the window opens, and from then on it listens for each fill. The window takes the same notification manager.
+
+Code: `main.py, in main`; `src/core/notifications.py, in get_notification_manager`; `src/gui/main_window.py, in MainWindow.__init__`
+
+Each dashboard refresh hands the notification manager two things. One is each critical risk alert, as a Drawdown Critical alert. The other is the fleet's total realised profit, for the milestone check. [The header strip](../06-trading-tab.md#the-header-strip) gives how often the refresh runs.
+
+Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.check_pnl_milestone`
+
+Run from the source folder, the module that describes the screen loads only when a request for the screen arrives. A request comes only through the desktop bridge. The bridge runs only when the desktop shell starts the program with its bridge option. So a session that never asks for the screen never loads that module.
+
+Code: `src/gui/main_tabs/retired_surfaces.py, in on_demand_handlers`; `src/core/desktop_bridge.py, in build_registry`; `main.py, in bridge_requested`; `desktop/main.js, in BRIDGE_FLAG`
+
+The screen's request name comes from the one list that names a request for each screen the window does not build. [How a screen reaches its renderer](README.md#how-a-screen-reaches-its-renderer) states what a packaged build answers.
+
+Code: `src/gui/main_tabs/retired_surfaces.py, in ALERTS_TAB_METHOD`; `src/gui/main_tabs/alerts_tab_surface.py, in METHOD`
 
 Back to [the subsystem index](README.md).
