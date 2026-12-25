@@ -26,9 +26,9 @@ The Settings dialog opens from the File menu and has its own page, [Settings](08
 
 Code: `src/gui/main_tabs/main_window_surface.py, in FILE_MENU_ITEMS`; `src/gui/settings_dialog.py, in SettingsDialog`; `src/gui/alerts_tab.py, in AlertsTab`
 
-A strategy reaches real money in four steps: the Market Inspector, the Simulator, the Paper Trader and the Live tab. Each step is a gate. [The promotion pipeline](08-tabs/promotion-pipeline.md) draws the chain and shows where a step hands nothing to the next.
+A strategy reaches real money in four steps: the Market Inspector, the Simulator, the Paper Trader and the Live tab. Only the Market Inspector hands a strategy on. The Simulator and the Paper Trader each copy Live's saved bots with Import Live Fleet. [The promotion pipeline](08-tabs/promotion-pipeline.md) draws the chain and shows where a step hands nothing to the next.
 
-Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab`; `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._build_simulator_tab`; `src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._build_paper_trader_tab`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab`
+Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab`; `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._build_simulator_tab`; `src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._build_paper_trader_tab`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab`; `src/gui/main_window.py, in MainWindow._push_candidate_to_sim`; `src/gui/main_window.py, in MainWindow._push_candidate_to_paper`; `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`; `src/simulator/fleet_source.py, in FleetSource.import_live_fleet`; `src/paper/fleet_source.py, in PaperFleetSource.import_live_fleet`
 
 The sections below follow the order of the tab list in [the manual's parts](04-manual-parts.md). The Main Window comes first.
 
