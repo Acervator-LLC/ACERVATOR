@@ -1,704 +1,581 @@
 # Subsystem Tabs
 
-Reference. Main Window, Market Inspector and Asset Charts each have a heading
-below, and the manual's own text for the screen comes first with what the code
-does today under it. Every other screen has one section of its own, one file per
-screen in [08-tabs/](08-tabs/README.md), and this part points at it rather than
-repeating it.
+This part shows how the main window lays out its tabs, and which screens each build draws. The sections on the Main Window, the Market Inspector and the Asset Charts open with the manual's own text. Under that text, a line that starts with "Now:" says what the program does today.
 
-Detail: [08-tabs/simulator.md](08-tabs/simulator.md).
-Detail: [08-tabs/paper-trader.md](08-tabs/paper-trader.md).
-Detail: [08-tabs/proof-of-accumulation.md](08-tabs/proof-of-accumulation.md).
-Detail: [08-tabs/bot-swarm.md](08-tabs/bot-swarm.md).
-Detail: [08-tabs/history.md](08-tabs/history.md).
-Detail: [08-tabs/console.md](08-tabs/console.md).
-Detail: [08-tabs/system-status.md](08-tabs/system-status.md).
-Detail: [08-tabs/settings.md](08-tabs/settings.md).
+Code: `src/gui/main_window.py, in MainWindow._setup_ui`
 
-A strategy reaches real money through four steps: Market Inspector, Simulator,
-Paper Trader, Live. Each step is a gate, and all four screens are built.
-[08-tabs/promotion-pipeline.md](08-tabs/promotion-pipeline.md) draws the chain
-and marks where a step hands nothing to the next.
+The tab bar shows eleven tabs, and each tab has a one-word label. The table lists the tabs from left to right. It gives each tab's full name and the page that describes the tab.
 
-The sections below run in the order
-[04-manual-parts.md](04-manual-parts.md) lists the tabs.
+Code: `src/gui/main_tabs/main_window_surface.py, in CANONICAL_TAB_ORDER`; `src/gui/main_tabs/main_window_surface.py, in TAB_TOOLTIPS`
 
-### Tab bar
+| Label on the bar | Full name | Page | Code |
+| --- | --- | --- | --- |
+| Sim | Simulator | [Simulator](08-tabs/simulator.md) | `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._build_simulator_tab` |
+| Paper | Paper Trader | [Paper Trader](08-tabs/paper-trader.md) | `src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._build_paper_trader_tab` |
+| Live | Trading | [The Trading tab](06-trading-tab.md) | `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
+| Charts | Asset Charts | [Asset Charts](08-tabs/asset-charts.md) | `src/gui/main_tabs/charts_tab.py, in ChartsTabMixin._build_charts_tab` |
+| Inspector | Market Inspector | [Market Inspector](08-tabs/market-inspector.md) | `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab` |
+| Swarm | Bot Swarm | [Bot Swarm](08-tabs/bot-swarm.md) | `src/gui/main_tabs/bot_swarm_tab.py, in BotSwarmTabMixin._build_bot_swarm_tab` |
+| PoA | Proof of Accumulation | [Proof of Accumulation](08-tabs/proof-of-accumulation.md) | `src/gui/main_window.py, in MainWindow._add_inactive_tabs` |
+| Quint | Quintessence Wallet | none | `src/gui/main_window.py, in MainWindow._add_inactive_tabs` |
+| History | History | [History](08-tabs/history.md) | `src/gui/main_tabs/history_tab.py, in HistoryTabMixin._build_history_tab` |
+| Status | System Status | [System Status](08-tabs/system-status.md) | `src/gui/main_tabs/system_status_tab.py, in SystemStatusTabMixin._build_system_status_tab` |
+| Console | Console | [Console](08-tabs/console.md) | `src/gui/main_tabs/console_tab.py, in ConsoleTabMixin._build_console_tab` |
 
-The bar draws eleven tabs, each under one word. One list sets their order, and
-the window moves each tab into place after the builders run.
+The Settings dialog opens from the File menu and has its own page, [Settings](08-tabs/settings.md). The alerts have their own page too, [Alerts](08-tabs/alerts.md).
 
-`src/gui/main_tabs/main_window_surface.py, in CANONICAL_TAB_ORDER`
+Code: `src/gui/main_tabs/main_window_surface.py, in FILE_MENU_ITEMS`; `src/gui/settings_dialog.py, in SettingsDialog`; `src/gui/alerts_tab.py, in AlertsTab`
 
-```python
-CANONICAL_TAB_ORDER = (
-    SIM_TAB,
-    PAPER_TAB,
-    LIVE_TAB,
-    CHARTS_TAB,
-    INSPECTOR_TAB,
-    SWARM_TAB,
-    POA_TAB,
-    QUINT_TAB,
-    HISTORY_TAB,
-    STATUS_TAB,
-    CONSOLE_TAB,
-)
-```
+A strategy reaches real money in four steps: the Market Inspector, the Simulator, the Paper Trader and the Live tab. Each step is a gate. [The promotion pipeline](08-tabs/promotion-pipeline.md) draws the chain and shows where a step hands nothing to the next.
 
-The manual names seven screens by a longer name than the bar does.
+Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab`; `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._build_simulator_tab`; `src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._build_paper_trader_tab`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab`
 
-| The manual's name | The label on the bar |
-| --- | --- |
-| Simulator | Sim |
-| Paper Trader | Paper |
-| Trading | Live |
-| Asset Charts | Charts |
-| Market Inspector | Inspector |
-| Bot Swarm | Swarm |
-| System Status | Status |
+The sections below follow the order of the tab list in [the manual's parts](04-manual-parts.md). The Main Window comes first.
 
-History and Console carry the same name in both places. PoA and Quint sit over
-an empty page, and no click, key or drag opens either
-(`src/gui/main_window.py, in MainWindow._add_inactive_tabs`).
-
-A tab that fails to build takes no slot, so the tabs after it still land in
-order (`src/gui/main_tabs/main_window_surface.py, in reordered_tabs`).
-
-No tab holds a colour of its own. The bar takes its look from the theme's Qt
-style sheet, under its tab rules (`src/gui/theme_engine.py, in _theme_qss`). The
-selected tab of an asset class's tab book takes that class's accent
-(`src/gui/main_tabs/main_window_surface.py, in mode_tab_styles`).
-
-Under the Qt build the bar belongs to one tab book. Its tabs share the width up
-to the Live tab's vertical bar, and the Privacy Mode button sits in its right
-corner (`src/gui/main_tab_book.py, in MainTabBook`).
-
-Under the React build one web view draws the bar above the same pages, and the
-book's own bar stays hidden (`src/gui/react_main_window.py, in MainTabBookReact`).
-The web view runs the Electron shell's own scripts, so the shell and the window
-draw one bar (`src/gui/react_main_window.py, in SHELL_SCRIPTS`).
-
-A press moves the real tab book to that tab. A drag reports the two slots, and
-the hidden bar moves the page. The bar draws the visible tabs alone, and a press
-still reaches the page its label names. A press or a drag on PoA or Quint
-changes nothing (`src/gui/react_main_window.py, in MainTabBookReact.run_action`).
-
-The window publishes the labels, the bridge method of each tab and the two tabs
-that open no screen, and no colour
-(`src/gui/main_tabs/main_window_surface.py, in MainWindowModel.as_dict`). The
-Electron shell draws its bar from that report and holds no list of its own. The
-registered screen that calls the bridge method the window serves a tab from
-fills that tab (`desktop/renderer/tab_bar.js`).
-
-The menu bar, the title, the icon and the status bar are Qt in both builds
-(`src/gui/main_window.py, in MainWindow._setup_status_bar`).
+Code: `src/gui/main_window.py, in MainWindow._setup_ui`
 
 ## Main Window
+
+From top to bottom, the window holds four parts: the menu bar, the header strip, the tab row and the status bar. The menu bar, the title, the icon and the status bar are Qt in both builds.
+
+Code: `src/gui/main_window.py, in MainWindow._setup_menu`; `src/gui/main_window.py, in MainWindow._setup_ui`; `src/gui/main_window.py, in MainWindow._setup_status_bar`
+
+### The tab bar
+
+The window builds the tabs in one order, then moves each tab to its place on the bar. A tab that fails to build takes no place, so the tabs after it still land in order.
+
+Code: `src/gui/main_tabs/main_window_surface.py, in BUILT_TAB_ORDER`; `src/gui/main_tabs/main_window_surface.py, in BAR_TAB_ORDER`; `src/gui/main_window.py, in MainWindow._reorder_main_tabs`
+
+PoA and Quint sit over an empty page. No click, key or drag opens either one. If a drag puts another tab between them, the window moves Quint back beside PoA.
+
+Code: `src/gui/main_window.py, in MainWindow._add_inactive_tabs`; `src/gui/main_window.py, in MainWindow._join_inactive_tabs`; `src/gui/main_tabs/main_window_surface.py, in joined_tabs`
+
+Each tab shows a short description when the pointer rests on it. Both builds show the same words.
+
+Code: `src/gui/main_tabs/main_window_surface.py, in TAB_TOOLTIPS`; `src/gui/main_window.py, in MainWindow._describe_main_tabs`
+
+No tab has a colour of its own. The bar takes its look from the theme's Qt style sheet. In the tab book of an asset class, the selected tab takes that class's accent colour.
+
+Code: `src/gui/theme_engine.py, in _theme_qss`; `src/gui/main_tabs/main_window_surface.py, in mode_tab_styles`
+
+In the Qt build, one tab book holds the bar. Its tabs share the width up to the Live tab's vertical bar. The Privacy Mode button sits in the bar's right corner.
+
+Code: `src/gui/main_tab_book.py, in MainTabBook`; `src/gui/main_tab_book.py, in PrivacySlot`
+
+In the React build, one web view draws the bar above the same pages, and the tab book's own bar stays hidden. The web view runs the navigation scripts of the Electron desktop shell. So the window and the shell draw the same bar.
+
+Code: `src/gui/react_main_window.py, in MainTabBookReact`; `src/gui/react_main_window.py, in SHELL_SCRIPTS`
+
+A press on a tab moves the hidden tab book to that tab. A drag reports the two places, and the hidden bar moves the page. A press or a drag on PoA or Quint changes nothing.
+
+Code: `src/gui/react_main_window.py, in MainTabBookReact.run_action`
+
+A web page asks the Python program for a tab's contents through one named call, the tab's bridge method. The window publishes each tab's label, its bridge method and the two tabs that open no screen.
+
+Code: `src/gui/main_tabs/main_window_surface.py, in MainWindowModel.as_dict`; `src/gui/main_tabs/main_window_surface.py, in TAB_METHODS`
+
+The Electron shell builds its bar from that report and keeps no list of its own. A screen fills a tab when it calls the bridge method of that tab.
+
+Code: `desktop/renderer/tab_bar.js, in apply`; `desktop/renderer/panel_host.js, in screens`
 
 ### Portfolio Information Panels
 
 Found at the top of the Main Window at all times, this provides metrics for total performance and activity of the platform.
 
-Now: the strip shows on every tab. With Sim in front it reads the Simulator's fleet, with Paper in front the Paper Trader's ledger, and on every other tab the live fleet (`src/gui/main_window.py, in MainWindow._refresh_header_strip`).
+Now: the strip shows on every tab. With Sim in front, it reads the Simulator's fleet. With Paper in front, it reads the Paper Trader's ledger. On every other tab, it reads the live fleet.
 
-The window is built in three parts: the menu bar, the header strip, and the tab
-row. The panels above fill that strip, and each tab below sits in that row.
+Code: `src/gui/main_window.py, in MainWindow._refresh_header_strip`; `src/gui/main_tabs/main_window_surface.py, in ISOLATED_TABS`
 
-The strip's columns, its counter segments, its privacy dots and the figures
-behind them are on [08-tabs/portfolio-panels.md](08-tabs/portfolio-panels.md).
-[06-trading-tab.md](06-trading-tab.md#the-header-strip) lists what each cell
-reads.
+The strip's columns, its counters, its privacy dots and the figures behind them are on [the portfolio panels page](08-tabs/portfolio-panels.md). [The header strip](06-trading-tab.md#the-header-strip) on the Trading page lists what each cell reads.
+
+Code: `src/gui/main_tabs/header_strip.py, in HeaderStripMixin`
 
 ![The header strip and the tab row, with Privacy Mode off.](p29-i0.png)
 
 ### Theme menu
 
-The menu row and the status bar, the Theme menu and the API load pill among
-them, are on
-[06-trading-tab.md](06-trading-tab.md#the-menu-row-and-the-status-bar). A Theme
-press that changes the theme or the accent also repaints the Swarm tab, the
-Charts tab and every React page already open. A press on the theme the window
-already wears repaints nothing (`src/gui/theme_engine.py, in ThemeManager.apply_to_windows`).
+The menu row and the status bar, with the Theme menu and the API load pill, are on [the Trading page](06-trading-tab.md#the-menu-row-and-the-status-bar).
 
-The press paints each window with no parent and leaves the application's sheet
-as launch set it. Dialogs, menus and mouse-over boxes opened from a window take
-its theme. From the first such press on, a window built later with no parent
-takes the theme before it is first drawn (`src/gui/theme_watch.py, in ThemeWatch`).
+Code: `src/gui/main_tabs/main_window_surface.py, in MENU_TITLES`; `src/gui/main_window.py, in MainWindow._setup_status_bar`
 
-`src/gui/main_window.py, in MainWindow._switch_theme`
+A Theme press that changes the theme or the accent also repaints the Swarm tab, the Charts tab and every React page already open. A press on the theme the window already wears repaints nothing.
 
-```python
-windows = [
-    one
-    for one in QApplication.topLevelWidgets()
-    if one.parentWidget() is None
-]
-if tm.apply_to_windows(name, windows, app.styleSheet(), taken):
-    watch_windows(app)
-    swarm = getattr(self, "_bot_viz", None)
-    if hasattr(swarm, "set_app_theme"):
-        swarm.set_app_theme(name)
-    painted = repaint_pages(self, name)
-    self._charts_tab.set_theme(tm.current)
-self._remember_theme(name)
-```
+Code: `src/gui/main_window.py, in MainWindow._switch_theme`; `src/gui/theme_engine.py, in ThemeManager.apply_to_windows`
 
-An open page takes the new palette without a rebuild. One palette script runs
-on every web view under the window, so each page keeps its rows and its scroll
-position. A page built later opens in the theme the window is painted in
-(`src/gui/react_history_panel.py, in page_theme`).
+The press paints each window that has no parent window. It leaves the application's own style sheet as the launch set it. Dialogs, menus and mouse-over boxes opened from a window take that window's theme.
 
-The chart chrome table takes its names from the theme table, so a theme cannot
-sit in one and not the other (`src/gui/tradingview_chart.py, in CHART_THEMES`).
+Code: `src/gui/theme_engine.py, in ThemeManager.apply_to_windows`; `src/gui/theme_engine.py, in window_sheet`
 
-The theme does not reach the contents of a page. Its rows, panes and buttons
-arrive on the payload as Qt style sheet text built from the one dark token
-table, which holds no theme (`src/gui/design_system.py, in SURFACE_CHART`).
+After the first such press, a window built later with no parent takes the theme before it first draws.
+
+Code: `src/gui/theme_watch.py, in ThemeWatch`; `src/gui/theme_watch.py, in watch_windows`
+
+An open React page takes the new colours without a rebuild. One colour script runs on every web view under the window, so each page keeps its rows and its scroll position. A page built later opens in the theme the window wears.
+
+Code: `src/gui/react_history_panel.py, in repaint_pages`; `src/gui/react_history_panel.py, in palette_script`; `src/gui/react_history_panel.py, in page_theme`
+
+The table of chart colours takes its theme names from the theme table. So a theme cannot be in one table and missing from the other.
+
+Code: `src/gui/tradingview_chart.py, in CHART_THEMES`
+
+The theme does not reach the contents of a page. The Python side sends a page its rows, panes and buttons as Qt style sheet text. That text comes from the one dark colour table, which holds no theme.
+
+Code: `src/gui/design_system.py, in SURFACE_CHART`
 
 ### The theme's style sheet
 
-Each splitter handle draws its two edges in the theme's `border_accent`, and a
-hovered handle paints the accent. A pressed handle paints the accent at alpha
-217, which is 0.85 of full, because a Qt style sheet has no opacity
-(`src/gui/theme_engine.py, in SPLITTER_PRESSED_ALPHA`).
+Each divider handle between two panes is 5 pixels wide, and it draws its two edges in the theme's accent border colour. A handle under the pointer paints the accent colour.
 
-`src/gui/theme_engine.py, in _theme_qss`
+Code: `src/gui/theme_engine.py, in _theme_qss`
 
-```python
-QSplitter::handle:horizontal {{
-    width: 5px;
-    background-color: {t.border_primary};
-    border-left:  1px solid {t.border_accent};
-    border-right: 1px solid {t.border_accent};
-}}
-```
+A pressed handle paints the accent at 85 percent strength. The style sheet writes that as alpha 217, because a Qt style sheet has no opacity setting.
 
-The React build keeps its own copy of the palette table and the style sheet
-template, and both builds write the same style sheet for each theme
-(`src/gui/main_tabs/theme_engine_surface.py, in generate_qss`).
+Code: `src/gui/theme_engine.py, in SPLITTER_PRESSED_ALPHA`
 
-The design system's corner radii run 0, 4, 6, 8, 12 and 16 pixels, and 8 is the
-default for buttons, inputs and cards (`src/gui/design_system.py, in RADIUS_SM`).
+The Electron shell asks for a theme through its own bridge method. Its own copy of the style sheet template fills in the values of the one theme table.
+
+Code: `src/gui/main_tabs/theme_engine_surface.py, in THEMES`; `src/gui/main_tabs/theme_engine_surface.py, in generate_qss`; `src/core/desktop_bridge.py, in build_registry`
+
+The design system rounds corners by 0, 4, 6, 8, 12 or 16 pixels. Buttons, inputs and cards use 8 pixels by default.
+
+Code: `src/gui/design_system.py, in RADIUS_NONE`; `src/gui/design_system.py, in RADIUS_SM`; `src/gui/design_system.py, in RADIUS_LG`
 
 ### Mouse-over descriptions
 
-A control's mouse-over description draws in a box. Four figures in one
-declaration set the box's width, text size and padding, and the wait before it
-opens. Every style sheet that draws the box reads them.
+A control's mouse-over description draws in a box. The box is at most 560 pixels wide, with 12-pixel text and 8 pixels of padding. It opens after the pointer rests for 3 seconds.
 
-`src/gui/theme_engine.py, in TOOLTIP_DELAY_MS`
+Code: `src/gui/theme_engine.py, in TOOLTIP_MAX_WIDTH_PX`; `src/gui/theme_engine.py, in TOOLTIP_FONT_SIZE_PX`; `src/gui/theme_engine.py, in TOOLTIP_PADDING_PX`; `src/gui/theme_engine.py, in TOOLTIP_DELAY_MS`
 
-```python
-TOOLTIP_MAX_WIDTH_PX = 560
-TOOLTIP_FONT_SIZE_PX = 12
-TOOLTIP_PADDING_PX = 8
-TOOLTIP_DELAY_MS = 3000
-```
+Every style sheet that draws the box reads those four figures from one place. The Simulator's darker look repeats the box rule under its own selector, with the same four figures.
 
-The wait is a style hint, not a timer. `src/gui/tooltips.py, in WakeDelayStyle`
-answers Qt's wake-up hint with the 3000 ms figure, and `main.py` puts that style
-on the application at launch. Qt restarts the wait at every pointer move, so the
-pointer must rest for the full three seconds.
+Code: `src/gui/theme_engine.py, in _theme_qss`; `src/gui/theme_engine.py, in nigredo_qss`
 
-The Simulator's darker tone restates the box rule under its own selector, built
-from the same four figures (`src/gui/theme_engine.py, in nigredo_qss`).
+The wait is a setting that Qt reads, not a timer. At launch, the program gives the application a style that answers Qt's wait question with 3,000 milliseconds. Qt starts the wait again at every pointer move, so the pointer must rest for the full 3 seconds.
 
-The React History page declares the width and the wait on its own root, and its
-box and its timer read them (`src/gui/web/history_panel.css`). A React control
-that passes a title property draws the browser's own box, which takes neither
-declaration.
+Code: `src/gui/tooltips.py, in WakeDelayStyle`; `src/gui/tooltips.py, in install`; `main.py, in main`
 
-A description holds to twenty words, and no kind of control is exempt
-(`src/gui/descriptions.py, in DESCRIPTION_WORD_LIMIT`). Every control the window
-builds carries a description, and none names a version, an issue or a pull
-request.
+The React History page declares the width and the wait on its own root, and its box and its timer read them. A React control that sets a title draws the browser's own box, which reads neither figure.
 
-Every screen the window builds sets a description through one helper
-(`src/gui/tooltips.py, in set_description`). A description over the limit is
-still shown, and the GUI log names it with its word count. The Settings dialog
-sets each control's sentence from that control's declaration
-(`src/gui/settings_dialog.py, in SettingsDialog._describe_controls`).
+Code: `src/gui/web/history_panel.js, in TOOLTIP_DELAY_PROPERTY`
 
-`src/gui/descriptions.py` holds one dictionary per screen, keyed by the
-control's own name, and the Live, Paper and Simulator copies of each screen read
-it. A sentence that both builds draw sits once, in that file or in the screen's
-surface module. A direct Qt mouse-over call in the GUI sits inside the helper,
-in the header strip card the helper calls through, or on a screen the window
-does not build.
+A description is at most 20 words, and no kind of control is an exception. Every screen sets its descriptions through one helper. A description over the limit still shows, and the GUI log names it with its word count.
 
-A description built from live values keeps each added line only while the whole
-stays within twenty words (`src/gui/descriptions.py, in fitted`).
+Code: `src/gui/descriptions.py, in DESCRIPTION_WORD_LIMIT`; `src/gui/tooltips.py, in set_description`
 
-- The Fire button's sentences sit once, in the surface both builds read. It
-  names the first gates that hold it by their gate label and counts the rest,
-  then adds a ceiling line and a detonation line while they fit, the ceiling
-  line first (`src/gui/main_tabs/bot_status_table_surface.py, in blockers_text`).
-- An Extractor Tranche row names the Extractor that holds the lease and the
-  amount leased, then the alt units and the mark while they fit
-  (`src/gui/main_tabs/fold_tokens_surface.py, in extractor_tranche_tooltip`).
-- The Position Value cell gives the exchange's count where it differs from the
-  bot's. Ammo prices the bot's count, as Position Value does.
-- A Bot Swarm node reads Growth.
-- The creation wizard's information button says what a press does. The box it
-  opens holds the asset's full description.
-- The indicator panel's staleness banner keeps its own sentence on each build.
-  The Live panel also draws it when a bot has no stored reading, so its
-  sentence says more.
+The Settings dialog sets each control's sentence from that control's own declaration.
 
-A column heading's sentence comes from
-`src/gui/main_tabs/bot_status_table_surface.py, in header_tooltip`, and no
-heading carries a privacy line: the dot under the label carries the privacy
-state. Each blank head of the indicator panel sits over a pillar the other table
-titles, and it carries that pillar's sentence
-(`src/gui/main_tabs/indicator_panel_surface.py, in column_tooltips`).
+Code: `src/gui/settings_dialog.py, in SettingsDialog._describe_controls`
 
-The Extractor table's eight column sentences sit in one declaration, and the Qt
-screen and the browser screen both read it
-(`src/gui/main_tabs/extractor_bot_table_surface.py, in COLUMN_TOOLTIPS`). On the
-Qt build the Status tab's column heads are labels, and they carry the sentences
-the browser build draws.
+One file holds a list of descriptions for each screen, keyed by the control's name. The Live, Paper and Simulator copies of each screen read it. A sentence that both builds draw is written once, in that file or in the screen's surface module.
+
+Code: `src/gui/descriptions.py, in SETTINGS_TAB_DESCRIPTIONS`; `src/gui/descriptions.py, in BOT_WIZARD_DESCRIPTIONS`
+
+A direct Qt mouse-over call sits in only three places. The three places are the helper itself, the header strip card that the helper calls, and screens that the window does not build.
+
+Code: `src/gui/tooltips.py, in set_description`; `src/gui/react_dashboard_stat_card.py, in StatCardReact`; `src/gui/audio_suite.py, in DroneEnginePanel`
+
+A description built from live values adds each extra line only while the whole text stays within 20 words.
+
+Code: `src/gui/descriptions.py, in fitted`
+
+| Control | What its description says | Code |
+| --- | --- | --- |
+| The Fire button | The first gates that hold it, by their labels, and a count of the rest. Then a ceiling line and a detonation line, while they fit, the ceiling line first. | `src/gui/main_tabs/bot_status_table_surface.py, in blockers_text` |
+| An Extractor Tranche row | The Extractor that holds the lease and the amount leased. Then the alt units and the mark, while they fit. | `src/gui/main_tabs/fold_tokens_surface.py, in extractor_tranche_tooltip` |
+| A Bot Swarm node | The bot's market, state, mode, price, volume, P/L, stage, Growth and bot id. | `src/gui/main_tabs/bot_node_surface.py, in TOOLTIP_FORMAT` |
+| The creation wizard's information button | What a press does. The box it opens holds the asset's full description. | `src/gui/main_tabs/bot_wizard_surface.py, in info_tool_tip` |
+| The indicator panel's staleness banner | One sentence, the same on both builds, that names when the banner shows. | `src/gui/main_tabs/indicator_panel_surface.py, in STALENESS_TOOLTIP` |
+
+The Ammo figure prices the same count of units that Position Value prices.
+
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in measured_units_of`
+
+A column heading's sentence comes from one function, and no heading carries a privacy line. The dot under the label shows the privacy state.
+
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in header_tooltip`
+
+Each blank heading of the indicator panel sits over a group of columns that the other table titles. The blank heading carries that group's sentence.
+
+Code: `src/gui/main_tabs/indicator_panel_surface.py, in column_tooltips`
+
+The Extractor table's eight column sentences sit in one declaration, and the Qt screen and the browser screen both read it.
+
+Code: `src/gui/main_tabs/extractor_bot_table_surface.py, in COLUMN_TOOLTIPS`
 
 ### Start All
 
-SHIFT Start All runs the fleet sequence, the same start the platform runs at
-launch. It opens one progress window for that run.
+SHIFT Start All runs the fleet sequence, the same start the platform runs at launch. It opens one progress window for that run.
 
 Code: `src/gui/main_window.py, in MainWindow.run_fleet_sequence`
 
-The window's second line states the run's waits, and it says that no bot is
-started twice. Each bot has up to 8 seconds to start after its exchange answers.
-A bot that has not started by then is listed as timed out. The next bot starts 2
-seconds after a bot starts, times out or is held by a hard breaker. A bot whose
-exchange has no stored API keys is listed as held, and the next bot starts at
-once.
+The window's second line states the run's waits, and it says that no bot is started twice. Each bot has up to 8 seconds to start after its exchange answers. A bot that has not started by then is listed as timed out. The next bot starts 2 seconds after a bot starts, times out or is held by a hard breaker. A bot whose exchange has no stored API keys is listed as held, and the next bot starts at once.
 
 Code: `src/gui/main_tabs/start_all_progress_surface.py, in SUBLINE_TEXT`
 
-The fleet sequence and the window's words read the same values, so a changed
-wait changes the words.
+The fleet sequence and the window's words read the same three values, so a changed wait changes the words. While a bot starts, the sequence checks on it every quarter of a second.
 
-```python
-FLEET_SEQUENCE_VERIFY_TIMEOUT_S = 8.0
-FLEET_SEQUENCE_POLL_INTERVAL_MS = 250
-FLEET_SEQUENCE_MIN_GAP_MS = 2000
-```
+Code: `src/gui/main_tabs/start_all_progress_surface.py, in FLEET_SEQUENCE_VERIFY_TIMEOUT_S`; `src/gui/main_tabs/start_all_progress_surface.py, in FLEET_SEQUENCE_MIN_GAP_MS`; `src/gui/main_tabs/start_all_progress_surface.py, in FLEET_SEQUENCE_POLL_INTERVAL_MS`
 
-Each run carries its own Cancel. Cancel stops that run before its next bot, and
-bots already started keep running. A second Start All starts a second run with
-its own window, and each window draws only its own run's progress.
+Each run carries its own Cancel. Cancel stops that run before its next bot, and bots already started keep running. A second Start All starts a second run with its own window, and each window draws only its own run's progress.
 
 Code: `src/gui/main_tabs/start_all_progress_surface.py, in SequenceRun`
 
-```python
-    def emit(self, bus: Any, **fields: Any) -> None:
-        bus.emit(TOPIC, **{RUN_FIELD: self}, **fields)
-
-    def emitted(self, event: Any) -> bool:
-        return getattr(event, "data", {}).get(RUN_FIELD) is self
-```
-
-Under the React build the dialog replaces only the method that builds its
-controls. The progress handling, the Cancel press and the unsubscribe on close
-run the code the Qt dialog runs. Each control is a small holder over the
-dialog's store, which answers the list and button calls the Qt code makes.
+Under the React build, the dialog replaces only the method that builds its controls. The progress handling, the Cancel press and the unsubscribe on close run the code the Qt dialog runs. Each control is a small holder over the dialog's store, which answers the list and button calls the Qt code makes.
 
 Code: `src/gui/react_start_all_progress.py, in StartAllProgressReactDialog`
 
-The bot manager's own start-all routine, which no press runs, is kept in the
-quarantine folder.
+The bot manager's own start-all routine, which no press runs, is kept in the quarantine folder.
 
 Code: `quarantine/src/trading/bot_manager_start_all.py, in BotManagerStartAll`
+
+## Live Tab
+
+The Live tab is where the bots trade real money on a real exchange. The exchange pages fill the left, and the Indicator Voting Panel fills the right. The Trading Gate Activity and the API Interaction Log sit side by side at the foot.
+
+Code: `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab`
+
+Under the React build, one web view draws the tab. The page puts the Trading Gate Activity, the Indicator Voting Panel and the venue page into places it keeps. The venue page holds both bot tables and the news strip.
+
+Code: `src/gui/react_trading_tab.py, in TradingTabReact`; `src/gui/react_trading_tab.py, in CHILD_MODULES`
+
+Each small table of the voting panel shows the rows its data names. It cuts off the rest with no scroll bar, as the Qt table does.
+
+Code: `src/gui/web/indicator_panel.js, in bodyHeight`
+
+The Live tab's own page is [the Trading tab](06-trading-tab.md), and the indicators are on [the indicators page](07-indicators.md).
+
+Code: `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab`; `src/gui/indicator_panel.py, in IndicatorVotingPanel`
 
 ## Inspector
 
 ### Market Inspector Tab
 
-The concept with the Market Inspector Tab is evaluate markets from a higher point of view and provide strategy proposals in three forms: Oppositional Trading Pairs (Trading Pairs w/ Opposing Trends), Bot Swarm Topologies (Bot Swarm Network Proposals), and Exchange Comparison Arbitrage.
+The concept with the Market Inspector Tab is to evaluate markets from a higher point of view and provide strategy proposals in three forms. The three forms are Oppositional Trading Pairs (Trading Pairs w/ Opposing Trends), Bot Swarm Topologies (Bot Swarm Network Proposals), and Exchange Comparison Arbitrage.
 
-Now: the bar labels this tab Inspector, and it draws six zones. Opposing Trades steps through the opposing pairs one at a time, and Bot Swarm Topologies carries the proposal cards. Multi-Exchange Arbitrage names the venues in reach and draws no arbitrage panel (`src/gui/main_tabs/market_inspector_surface.py, in arbitrage_text`). Every scan and Refresh reads the one venue the Exchange box names (`src/gui/main_tabs/market_inspector_surface.py, in venue_choices`).
+Now: the bar labels this tab Inspector, and it draws six zones. Opposing Trades steps through the opposing pairs one at a time, and Bot Swarm Topologies holds the proposal cards. Multi-Exchange Arbitrage names the exchanges in reach and draws no arbitrage panel. Every scan and every Refresh reads the one exchange that the Exchange box names.
 
-Detail: [08-tabs/market-inspector.md](08-tabs/market-inspector.md).
+Code: `src/gui/main_tabs/market_inspector_surface.py, in arbitrage_text`; `src/gui/main_tabs/market_inspector_surface.py, in venue_choices`; `src/gui/main_tabs/market_inspector_surface.py, in RIGHT_ZONE_TITLES`
+
+The tab's own page is [the Market Inspector page](08-tabs/market-inspector.md).
+
+Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab`
 
 ![The Market Inspector tab, before the first scan.](p29-i1.png)
 
 ## Charts
 
-Under the Asset Charts Tab, you will find our active bot (position) chart display. This will be upgraded to display only one chart at a time and will be able to display all indicators found in the Indicator Voting Panel.
+Under the Asset Charts Tab, you will find our active bot (position) chart display. This chart display will be upgraded to display only one chart at a time. It will be able to display all indicators found in the Indicator Voting Panel.
 
-Now: the bar labels this tab Charts, and it draws one chart at a time. Two arrows and a ticker menu pick the asset, the list wraps at both ends, and a readout names which of how many is on screen (`src/gui/widgets/trade_charts_tab.py, in POSITION_FORMAT`). The chart carries the twelve Indicator Voting Panel indicators and two overlays no voter reads, each with a toggle box under the chart (`src/gui/native_chart.py, in CHART_OVERLAYS`).
+Now: the bar labels this tab Charts, and it draws one chart at a time. Two arrows and a ticker menu pick the asset, and the list wraps at both ends. A readout says which asset of how many is on screen. The chart carries fourteen overlays: the twelve Indicator Voting Panel indicators, the Z-Score algo point and BB Bullseye. Each overlay has a box under the chart that turns it on and off.
+
+Code: `src/gui/widgets/trade_charts_tab.py, in POSITION_FORMAT`; `src/gui/native_chart.py, in CHART_OVERLAYS`
 
 ![The Asset Charts tab, one panel per running bot.](p31-i0.png)
 
-With no asset to show, the ticker reads No asset, the readout reads 0 of 0, and
-both arrows are off. The overlay list declares each overlay once, and the paint
-routine walks that list, so another overlay is one entry and one draw method.
+With no asset to show, the ticker reads No asset, the readout reads 0 of 0, and both arrows are off. The list of overlays declares each overlay once, and the chart draws from that list. So another overlay is one more entry and one more drawing step.
 
-The chart's toolbar, its candle sources, its colours and its ATA-SMP list are on
-[08-tabs/asset-charts.md](08-tabs/asset-charts.md).
+Code: `src/gui/widgets/trade_charts_tab.py, in EMPTY_TICKER_TEXT`; `src/gui/widgets/trade_charts_tab.py, in EMPTY_POSITION_TEXT`; `src/gui/native_chart.py, in ChartOverlay`
 
-## Live Tab
+The chart's toolbar, its candle sources, its colours and its ATA-SMP list are on [the Asset Charts page](08-tabs/asset-charts.md).
 
-The Live tab is where the bots trade real money on a real exchange. The
-exchange connections fill the left, the Indicator Voting Panel fills the right,
-and the Trading Gate Activity and the API Interaction Log close the foot.
-
-Under the React build one web view draws the tab. The page mounts the Trading
-Gate Activity, the Indicator Voting Panel and the venue screen into spaces it
-keeps, and the venue screen mounts both bot tables and the news strip
-(`src/gui/react_trading_tab.py, in CHILD_MODULES`). Each mini-panel table of the
-voting panel shows the rows the payload names and cuts off the rest with no
-scroll bar, as the Qt table does.
-
-Detail: [06-trading-tab.md](06-trading-tab.md).
-Detail: [07-indicators.md](07-indicators.md).
+Code: `src/gui/main_tabs/charts_tab.py, in ChartsTabMixin._build_charts_tab`
 
 ## Converting the Interface to React
 
-Each screen in the table below has a Qt build and a React build. A packaged
-build runs the variant baked into it. A source checkout reads
-`ACERVATOR_VARIANT` and runs React when it names none
-(`src/_variant.py, in resolve_variant`).
+Each screen in the next table has a Qt build and a React build. A packaged build runs the variant stamped into it. A source checkout reads the ACERVATOR_VARIANT setting. With no setting, it reads a stamped variant file if one exists, and otherwise it runs React.
 
-One table holds the Qt loader and the React loader of each screen, and each
-build site asks it for the class the running variant draws
-(`src/gui/variant_surface.py, in surface_class`). The React pages are plain
-JavaScript under src/gui/web, drawn with the React and ReactDOM files in its
-vendor folder, inside the Chromium that Qt ships.
+Code: `src/_variant.py, in resolve_variant`; `src/_variant.py, in DEFAULT_VARIANT`
 
-`src/gui/variant_surface.py, in register`
+One table holds the Qt loader and the React loader of each screen. Each place that builds a screen asks that table for the class the running variant draws.
 
-| Screen | Qt build | React build |
+Code: `src/gui/variant_surface.py, in register`; `src/gui/variant_surface.py, in surface_class`
+
+The React pages are plain JavaScript files, drawn with the React and ReactDOM files in the vendor folder. They run inside the Chromium web engine that Qt ships.
+
+Code: `src/gui/react_history_panel.py, in page_html`; `src/gui/react_bot_live_settings.py, in dialog_class`
+
+| Screen | Code |
+| --- | --- |
+| Main tab book | `src/gui/main_tab_book.py, in MainTabBook`; `src/gui/react_main_window.py, in MainTabBookReact` |
+| Spendable profits | `src/gui/widgets/spendable_profits.py, in SpendableProfitsWidget`; `src/gui/react_spendable_profits.py, in SpendableProfitsReact` |
+| Dashboard stat card | `src/gui/widgets/dashboard_stat_card.py, in StatCard`; `src/gui/react_dashboard_stat_card.py, in StatCardReact` |
+| Exchanges window | `src/gui/venue_tree_window.py, in VenueTreeWindow`; `src/gui/react_venue_tree.py, in VenueTreeReactWindow` |
+| Sim | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab`; `src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact` |
+| Paper | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab`; `src/gui/paper/paper_react_trading_tab.py, in PaperTradingTabReact` |
+| Trading, a plain Qt page that the Live tab's builder fills | `src/gui/variant_surface.py, in _qt_trading`; `src/gui/react_trading_tab.py, in TradingTabReact` |
+| Charts | `src/gui/widgets/trade_charts_tab.py, in TradeChartsTab`; `src/gui/react_charts_tab.py, in ChartsTabReact` |
+| Market Inspector | `src/gui/market_inspector.py, in MarketInspectorTab`; `src/gui/react_market_inspector_tab.py, in MarketInspectorReactTab` |
+| Bot Swarm | `src/gui/bot_visualizer.py, in BotVisualizationTab`; `src/gui/react_bot_swarm_tab.py, in BotSwarmReactTab` |
+| History | `src/gui/history_tab.py, in HistoryTab`; `src/gui/react_history_tab.py, in HistoryReactTab` |
+| History table | `src/gui/history_qt_table.py, in HistoryQtTable`; `src/gui/react_history_panel.py, in HistoryWebTable` |
+| Status | `src/gui/qt_system_status_tab.py, in SystemStatusQtTab`; `src/gui/react_system_status_tab.py, in SystemStatusReactPanel` |
+| Console | `src/gui/qt_console_tab.py, in ConsoleQtTab`; `src/gui/react_console_tab.py, in ConsoleReactTab` |
+| Exchange page | `src/gui/widgets/exchange_tab.py, in ExchangeTab`; `src/gui/react_exchange_tab.py, in ExchangeTabReact` |
+| Bot live settings | `src/gui/bot_live_settings.py, in BotLiveSettingsDialog`; `src/gui/react_bot_live_settings.py, in dialog_class` |
+| Paper bot settings | `src/gui/paper/paper_bot_detail.py, in PaperBotDetailDialog`; `src/gui/paper/paper_react_bot_detail.py, in dialog_class` |
+| Simulator bot settings | `src/gui/simulator/sim_bot_detail.py, in SimBotDetailDialog`; `src/gui/simulator/sim_react_bot_detail.py, in dialog_class` |
+| Bot creation wizard | `src/gui/bot_wizard.py, in BotCreationWizard`; `src/gui/react_bot_wizard.py, in BotWizardReactDialog` |
+| Paper bot creation wizard | `src/gui/paper/paper_bot_wizard.py, in PaperBotCreationWizard`; `src/gui/paper/paper_react_bot_wizard.py, in PaperBotWizardReactDialog` |
+| Simulator bot creation wizard | `src/gui/simulator/sim_bot_wizard.py, in SimBotCreationWizard`; `src/gui/simulator/sim_react_bot_wizard.py, in SimBotWizardReactDialog` |
+| Fleet menu | `src/gui/fleet_menu.py, in FleetMenuDialog`; `src/gui/react_fleet_menu.py, in FleetMenuReactDialog` |
+| Settings dialog | `src/gui/settings_dialog.py, in SettingsDialog`; `src/gui/react_settings_dialog.py, in SettingsDialogReact` |
+| Start All progress dialog | `src/gui/start_all_progress_dialog.py, in StartAllProgressDialog`; `src/gui/react_start_all_progress.py, in StartAllProgressReactDialog` |
+| Buy confirmation dialog | `src/gui/buy_confirmation_dialog.py, in BuyConfirmationDialog`; `src/gui/react_buy_confirmation.py, in BuyConfirmationReactDialog` |
+| Notifications and Alerts | `src/gui/alerts_tab.py, in AlertsTab`; `src/gui/react_alerts_tab.py, in AlertsReactTab` |
+| Empty tab | `src/gui/main_tabs/empty_tabs.py, in EmptyTabQtPanel`; `src/gui/react_empty_tab.py, in EmptyTabReactPanel` |
+
+Nothing calls the empty-tab builder, so neither empty-tab class is ever built.
+
+Code: `src/gui/main_tabs/empty_tabs.py, in EmptyTabsMixin._add_empty_tab`
+
+Each React page names the scripts and the style sheets it loaded, and each style sheet carries a name of its own.
+
+Code: `src/gui/react_history_panel.py, in page_html`
+
+### How to read the module table
+
+Each row of the module table below is one Qt module. The table says whether a JavaScript module serves it, whether the React build draws that module, and whether the running window reaches the Qt module.
+
+Code: `src/gui/variant_surface.py, in surface_class`; `tools/conversion_scope.py, in verdict`
+
+| Column | What it says | Code |
 | --- | --- | --- |
-| Main tab book | `MainTabBook` | `MainTabBookReact` |
-| Spendable profits | `SpendableProfitsWidget` | `SpendableProfitsReact` |
-| Dashboard stat card | `StatCard` | `StatCardReact` |
-| Exchanges window | `VenueTreeWindow` | `VenueTreeReactWindow` |
-| Sim | `SimTradingTab` | `SimTradingTabReact` |
-| Paper | `PaperTradingTab` | `PaperTradingTabReact` |
-| Trading | a plain `QWidget` that `TradingTabMixin` fills | `TradingTabReact` |
-| Charts | `TradeChartsTab` | `ChartsTabReact` |
-| Market Inspector | `MarketInspectorTab` | `MarketInspectorReactTab` |
-| Bot Swarm | `BotVisualizationTab` | `BotSwarmReactTab` |
-| History | `HistoryTab` | `HistoryReactTab` |
-| History table | `HistoryQtTable` | `HistoryWebTable` |
-| Status | `SystemStatusQtTab` | `SystemStatusReactPanel` |
-| Console | `ConsoleQtTab` | `ConsoleReactTab` |
-| Exchange page | `ExchangeTab` | `ExchangeTabReact` |
-| Bot live settings | `BotLiveSettingsDialog` | `BotLiveSettingsReactDialog` |
-| Paper bot settings | `PaperBotDetailDialog` | `PaperBotDetailReactDialog` |
-| Simulator bot settings | `SimBotDetailDialog` | `SimBotDetailReactDialog` |
-| Bot creation wizard | `BotCreationWizard` | `BotWizardReactDialog` |
-| Paper bot creation wizard | `PaperBotCreationWizard` | `PaperBotWizardReactDialog` |
-| Simulator bot creation wizard | `SimBotCreationWizard` | `SimBotWizardReactDialog` |
-| Fleet menu | `FleetMenuDialog` | `FleetMenuReactDialog` |
-| Settings dialog | `SettingsDialog` | `SettingsDialogReact` |
-| Start All progress dialog | `StartAllProgressDialog` | `StartAllProgressReactDialog` |
-| Buy confirmation dialog | `BuyConfirmationDialog` | `BuyConfirmationReactDialog` |
-| Notifications and Alerts | `AlertsTab` | `AlertsReactTab` |
-| Empty tab | `EmptyTabQtPanel` | `EmptyTabReactPanel` |
+| React module | Yes when a JavaScript module under the web folder serves this Qt module | `src/gui/react_bot_live_settings.py, in dialog_class`; `src/gui/react_trading_tab.py, in CHILD_MODULES` |
+| Drawn in the React build | Yes when a page inside the window loads the module. Shell when only the Electron desktop shell loads and draws it. No when nothing draws it. A dash when no JavaScript module serves the row. | `src/gui/react_history_panel.py, in page_html`; `desktop/renderer/panel_host.js, in register`; `tools/sync_renderer_modules.py, in MANIFEST` |
+| Reached | The answer the scope rule gives for the Qt module | `tools/conversion_scope.py, in verdict` |
 
-Nothing calls the empty-tab builder, so neither empty-tab class is built
-(`src/gui/main_tabs/empty_tabs.py, in EmptyTabsMixin._add_empty_tab`). Each
-React page names the modules and the style sheets it loaded, and each style
-sheet carries a name of its own (`src/gui/react_history_panel.py, in page_html`).
+The scope rule walks from the main window and follows a name only where a module calls it, builds on it or reads from it. A list that only passes names along reaches nothing.
 
-### How to read the table
+Code: `tools/conversion_scope.py, in used_names`; `tools/conversion_scope.py, in closure`
 
-Each row of the conversion table is a Qt module. The columns are the steps of
-the conversion, in the order the work happens.
+| Reached | What it means | Code |
+| --- | --- | --- |
+| in scope | The React build draws the module, or the running window builds a class from it | `tools/conversion_scope.py, in built_modules` |
+| React side | The module exists because of the React build, so it needs no React module of its own | `tools/conversion_scope.py, in react_pairs` |
+| not a screen | The window reaches the module, and the module defines no class or only marks a package | `tools/conversion_state.py, in plumbing_reason` |
+| shelved | Nothing the window builds reaches the module | `tools/conversion_scope.py, in verdict` |
 
-| Column | What the mark means |
-| ------ | ------------------- |
-| React module | A renderer module in `src/gui/web` serves this screen |
-| Uses React | The renderer module calls React to draw |
-| Bridge | A Python view model of the screen, with no toolkit in it, is registered as a method the frontend may call |
-| Manifest | The renderer module is named in the shell's module list |
-| Registers in Electron | The module registers a panel with the Electron shell's panel host |
-| Ships in the build | The newest built React bundle carries the module |
-| RENDERS | What the operator sees when he opens that screen |
-| Scope | Whether the running window reaches the screen |
+Seven rows name a Qt module in the unreached folder, and no module imports any of the seven.
 
-A row is finished only when RENDERS reads `yes`. Every other column can be
-marked while the operator sees no change, and that is the difference between
-wiring written and a screen replaced.
+Code: `unreached/gui/init_wizard.py, in InitWizard`; `unreached/gui/react_simulator_tab.py, in SimulatorTabPage`
 
-RENDERS takes three values, and none of them is derived from the bridge or the
-manifest. `yes` means React draws the screen in place of the Qt widget. `shell`
-means the module draws in the Electron shell and nowhere else. A dash means the
-Qt widget is the screen.
+The table holds no row for the Paper or the Simulator folder. Both builds of the Paper tab and of the Sim tab are in the screen table above.
 
-A dash under Registers in Electron marks a module that registers no panel of its
-own. Another module draws it inside its own tree, like the privacy dot, the
-counter cards and the bot tables, or a window opens it, like the bot wizard, the
-buy confirmation, the Settings dialog and the Start All dialog.
+Code: `src/gui/variant_surface.py, in _qt_paper_trader`; `src/gui/variant_surface.py, in _qt_simulator`
 
-The Scope column takes five values. Header strip and window chrome are the parts
-of the Main Window that sit outside the tab row.
+### The module table
 
-| Value | What it means |
-| ----- | ------------- |
-| in scope | The running window builds this screen, and the cell names what builds it |
-| React side | The file exists because of this conversion, so a React module for it would be a module for a module |
-| not a screen | The module defines no view |
-| builds the shell | The module fills the tab bar rather than sitting in it |
-| shelved | Nothing the window builds reaches it |
+The table holds 68 rows. A JavaScript module serves 52 of them. The React build draws 39 inside the window, and only the Electron shell draws 2. The scope rule reads 45 rows in scope.
 
-`tools/conversion_scope.py` writes the Scope column. Its walk starts at the main
-window and follows an imported name only where the module calls that name,
-subclasses it or reads an attribute of it, so a re-export block reaches nothing.
-A row is in scope when some module on that walk builds one of the classes the
-row defines. A converted screen the window does not reach keeps `shelved`,
-because that cell answers reachability.
+Code: `tools/conversion_scope.py, in scope_cells`
 
-`tools/conversion_table.py` writes Ships in the build from the newest bundle
-under dist and recounts the totals under the table. Both tools rewrite the
-widest table on this page that opens with the conversion table's head
-(`tools/conversion_table.py, in table_span`).
-
-### The conversion table
-
-| Qt file | React module | Uses React | Bridge | Manifest | Registers in Electron | Ships in the build | RENDERS | Scope |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `splash_screen.py` | no | - | yes | no | no | - | no | shelved |
-| `src/gui/alerts_tab.py` | `alerts_tab.js` | yes | yes | yes | - | yes | yes | in scope |
-| `analytics_tab.py` | `analytics_tab.js` | yes | yes | yes | no | yes | no | shelved |
-| `src/gui/audio_suite.py` | `audio_suite.js` | yes | yes | yes | no | yes | no | shelved |
-| `src/gui/bot_live_settings.py` | `bot_live_settings.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `bot_swarm_list` | removed | - | - | - | - | - | - | deleted |
-| `src/gui/bot_visualizer.py` | `bot_visualizer.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `src/gui/bot_wizard.py` | `bot_wizard.js` | yes | yes | yes | - | yes | yes | in scope |
-| `src/gui/buy_confirmation_dialog.py` | `buy_confirmation.js` | yes | yes | yes | - | yes | yes | in scope |
-| `src/gui/crypto_news_ticker.py` | `crypto_news_ticker.js` | yes | yes | yes | - | yes | shell | in scope |
-| `src/gui/fleet_menu.py` | `fleet_menu.js` | yes | yes | yes | - | - | yes | in scope |
-| `src/gui/history_qt_table.py` | no | - | no | no | no | - | no | React side |
-| `src/gui/history_tab.py` | `history_tab.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `src/gui/indicator_panel.py` | `indicator_panel.js` | yes | yes | yes | yes | yes | shell | in scope |
-| `unreached/gui/init_wizard.py` | `init_wizard.js` | yes | yes | yes | no | yes | no | shelved |
-| `src/gui/instance_consent_dialog.py` | `instance_consent_dialog.js` | yes | no | yes | no | yes | no | shelved |
-| `unreached/gui/journal_tab.py` | `journal_tab.js` | yes | yes | yes | no | yes | no | shelved |
-| `unreached/gui/launcher.py` | `launcher.js` | yes | yes | yes | no | yes | no | shelved |
-| `unreached/gui/live_bot_window.py` | no | - | yes | no | no | - | no | shelved |
-| `src/gui/live_settings/bot_swarm_tab.py` | `bot_swarm_tab.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `src/gui/live_settings/fold_chrome.py` | `fold_chrome.js` | yes | yes | yes | - | yes | yes | in scope |
-| `src/gui/live_settings/fold_tokens.py` | `fold_tokens.js` | yes | yes | yes | no | yes | no | not a screen |
-| `src/gui/live_settings/fold_tranches_tab.py` | `fold_tranches_tab.js` | yes | yes | yes | - | yes | yes | in scope |
-| `src/gui/live_settings/market_inspector_tab.py` | `market_inspector_tab.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `src/gui/live_settings/phantom_bots_tab.py` | `phantom_bots_tab.js` | yes | yes | yes | - | yes | yes | in scope |
-| `src/gui/live_settings/positions_held_tab.py` | no | - | no | no | no | - | - | in scope |
-| `src/gui/live_settings/settings_tab.py` | `live_settings_tab.js` | yes | yes | yes | no | yes | yes | in scope |
-| `src/gui/live_settings/stack_tranches_tab.py` | `stack_tranches_tab.js` | yes | yes | yes | - | yes | yes | in scope |
-| `src/gui/live_settings/status_tab.py` | no | - | yes | no | no | - | yes | in scope |
-| `src/gui/main_tabs/audio_suite_surface.py` | no | - | yes | no | no | - | no | React side |
-| `src/gui/main_tabs/buy_confirmation_surface.py` | no | - | yes | no | no | - | no | React side |
-| `src/gui/main_tabs/console_log_handler.py` | no | - | no | no | yes | - | - | in scope |
-| `src/gui/main_tabs/console_tab.py` | `console_tab.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `src/gui/main_tabs/empty_tabs.py` | no | - | no | no | no | - | - | shelved |
-| `src/gui/main_tabs/header_strip.py` | `header_strip.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `src/gui/main_tabs/stock_main_window_surface.py` | no | - | yes | no | no | - | no | React side |
-| `src/gui/main_tabs/system_status_tab.py` | `system_status_tab.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `src/gui/main_tabs/trading_tab.py` | `trading_tab.js` | yes | yes | yes | yes | yes | - | in scope |
-| `src/gui/main_tabs/tradingview_chart_surface.py` | no | - | yes | no | no | - | no | React side |
-| `src/gui/main_window.py` | `main_window.js` | yes | yes | yes | no | yes | yes | in scope |
-| `src/gui/market_inspector.py` | `market_inspector.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `src/gui/market_inspector_topologies.py` | `market_inspector_topologies.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `src/gui/native_chart.py` | `native_chart.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `src/gui/qt_safe_events.py` | no | - | yes | no | no | - | no | not a screen |
-| `src/gui/react_history_panel.py` | no | - | yes | no | no | - | no | React side |
-| `src/gui/react_history_tab.py` | no | - | no | no | no | - | no | React side |
-| `unreached/gui/react_simulator_tab.py` | no | - | no | no | no | - | no | React side |
-| `src/gui/react_system_status_tab.py` | no | - | no | no | no | - | no | React side |
-| `src/gui/settings_dialog.py` | `settings_dialog.js` | yes | yes | yes | - | yes | yes | in scope |
-| `src/gui/simulator_tab.py` | `simulator_tab.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `fleet_replay_panel` | `fleet_replay_panel.js` | yes | yes | yes | no | no | yes | shelved |
-| `sim_visuals` | `sim_visuals.js` | yes | yes | yes | no | no | yes | shelved |
-| `nuclear_mode_panel` | `nuclear_mode_panel.js` | yes | yes | yes | no | no | yes | shelved |
-| `sim_stat_strip` | `sim_stat_strip.js` | yes | yes | yes | no | no | yes | shelved |
-| `SimulatorTab` | `simulator_tab.js` | yes | yes | yes | yes | yes | yes | shelved |
-| `src/gui/start_all_progress_dialog.py` | `start_all_progress.js` | yes | yes | yes | - | yes | yes | in scope |
-| `unreached/gui/stock_main_window.py` | no | - | yes | no | no | - | no | shelved |
-| `src/gui/tradingview_chart.py` | `tradingview_chart.js` | yes | yes | yes | no | yes | no | shelved |
-| `unreached/gui/usb_auth_widget.py` | `usb_auth_widget.js` | yes | yes | yes | no | yes | no | shelved |
-| `src/gui/visualizer/bot_node.py` | `bot_node.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `src/gui/visualizer/quick_routing.py` | `quick_routing.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `src/gui/visualizer/themes.py` | `visualizer_themes.js` | - | yes | yes | yes | yes | yes | in scope |
-| `src/gui/visualizer/wire_canvas.py` | `wire_canvas.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `src/gui/widgets/__init__.py` | no | - | yes | no | no | - | no | not a screen |
-| `src/gui/widgets/api_tester_tab.py` | `api_tester_tab.js` | yes | yes | yes | no | yes | no | shelved |
-| `src/gui/widgets/bot_selection.py` | `bot_selection.js` | yes | yes | yes | no | yes | no | not a screen |
-| `src/gui/widgets/bot_status_table.py` | `bot_status_table.js` | yes | yes | yes | - | yes | yes | in scope |
-| `capital_registry_panel` | no | - | no | no | no | - | no | shelved |
-| `src/gui/widgets/dashboard_stat_card.py` | `dashboard_stat_card.js` | yes | yes | yes | - | yes | yes | in scope |
-| `src/gui/widgets/exchange_tab.py` | `exchange_tab.js` | yes | yes | yes | no | yes | - | in scope |
-| `src/gui/widgets/extractor_bot_table.py` | `extractor_bot_table.js` | yes | yes | yes | no | yes | yes | in scope |
-| `src/gui/widgets/notification_spool.py` | `notification_spool.js` | yes | yes | yes | no | yes | no | shelved |
-| `src/gui/widgets/privacy_dot.py` | `privacy_dot.js` | yes | yes | yes | - | yes | yes | in scope |
-| `src/gui/widgets/pulse_manager.py` | `pulse_manager.js` | yes | yes | yes | no | yes | no | shelved |
-| `src/gui/widgets/spendable_profits.py` | `spendable_profits.js` | yes | yes | yes | yes | yes | yes | in scope |
-| `src/gui/widgets/status_log.py` | `status_log.js` | yes | yes | yes | yes | yes | shell | in scope |
-| `src/gui/widgets/trade_charts_tab.py` | `trade_charts_tab.js` | yes | yes | yes | yes | yes | yes | in scope |
-
-A row whose Qt file cell holds a bare name and no path names a module or class
-the tree does not hold. The row stays so the totals still count it. Seven rows
-name a Qt file under unreached/gui, and no module imports any of the seven.
-
-The table holds no row for src/gui/paper or src/gui/simulator. Both builds of
-the Paper tab and of the Sim tab sit in the variant table above.
-
-The totals below count the marks in the table above.
-
-```
-React module             58
-Uses React               56
-Bridge                   67
-Manifest                 57
-Registers in Electron    23
-Ships in the build       52
-RENDERS                  43
-RENDERS, in scope        35 of 42
-out of scope             35
-```
+| Module | React module | Drawn in the React build | Reached | Code |
+| --- | --- | --- | --- | --- |
+| Alerts tab | yes | yes | in scope | `src/gui/alerts_tab.py, in AlertsTab`; `src/gui/web/alerts_tab.js, in Tab` |
+| Audio suite | yes | no | in scope | `src/gui/audio_suite.py, in AudioSuiteTab`; `src/gui/web/audio_suite.js, in AudioSuite` |
+| Bot live settings | yes | yes | in scope | `src/gui/bot_live_settings.py, in BotLiveSettingsDialog`; `src/gui/web/bot_live_settings.js, in Window` |
+| Bot visualizer | yes | yes | in scope | `src/gui/bot_visualizer.py, in BotVisualizationTab`; `src/gui/web/bot_visualizer.js, in Tab` |
+| Bot wizard | yes | yes | in scope | `src/gui/bot_wizard.py, in BotCreationWizard`; `src/gui/web/bot_wizard.js, in Wizard` |
+| Buy confirmation dialog | yes | yes | in scope | `src/gui/buy_confirmation_dialog.py, in BuyConfirmationDialog`; `src/gui/web/buy_confirmation.js, in Screen` |
+| Crypto news ticker | yes | yes | in scope | `src/gui/crypto_news_ticker.py, in CryptoNewsTicker`; `src/gui/web/crypto_news_ticker.js, in Ticker` |
+| Fleet menu | yes | yes | in scope | `src/gui/fleet_menu.py, in FleetMenuDialog`; `src/gui/web/fleet_menu.js, in Menu` |
+| History Qt table | no | - | React side | `src/gui/history_qt_table.py, in HistoryQtTable` |
+| History tab | yes | yes | in scope | `src/gui/history_tab.py, in HistoryTab`; `src/gui/web/history_tab.js, in Tab` |
+| Indicator panel | yes | yes | in scope | `src/gui/indicator_panel.py, in IndicatorVotingPanel`; `src/gui/web/indicator_panel.js, in Panel` |
+| Init wizard | yes | no | shelved | `unreached/gui/init_wizard.py, in InitWizard`; `src/gui/web/init_wizard.js, in Wizard` |
+| Instance consent dialog | yes | no | shelved | `src/gui/instance_consent_dialog.py, in InstanceConsentDialog`; `src/gui/web/instance_consent_dialog.js, in ConsentDialog` |
+| Journal tab | yes | no | shelved | `unreached/gui/journal_tab.py, in JournalTab`; `src/gui/web/journal_tab.js, in Tab` |
+| Launcher | yes | no | shelved | `unreached/gui/launcher.py, in LauncherWindow`; `src/gui/web/launcher.js, in Launcher` |
+| Live bot window | no | - | shelved | `unreached/gui/live_bot_window.py, in LiteLiveBotWindow` |
+| Bot swarm tab | yes | yes | in scope | `src/gui/live_settings/bot_swarm_tab.py, in BotSwarmTabMixin`; `src/gui/web/bot_swarm_settings_tab.js, in Tab` |
+| Fold chrome | yes | yes | in scope | `src/gui/live_settings/fold_chrome.py, in _TrancheRowBorderDelegate`; `src/gui/web/fold_chrome.js, in Chrome` |
+| Fold tokens | yes | yes | in scope | `src/gui/live_settings/fold_tokens.py, in fold_table_chrome_px`; `src/gui/web/fold_tokens.js, in Panel` |
+| Fold tranches tab | yes | yes | in scope | `src/gui/live_settings/fold_tranches_tab.py, in FoldTranchesTabMixin`; `src/gui/web/fold_tranches_tab.js, in Tab` |
+| Market inspector tab | yes | yes | in scope | `src/gui/live_settings/market_inspector_tab.py, in MarketInspectorTabMixin`; `src/gui/web/market_inspector_tab.js, in Tab` |
+| Phantom bots tab | yes | yes | in scope | `src/gui/live_settings/phantom_bots_tab.py, in PhantomBotsTabMixin`; `src/gui/web/phantom_bots_tab.js, in Tab` |
+| Positions held tab | no | - | in scope | `src/gui/live_settings/positions_held_tab.py, in PositionsHeldTabMixin` |
+| Settings tab | yes | yes | in scope | `src/gui/live_settings/settings_tab.py, in SettingsTabMixin`; `src/gui/web/live_settings_tab.js, in Tab` |
+| Stack tranches tab | yes | yes | in scope | `src/gui/live_settings/stack_tranches_tab.py, in StackTranchesTabMixin`; `src/gui/web/stack_tranches_tab.js, in Tab` |
+| Status tab | yes | yes | in scope | `src/gui/live_settings/status_tab.py, in StatusTabMixin`; `src/gui/web/live_status_tab.js, in StatusTab` |
+| Audio suite surface | no | - | shelved | `src/gui/main_tabs/audio_suite_surface.py, in UnknownStep` |
+| Buy confirmation surface | no | - | React side | `src/gui/main_tabs/buy_confirmation_surface.py, in BuyConfirmationModel` |
+| Console log handler | no | - | in scope | `src/gui/main_tabs/console_log_handler.py, in _QtLogHandler` |
+| Console tab | yes | yes | in scope | `src/gui/main_tabs/console_tab.py, in ConsoleTabMixin`; `src/gui/web/console_tab.js, in Tab` |
+| Empty tabs | no | - | React side | `src/gui/main_tabs/empty_tabs.py, in EmptyTabsMixin` |
+| Header strip | yes | yes | in scope | `src/gui/main_tabs/header_strip.py, in HeaderStripMixin`; `src/gui/web/header_strip.js, in Strip` |
+| Stock main window surface | no | - | React side | `src/gui/main_tabs/stock_main_window_surface.py, in StockMainWindowModel` |
+| System status tab | yes | yes | in scope | `src/gui/main_tabs/system_status_tab.py, in SystemStatusTabMixin`; `src/gui/web/system_status_tab.js, in StatusTab` |
+| Trading tab | yes | yes | in scope | `src/gui/main_tabs/trading_tab.py, in TradingTabMixin`; `src/gui/web/trading_tab.js, in Tab` |
+| Tradingview chart surface | no | - | React side | `src/gui/main_tabs/tradingview_chart_surface.py, in TradingViewChartModel` |
+| Main window | yes | yes | in scope | `src/gui/main_window.py, in MainWindow`; `src/gui/web/main_window.js, in TabBar` |
+| Market inspector | yes | yes | in scope | `src/gui/market_inspector.py, in MarketInspectorTab`; `src/gui/web/market_inspector.js, in Screen` |
+| Market inspector topologies | yes | yes | in scope | `src/gui/market_inspector_topologies.py, in MarketInspectorTopologies`; `src/gui/web/market_inspector_topologies.js, in Preview` |
+| Native chart | yes | shell | in scope | `src/gui/native_chart.py, in ChartOverlay`; `src/gui/web/native_chart.js, in Chart` |
+| Qt safe events | no | - | not a screen | `src/gui/qt_safe_events.py, in safe_process_events` |
+| React history panel | no | - | React side | `src/gui/react_history_panel.py, in HistoryPanelAssetMissing` |
+| React history tab | no | - | React side | `src/gui/react_history_tab.py, in HistoryReactTab` |
+| React simulator tab | no | - | shelved | `unreached/gui/react_simulator_tab.py, in SimulatorTabReact` |
+| React system status tab | no | - | React side | `src/gui/react_system_status_tab.py, in SystemStatusReactPanel` |
+| Settings dialog | yes | yes | in scope | `src/gui/settings_dialog.py, in SettingsDialog`; `src/gui/web/settings_dialog.js, in Dialog` |
+| Simulator tab | yes | shell | in scope | `src/gui/simulator_tab.py, in SimulatorTabQt`; `src/gui/web/simulator_tab.js, in SimulatorTab` |
+| Start all progress dialog | yes | yes | in scope | `src/gui/start_all_progress_dialog.py, in StartAllProgressDialog`; `src/gui/web/start_all_progress.js, in Dialog` |
+| Stock main window | no | - | shelved | `unreached/gui/stock_main_window.py, in StockMainWindow` |
+| Tradingview chart | yes | no | shelved | `src/gui/tradingview_chart.py, in ChartAssetMissing`; `src/gui/web/tradingview_chart.js, in Chart` |
+| Usb auth widget | yes | no | shelved | `unreached/gui/usb_auth_widget.py, in USBAuthWidget`; `src/gui/web/usb_auth_widget.js, in Panel` |
+| Bot node | yes | yes | in scope | `src/gui/visualizer/bot_node.py, in BotNodeWidget`; `src/gui/web/bot_node.js, in Card` |
+| Quick routing | yes | yes | in scope | `src/gui/visualizer/quick_routing.py, in QuickRoutingMatrix`; `src/gui/web/quick_routing.js, in Matrix` |
+| Themes | yes | yes | in scope | `src/gui/visualizer/themes.py, in THEMES`; `src/gui/web/visualizer_themes.js, in skin` |
+| Wire canvas | yes | yes | in scope | `src/gui/visualizer/wire_canvas.py, in _WireCanvas`; `src/gui/web/wire_canvas.js, in Sheet` |
+| Widgets package | no | - | not a screen | `src/gui/widgets/__init__.py, in CardStyle` |
+| Api tester tab | yes | no | shelved | `src/gui/widgets/api_tester_tab.py, in APITesterTab`; `src/gui/web/api_tester_tab.js, in Tab` |
+| Bot selection | yes | no | in scope | `src/gui/widgets/bot_selection.py, in BotListPanelLink`; `src/gui/web/bot_selection.js, in Panel` |
+| Bot status table | yes | yes | in scope | `src/gui/widgets/bot_status_table.py, in BotStatusTable`; `src/gui/web/bot_status_table.js, in Table` |
+| Dashboard stat card | yes | yes | in scope | `src/gui/widgets/dashboard_stat_card.py, in StatCard`; `src/gui/web/dashboard_stat_card.js, in Segments` |
+| Exchange tab | yes | yes | in scope | `src/gui/widgets/exchange_tab.py, in ExchangeTab`; `src/gui/web/exchange_tab.js, in Tab` |
+| Extractor bot table | yes | yes | in scope | `src/gui/widgets/extractor_bot_table.py, in ExtractorBotTable`; `src/gui/web/extractor_bot_table.js, in Table` |
+| Notification spool | yes | no | shelved | `src/gui/widgets/notification_spool.py, in NotificationSpool`; `src/gui/web/notification_spool.js, in Spool` |
+| Privacy dot | yes | yes | in scope | `src/gui/widgets/privacy_dot.py, in PrivacyDot`; `src/gui/web/privacy_dot.js, in Dot` |
+| Pulse manager | yes | no | shelved | `src/gui/widgets/pulse_manager.py, in PulseManager`; `src/gui/web/pulse_manager.js, in Panel` |
+| Spendable profits | yes | yes | in scope | `src/gui/widgets/spendable_profits.py, in SpendableProfitsWidget`; `src/gui/web/spendable_profits.js, in Strip` |
+| Status log | yes | yes | in scope | `src/gui/widgets/status_log.py, in StatusLog`; `src/gui/web/status_log.js, in Log` |
+| Trade charts tab | yes | yes | in scope | `src/gui/widgets/trade_charts_tab.py, in TradeChartsTab`; `src/gui/web/trade_charts_tab.js, in Tab` |
 
 ### The Electron shell
 
-The Electron shell loads every renderer module the generated roster names, and
-`tools/sync_renderer_modules.py` writes that roster. Each module registers a
-panel with the shell's panel host by name (`desktop/renderer/panel_host.js`).
+The Electron desktop shell loads every JavaScript module on its generated list, and one tool writes that list. A module that draws a panel registers it with the shell's panel host, under the module's own file name.
 
-A screen panel takes a tab when it calls the bridge method the window serves
-that tab from. A chrome panel stays on screen above every tab, and the header
-strip draws that way. A panel that does not draw is named on screen with the
-reason. A parent module keeps a space for each child and asks the panel host to
-draw the child there.
+Code: `tools/sync_renderer_modules.py, in MANIFEST`; `desktop/renderer/panel_host.js, in register`
 
-The shell page links the style sheets of the History table, the Live Bot
-Settings window, the Market Inspector and the Status tab
-(`desktop/renderer/index.html`). Each rule names a design token rather than a
-colour.
+A screen panel takes a tab when it calls the bridge method that serves the tab. A chrome panel stays on screen above every tab, and the header strip draws that way. A panel that does not draw is named on screen, with the reason.
 
-In the shell the Live Bot Settings window fills each tab page through that tab
-module's own loader, and it asks each tab for the bot the window built
-(`src/gui/main_tabs/bot_live_settings_surface.py, in tab_bot`). One page is on
-screen at a time. The shell answers with a stand-in bot that carries only the
-fields it is given, so the Settings page, whose surface reads every settings
-field, draws nothing there
-(`src/gui/main_tabs/bot_live_settings_surface.py, in BotConfigSource`).
+Code: `desktop/renderer/panel_host.js, in screens`; `desktop/renderer/panel_host.js, in faults`; `desktop/renderer/tab_bar.js, in apply`
 
-In the shell the Live tab names an exchange only when the backend is the trading
-program itself, so with any other backend neither the venue screen nor the
-Extractor table is built. The shell feeds the news strip through the transport
-the Qt strip uses (`src/core/desktop_bridge.py, in build_registry`).
+A parent module keeps a place for each child module and asks the panel host to draw the child there.
+
+Code: `desktop/renderer/panel_host.js, in mount`
+
+The shell page links the style sheets of the History table, the Live Bot Settings window, the Market Inspector and the Status tab. Their rules name each colour by a token rather than writing it out.
+
+Code: `tools/sync_renderer_modules.py, in INDEX_HTML`
+
+In the shell, the Live Bot Settings window fills each tab page through that tab's own loader. Each tab asks for the bot the window built, and one page is on screen at a time.
+
+Code: `src/gui/main_tabs/bot_live_settings_surface.py, in tab_bot`
+
+The shell answers with a stand-in bot that carries only the fields it is given. So the Settings page, which reads every settings field, draws nothing there.
+
+Code: `src/gui/main_tabs/bot_live_settings_surface.py, in BotConfigSource`
+
+The shell shows the live exchanges only when it runs inside the trading program. With any other backend, the Live tab's venue page and Extractor table read only what the request carries.
+
+Code: `src/core/desktop_bridge.py, in build_registry`
+
+The shell feeds the news strip through the same connection the Qt strip uses.
+
+Code: `src/core/desktop_bridge.py, in build_registry`; `src/gui/main_tabs/crypto_news_ticker_surface.py, in use_fetch`
 
 ### The header strip in the React build
 
-Under the React build one web view draws the money strip and one draws the grey
-counters panel. Each answers the calls its Qt widget answers and writes them into
-the view model the Qt widget reads
-(`src/gui/react_spendable_profits.py, in SpendableProfitsReact`). The counters
-panel follows the stat card's entry in the variant table
-(`src/gui/main_tabs/header_strip.py, in _counter_panel_class`).
+Under the React build, one web view draws the money strip and one draws the grey counters panel. Each answers the calls its Qt widget answers, and writes them into the data the Qt widget reads.
 
-A press on a counter line reaches its signal only while the strip makes that
-line pressable. A press on a privacy dot runs the registry flip the Qt dot runs.
-The glyph, the mouse-over, the skin and the pointing hand of every dot come from
-one function (`src/gui/main_tabs/privacy_dot_surface.py, in dot_view`).
+Code: `src/gui/react_spendable_profits.py, in SpendableProfitsReact`; `src/gui/react_dashboard_stat_card.py, in CounterPanelReact`
 
-The page reads no theme sheet, so the stat card's own skin carries the one-pixel
-edge, the rounded corner and the padding Qt paints on a framed panel. The edge and
-the padding come from the design tokens, and the corner from the applied theme's
-`radius_md`, as on the Qt panel.
+The counters panel follows the stat card's entry in the screen table.
 
-`src/gui/main_tabs/dashboard_stat_card_surface.py, in frame_style`
+Code: `src/gui/main_tabs/header_strip.py, in _counter_panel_class`
 
-```python
-return (
-    "border-style: solid; "
-    f"border-width: {FRAME_LINE_WIDTH_PX}px; "
-    f"border-color: {ds.OUTLINE}; "
-    f"{header.panel_corner_style()} "
-    f"padding: {ds.SPACE_CARD_PAD}px;"
-)
-```
+A press on a counter line reaches its signal only while the strip makes that line pressable. A press on a privacy dot runs the same flip the Qt dot runs. One function gives every dot its glyph, its mouse-over, its look and its pointing hand.
 
-In the Electron shell the strip asks with an empty request, and the surface fills
-it from the fleet the bridge is bound to. The shell draws the figures the Qt
-strip draws (`src/gui/main_tabs/header_strip_surface.py, in live_view_model`).
+Code: `src/gui/main_tabs/privacy_dot_surface.py, in dot_view`
+
+The page reads no theme sheet. So the stat card's own look carries the 1-pixel edge, the rounded corner and the padding that Qt paints on a framed panel. The edge and the padding come from the design tokens. The corner comes from the theme's medium rounding, as on the Qt panel.
+
+Code: `src/gui/main_tabs/dashboard_stat_card_surface.py, in frame_style`; `src/gui/main_tabs/header_strip_surface.py, in panel_corner_style`
+
+In the Electron shell, the strip asks with an empty request, and the strip's surface fills it from the fleet the bridge serves. The shell draws the figures the Qt strip draws.
+
+Code: `src/gui/main_tabs/header_strip_surface.py, in live_view_model`
 
 ### The Exchanges window in the React build
 
-Under the React build one web view draws the Exchanges window from the view
-model the Qt window draws (`src/gui/react_venue_tree.py, in VenueTreeReactWindow`).
-A press on a row's arrow reaches the window through the page's console line
-(`src/gui/react_venue_tree.py, in toggled_row`). The window then draws again
-with that row open or closed. The window takes its size from the drawn table:
-its width, and its column header plus ten exchange rows.
+Under the React build, one web view draws the Exchanges window, from the same data the Qt window draws. A press on a row's arrow reaches the window as one line from the page. The window then draws again, with that row open or closed.
 
-`src/gui/react_venue_tree.py, in fitted_size`
+Code: `src/gui/react_venue_tree.py, in VenueTreeReactWindow`; `src/gui/react_venue_tree.py, in toggled_row`
 
-```python
-row_px = float(found.get("row") or style["row_height_px"])
-width = int(float(found.get("width") or 0)) + PAGE_ROOM_PX
-height = int(float(found.get("head") or 0) + int(style["visible_venues"]) * row_px)
-return width, height + PAGE_ROOM_PX
-```
+The window takes its size from the drawn table. Its width is the table's width, and its height holds the column headings and ten exchange rows, with a margin on each.
+
+Code: `src/gui/react_venue_tree.py, in fitted_size`; `src/gui/main_tabs/venue_tree_surface.py, in VISIBLE_VENUES`
 
 ### The buy confirmation dialog
 
-The broker the window builds raises the class the variant table names, so the
-React build opens the page and the Qt build opens the Qt widgets
-(`src/gui/buy_confirmation_dialog.py, in dialog_class`). Nothing calls the
-broker's request method, the only sender of the signal that opens the dialog, so
-the running window has no path to this screen.
+The broker in the window opens the dialog class that the screen table names. So the React build opens the page, and the Qt build opens the Qt widgets.
 
-Python writes every figure the page shows. The page draws the seven detail rows
-the Qt label shows, and no arithmetic runs in the page
-(`src/gui/main_tabs/buy_confirmation_surface.py, in details_text`).
+Code: `src/gui/buy_confirmation_dialog.py, in dialog_class`
 
-A press on the page names a button. Python turns that name into an answer and
-closes the dialog through the same answer method the Qt buttons call, so the
-page places no order and decides nothing. A dialog closed without a press
-answers no, and a request nobody answers inside sixty seconds is refused.
+Nothing calls the broker's request method, which is the only sender of the signal that opens the dialog. So the running window has no path to this screen.
+
+Code: `src/gui/buy_confirmation_dialog.py, in _BuyConfirmationBroker`
+
+Python writes every figure the page shows. The page draws the seven detail rows the Qt label shows, and no arithmetic runs in the page.
+
+Code: `src/gui/main_tabs/buy_confirmation_surface.py, in details_text`
+
+A press on the page names a button. Python turns that name into an answer and closes the dialog through the answer method the Qt buttons call. So the page places no order and decides nothing.
+
+Code: `src/gui/react_buy_confirmation.py, in BuyConfirmationReactDialog`
+
+A dialog closed without a press answers no. A request that nobody answers within 60 seconds is refused.
+
+Code: `src/gui/main_tabs/buy_confirmation_surface.py, in TIMEOUT_SEC`
 
 ### The bot creation wizard
 
-The React wizard draws in one web view, and its own style sheet paints it. The
-page carries every script and style sheet it needs and fetches nothing over the
-network. One payload from the wizard's surface draws every page. A press comes
-back to Python as one console line, and the dialog answers it with a fresh
-payload (`src/gui/react_bot_wizard.py, in BotWizardReactDialog.answer_call`).
+The React wizard draws in one web view, and its own style sheet paints it. The page carries every script and style sheet it needs, and it fetches nothing over the network.
 
-The venue list and the market list arrive as arguments, so the dialog opens no
-connection of its own and creates no bot. A finished walk accepts the dialog and
-hands the window its configuration. A cancelled walk rejects it.
+Code: `src/gui/react_bot_wizard.py, in BotWizardReactDialog`
 
-Every rule of the sheet selects one part the module names.
+One set of data from the wizard's surface draws every page. A press comes back to Python as one line from the page, and the dialog answers it with fresh data.
 
-| part | what the sheet paints |
-| ---- | --------------------- |
-| wizard-title | the window name, in the accent colour, over a rule |
-| page-rail-stop | one pill per page, and the current page takes the accent |
-| page-title, page-subtitle | the page heading and its line of help |
-| field-group | a bordered block with its title in the accent |
-| field-row-label, field | a right-aligned label against a growing control |
-| target-combo, info-button | the pair box, its circle and the info button, on one line |
-| timeframe-row | one chip per timeframe, and a chip the venue refuses dims |
-| alt-list, alt-row | the pair list the pool page fills |
-| warning-box | the call-budget message the phantom page raises |
-| walk-step | the Next, Back, Cancel and Finish buttons |
+Code: `src/gui/react_bot_wizard.py, in BotWizardReactDialog.answer_call`
 
-The walk row is not finished. The React page draws the four step names as words,
-where the Qt wizard draws Back, Next, Commit, Finish and Cancel and turns Back
-and Finish off on the first page. The payload carries the four step names and
-their mouse-overs, and no words and no on-or-off state for them
-(`src/gui/main_tabs/bot_wizard_surface.py, in WALK_STEPS`). Back is dead on the
-first page and Finish until the last, and both follow from the step order the
-surface already holds.
+The exchange list and the market list arrive with the dialog, so the dialog opens no connection of its own and creates no bot. A finished walk accepts the dialog and hands the window its settings. A cancelled walk rejects it.
+
+Code: `src/gui/react_bot_wizard.py, in BotWizardReactDialog`
+
+The style sheet paints the parts that the page names. The table lists the main parts.
+
+Code: `src/gui/web/bot_wizard.js, in TITLE_PART`
+
+| Part | What the style sheet paints | Code |
+| --- | --- | --- |
+| The window title | The window's name in the accent colour, over a line | `src/gui/web/bot_wizard.js, in TITLE_PART` |
+| The page rail | One pill for each page, and the current page's pill takes the accent | `src/gui/web/bot_wizard.js, in RAIL_STOP_PART` |
+| The page title and subtitle | The page heading and its line of help | `src/gui/web/bot_wizard.js, in PAGE_TITLE_PART`; `src/gui/web/bot_wizard.js, in PAGE_SUBTITLE_PART` |
+| A field group | A block with a border, and its title in the accent | `src/gui/web/bot_wizard.js, in GROUP_PART` |
+| A field row | A label aligned to the right, beside a control that grows | `src/gui/web/bot_wizard.js, in ROW_LABEL_PART`; `src/gui/web/bot_wizard.js, in FIELD_PART` |
+| The pair box and the info button | The pair box and the info button, on one line | `src/gui/web/bot_wizard.js, in TARGET_PART`; `src/gui/web/bot_wizard.js, in INFO_BUTTON_PART` |
+| The timeframe row | One check box for each timeframe | `src/gui/web/bot_wizard.js, in TIMEFRAME_ROW_PART` |
+| The pair list | The list of pairs that the pool page fills | `src/gui/web/bot_wizard.js, in ALT_LIST_PART`; `src/gui/web/bot_wizard.js, in ALT_ROW_PART` |
+| The warning box | The message about the call budget that the phantom page raises | `src/gui/web/bot_wizard.js, in WARNING_PART` |
+| A walk step | The Next, Back, Cancel and Finish buttons | `src/gui/web/bot_wizard.js, in WALK_STEP_PART` |
+
+The React page draws the four step names as buttons, and it never turns one off. The data carries the four step names and their mouse-overs, and no on or off state for them.
+
+Code: `src/gui/main_tabs/bot_wizard_surface.py, in WALK_STEPS`; `src/gui/main_tabs/bot_wizard_surface.py, in WALK_TOOLTIPS`
+
+The Qt wizard uses Qt's own Back, Next, Finish and Cancel buttons. Qt turns Back off on the first page and shows Finish only on the last page. Both rules follow from the order of the pages, which the surface already holds.
+
+Code: `src/gui/bot_wizard.py, in BotCreationWizard`
+
+The surface does not yet hold the words or the on and off state for the React buttons. The block below holds the proposal.
+
+Code: `src/gui/main_tabs/bot_wizard_surface.py, in WALK_STEPS`
 
 ```
-PROPOSED, in bot_wizard_surface.py
+PROPOSED
 
-WALK_WORDS = {"back": "< Back", "next": "Next >", "commit": "Commit",
-              "finish": "Finish", "cancel": "Cancel"}
+WALK_WORDS = {"back": "< Back", "next": "Next >", "finish": "Finish",
+              "cancel": "Cancel"}
 
 walk_live(page) -> {"back": page is not the first, "next": a page follows,
                     "finish": no page follows, "cancel": True}
@@ -706,23 +583,22 @@ walk_live(page) -> {"back": page is not the first, "next": a page follows,
 
 ### The venue page
 
-One web view draws one venue's page. The page carries its modules and its style
-sheets inside it and fetches nothing. A press on the page reaches Python as one
-console line, and the host drives the surface that owns the press, then pushes
-the new payload (`src/gui/react_exchange_tab.py, in ExchangeTabReact.run_action`).
+One web view draws the page of one exchange. The page carries its scripts and style sheets inside it and fetches nothing. A press on the page reaches Python as one line. The host then runs the surface that owns the press and sends the page its new data.
 
-The host starts no bot and places no order while it builds or draws. The venue
-screen keeps a space for each bot table and for the news strip. The strip reads
-its stories through the transport the Qt strip uses
-(`src/gui/react_exchange_tab.py, in bind_news_transport`).
+Code: `src/gui/react_exchange_tab.py, in ExchangeTabReact.run_action`
 
-The payload carries its own colours for the Privacy Mode button, the data-pool
-line and the section labels, and the style sheet paints the rest. Both bot
-tables draw the Qt colours: the column header text in the accent over a
-two-pixel accent underline, and the Detail and Fire buttons on #1a1a28. A coin
-with no cached logo draws a coloured disc, from one function both builds read
-(`src/gui/color_alpha.py, in coin_disc_color`).
+The host starts no bot and places no order while it builds or draws. The venue page keeps a place for each bot table and for the news strip. The strip reads its stories through the same connection the Qt strip uses.
 
-The table header ground differs. Qt draws it on #16162a, which no design token
-holds, and the style sheet names only colours the design system holds. The
-column rule differs for the same reason.
+Code: `src/gui/react_exchange_tab.py, in ExchangeTabReact`; `src/gui/react_exchange_tab.py, in bind_news_transport`
+
+The data carries its own colours for the Privacy Mode button, the data pool line and the section labels. The style sheet paints the rest. Both bot tables draw the Qt colours. The column heading text is in the accent, over a 2-pixel accent underline, and the Detail and Fire buttons sit on #1a1a28.
+
+Code: `src/gui/react_exchange_tab.py, in ExchangeTabReact`; `src/gui/design_system.py, in SURFACE_2`
+
+A coin with no stored logo draws a coloured disc, from one function that both builds read.
+
+Code: `src/gui/color_alpha.py, in coin_disc_color`
+
+The table heading's background differs between the builds. Qt draws it on #16162a, the theme's card colour, which no design token holds. The style sheet names only colours that the design system holds. The column line differs for the same reason.
+
+Code: `src/gui/theme_engine.py, in ThemeTokens`; `src/gui/design_system.py, in SURFACE_2`

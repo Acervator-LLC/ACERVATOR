@@ -1331,22 +1331,23 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   replays the whole paint list and reads its clock from the same module
   (`main.py, in SplashScreen.paintEvent`). Row 5 waits on decision 2, and row 9
   is next (`gh issue view 980`).
-- **#2040, the manual in plain language. Rows 6, 10, 11, 13, 14, 15, 16, 17 and 18 are built.**
-  Nine pages read in short, plain sentences. They are the Charts page,
+- **#2040, the manual in plain language. Rows 6, 7, 10, 11, 13, 14, 15, 16, 17 and 18 are built.**
+  Ten pages read in short, plain sentences. One is the tab index page,
+  [docs/manual/08-tabs.md](docs/manual/08-tabs.md). Four more are the Charts page,
   [docs/manual/08-tabs/asset-charts.md](docs/manual/08-tabs/asset-charts.md),
   the Bot Swarm page,
   [docs/manual/08-tabs/bot-swarm.md](docs/manual/08-tabs/bot-swarm.md), the
   Console page,
-  [docs/manual/08-tabs/console.md](docs/manual/08-tabs/console.md), the
+  [docs/manual/08-tabs/console.md](docs/manual/08-tabs/console.md), and the
   History page,
-  [docs/manual/08-tabs/history.md](docs/manual/08-tabs/history.md), and the
-  Market Inspector page,
-  [docs/manual/08-tabs/market-inspector.md](docs/manual/08-tabs/market-inspector.md).
-  The others are the Paper Trader page,
-  [docs/manual/08-tabs/paper-trader.md](docs/manual/08-tabs/paper-trader.md),
+  [docs/manual/08-tabs/history.md](docs/manual/08-tabs/history.md).
+  The others are the Market Inspector page,
+  [docs/manual/08-tabs/market-inspector.md](docs/manual/08-tabs/market-inspector.md),
+  the Paper Trader page,
+  [docs/manual/08-tabs/paper-trader.md](docs/manual/08-tabs/paper-trader.md), and
   the Simulator page,
-  [docs/manual/08-tabs/simulator.md](docs/manual/08-tabs/simulator.md),
-  the Status page,
+  [docs/manual/08-tabs/simulator.md](docs/manual/08-tabs/simulator.md).
+  The last two are the Status page,
   [docs/manual/08-tabs/system-status.md](docs/manual/08-tabs/system-status.md),
   and the Trading page,
   [docs/manual/06-trading-tab.md](docs/manual/06-trading-tab.md). Each says what
@@ -1355,7 +1356,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   in a last column named Code, and no path sits inside a sentence. Each settings
   row on the Simulator page names its range and default. His sentences
   on a page take proofreading corrections only, each listed before and after on
-  the issue. The other 20 rows take the same shape, one part to a unit
+  the issue. The other 19 rows take the same shape, one part to a unit
   (`gh issue view 2040`).
 - **#407, the Inspector tab. Rows 20 to 25 are built.** Neither build
   draws the "Include active markets" switch, and the Opposing Trades zone keeps
