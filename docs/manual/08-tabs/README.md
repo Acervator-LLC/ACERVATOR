@@ -83,9 +83,9 @@ Code: `src/gui/main_window.py, in MainWindow.__init__`
             self._notif_manager = get_notification_manager()
 ```
 
-Each dashboard refresh runs one risk sweep, and sends each critical risk alert to the notification manager. [The state of this screen](alerts.md#the-state-of-this-screen) on the Alerts page says what else the refresh hands over.
+Each dashboard refresh runs one risk sweep, and sends each risk alert to the notification manager. [The state of this screen](alerts.md#the-state-of-this-screen) on the Alerts page says what else the refresh hands over.
 
-Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`
+Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts`
 
 ### When a risk rule raises its alert
 
