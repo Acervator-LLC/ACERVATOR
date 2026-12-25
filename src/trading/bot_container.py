@@ -1506,7 +1506,7 @@ class BotContainer:
         ``_held_market_rules`` answers."""
         return bool(getattr(self._held_market_rules(), "expires", False))
 
-    def quote_rate(self) -> "QuoteRate":
+    def quote_rate(self) -> QuoteRate:
         """``sizing.quote_rate`` of ``config.symbol`` at ``_quote_to_usd``, unread until ``_quote_rate_read_at`` names this run's read."""
         from .scrumming.sizing import quote_rate
 
