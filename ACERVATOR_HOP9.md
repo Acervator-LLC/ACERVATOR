@@ -1048,6 +1048,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   reads their reflection, the lower band and the bearish votes. A bullish or
   neutral vote clears the sale's floor for a sale, and a bearish or neutral
   vote the buy's floor for a buy (`src/trading/vote_floor.py, in side_floors`).
+  Row 105 is built: a risk alert states the action the program takes. One
+  value holds that action, a warning
+  (`src/trading/risk_manager.py, in ACTION_TAKEN`). The alert text, its log
+  line and the message a critical alert sends all end `(action=warn)`, and
+  each Risk screen row reads warn. A rule's declared action, such as
+  pause_all, still sets the alert's level. No risk rule pauses or stops a bot,
+  and whether one should is his decision.
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list
