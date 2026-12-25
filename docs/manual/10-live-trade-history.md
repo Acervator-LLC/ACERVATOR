@@ -642,7 +642,7 @@ The same run writes [the evidence slide show](../prototyping-evidence/Prototypin
 
 Code: `tools/build_product_manual.py, in write_evidence`; `tools/build_product_manual.py, in DEFAULT_DECK`
 
-Every figure on a slide comes from the record. Every chart on a slide is one that this run drew for the slide. The `--deck` flag writes the slides to another file.
+Every figure on the slides before the TA report comes from the record. Every chart on a slide is one that this run drew for the slide. The `--deck` flag writes the slides to another file.
 
 Code: `tools/build_product_manual.py, in write_evidence_deck`; `tools/build_product_manual.py, in main`
 
@@ -650,9 +650,13 @@ The deck opens on its title slide. Then it sets out the record, the method, the 
 
 Code: `tools/build_product_manual.py, in _deck_title`; `tools/build_product_manual.py, in write_evidence_deck`
 
-Next comes one slide for each base, with its chart. The deck closes on the band, the grader, what the deck does not claim, and where every figure came from.
+Next comes one slide for each base, with its chart. Then come the band, the grader, what the deck does not claim, and where every figure came from.
 
 Code: `tools/build_product_manual.py, in _deck_base`; `tools/build_product_manual.py, in _deck_provenance`
+
+The deck closes on the TA report. The build draws it from [the TA report page](20-ta-report.md) at every run, so no slide is added by hand. One slide carries the page's opening. Then one slide carries each section of the page, in page order: its first table, or its text where it has no table. The Department Leads' readings become table slides, as many Leads to a slide as fit, and the themes across the ten follow them. Each text takes the largest type size at which it fits inside its slide.
+
+Code: `tools/build_product_manual.py, in _deck_ta_report`; `tools/build_product_manual.py, in lead_groups`; `tools/build_product_manual.py, in fitted_table_size`
 
 ### The slide pictures
 

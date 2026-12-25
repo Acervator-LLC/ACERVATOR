@@ -17,6 +17,7 @@ import json
 import math
 import re
 import sys
+import textwrap
 import time
 import urllib.parse
 from bisect import bisect_left, bisect_right
@@ -5440,6 +5441,10 @@ def _deck_provenance(prs: Presentation, source: DeckSource, ledger: Ledger) -> N
             ["The record these slides read", _deck_window(source.evidence.reading)],
             ["Exports in the input folder", str(source.evidence.exports)],
             [
+                "The TA report slides",
+                f"drawn by this run from docs/manual/{TA_REPORT_FILE}",
+            ],
+            [
                 "The one command",
                 "python -m tools.build_product_manual --evidence-dir <folder>"
                 " --history-dir <folder>",
@@ -5456,6 +5461,277 @@ def _deck_provenance(prs: Presentation, source: DeckSource, ledger: Ledger) -> N
         color=MUTE,
     )
     source_note(slide, "tools/build_product_manual.py, in write_evidence_deck")
+
+
+TA_REPORT_FILE = "20-ta-report.md"
+TA_LEADS_HEADER = (
+    "Lead",
+    "Verdict, in its simulated voice",
+    "Where it still pushes back",
+)
+TA_THEMES_HEADER = ("Theme", "Across the ten")
+TA_PUSHES_BACK = "Pushes back."
+TA_READING = Box(SLIDE_MARGIN, Inches(1.06), BODY_W, Inches(0.62))
+TA_PROSE = Box(SLIDE_MARGIN, Inches(1.3), BODY_W, Inches(5.5))
+TA_TABLE = Box(SLIDE_MARGIN, Inches(1.8), BODY_W, Inches(5.0))
+TA_READING_SIZE = 13
+TA_TEXT_SIZES = (15, 14, 13, 12, 11, 10)
+TA_TABLE_SIZES = (11, 10, 9)
+TA_COLUMN_FLOOR = 0.12
+GLYPH_EM = 0.55
+LINE_EM = 1.25
+EMU_PER_POINT = 12700
+TEXT_INSET_PT = 7.2
+SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])")
+LEAD_LABEL = re.compile(r"^\*\*(?P<label>[^*]+)\*\*\s*(?P<text>.*)$", re.S)
+
+
+@dataclass(frozen=True)
+class TaSection:
+    """One ``##`` section of the TA report page: its ``heading`` and ``blocks``."""
+
+    heading: str
+    blocks: tuple[Block, ...]
+
+
+def ta_sections(text: str) -> tuple[str, tuple[str, ...], tuple[TaSection, ...]]:
+    """Return the TA report page's title, opening paragraphs and ``TaSection`` list,
+    in page order."""
+    title = ""
+    opening: list[str] = []
+    sections: list[TaSection] = []
+    for block in parse_markdown(text):
+        if block.kind == "heading" and block.level == 1:
+            title = plain(block.text)
+        elif block.kind == "heading" and block.level == 2:
+            sections.append(TaSection(plain(block.text), ()))
+        elif sections:
+            sections[-1] = TaSection(
+                sections[-1].heading, (*sections[-1].blocks, block)
+            )
+        elif block.kind == "para":
+            opening.append(plain(block.text))
+    return title, tuple(opening), tuple(sections)
+
+
+def prose_lines(blocks: Sequence[Block]) -> list[str]:
+    """Return each paragraph and bullet of ``blocks`` as plain text, without code
+    citations."""
+    return [
+        plain(block.text)
+        for block in blocks
+        if block.kind in ("para", "bullet")
+        and not block.text.startswith(("Code:", "`"))
+    ]
+
+
+def text_lines(text: str, size_pt: float, width: int) -> int:
+    """Return the lines ``text`` takes at ``size_pt`` in a box ``width`` EMU wide,
+    wrapped at words."""
+    room_pt = width / EMU_PER_POINT - 2 * TEXT_INSET_PT
+    per_line = max(1, int(room_pt / (size_pt * GLYPH_EM)))
+    return sum(max(1, len(textwrap.wrap(line, per_line))) for line in text.split("\n"))
+
+
+def text_fits(text: str, size_pt: float, box: Box) -> bool:
+    """True where ``text`` at ``size_pt`` takes no more than ``box``'s height."""
+    needed_pt = text_lines(text, size_pt, box.width) * size_pt * LINE_EM
+    share = (needed_pt + TEXT_INSET_PT) * EMU_PER_POINT / box.height
+    return share <= 1.0
+
+
+def slide_column_widths(rows: Sequence[Sequence[str]], width: int) -> list[int]:
+    """Return each column's EMU width across ``width``, by the root of its characters,
+    floored at ``TA_COLUMN_FLOOR``."""
+    weights = [
+        math.sqrt(1 + sum(len(row[column]) for row in rows))
+        for column in range(len(rows[0]))
+    ]
+    shares = [max(TA_COLUMN_FLOOR, weight / sum(weights)) for weight in weights]
+    widths = [int(width * share / sum(shares)) for share in shares[:-1]]
+    return [*widths, width - sum(widths)]
+
+
+def table_heights(
+    rows: Sequence[Sequence[str]], size_pt: float, widths: Sequence[int]
+) -> list[int]:
+    """Return each row's EMU height at ``size_pt`` in columns ``widths``, the header one
+    size larger."""
+    heights: list[int] = []
+    for at, row in enumerate(rows):
+        row_pt = size_pt + (at == 0)
+        lines = max(
+            text_lines(cell, row_pt, width)
+            for cell, width in zip(row, widths, strict=True)
+        )
+        row_emu = (lines * row_pt * LINE_EM + TEXT_INSET_PT) * EMU_PER_POINT
+        heights.append(math.ceil(row_emu))
+    return heights
+
+
+def table_fits(
+    rows: Sequence[Sequence[str]], size_pt: float, widths: Sequence[int], box: Box
+) -> bool:
+    """True where ``rows`` at ``size_pt`` in columns ``widths`` take no more than
+    ``box``'s height."""
+    share = sum(table_heights(rows, size_pt, widths)) / box.height
+    return share <= 1.0
+
+
+def fitted_text_size(text: str, box: Box, what: str) -> int:
+    """Return the largest of ``TA_TEXT_SIZES`` at which ``text`` fits ``box``,
+    refusing ``what`` where none does."""
+    for size_pt in TA_TEXT_SIZES:
+        if text_fits(text, size_pt, box):
+            return size_pt
+    message = f"{what} fits its slide at none of the sizes {list(TA_TEXT_SIZES)}"
+    raise ValueError(message)
+
+
+def fitted_table_size(
+    rows: Sequence[Sequence[str]], widths: Sequence[int], box: Box, what: str
+) -> int:
+    """Return the largest of ``TA_TABLE_SIZES`` at which ``rows`` in ``widths`` fit
+    ``box``, refusing ``what`` where none does."""
+    for size_pt in TA_TABLE_SIZES:
+        if table_fits(rows, size_pt, widths, box):
+            return size_pt
+    message = f"{what} fits its slide at none of the sizes {list(TA_TABLE_SIZES)}"
+    raise ValueError(message)
+
+
+def lead_sentences(text: str) -> str:
+    """Return the opening sentences of ``text`` that fit ``TA_READING`` at
+    ``TA_READING_SIZE``."""
+    kept = ""
+    for sentence in SENTENCE_BREAK.split(text):
+        trial = f"{kept} {sentence}".strip()
+        if not text_fits(trial, TA_READING_SIZE, TA_READING):
+            break
+        kept = trial
+    return kept
+
+
+def _ta_note(slide: Slide) -> None:
+    """Place the source note naming ``TA_REPORT_FILE`` on ``slide``."""
+    source_note(slide, f"docs/manual/{TA_REPORT_FILE}")
+
+
+def _ta_text_slide(prs: Presentation, title: str, paragraphs: Sequence[str]) -> None:
+    """Add one slide with ``title`` and ``paragraphs`` at the largest size that fits
+    ``TA_PROSE``."""
+    body = "\n\n".join(paragraphs)
+    size_pt = fitted_text_size(body, TA_PROSE, f"'{title}'")
+    slide = blank(prs)
+    heading(slide, title)
+    text_box(slide, TA_PROSE, body, size=size_pt)
+    _ta_note(slide)
+
+
+def _ta_table_slide(
+    prs: Presentation,
+    title: str,
+    reading: str,
+    rows: Sequence[Sequence[str]],
+    widths: Sequence[int],
+) -> None:
+    """Add one slide with ``title``, the ``reading`` line and the table ``rows`` in
+    ``widths``, at the largest size that fits."""
+    size_pt = fitted_table_size(rows, widths, TA_TABLE, f"'{title}'")
+    heights = table_heights(rows, size_pt, widths)
+    box = Box(TA_TABLE.left, TA_TABLE.top, TA_TABLE.width, emu(sum(heights)))
+    slide = blank(prs)
+    heading(slide, title, reading)
+    table(
+        slide,
+        list(rows[0]),
+        [list(row) for row in rows[1:]],
+        box,
+        size=size_pt,
+        widths=list(widths),
+        heights=heights,
+    )
+    _ta_note(slide)
+
+
+def lead_parts(blocks: Sequence[Block]) -> tuple[list[list[str]], list[list[str]]]:
+    """Return a row per Lead subsection of ``blocks`` and a row per bullet of the
+    subsection holding no verdict."""
+    leads: list[list[str]] = []
+    themes: list[list[str]] = []
+    name = ""
+    verdict = ""
+    for block in blocks:
+        text = block.text.strip()
+        if block.kind == "heading":
+            name, verdict = plain(text), ""
+        elif block.kind == "para" and text.startswith('*"'):
+            verdict = plain(text)
+            leads.append([name, verdict, ""])
+        elif block.kind == "bullet" and (found := LEAD_LABEL.match(text)):
+            label, body = found.group("label"), plain(found.group("text"))
+            if not verdict:
+                themes.append([label.rstrip("."), body])
+            elif label == TA_PUSHES_BACK and leads:
+                leads[-1][2] = f"{leads[-1][2]}\n{body}".strip()
+    return leads, themes
+
+
+def lead_groups(
+    leads: Sequence[list[str]], widths: Sequence[int]
+) -> list[list[list[str]]]:
+    """Return ``leads`` in groups, each holding as many Leads as fit ``TA_TABLE`` at the
+    largest table size."""
+    header = list(TA_LEADS_HEADER)
+    groups: list[list[list[str]]] = []
+    for lead in leads:
+        trial = [*groups[-1], lead] if groups else []
+        if trial and table_fits([header, *trial], TA_TABLE_SIZES[0], widths, TA_TABLE):
+            groups[-1] = trial
+        else:
+            groups.append([lead])
+    return groups
+
+
+def _ta_leads_slides(prs: Presentation, section: TaSection) -> None:
+    """Add the Department Leads' readings of ``section`` as table slides, as many Leads
+    to a slide as fit."""
+    leads, themes = lead_parts(section.blocks)
+    paragraphs = prose_lines(
+        tuple(block for block in section.blocks if block.kind == "para")[:1]
+    )
+    reading = lead_sentences(paragraphs[0]) if paragraphs else ""
+    header = list(TA_LEADS_HEADER)
+    widths = slide_column_widths([header, *leads], TA_TABLE.width)
+    for group in lead_groups(leads, widths):
+        first, last = group[0][0].split(",")[0], group[-1][0].split(",")[0]
+        span = first if first == last else f"{first} to {last}"
+        title = f"{section.heading}, {span}"
+        _ta_table_slide(prs, title, reading, [header, *group], widths)
+    if themes:
+        rows = [list(TA_THEMES_HEADER), *themes]
+        title = f"{section.heading}, {TA_THEMES_HEADER[1]}"
+        _ta_table_slide(prs, title, "", rows, slide_column_widths(rows, TA_TABLE.width))
+
+
+def _deck_ta_report(prs: Presentation, page: Path) -> None:
+    """Add the TA report from ``page``: its opening, then one slide per ``TaSection``,
+    the Leads as tables."""
+    title, opening, sections = ta_sections(page.read_text(encoding="utf-8"))
+    _ta_text_slide(prs, title, opening)
+    for section in sections:
+        if any(block.kind == "heading" for block in section.blocks):
+            _ta_leads_slides(prs, section)
+            continue
+        paragraphs = prose_lines(section.blocks)
+        tables = [block.rows for block in section.blocks if block.kind == "table"]
+        if not tables:
+            _ta_text_slide(prs, section.heading, paragraphs)
+            continue
+        reading = lead_sentences(paragraphs[0]) if paragraphs else ""
+        rows = [[plain(cell) for cell in row] for row in tables[0]]
+        widths = slide_column_widths(rows, TA_TABLE.width)
+        _ta_table_slide(prs, section.heading, reading, rows, widths)
 
 
 class DeckFrameError(RuntimeError):
@@ -5506,9 +5782,10 @@ def write_evidence_deck(
     evidence: Evidence | None,
     *,
     account_dollars: bool = False,
+    ta_page: Path | None = None,
 ) -> str:
-    """Write the evidence slides to ``deck`` once ``deck_frame_faults`` reads none, with
-    ``account_dollars`` outside the repository only."""
+    """Write the evidence slides, and the TA report from ``ta_page``, to ``deck`` once
+    ``deck_frame_faults`` reads none."""
     if evidence is None:
         return "absent - no fill in the History store or the newest export"
     if account_dollars and inside_repository(deck):
@@ -5536,6 +5813,8 @@ def write_evidence_deck(
     _deck_grader(prs)
     _deck_limits(prs, source)
     _deck_provenance(prs, source, ledger)
+    if ta_page is not None:
+        _deck_ta_report(prs, ta_page)
     prs.core_properties.title = title
     written = BytesIO()
     prs.save(written)
@@ -5825,10 +6104,11 @@ def write_evidence(args: argparse.Namespace) -> bool:
     decks = [(args.deck, False)]
     if args.operator_deck is not None:
         decks.append((args.operator_deck, True))
+    ta_page = args.docs_dir / TA_REPORT_FILE
     for deck, dollars in decks:
         try:
             outcome = write_evidence_deck(
-                deck, pictures, evidence, account_dollars=dollars
+                deck, pictures, evidence, account_dollars=dollars, ta_page=ta_page
             )
         except DeckFrameError as refusal:
             for fault in refusal.faults:
