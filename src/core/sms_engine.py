@@ -70,6 +70,9 @@ EVENT_ERROR = "error"
 EVENT_PL_THRESHOLD = "pl_threshold"
 EVENT_BALANCE_WARNING = "balance_warning"
 EVENT_CONNECTION = "connection"
+EVENT_DAILY_SUMMARY = "daily_summary"
+EVENT_CONSENSUS_FLIP = "consensus_flip"
+EVENT_SPREAD = "spread"
 
 #: Each event kind ``send`` accepts, and the ``SMSConfig`` switch that gates it.
 #: ``notifications.EVENT_MESSAGE_KIND`` names these constants for its own alert
@@ -82,6 +85,9 @@ EVENT_SWITCHES: dict[str, str] = {
     EVENT_PL_THRESHOLD: "notify_pl_threshold",
     EVENT_BALANCE_WARNING: "notify_balance_warning",
     EVENT_CONNECTION: "notify_connection_status",
+    EVENT_DAILY_SUMMARY: "notify_daily_summary",
+    EVENT_CONSENSUS_FLIP: "notify_consensus_flip",
+    EVENT_SPREAD: "notify_spread_detected",
 }
 
 
@@ -107,6 +113,9 @@ class SMSConfig:
     pl_threshold_amount: float = 100.0
     notify_balance_warning: bool = False
     notify_connection_status: bool = False
+    notify_daily_summary: bool = False
+    notify_consensus_flip: bool = False
+    notify_spread_detected: bool = False
     max_messages_per_hour: int = 20
     cooldown_seconds: int = 30
     delivery: str = IMMEDIATE

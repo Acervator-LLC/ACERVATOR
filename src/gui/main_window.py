@@ -1878,6 +1878,9 @@ if _HAS_QT:
                         self._notif_manager.check_pnl_milestone(
                             agg.get("total_realised_pnl", 0)
                         )
+                        day = header_strip_surface.day_summary(agg)
+                        if day is not None:
+                            self._notif_manager.check_daily_summary(*day)
 
                     if not hasattr(self, "_last_tab_refresh"):
                         self._last_tab_refresh = 0
