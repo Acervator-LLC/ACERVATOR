@@ -6440,6 +6440,12 @@ machine. No credential was used and no order was placed or previewed.
 | crypto, stocks (spot), commodities (spot), forex | `POST api.kucoin.com/api/v1/hf/orders` | `size` | a unit count in the base currency |
 | futures and perpetuals, stocks (perp), commodities (perp) | `POST api-futures.kucoin.com/api/v1/orders` | `size` | a lot count, with `leverage` 1 |
 
+A contract order now stops before the futures route. The futures Add Order page
+served no parameter table, so every KuCoin contract order is refused before it
+is sent, and the refusal names that page.
+
+Code: `src/exchange/ccxt_connector.py, in KUCOIN_CONTRACT_REFUSAL`
+
 `size` carries the same unit on the buy and on the sell, in every sector.
 `src/trading/scrumming/sizing.py, at CITED_CASH_MARKET_BUY` keeps its four
 members and kucoin is not one, which is the reading the brief asked for: the
@@ -6534,6 +6540,9 @@ page that exists.
 | forex | 9 | 10 | 14, 12 of them wrong | 2 |
 | indices | 15 | 16 | 0 | 0 |
 | futures and perpetuals | 16 | 16 | 681 | 527 |
+
+Every KuCoin contract order is now refused before it is sent, so a contract
+market in these counts reads and charts and trades no order.
 
 Two offered counts move, because forex and indices gained the id. The Add form's
 set equals the screen's set in all six sectors, measured both ways with nothing
@@ -7206,9 +7215,10 @@ the venue's own default. Its contract route takes no cash field at all: the same
 composition on `BTC/USDT:USDT` read
 `{"symbol":"BTC_USDT","vol":1.0,"type":6,"openType":2,"side":1}` on both sides.
 
-### The contract order route is under maintenance, in the venue's own words
+### The contract order route, in the venue's two references
 
-mexc's own contract reference marks six of its own order endpoints:
+mexc's older contract reference, at `mexcdevelop.github.io`, marks six of its own
+order endpoints:
 
 ```
 Order (Under maintenance)
@@ -7219,16 +7229,19 @@ Cancel all orders under a contract (Under maintenance)
 Trigger order (Under maintenance)
 ```
 
-The documented path is `POST api/v1/private/order/submit`. The path `ccxt`
-composes is `POST /api/v1/private/order/create`, which that reference does not
-document at all. Both are on `api.mexc.com`, and the contract list itself carries
+That reference documents `POST api/v1/private/order/submit`, and not the path
+`ccxt` composes, `POST /api/v1/private/order/create`. The venue's current Place
+Order page, at `www.mexc.com/api-docs`, documents that path and carries no notice
+of maintenance. Both are on `api.mexc.com`, and the contract list itself carries
 `apiAllowed` — true on 1168 of its 1197 markets and false on 29.
 
-This is a venue-side state on the contract host, not a missing door, and the
-spot host carries no such notice. Every sector except indices and futures_perps
-holds spot markets that reach the live spot route, so the contract notice costs
-indices its whole market list and futures_perps its whole market list, and costs
-the other four nothing.
+The order `ccxt` composes does not match the current page in its side, its type
+and its leverage, so every MEXC contract order is refused before it is sent.
+Every sector except indices and futures_perps also holds spot markets, which
+reach the spot route. The refusal leaves indices and futures_perps no market
+that trades, and leaves each of the other four its spot markets.
+
+Code: `src/exchange/ccxt_connector.py, in MEXC_CONTRACT_REFUSAL`
 
 ### The eight connections
 
@@ -7239,7 +7252,7 @@ the other four nothing.
 | 3 | the operator can enter its credentials | the Exchanges tab draws a mexc button on all six and the Add form names "Mexc (mexc)" on each |
 | 4 | a Start press builds its connector | `CCXTConnector("mexc")` builds; an invented id raises `ValueError` |
 | 5 | its market rules record on connect | `record_venue` wrote 3087 rows and `recorded_classes` read all six sectors back |
-| 6 | its orders carry the shape the venue publishes | `market_order_types` reads each spot market's own orderTypes: 32 of 1536 name no MARKET and read limit only, read 2026-12-24; every other market reads "market and limit" |
+| 6 | its orders carry the shape the venue publishes | `market_order_types` reads each spot market's own orderTypes: 32 of 1536 name no MARKET and read limit only, read 2026-12-24; every other market reads "market and limit"; every contract order is refused before it is sent |
 | 7 | a built variant selects for it | `variant_holds_market` reads true on all 3087 markets; 10 inverse perpetuals still refuse on `size_shape_refusal` |
 | 8 | its gate decisions log under it | `gate_log_path` composes `trade/gate/mexc/<sector>/gate.log` for all six |
 
@@ -7302,13 +7315,14 @@ indices          yes-if
 futures_perps    yes-if
 ```
 
-Each yes-if names the same first cost: mexc's own contract reference marks its
-order endpoints under maintenance, and every market in those two sectors is a
-contract. futures_perps names a second cost of its own: 10 of its 697 markets
-are coin-margined inverse perpetuals whose only permitted shape is a cash
-amount, which this issue's row 6 has not built, so those ten read and chart and
-refuse an order. The other 687 size, and so do all 71 index markets. What waits
-is the venue lifting its own notice, and row 6 landing. Neither sector is a "no",
+Each yes-if names the same first cost: every MEXC contract order is refused until
+the derivative sectors build the side, type and leverage the current Place Order
+page names, and every market in those two sectors is a contract. futures_perps
+names a second cost of its own: 10 of its 697 markets are coin-margined inverse
+perpetuals whose only permitted shape is a cash amount, which this issue's row 6
+has not built, so those ten read and chart and refuse an order. The other 687 and
+all 71 index markets size, and the send then refuses them. What waits is that
+contract order, and a variant that sizes a cash amount. Neither sector is a "no",
 because the door exists.
 
 The full readings are in
@@ -10834,10 +10848,15 @@ Code: `src/exchange/ccxt_connector.py, in CCXTConnector._stock_params`
 The spot Add Order page names `POST https://api.kucoin.com/api/v1/hf/orders`.
 The library sent each spot order to a route the current reference does not
 document. Every KuCoin spot order now takes the documented route, a crypto spot
-order as well. The futures Add Order page served no parameter table, so the form
-of a KuCoin contract order is not established.
+order as well.
 
 Code: `src/exchange/ccxt_connector.py, in EXCHANGE_OPTIONS`
+
+The futures Add Order page served no parameter table, so the fields of a KuCoin
+contract order are not established. Every KuCoin contract order, in every sector,
+is refused before it is sent, and the refusal names that page.
+
+Code: `src/exchange/ccxt_connector.py, in KUCOIN_CONTRACT_REFUSAL`; `src/exchange/ccxt_connector.py, in order_refusal`
 
 ### OKX and OKX US
 
@@ -10851,7 +10870,7 @@ is sent, as the OKX US section above states.
 
 The venue's own Place Order page names the contract route the library sends to,
 and it carries no notice of maintenance. A spot order matches its reference. A
-contract order does not match the page in three fields:
+contract order the library builds does not match the page in three fields:
 
 ```
 a sale              side 3, "open short"      the page names 4, "close long"
@@ -10859,8 +10878,11 @@ a market order      type 6                    the page lists types 1 to 5
 an opening order    no leverage               "must be provided when opening a position"
 ```
 
-These three fields are shared by every MEXC contract. No leverage figure exists
-in this program.
+These three fields are shared by every MEXC contract. So every MEXC contract
+order, in every sector, is refused before it is sent, and the refusal names the
+three fields.
+
+Code: `src/exchange/ccxt_connector.py, in MEXC_CONTRACT_REFUSAL`; `src/exchange/ccxt_connector.py, in order_refusal`
 
 ### Gate.io and Crypto.com
 

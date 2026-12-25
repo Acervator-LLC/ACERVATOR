@@ -1312,10 +1312,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Coinbase, Binance, Bitget, Kraken, KuCoin spot and OKX, and E*TRADE's and
   Webull's prices step by 17 CFR 242.612. Each exchange's stock token rules live
   in its order form (`src/exchange/ccxt_connector.py, in StockOrderForm`). OKX
-  US refuses a stock order, naming its terms. Schwab, Gate.io, Crypto.com,
-  Robinhood and KuCoin contracts are not established, and a MEXC contract order
-  does not match its page in side, type and leverage. The derivative sectors
-  follow.
+  US refuses a stock order, naming its terms. Schwab, Gate.io, Crypto.com and
+  Robinhood are not established. Every MEXC and KuCoin contract order, in any
+  sector, is refused, naming why (`src/exchange/ccxt_connector.py, in
+  order_refusal`). The derivative sectors follow.
 - **#55, the Charts tab. Rows 7 and 13 are built.** Each trade the History holds
   marks the chart with its hermetic character, its ink a twentieth of the price
   pane tall and never clipped. One function draws every mark, in both builds,

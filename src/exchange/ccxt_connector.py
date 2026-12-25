@@ -1239,6 +1239,19 @@ UNIFIED_TOKENIZED_STOCK_REFUSAL = (
     "United States residents"
 )
 
+#: Why every MEXC contract order is refused before it is sent.
+MEXC_CONTRACT_REFUSAL = (
+    "MEXC's contract Place Order page takes side 4 to close a long, an order type "
+    "from 1 to 5 and a leverage on an opening order, and the order the library "
+    "builds carries side 3 for a sale, type 6 for a market order and no leverage"
+)
+
+#: Why every KuCoin contract order is refused before it is sent.
+KUCOIN_CONTRACT_REFUSAL = (
+    "KuCoin's futures Add Order page served no parameter table, so the fields of "
+    "a contract order are not established"
+)
+
 
 @dataclass(frozen=True)
 class StockOrderForm:
@@ -1255,13 +1268,14 @@ class StockOrderForm:
 
 @dataclass(frozen=True)
 class VenueOrderForm:
-    """One venue's client id field and form, immediate-or-cancel fields, and equity order shapes."""
+    """One venue's documented order rules, which ``CCXTConnector.place_order`` reads."""
 
     id_field: str = CLIENT_ORDER_ID_FIELD_DEFAULT
     id_form: Callable[[str], Any] = same_id
     ioc_fields: tuple[tuple[str, Any], ...] = (("timeInForce", "IOC"),)
     equity_orders: tuple[tuple[str, str, str], ...] = ()
     stock: StockOrderForm = StockOrderForm()
+    contract_refusal: str = ""
 
 
 #: The create-order field Coinbase's own page names for an equity order's session and display.
@@ -1309,6 +1323,8 @@ VENUE_ORDER_FORMS: dict[str, VenueOrderForm] = {
         id_form=free_text_id,
         stock=StockOrderForm(params=(("asset_class", "tokenized_asset"),)),
     ),
+    "kucoin": VenueOrderForm(contract_refusal=KUCOIN_CONTRACT_REFUSAL),
+    "mexc": VenueOrderForm(contract_refusal=MEXC_CONTRACT_REFUSAL),
     "bitfinex": VenueOrderForm(id_form=integer_id),
     "bitstamp": VenueOrderForm(ioc_fields=(("ioc_order", True),)),
 }
@@ -1320,6 +1336,14 @@ DEFAULT_ORDER_FORM = VenueOrderForm()
 def venue_order_form(exchange_id: str) -> VenueOrderForm:
     """The ``VENUE_ORDER_FORMS`` entry of ``exchange_id``, or ``DEFAULT_ORDER_FORM``."""
     return VENUE_ORDER_FORMS.get(venue_record_key(exchange_id), DEFAULT_ORDER_FORM)
+
+
+def order_refusal(exchange_id: str, market: Any, *, stock: bool) -> str:
+    """The ``StockOrderForm.refusal`` or ``VenueOrderForm.contract_refusal`` holding ``market`` back on ``exchange_id``, else empty."""
+    form = venue_order_form(exchange_id)
+    if stock and form.stock.refusal:
+        return form.stock.refusal
+    return form.contract_refusal if is_contract_market(market) else ""
 
 
 def equity_order(exchange_id: str, order_type: OrderType) -> Optional[tuple[str, dict]]:
@@ -4669,17 +4693,17 @@ class CCXTConnector(ExchangeInterface):
         _market = self._order_market(symbol)
         _stock = is_stock_market(_market, self._exchange_id)
         _stock_form = venue_order_form(self._exchange_id).stock
-        if _stock and _stock_form.refusal:
+        if _refusal := order_refusal(self._exchange_id, _market, stock=_stock):
             _log.record(
                 exchange=self._exchange_id,
                 action="ORDER_REFUSED",
-                reason=f"{self._exchange_id} order not sent for {symbol}: {_stock_form.refusal}",
+                reason=f"{self._exchange_id} order not sent for {symbol}: {_refusal}",
                 endpoint="create_order",
                 result="Not sent.",
                 level="warning",
                 data_usage="No order reaches the venue and no fill is booked.",
             )
-            raise OrderRefused(_stock_form.refusal)
+            raise OrderRefused(_refusal)
         amount = self._ex.amount_to_precision(symbol, amount)
 
         exec_price = price
