@@ -1,7 +1,6 @@
 """Bollinger M-Top -- the bearish double-tap of the upper band.
 
-``detect_m_top`` holds the pattern test, exported by
-``src.trading.indicators`` and ``src.trading.ta_engine``.
+``detect_m_top`` holds the pattern test.
 """
 
 from __future__ import annotations

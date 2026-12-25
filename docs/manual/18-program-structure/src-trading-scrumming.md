@@ -4,7 +4,7 @@ Reference. One chart for each of the 15 Python modules in `src/trading/scrumming
 
 ### src/trading/scrumming/__init__.py
 
-Imported by 44. Imports 10.
+Imported by 45. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -16,6 +16,7 @@ flowchart LR
     n_src_gui_live_settings_fold_tranches_tab_py["src/gui/live_settings/fold_tranches_tab.py"] --> n_src_trading_scrumming___init___py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_trading_scrumming___init___py
     n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"] --> n_src_trading_scrumming___init___py
+    n_src_gui_main_tabs_live_settings_tab_surface_py["src/gui/main_tabs/live_settings_tab_surface.py"] --> n_src_trading_scrumming___init___py
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_trading_scrumming___init___py
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_trading_scrumming___init___py
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_scrumming___init___py
@@ -242,7 +243,7 @@ flowchart LR
 
 ### src/trading/scrumming/sizing.py
 
-Imported by 52. Imports 9.
+Imported by 53. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -254,6 +255,7 @@ flowchart LR
     n_src_gui_live_settings_fold_tranches_tab_py["src/gui/live_settings/fold_tranches_tab.py"] --> n_src_trading_scrumming_sizing_py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_trading_scrumming_sizing_py
     n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"] --> n_src_trading_scrumming_sizing_py
+    n_src_gui_main_tabs_live_settings_tab_surface_py["src/gui/main_tabs/live_settings_tab_surface.py"] --> n_src_trading_scrumming_sizing_py
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_trading_scrumming_sizing_py
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_trading_scrumming_sizing_py
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_scrumming_sizing_py
@@ -301,6 +303,7 @@ flowchart LR
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_scrumming_sizing_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_trading_scrumming_sizing_py --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_trading_scrumming_sizing_py --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_trading_scrumming_sizing_py --> n_src_stocks___init___py["src/stocks/__init__.py"]
     n_src_trading_scrumming_sizing_py --> n_src_stocks_market_hours_py["src/stocks/market_hours.py"]
     n_src_trading_scrumming_sizing_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]

@@ -66,7 +66,7 @@ class BollingerBands:
         Abstains below ``period`` closes and on a window with no range.
         ``details`` carries the three bands, the close, %B, BandWidth and the
         squeeze flag, which ``VotingEngine.compute_all`` records per
-        candle and ``detect_volume_confirmed_spring`` reads.
+        candle.
         """
         closes = [c.close for c in candles]
         if len(closes) < self.period:
