@@ -1019,6 +1019,9 @@ MARKET_PRICE_KEY = "price"
 #: Why a market row carries no price, written by the caller that asked for one.
 MARKET_PRICE_NOTE_KEY = "price_note"
 
+#: The price of a market row's ``sizing.rate_symbol``, which ``picked_reads`` writes beside its price.
+MARKET_RATE_KEY = "quote_rate"
+
 #: What divides the base from the quote in a recorded market symbol.
 MARKET_SYMBOL_SEPARATOR = "/"
 
@@ -1629,9 +1632,9 @@ def sector_variant_name(sector: Any) -> str:
     ``sector`` is read as given, so a sector ``sizing.SECTOR_VARIANTS`` holds no
     row for answers the unbuilt name ``variant_offered`` then refuses.
     """
-    from ...trading.scrumming.sizing import sector_variant
+    from ...trading.scrumming.sizing import quote_rate, sector_variant
 
-    return str(sector_variant(str(sector or "")))
+    return str(sector_variant(str(sector or ""), rate=quote_rate("", None)))
 
 
 def variant_offered(sector: Any) -> bool:
@@ -1700,9 +1703,14 @@ def recorded_market_rules(rows: Any, market: Any) -> Any:
 
 
 def picked_variant(
-    rules: Any, sector: Any, price: Any, balance_usd: Any, interval_pct: Any
+    rules: Any,
+    sector: Any,
+    price: Any,
+    balance_usd: Any,
+    interval_pct: Any,
+    rate: Any,
 ) -> str:
-    """``bot_variants.bot_variant`` of a Scrumming bot on one market at ``price``, Target Balance and interval."""
+    """``bot_variants.bot_variant`` of a Scrumming bot at ``price``, ``rate``, Target Balance and interval."""
     from ...trading.bot_variants import bot_variant
     from ...trading.scrumming.sizing import bot_scrum_excess_usd
 
@@ -1713,6 +1721,7 @@ def picked_variant(
         rules,
         held,
         bot_scrum_excess_usd(balance_usd, interval_pct),
+        rate=rate,
     )
 
 
@@ -1913,8 +1922,23 @@ def unnamed_venue_reason(venue: Any) -> str:
     return EMPTY_TEXT if str(venue or EMPTY_TEXT) else NO_VENUE_REASON
 
 
+def row_rate(market: Any) -> Any:
+    """``sizing.quote_rate`` of one market row's symbol at the ``MARKET_RATE_KEY`` price it carries."""
+    from ...trading.scrumming.sizing import quote_rate
+
+    return quote_rate(
+        bag_text(market, MARKET_SYMBOL_KEY), bag_number(market, MARKET_RATE_KEY)
+    )
+
+
 def rules_reason(
-    rules: Any, price: Any, sector: Any, venue: Any, excess_usd: Any = None
+    rules: Any,
+    price: Any,
+    sector: Any,
+    venue: Any,
+    excess_usd: Any = None,
+    *,
+    rate: Any,
 ) -> str:
     """Why no bot trades a market of ``rules`` at ``price``, through ``variant_holds_market`` and ``untradeable_reason``."""
     from ...trading.scrumming.sizing import (
@@ -1933,10 +1957,10 @@ def rules_reason(
         return held
     excess = REFERENCE_SCRUM_EXCESS_USD if excess_usd is None else excess_usd
     sector_held = normalise_sector(sector)
-    if variant_holds_market(rules, sector_held, named, price, excess):
+    if variant_holds_market(rules, sector_held, named, price, excess, rate=rate):
         return EMPTY_TEXT
     return untradeable_reason(
-        rules, price, excess, asset_class=sector_held, venue=named
+        rules, price, excess, asset_class=sector_held, venue=named, rate=rate
     )
 
 
@@ -1952,7 +1976,7 @@ def market_reason(
         return unnamed
     rules = rules_from_row(readable_bag(rows).get(symbol))
     price = bag_number(market, MARKET_PRICE_KEY)
-    return rules_reason(rules, price, sector, venue, excess_usd)
+    return rules_reason(rules, price, sector, venue, excess_usd, rate=row_rate(market))
 
 
 def variant_line(
@@ -1971,12 +1995,13 @@ def variant_line(
     price = bag_number(market, MARKET_PRICE_KEY)
     held = price if price is not None and price > 0.0 else None
     excess = bot_scrum_excess_usd(balance_usd, interval_pct)
-    reason = rules_reason(rules, held, sector, venue, excess)
+    rate = row_rate(market)
+    reason = rules_reason(rules, held, sector, venue, excess, rate=rate)
     if reason:
         return reason
     if held is None:
         return bag_text(market, MARKET_PRICE_NOTE_KEY) or NO_PRICE_TEXT
-    return picked_variant(rules, sector, held, balance_usd, interval_pct)
+    return picked_variant(rules, sector, held, balance_usd, interval_pct, rate)
 
 
 def asset_status_text(rows: Any, reasons: Any, base: Any) -> str:
@@ -2017,6 +2042,22 @@ def picked_price(venue: Any, symbol: Any, connectors: Any, schedule: Any) -> tup
     if last is None or last <= 0.0:
         return None, NO_PRICE_ANSWER_FORMAT.format(venue=shown, why=NO_LAST_PRICE)
     return last, EMPTY_TEXT
+
+
+def picked_reads(venue: Any, symbol: Any, connectors: Any, schedule: Any) -> dict:
+    """The row keys one pick writes: ``picked_price`` of the market, then of its ``sizing.rate_symbol`` where one is named."""
+    from ...trading.scrumming.sizing import rate_quote, rate_symbol
+
+    price, note = picked_price(venue, symbol, connectors, schedule)
+    if price is None:
+        return {MARKET_PRICE_NOTE_KEY: note}
+    held: dict = {MARKET_PRICE_KEY: price}
+    quote = rate_quote(str(symbol or EMPTY_TEXT))
+    if quote:
+        rate, _unread = picked_price(venue, rate_symbol(quote), connectors, schedule)
+        if rate is not None:
+            held[MARKET_RATE_KEY] = rate
+    return held
 
 
 def volume_text(volume: Any) -> str:
@@ -2623,7 +2664,9 @@ class BotWizardModel:
         venue = self.exchange_id_at(self.exchange_index) or EMPTY_TEXT
         rules = self.target_rules[at]
         price = bag_number(row, MARKET_PRICE_KEY)
-        reason = rules_reason(rules, price, self.sector, venue, self.bot_excess_usd())
+        reason = rules_reason(
+            rules, price, self.sector, venue, self.bot_excess_usd(), rate=row_rate(row)
+        )
         label = pair_label(row)
         if reason:
             label = UNTRADEABLE_LABEL_FORMAT.format(label=label, reason=reason)
@@ -2677,14 +2720,17 @@ class BotWizardModel:
 
     def target_variant(self) -> str:
         """``picked_variant`` of the shown pair at the page's Target Balance and interval."""
+        at = self.target_index
         held = self.target_rules
-        rules = held[self.target_index] if 0 <= self.target_index < len(held) else None
+        rules = held[at] if 0 <= at < len(held) else None
+        row = self.target_rows[at] if 0 <= at < len(self.target_rows) else {}
         return picked_variant(
             rules,
             self.sector,
             self.target_price(),
             self.numbers["target_balance"],
             self.numbers["scrumming_interval"],
+            row_rate(row),
         )
 
     def set_market_groups(self) -> None:

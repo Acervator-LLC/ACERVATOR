@@ -70,11 +70,13 @@ from ..trading.scrumming.sizing import (
     growth_cycle_side,
     market_unit_rule,
     REFERENCE_SCRUM_EXCESS_USD,
+    QuoteRate,
     bot_scrum_excess_usd,
     plan_source_price,
     position_ceiling,
     position_minimum_refusal,
     priced_usd,
+    quote_rate,
     ratio_to_ceiling,
     recorded_size_rules,
     sale_profit_usd,
@@ -784,6 +786,8 @@ def variant_line(
     asset_class: str = "",
     venue: str = "",
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
+    *,
+    rate: QuoteRate,
 ) -> str:
     """The Trading Gate Activity line naming the variant ``symbol``'s own rules select
     at ``price``, and naming ``untradeable_reason`` for a variant the program does
@@ -795,12 +799,14 @@ def variant_line(
     reference: Optional[float] = float(price) if type(price) in (int, float) else None
     if reference is not None and not math.isfinite(reference):
         reference = None
-    variant = venue_variant(rules, reference, excess_usd)
-    if variant_holds_market(rules, asset_class, venue, reference, excess_usd):
+    variant = venue_variant(rules, reference, excess_usd, rate=rate)
+    if variant_holds_market(
+        rules, asset_class, venue, reference, excess_usd, rate=rate
+    ):
         return f"{bot_id}: {symbol} trades under bot variant {variant}."
     return (
         f"{bot_id}: {symbol} is read and not traded: "
-        f"{untradeable_reason(rules, reference, excess_usd)}."
+        f"{untradeable_reason(rules, reference, excess_usd, rate=rate)}."
     )
 
 
@@ -1412,8 +1418,11 @@ def apply_scrum(
     # that cannot be sold cannot close before its expiry.
     class_name, venue, _cited = cited_rule_for(bot.asset, bot.exchange_id)
     _excess = sim_scrum_excess_usd(bot, position)
-    if variant_refuses_sale(rules, class_name, venue, float(price), _excess):
-        held = untradeable_reason(rules, float(price), _excess)
+    _rate = quote_rate(bot.symbol, bot.quote_to_usd)
+    if variant_refuses_sale(
+        rules, class_name, venue, float(price), _excess, rate=_rate
+    ):
+        held = untradeable_reason(rules, float(price), _excess, rate=_rate)
         logger.info(
             "%s: a scrum of $%.2f is read and not traded: %s",
             bot.bot_id,
@@ -1642,8 +1651,11 @@ def apply_fold(
         return None
     class_name, venue, _cited = cited_rule_for(bot.asset, bot.exchange_id)
     _excess = sim_scrum_excess_usd(bot, position)
-    if not variant_holds_market(rules, class_name, venue, float(price), _excess):
-        held = untradeable_reason(rules, float(price), _excess)
+    _rate = quote_rate(bot.symbol, bot.quote_to_usd)
+    if not variant_holds_market(
+        rules, class_name, venue, float(price), _excess, rate=_rate
+    ):
+        held = untradeable_reason(rules, float(price), _excess, rate=_rate)
         logger.info("%s: a fold is read and not traded: %s", bot.bot_id, held)
         if on_refusal is not None:
             on_refusal(held)
@@ -2721,6 +2733,7 @@ def _walk_fleet(
             class_name,
             venue,
             sim_scrum_excess_usd(bot),
+            rate=quote_rate(bot.symbol, bot.quote_to_usd),
         )
         if emitter is not None:
             emitter.bot_line(bot.bot_id, line)

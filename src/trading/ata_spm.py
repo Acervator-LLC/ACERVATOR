@@ -1338,6 +1338,14 @@ def price_of(listing: Any, prices: Any = None) -> Optional[float]:
     return float(held) if held is not None else None
 
 
+def rate_of(listing: Any, prices: Any = None) -> sizing.QuoteRate:
+    """``sizing.quote_rate`` of one row at the price ``prices`` holds for its ``sizing.rate_symbol``."""
+    symbol = symbol_of(listing)
+    quote = sizing.rate_quote(symbol)
+    held = (prices or {}).get(sizing.rate_symbol(quote)) if quote else None
+    return sizing.quote_rate(symbol, held)
+
+
 # OVERTAKEN in untradeable_markets's docstring below: "read with no venue asked."
 # Read at the price each row's own candles closed at, out of ``prices``, with no
 # venue asked; a row ``prices`` does not name is read at no price, which is what
@@ -1348,7 +1356,11 @@ def untradeable_markets(listings: Any, prices: Any = None) -> tuple:
     return tuple(
         symbol_of(one)
         for one in listings or ()
-        if sizing.untradeable_reason(getattr(one, "rules", None), price_of(one, prices))
+        if sizing.untradeable_reason(
+            getattr(one, "rules", None),
+            price_of(one, prices),
+            rate=rate_of(one, prices),
+        )
     )
 
 
@@ -1363,7 +1375,9 @@ def untradeable_note(note: Any, listings: Any, prices: Any = None) -> str:
     grouped: dict = {}
     for one in listings or ():
         reason = sizing.untradeable_reason(
-            getattr(one, "rules", None), price_of(one, prices)
+            getattr(one, "rules", None),
+            price_of(one, prices),
+            rate=rate_of(one, prices),
         )
         if reason:
             grouped.setdefault(reason, []).append(symbol_of(one))

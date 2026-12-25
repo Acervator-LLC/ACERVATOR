@@ -65,6 +65,7 @@ from ..trading.scrumming.sizing import (
     position_ceiling,
     position_minimum_refusal,
     priced_usd,
+    quote_rate,
     ratio_to_ceiling,
     sale_profit_usd,
     sale_proceeds_usd,
@@ -519,10 +520,16 @@ def apply_scrum(
     # A sale out of a market the venue expires still fills, because a position
     # that cannot be sold cannot close before its expiry.
     _excess = paper_scrum_excess_usd(bot, balance)
+    _rate = quote_rate(bot.symbol, bot.quote_to_usd)
     if variant_refuses_sale(
-        rules, CLASS_CRYPTO, str(bot.exchange_id or ""), float(price), _excess
+        rules,
+        CLASS_CRYPTO,
+        str(bot.exchange_id or ""),
+        float(price),
+        _excess,
+        rate=_rate,
     ):
-        held = untradeable_reason(rules, float(price), _excess)
+        held = untradeable_reason(rules, float(price), _excess, rate=_rate)
         logger.info(
             "%s: a scrum of $%.2f is read and not traded: %s",
             bot.bot_id,
@@ -649,10 +656,16 @@ def apply_fold(
             on_refusal(HELD_OUTSIDE_SESSION)
         return None
     _excess = paper_scrum_excess_usd(bot, balance)
+    _rate = quote_rate(bot.symbol, bot.quote_to_usd)
     if not variant_holds_market(
-        rules, CLASS_CRYPTO, str(bot.exchange_id or ""), float(ticker_last), _excess
+        rules,
+        CLASS_CRYPTO,
+        str(bot.exchange_id or ""),
+        float(ticker_last),
+        _excess,
+        rate=_rate,
     ):
-        held = untradeable_reason(rules, float(ticker_last), _excess)
+        held = untradeable_reason(rules, float(ticker_last), _excess, rate=_rate)
         logger.info("%s: a fold is read and not traded: %s", bot.bot_id, held)
         if on_refusal is not None:
             on_refusal(held)

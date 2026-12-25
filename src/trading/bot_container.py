@@ -27,6 +27,7 @@ if TYPE_CHECKING:
         OrderType,
         Ticker,
     )
+    from .scrumming.sizing import QuoteRate
 
 from ..core.emit_contracts import FILL_BUY, FILL_TOPIC, TRADE_TYPES, SettledFill
 from ..core.event_bus import get_event_bus
@@ -1505,8 +1506,16 @@ class BotContainer:
         ``_held_market_rules`` answers."""
         return bool(getattr(self._held_market_rules(), "expires", False))
 
+    def quote_rate(self) -> "QuoteRate":
+        """``sizing.quote_rate`` of ``config.symbol`` at ``_quote_to_usd``, unread until ``_quote_rate_read_at`` names this run's read."""
+        from .scrumming.sizing import quote_rate
+
+        read = getattr(self, "_quote_rate_read_at", None) is not None
+        held = getattr(self, "_quote_to_usd", None) if read else None
+        return quote_rate(self.config.symbol, held)
+
     def bot_variant(self, price: Optional[float] = None, rules: Any = None) -> str:
-        """``bot_variants.bot_variant`` of this bot at ``price`` and ``rules``, else its last price and ``_held_market_rules``."""
+        """``bot_variants.bot_variant`` at ``price``, ``rules`` and ``quote_rate``, else the last price and ``_held_market_rules``."""
         from .bot_variants import bot_variant
         from .scrumming.sizing import bot_scrum_excess_usd
 
@@ -1522,6 +1531,7 @@ class BotContainer:
                 getattr(self, "_target_balance", None),
                 getattr(self.config, "scrumming_interval_pct", None),
             ),
+            rate=self.quote_rate(),
         )
 
     def variant_reaches(self, item: str, price: Optional[float] = None) -> bool:
@@ -2101,22 +2111,28 @@ class BotContainer:
             if _scrumming
             else EXTRACTOR_EXCESS_USD
         )
-        _mechanic = venue_variant(_rules, _ref_px or None, _excess)
+        _rate = self.quote_rate()
+        _mechanic = venue_variant(_rules, _ref_px or None, _excess, rate=_rate)
 
         # A position open in an expiring market must still close, so a SELL passes where a BUY refuses.
         _closing = (
-            market_permits_close(_rules, _ref_px or None, _excess)
+            market_permits_close(_rules, _ref_px or None, _excess, rate=_rate)
             and side == OrderSide.SELL
         )
 
         _held = not _scrumming or variant_holds_market(
-            _rules, _class, self.config.exchange_id, _ref_px or None, _excess
+            _rules,
+            _class,
+            self.config.exchange_id,
+            _ref_px or None,
+            _excess,
+            rate=_rate,
         )
         if not _held and not _closing:
             self._refuse_order(
                 f"PRE-FLIGHT REJECTED: {_side_str} {symbol} needs a bot "
                 f"variant the program does not hold. "
-                f"{untradeable_reason(_rules, _ref_px or None, _excess, asset_class=_class, venue=self.config.exchange_id)}. "
+                f"{untradeable_reason(_rules, _ref_px or None, _excess, asset_class=_class, venue=self.config.exchange_id, rate=_rate)}. "
                 f"The market is still read and still charted. "
                 f"API not called.",
                 watch=_watch,
@@ -2176,7 +2192,7 @@ class BotContainer:
             from .scrumming.sizing import NO_MARKET_ORDER
 
             if market_replaces_market_order(
-                _rules, _ref_px or None, _excess, moment_s=_now
+                _rules, _ref_px or None, _excess, moment_s=_now, rate=_rate
             ):
                 _taker_reason = NO_MARKET_ORDER
             elif side == OrderSide.BUY and whole_unit_buy_needs_limit(
