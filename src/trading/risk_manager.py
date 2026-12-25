@@ -4,8 +4,8 @@
 ``RiskManager.evaluate`` builds a ``PortfolioSnapshot`` from ``list_bots`` and
 tests it against every enabled ``RiskRule``, returning the ``RiskAlert`` rows
 raised this cycle. ``_trigger_rule`` appends each row to ``_alerts`` and logs
-it. ``get_status`` reports the latest snapshot, the last hour of alerts and the
-current ``RiskRule`` settings.
+it. ``get_status`` reports the latest snapshot, the last hour of alerts and
+each ``RiskRule``.
 """
 
 from __future__ import annotations
@@ -25,6 +25,10 @@ class RiskAction(Enum):
     PAUSE_BOT = "pause_bot"
     STOP_BOT = "stop_bot"
     PAUSE_ALL = "pause_all"
+
+
+#: The only action ``RiskManager`` takes on an alert; it pauses and stops no bot.
+ACTION_TAKEN = RiskAction.WARN
 
 
 @dataclass
@@ -53,10 +57,19 @@ class RiskAlert:
     timestamp: float
     rule_name: str
     severity: str  # "warning", "critical"
-    message: str
-    action_taken: RiskAction
+    breach: str
     bot_id: str = ""
     value: float = 0.0
+
+    @property
+    def action_taken(self) -> RiskAction:
+        """Return ``ACTION_TAKEN`` for every ``RiskAlert``."""
+        return ACTION_TAKEN
+
+    @property
+    def message(self) -> str:
+        """``breach`` and ``action_taken``, the text each alert reader prints."""
+        return f"{self.breach} (action={self.action_taken.value})"
 
 
 @dataclass
@@ -109,11 +122,8 @@ def get_correlation(asset_a: str, asset_b: str) -> float:
 class RiskManager:
     """Portfolio-level risk monitoring across the bots ``list_bots`` reports.
 
-    ``evaluate`` checks drawdown against ``peak_pnl``, per-bot loss, asset and
-    exchange concentration, correlated exposure and rapid loss, appending one
-    ``RiskAlert`` per breach. ``_trigger_rule`` writes ``_alerts``, calls
-    ``logger.warning`` and adds a ``bot_id`` to ``_paused_by_risk``. No method
-    here pauses, stops or otherwise commands a bot.
+    ``evaluate`` raises one ``RiskAlert`` per breach through ``_trigger_rule``,
+    and no method here pauses, stops or otherwise commands a bot.
     """
 
     DEFAULT_RULES = [
@@ -172,7 +182,7 @@ class RiskManager:
         self._snapshots: list[PortfolioSnapshot] = []
         self._peak_pnl: float = 0.0
         # bot_ids that already raised per_bot_loss; no method removes an entry.
-        self._paused_by_risk: set[str] = set()
+        self._alerted_bots: set[str] = set()
         self._enabled: bool = True
         self._max_alerts = 1000
         self._max_snapshots = 8640
@@ -266,7 +276,7 @@ class RiskManager:
             for status in statuses:
                 pnl = status.get("stats", {}).get("realised_pnl", 0)
                 bid = status.get("bot_id", "")
-                if rule.exceeded_by(-pnl) and bid not in self._paused_by_risk:
+                if rule.exceeded_by(-pnl) and bid not in self._alerted_bots:
                     alert = self._trigger_rule(
                         rule,
                         now,
@@ -424,14 +434,14 @@ class RiskManager:
         self,
         rule: RiskRule,
         now: float,
-        message: str,
+        breach: str,
         bot_id: str = "",
         value: float = 0.0,
     ) -> Optional[RiskAlert]:
         """Append a ``RiskAlert`` unless ``rule.cooldown_seconds`` has yet to elapse.
 
-        ``RiskAction.PAUSE_BOT`` adds ``bot_id`` to ``_paused_by_risk``, and
-        ``PAUSE_ALL`` takes no action here.
+        ``rule.action`` sets the alert's ``severity``, and a ``bot_id`` joins
+        ``_alerted_bots``.
         """
         if now - rule.last_triggered < rule.cooldown_seconds:
             return None
@@ -447,8 +457,7 @@ class RiskManager:
             timestamp=now,
             rule_name=rule.name,
             severity=severity,
-            message=message,
-            action_taken=rule.action,
+            breach=breach,
             bot_id=bot_id,
             value=value,
         )
@@ -457,14 +466,10 @@ class RiskManager:
         if len(self._alerts) > self._max_alerts:
             self._alerts = self._alerts[-self._max_alerts :]
 
-        logger.warning(
-            "RISK ALERT [%s]: %s (action=%s)", rule.name, message, rule.action.value
-        )
+        logger.warning("RISK ALERT [%s]: %s", rule.name, alert.message)
 
-        if rule.action == RiskAction.PAUSE_BOT and bot_id:
-            self._paused_by_risk.add(bot_id)
-        elif rule.action == RiskAction.PAUSE_ALL:
-            pass
+        if bot_id:
+            self._alerted_bots.add(bot_id)
 
         return alert
 
@@ -487,12 +492,11 @@ class RiskManager:
             "critical_alerts": sum(
                 1 for a in recent_alerts if a.severity == "critical"
             ),
-            "paused_by_risk": list(self._paused_by_risk),
             "rules": {
                 name: {
                     "enabled": r.enabled,
                     "threshold": r.threshold,
-                    "action": r.action.value,
+                    "action": ACTION_TAKEN.value,
                 }
                 for name, r in self._rules.items()
             },
