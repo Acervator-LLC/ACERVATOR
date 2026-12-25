@@ -242,34 +242,6 @@ class Change:
         return any(one is not None for one in settings)
 
 
-def reversal_chains(buy: str, sale: str) -> dict:
-    """The shipped chains with a ``ReversalReleaseGate`` reading ``sale`` on the scrum side and ``buy`` on the fold side."""
-    from ..trading.gate_chain import ReversalReleaseGate
-
-    scrum = list(build_scrumming_scrum_chain().gates)
-    fold = list(build_scrumming_fold_chain().gates)
-    return {
-        SCRUM: GateChain(scrum + [ReversalReleaseGate("scrum", sale)], "scrum"),
-        FOLD: GateChain(fold + [ReversalReleaseGate("fold", buy)], "fold"),
-    }
-
-
-def reversal_changes() -> tuple[Change, ...]:
-    """One ``Change`` per reversal pair: its buy detector on the fold side, its mirror on the scrum side."""
-    from ..trading.reversals import M_TOP, SPRING, UPTHRUST, W_BOTTOM
-
-    return (
-        Change(
-            "The W-bottom releases a buy and the M-top a sale",
-            build_chains=partial(reversal_chains, W_BOTTOM, M_TOP),
-        ),
-        Change(
-            "The spring releases a buy and the upthrust a sale",
-            build_chains=partial(reversal_chains, SPRING, UPTHRUST),
-        ),
-    )
-
-
 BASELINE = Change("Baseline")
 NULL_CHANGE = Change("The same weights in a new mapping", weights=dict(DEFAULT_WEIGHTS))
 CHANGES = (
@@ -280,7 +252,6 @@ CHANGES = (
     Change("All twelve weights at 0", weights=dict.fromkeys(DEFAULT_WEIGHTS, 0.0)),
     Change("BB Proximity boost 100%", proximity_boost_pct=100.0),
     Change("Vote deadband 0.20", deadband=0.20),
-    *reversal_changes(),
 )
 
 
@@ -388,7 +359,6 @@ class TapeRead:
     summary: Any
     reading: Any
     htf: Optional[str] = None
-    reversals: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -522,7 +492,6 @@ def read_context(
         context,
         target_fires=zone_ramp_mode(in_zone, False) == RAMP_FIRE,
         candle_open=float(window[-1].open),
-        reversals=read.reversals,
         **opposing,
     )
 
@@ -549,7 +518,6 @@ def tape_reads(
     """One ``TapeRead`` per candle stamped from ``start_ms`` up to ``end_ms``, voted in order with ``ChartTurns`` seeded."""
     from ..trading.candle_feed import READ_CANDLES, history_candles
     from ..trading.indicators.zscore import ChartTurns, ZScoreIndicator
-    from ..trading.reversals import standing_reversals
 
     timeframe = bot.ta_timeframe or DEFAULT_TIMEFRAME
     first = next(
@@ -576,8 +544,7 @@ def tape_reads(
             turns=turns,
         )
         htf = higher_tf_bias(tapes, index, phantom_engine)[0] if tapes else None
-        reading = bb_reading(window, bot)
-        reads.append(TapeRead(index, summary, reading, htf, standing_reversals(window)))
+        reads.append(TapeRead(index, summary, bb_reading(window, bot), htf))
     return reads
 
 

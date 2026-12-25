@@ -212,9 +212,6 @@ class GateContext:
     # not-populated sentinel, and CandleColourGate passes on it.
     candle_open: Optional[float] = None
 
-    # Each reversal detector standing at the read, by name, as standing_reversals answers.
-    reversals: frozenset[str] = frozenset()
-
 
 @dataclass(frozen=True)
 class EffectiveGateFlags:
@@ -791,21 +788,6 @@ TOUCH_RELEASED_GATES: dict[str, tuple[str, ...]] = {
     for side in ("scrum", "fold")
 }
 """The gates ``BAND_TOUCH_RELEASE`` passes: the zone's, ``ZoneTimingGate`` and ``HTFDeferGate``, so at a touch only ``ContinuingTrendGate`` reads the trend."""
-
-
-class ReversalReleaseGate(Gate):
-    """Force-passes ``TOUCH_RELEASED_GATES`` of its side while ``ctx.reversals`` holds ``detector``."""
-
-    def __init__(self, side: Literal["scrum", "fold"], detector: str) -> None:
-        self.side = side
-        self.detector = detector
-        self.name = f"reversal_release_{detector}"
-        self.overrides = TOUCH_RELEASED_GATES[side]
-
-    def evaluate(self, ctx: GateContext) -> GateResult:
-        if self.detector in ctx.reversals:
-            return GateResult(passed=True, override_gates=self.overrides)
-        return GateResult(passed=False, blocker_message=f"no {self.detector} stands")
 
 
 class GateChain:

@@ -1,58 +1,113 @@
-"""Bollinger's W-bottom, read against his bands from the candles alone."""
+"""Bollinger W-Bottom -- the bullish double-tap of the lower band.
+
+``detect_w_bottom`` holds the pattern test, exported by
+``src.trading.indicators`` and ``src.trading.ta_engine``.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import Optional
 
-from .helpers import _sma_tail, _stdev_tail
-from .types import Candle
 
-#: Bollinger's band window, in closes.
-BAND_PERIOD = 20
+def detect_w_bottom(
+    candles: list,
+    bb_pos_history: list,
+    lower_threshold: float = 0.10,
+    midline_recovery: float = 0.40,
+    min_separation: int = 5,
+    lookback: int = 30,
+) -> dict:
+    """Bollinger W-Bottom pattern -- the bullish half of the band-test pair.
 
-#: Bollinger's band width each side of the middle, in population deviations.
-BAND_DEVIATIONS = 2.0
+    Canonical Bollinger W-Bottom (from Bollinger on Bollinger Bands):
+      The pattern is a double-tap of the lower band where:
+        (a) Price makes a low touching the lower band (test 1).
+        (b) Price RECOVERS toward the middle band (the pullback).
+        (c) Price retests support but at a HIGHER absolute price AND a
+            HIGHER bb_position than test 1 (the second test is
+            "shallower" -- support is firming).
+      Pattern is confirmed when price subsequently breaks above the
+      pullback's high.
 
-#: The newest candles a W-bottom stands in.
-LOOKBACK = 30
+    This detector identifies the 4-point pattern in the most recent
+    `lookback` candles. Returns triggered=True when the structural
+    pattern is present, regardless of whether the break-above-pullback
+    has occurred (that is a separate timing signal).
 
+    Args:
+      candles: candle history (uses .close + .low).
+      bb_pos_history: per-candle bb_position values aligned with
+        candles. Same length as candles. Caller must precompute.
+      lower_threshold: bb_position below this counts as a "lower band
+        test." Default 0.10 (canonical Bollinger).
+      midline_recovery: bb_position above this counts as the "pullback
+        recovery." Default 0.40.
+      min_separation: minimum candles between the two tests. Default 5;
+        prevents adjacent local minima from triggering.
+      lookback: how many candles back to scan. Default 30.
 
-def _bands(candles: Sequence[Candle]) -> list[Optional[tuple[float, float]]]:
-    """``(middle, lower)`` of each candle over ``BAND_PERIOD`` closes, ``None`` before that window fills."""
-    closes = [one.close for one in candles]
-    middles = _sma_tail(closes, BAND_PERIOD, tail=None)
-    widths = _stdev_tail(closes, BAND_PERIOD, tail=None)
-    return [
-        (
-            (middles[at], middles[at] - BAND_DEVIATIONS * widths[at])
-            if at >= BAND_PERIOD - 1
-            else None
-        )
-        for at in range(len(closes))
-    ]
+    Returns dict with keys: triggered, name, test_1_idx, test_2_idx,
+    test_1_low, test_2_low, test_1_bb_pos, test_2_bb_pos, pullback_idx,
+    pullback_bb_pos, components_met.
+    """
+    n = len(candles)
+    if n < 2 or len(bb_pos_history) != n:
+        return {
+            "triggered": False,
+            "name": "w_bottom",
+            "error": "insufficient candles or misaligned bb_pos_history",
+        }
 
+    start = max(0, n - lookback)
+    window_candles = candles[start:]
+    window_bb = bb_pos_history[start:]
 
-def _stands_from(held: list[Candle], bands: list, first: int, bounce: int) -> bool:
-    """True where a W-bottom with its bounce high at ``bounce`` stands confirmed in ``held[first:]``."""
-    if held[bounce].high < bands[bounce][0]:
-        return False
-    low_1 = min(range(first, bounce), key=lambda at: held[at].low)
-    if not held[low_1].low < bands[low_1][1]:
-        return False
-    low_2 = min(range(bounce + 1, len(held)), key=lambda at: held[at].low)
-    if not bands[low_2][1] < held[low_2].low < held[low_1].low:
-        return False
-    neckline = max(one.high for one in held[low_1 + 1 : low_2])
-    return any(one.close > neckline for one in held[low_2 + 1 :])
+    test_indices = [i for i, bp in enumerate(window_bb) if bp < lower_threshold]
+    if len(test_indices) < 2:
+        return {
+            "triggered": False,
+            "name": "w_bottom",
+            "components_met": 0,
+            "test_indices_found": len(test_indices),
+        }
 
+    best: Optional[dict] = None
+    for i_test_1 in test_indices:
+        for i_test_2 in test_indices:
+            if i_test_2 - i_test_1 < min_separation:
+                continue
+            between = window_bb[i_test_1 + 1 : i_test_2]
+            if not between:
+                continue
+            pullback_bb = max(between)
+            if pullback_bb < midline_recovery:
+                continue
+            pullback_idx = i_test_1 + 1 + between.index(pullback_bb)
+            test_1_low = window_candles[i_test_1].low
+            test_2_low = window_candles[i_test_2].low
+            test_1_bb = window_bb[i_test_1]
+            test_2_bb = window_bb[i_test_2]
+            if not (test_2_low > test_1_low and test_2_bb > test_1_bb):
+                continue
+            best = {
+                "triggered": True,
+                "name": "w_bottom",
+                "test_1_idx": start + i_test_1,
+                "test_2_idx": start + i_test_2,
+                "test_1_low": test_1_low,
+                "test_2_low": test_2_low,
+                "test_1_bb_pos": test_1_bb,
+                "test_2_bb_pos": test_2_bb,
+                "pullback_idx": start + pullback_idx,
+                "pullback_bb_pos": pullback_bb,
+                "components_met": 4,
+            }
 
-def detect_w_bottom(candles: Sequence[Candle], lookback: int = LOOKBACK) -> bool:
-    """True while a W-bottom, confirmed by a close over its middle high, stands in the newest ``lookback`` candles."""
-    held = list(candles[-(lookback + BAND_PERIOD - 1) :])
-    bands = _bands(held)
-    first = max(BAND_PERIOD - 1, len(held) - lookback)
-    return any(
-        _stands_from(held, bands, first, bounce)
-        for bounce in range(first + 1, len(held) - 2)
-    )
+    if best is None:
+        return {
+            "triggered": False,
+            "name": "w_bottom",
+            "components_met": 1,
+            "test_indices_found": len(test_indices),
+        }
+    return best
