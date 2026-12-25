@@ -1307,8 +1307,15 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   VENUE_ORDER_FORMS`). A market's own order types decide its market order
   (`src/exchange/ccxt_connector.py, in market_order_types`). Interactive Brokers
   finds a crypto contract's id before its record (`src/stocks/ibkr_connector.py,
-  in IbkrConnector.list_assets`). The Crypto sector does not offer tastytrade. Its
-  stocks and derivative sectors follow.
+  in IbkrConnector.list_assets`). The Crypto sector does not offer tastytrade.
+  Its stocks sector reaches its documented call on Alpaca, tastytrade, IBKR,
+  Coinbase, Binance, Bitget, Kraken, KuCoin spot and OKX, and E*TRADE's and
+  Webull's prices step by 17 CFR 242.612. Each exchange's stock token rules live
+  in its order form (`src/exchange/ccxt_connector.py, in StockOrderForm`). OKX
+  US refuses a stock order, naming its terms. Schwab, Gate.io, Crypto.com,
+  Robinhood and KuCoin contracts are not established, and a MEXC contract order
+  does not match its page in side, type and leverage. The derivative sectors
+  follow.
 - **#55, the Charts tab. Rows 7 and 13 are built.** Each trade the History holds
   marks the chart with its hermetic character, its ink a twentieth of the price
   pane tall and never clipped. One function draws every mark, in both builds,
