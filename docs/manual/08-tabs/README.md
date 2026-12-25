@@ -143,9 +143,9 @@ The Console tab shows the program log, and the file system.log keeps it.
 
 Code: `src/gui/main_tabs/console_tab_surface.py, in HANDLER_LOGGERS`; `src/core/logging_engine.py, in LogManager.__init__`
 
-A critical alert also goes to the notification manager, as a Drawdown Critical alert. The notification manager sends it to In-App, Sound, Telegram and SMS. After one, it sends no other for 10 minutes.
+Each alert also goes to the notification manager: a warning one as a Drawdown Warning alert, and a critical one as a Drawdown Critical alert. The notification manager sends each to In-App, Sound, Telegram and SMS. After a Drawdown Warning it sends no other for 5 minutes, and after a Drawdown Critical, for 10 minutes.
 
-Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`
+Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts`; `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`
 
 Telegram sends nothing while the window builds no Alerts screen, because only that screen sets a bot token. A text message goes only while two boxes on Settings > SMS are ticked: Enable SMS notifications and P/L threshold alerts.
 
