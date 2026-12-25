@@ -5487,15 +5487,23 @@ if _HAS_QT:
             exchanges = asked_venue_first(exchanges, exchange_id)
             _wing = normalise(getattr(self, "_asset_class", None))
             if "markets" not in inspect.signature(wizard_class).parameters:
-                return wizard_class(exchanges, defaults, self, sector=_wing)
-            rows = {
-                str(one.get("exchange_id", "")): recorded_market_rows(
-                    one.get("exchange_id", ""), _wing
+                wizard = wizard_class(exchanges, defaults, self, sector=_wing)
+            else:
+                rows = {
+                    str(one.get("exchange_id", "")): recorded_market_rows(
+                        one.get("exchange_id", ""), _wing
+                    )
+                    for one in exchanges
+                    if one.get("exchange_id", "")
+                }
+                wizard = wizard_class(
+                    exchanges, defaults, self, markets=rows, sector=_wing
                 )
-                for one in exchanges
-                if one.get("exchange_id", "")
-            }
-            return wizard_class(exchanges, defaults, self, markets=rows, sector=_wing)
+            wizard.set_exchange_source(
+                lambda: dict(getattr(self, "_exchange_connectors", {}) or {}),
+                self._schedule_async,
+            )
+            return wizard
 
         def _create_bot(
             self,
