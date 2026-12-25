@@ -34,14 +34,14 @@ It does not read a module that another loads by a name built while the program r
 | [src-simulator.md](18-program-structure/src-simulator.md) | 18 modules |
 | [src-stocks.md](18-program-structure/src-stocks.md) | 12 modules |
 | [src-trading-container.md](18-program-structure/src-trading-container.md) | 8 modules |
-| [src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | 25 modules |
+| [src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | 22 modules |
 | [src-trading-scrumming.md](18-program-structure/src-trading-scrumming.md) | 15 modules |
 | [src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | 7 modules |
 | [src-trading.md](18-program-structure/src-trading.md) | 49 modules |
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 95 scripts |
 
-The pages draw 474 Python modules and 95 scripts.
+The pages draw 471 Python modules and 95 scripts.
 
 ## Cycle Groups
 
@@ -366,6 +366,7 @@ flowchart LR
     n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
@@ -414,7 +415,6 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
-    n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_bot_variants_py["src/trading/bot_variants.py"]

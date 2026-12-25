@@ -1,7 +1,6 @@
 """Bollinger W-Bottom -- the bullish double-tap of the lower band.
 
-``detect_w_bottom`` holds the pattern test, exported by
-``src.trading.indicators`` and ``src.trading.ta_engine``.
+``detect_w_bottom`` holds the pattern test.
 """
 
 from __future__ import annotations
@@ -19,8 +18,7 @@ def detect_w_bottom(
 ) -> dict:
     """Bollinger W-Bottom pattern -- the bullish half of the band-test pair.
 
-    Canonical Bollinger W-Bottom (from Bollinger on Bollinger Bands):
-      The pattern is a double-tap of the lower band where:
+    This detector's W-Bottom is a double-tap of the lower band where:
         (a) Price makes a low touching the lower band (test 1).
         (b) Price RECOVERS toward the middle band (the pullback).
         (c) Price retests support but at a HIGHER absolute price AND a
@@ -39,7 +37,7 @@ def detect_w_bottom(
       bb_pos_history: per-candle bb_position values aligned with
         candles. Same length as candles. Caller must precompute.
       lower_threshold: bb_position below this counts as a "lower band
-        test." Default 0.10 (canonical Bollinger).
+        test." Default 0.10.
       midline_recovery: bb_position above this counts as the "pullback
         recovery." Default 0.40.
       min_separation: minimum candles between the two tests. Default 5;

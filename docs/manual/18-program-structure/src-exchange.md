@@ -768,7 +768,7 @@ flowchart LR
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_exchange_market_rules_store_py
     n_src_trading_logo_library_py["src/trading/logo_library.py"] --> n_src_exchange_market_rules_store_py
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_exchange_market_rules_store_py
-    n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange_market_rules_store_py
+    n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_exchange_market_rules_store_py
     n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"] --> n_src_exchange_market_rules_store_py
     n_src_exchange_market_rules_store_py --> n_src_exchange_base_py["src/exchange/base.py"]
 ```

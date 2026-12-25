@@ -30,7 +30,6 @@ Indicators, one module each under ``src/trading/indicators/``:
  16. MACD taper — histogram deceleration and the wedge
  17. Landing Strip v1 — HA consolidation at a band extreme
  18. Landing Strip v2 — three-layer tightening
- 19. Wyckoff Spring, W-Bottom, M-Top — structural detectors
 
 Each voting indicator produces a Signal with:
   - direction: bullish (+1) / bearish (-1) / neutral (0)
@@ -79,12 +78,10 @@ from .indicators.helpers import (
 from .indicators.ichimoku import IchimokuCloud
 from .indicators.kaufman_er import KaufmanERIndicator
 from .indicators.landing_strip import TighteningResult, detect_landing_strip_v2
-from .indicators.m_top import detect_m_top
 from .indicators.macd import MACD
 from .indicators.macd_taper import detect_macd_taper
 from .indicators.rsi import RSIIndicator
 from .indicators.slingshot import SlingshotIndicator
-from .indicators.spring import detect_volume_confirmed_spring
 from .indicators.stochastic_rsi import StochasticRSI
 from .indicators.supertrend import SupertrendIndicator
 from .indicators.types import (
@@ -107,7 +104,6 @@ from .indicators.vortex import (
     VX_FLOOR_PCT,
     VortexIndicator,
 )
-from .indicators.w_bottom import detect_w_bottom
 from .indicators.zscore import ChartTurns, ZScoreIndicator
 
 __all__ = [
@@ -164,10 +160,7 @@ __all__ = [
     "compute_heikin_ashi",
     "detect_bb_proximity",
     "detect_landing_strip_v2",
-    "detect_m_top",
     "detect_macd_taper",
-    "detect_volume_confirmed_spring",
-    "detect_w_bottom",
     "new_bot_weights",
     "three_agree",
     "three_indicator_floor",

@@ -352,16 +352,23 @@ def _create_indicators(self) -> list:
 | KER | `kaufman_er` | 1.0 | `kaufman_er.py` | 12 |
 | RSI | `rsi` | 0.8 | `rsi.py` | 15 |
 
-**Functional.** The indicator folder holds 24 modules, not 12. Twelve of them cast no vote. Three carry the shared maths, the exact tie order and the signal vocabulary. Three are measurements other code reads. Six are structural detectors that feed the bot's own pattern reads rather than the panel. Twelve is the count of voters, and twelve is the right count.
+**Functional.** The indicator folder holds 21 modules, not 12. Nine of them cast no vote. Three carry the shared maths, the exact tie order and the signal vocabulary. Three are measurements other code reads. Three are structural detectors: the Market Inspector reads the three-layer Landing Strip, and nothing calls the FVG or the MACD taper detector. Twelve is the count of voters, and twelve is the right count.
 
 ```
 shared        exact_quotes.py, helpers.py, types.py
 measurements  atr.py, bb_proximity.py, heikin_ashi.py
-detectors     fvg.py, landing_strip.py, m_top.py, w_bottom.py,
-              spring.py, macd_taper.py
+detectors     fvg.py, landing_strip.py, macd_taper.py
 ```
 
-**Design intention.** One module holds one indicator, and a module that casts no vote lives here too so the voters can read it. The engine imports each indicator class or detector function by name from its own module. Every module reads the shared helpers and types. ADX, Volume and Supertrend read the exact tie order as well. Beside those, the band proximity and landing strip modules read the Heikin-Ashi measurement, and the spring detector names the band proximity result type. No voter imports another voter.
+Three more detectors are kept outside the program, and nothing calls them. Bollinger's W-bottom and M-top were replayed in their published form, each releasing its own side of the chain. Every bot ended both windows with the units the shipped chains leave it, so neither reaches a trade.
+
+Code: `unreached/trading/indicators/w_bottom.py, in detect_w_bottom`; `unreached/trading/indicators/m_top.py, in detect_m_top`
+
+Wyckoff's spring and its mirror, the upthrust, were replayed the same way, with the same result. The module the code named a spring held a band position under 0.20, a lower Landing Strip and an On-Balance Volume divergence, and none of the three is part of Wyckoff's spring.
+
+Code: `unreached/trading/indicators/spring.py, in detect_volume_confirmed_spring`
+
+**Design intention.** One module holds one indicator, and a module that casts no vote lives here too so the voters can read it. The engine imports each indicator class or detector function by name from its own module. Every module reads the shared helpers and types. ADX, Volume and Supertrend read the exact tie order as well. Beside those, the band proximity and landing strip modules read the Heikin-Ashi measurement. No voter imports another voter.
 
 ## Indicator formulae
 
