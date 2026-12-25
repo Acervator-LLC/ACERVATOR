@@ -55,7 +55,7 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in candidate_push_actions`
 | Import Live Fleet | Live | Simulator | Copies the saved live bots of one exchange into the fleet of the run mode the Sim tab shows. Each copy is idle. | `src/simulator/fleet_source.py, in FleetSource.import_live_fleet` |
 | Import Live Fleet | Live | Paper Trader | Copies the saved live bots of one exchange into the paper fleet. Each copy is idle. | `src/paper/fleet_source.py, in PaperFleetSource.import_live_fleet` |
 
-An open entry in the Opposing Trades zone carries Push to Sim and Push to Paper. The preview of a Bot Swarm topology carries the same two buttons, and Adopt. So only a topology can go straight to Live.
+An open entry in the Opposing Trades zone carries Push to Sim and Push to Paper. The preview of a Bot Swarm topology carries the same two buttons, and Adopt. Only a topology can go straight to Live.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in pair_entry`; `src/gui/market_inspector_topologies.py, in TopologyPreviewDialog`
 
@@ -63,7 +63,7 @@ A Market Inspector press hands the strategy on with the exchange that the last R
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in stamped_candidate`; `src/trading/ata_spm.py, in candidate_venue`
 
-The Simulator and the Paper Trader take a strategy whole or not at all. When one of its bots or wires cannot be made, they make nothing. [Push to the Simulator, the Paper Trader and Live](market-inspector.md#push-to-the-simulator-the-paper-trader-and-live) gives each refusal.
+The Simulator and the Paper Trader take a strategy whole or not at all. When they cannot make one of its bots or wires, they make nothing. [Push to the Simulator, the Paper Trader and Live](market-inspector.md#push-to-the-simulator-the-paper-trader-and-live) gives each refusal.
 
 Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.push_to_back_test`; `src/paper/fleet_source.py, in PaperFleetSource.push_candidate`
 
@@ -106,13 +106,13 @@ Each step runs its own loop around this shared code. The Simulator walks each bo
 
 Code: `src/simulator/back_test.py, in walk`; `src/paper/paper_run.py, in PaperRunner.advance`; `src/paper/paper_run.py, in TICK_INTERVAL_S`; `src/exchange/fleet_clock.py, in BLOCK_S`
 
-So the three steps differ in where the prices and the money come from. The Simulator and the Paper Trader cannot reach a live bot, and neither sends an order to any exchange.
+The three steps differ in where the prices and the money come from. The Simulator and the Paper Trader cannot reach a live bot, and neither sends an order to any exchange.
 
 Code: `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._build_simulator_tab`; `src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._build_paper_trader_tab`; `src/paper/paper_exchange.py, in PaperExchange`
 
 ## The dashed edge
 
-The dashed line in the diagram is Adopt. It is the one hand-off that skips the Simulator and the Paper Trader. It makes real bots and real Smart Wires on the live fleet.
+The dashed line in the diagram is Adopt. Adopt is the one hand-off that skips the Simulator and the Paper Trader. It makes real bots and real Smart Wires on the live fleet.
 
 Code: `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`
 
@@ -140,7 +140,7 @@ def _topology_wire_collisions(
     """Return one dict per proposal wire whose bot pair is already wired."""
 ```
 
-Nothing is made until you press OK. Then the Bot Wizard opens for each new bot. A cancel in any wizard stops the adopt, and no wire is drawn. The bots made before the cancel stay, and the Trading Gate Activity pane names them.
+Adopt makes nothing until you press OK. Then the Bot Wizard opens for each new bot. A cancel in any wizard stops the adopt, and it draws no wire. The bots made before the cancel stay, and the Trading Gate Activity pane names them.
 
 Code: `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`; `src/gui/main_window.py, in MainWindow._report_adopt_orphans`
 
