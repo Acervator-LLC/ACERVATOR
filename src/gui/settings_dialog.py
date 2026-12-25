@@ -1734,6 +1734,16 @@ if _HAS_QT:
             ef.addRow(self._sms_balance)
             self._sms_connection = QCheckBox("Exchange connection status")
             ef.addRow(self._sms_connection)
+            self._sms_daily_summary = QCheckBox(
+                sds.spec_for("sms_daily_summary")["text"]
+            )
+            ef.addRow(self._sms_daily_summary)
+            self._sms_consensus_flip = QCheckBox(
+                sds.spec_for("sms_consensus_flip")["text"]
+            )
+            ef.addRow(self._sms_consensus_flip)
+            self._sms_spread = QCheckBox(sds.spec_for("sms_spread")["text"])
+            ef.addRow(self._sms_spread)
 
             layout.addWidget(events_group)
 

@@ -3568,9 +3568,12 @@ class ScrummingBot(
                 logger.debug("Bot %s periodic reconcile raised: %s", self.bot_id, exc)
 
         ticker = await self._get_ticker(symbol)
-        await self._refresh_market_reading(
+        if await self._refresh_market_reading(
             symbol, float(ticker.last or 0.0), getattr(ticker, "read_at", None)
-        )
+        ):
+            from ..core.notifications import note_consensus_vote
+
+            note_consensus_vote(self.bot_id, symbol, self._last_summary)
         try:
             await self._refresh_quote_to_usd()
         except Exception as _sup:

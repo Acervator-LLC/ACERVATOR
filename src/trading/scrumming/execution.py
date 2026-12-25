@@ -827,7 +827,12 @@ class ExecutionEngineMixin:
         )
         self._last_book_spread_pct = spread
         self._last_slippage_status = status
-        return SpreadVerdict(kept, status, spread, asset_class, tolerance)
+        judged = SpreadVerdict(kept, status, spread, asset_class, tolerance)
+        if kept is None:
+            from ...core.notifications import send_spread_detected
+
+            send_spread_detected(symbol, spread_refusal(judged))
+        return judged
 
     async def _counted_book_spread(self, price: float) -> SpreadVerdict:
         """``_judged_book_spread`` at ``price``, counted on ``stats`` once a spread is read."""

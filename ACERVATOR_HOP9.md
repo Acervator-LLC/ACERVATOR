@@ -647,9 +647,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/gui/theme_watch.py, in ThemeWatch`). Rows 64, 65, 66, 68 and 463 are
   built: every box on Settings > SMS sends the notices it names, and its
   Delivery row sends each message at once or one batch at the end of each
-  chart-length interval (`src/core/sms_engine.py, in SMSEngine.send`). The other
-  open rows follow the body's Build order; verify each against the current tree
-  before any fix.
+  chart-length interval (`src/core/sms_engine.py, in SMSEngine.send`). Row 464
+  is built: the Daily Summary, the TA consensus flip and Spread Detected each
+  have a sender and their own box, off until ticked
+  (`src/core/notifications.py, in EVENT_MESSAGE_KIND`). The other open rows
+  follow the body's Build order; verify each against the current tree before
+  any fix.
 - **#1823, SPENDABLE reads the exchange's cash.** SPENDABLE now adds the cash each
   exchange's own balance answer reports, available plus held, in USD and USDC,
   from the shared balance cache, and its mouse-over names each exchange's figure
