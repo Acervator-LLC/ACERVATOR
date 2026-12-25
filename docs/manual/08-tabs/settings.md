@@ -805,6 +805,9 @@ Code: `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`
 | A warning risk alert | Five minutes | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
 | A critical risk alert | Ten minutes | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
 | An API error, or a low balance | One hour | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`; `src/core/sms_engine.py, in HOURLY_WINDOW_S` |
+| A TA consensus flip | Five minutes | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
+| A spread detected | Two minutes | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
+| A daily summary | One message a day | `src/core/notifications.py, in NotificationManager.check_daily_summary` |
 
 So a venue that fails every call takes one of the hour's messages and leaves the rest.
 
@@ -832,6 +835,9 @@ Code: `src/core/sms_engine.py, in HOURLY_WINDOW_S`
 | P/L threshold ($1 to $100,000, $100) | Sets that multiple. Reads `pl_threshold_amount`. | `src/core/notifications.py, in NotificationManager._pnl_threshold` |
 | Low balance warnings (off) | Sends a message when a bot's free cash cannot cover a buy, its first buy or a Manual Fire fold. Reads `notify_balance_warning`. | `src/core/notifications.py, in send_low_balance` |
 | Exchange connection status (off) | Sends a message when a venue connection drops and when it returns. Reads `notify_connection_status`. | `src/exchange/ccxt_connector.py, in _alert_venue` |
+| Daily summary (off) | Sends one message when a day ends, with that day's CYCLES TODAY and TRADES / FILLS PER DAY as the header shows them. Reads `notify_daily_summary`. | `src/core/notifications.py, in NotificationManager.check_daily_summary` |
+| TA consensus flips (off) | Sends a message when a bot's TA vote turns from bullish to bearish, or from bearish to bullish. Reads `notify_consensus_flip`. | `src/core/notifications.py, in NotificationManager.note_consensus` |
+| Spread detected (off) | Sends a message when a Market Inspector Refresh keeps an opposing pair, and when a venue book spread is past its asset class tolerance. Reads `notify_spread_detected`. | `src/trading/market_inspector.py, in MarketInspector.scan_universe`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._judged_book_spread` |
 | Delivery (Immediate, or Batch every 1m, 5m, 15m, 1h, 4h, 1d or 1w; Immediate) | Immediate sends each message at once. A batch length holds the messages and sends one batch at the end of each interval of that length. Reads `delivery`. | `src/core/sms_engine.py, in SMSEngine.send`; `src/core/sms_engine.py, in DELIVERIES` |
 | Max messages per hour (1 to 100, 20) | The most messages sent in one hour. Reads `max_messages_per_hour`. | `src/core/sms_engine.py, in SMSEngine.send` |
 | Min time between messages (5 to 300 sec, 30) | The shortest wait between two messages. Reads `cooldown_seconds`. | `src/core/sms_engine.py, in SMSEngine.send` |

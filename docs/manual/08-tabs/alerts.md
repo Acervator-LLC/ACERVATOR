@@ -87,11 +87,11 @@ Code: `src/core/notifications.py, in NotificationManager.configure_telegram`; `s
 
 ## Which events reach the message channels
 
-Telegram and SMS are the two message channels. One list in the code pairs 13 of the 16 events with a box on Settings > SMS. A paired event goes to In-App, Telegram and SMS. An event that is not paired goes to In-App, and to any channel its own default adds.
+Telegram and SMS are the two message channels. One list in the code pairs each of the 16 events with a box on Settings > SMS. So each event goes to In-App, Telegram and SMS, and to any channel its own default adds.
 
 Code: `src/core/notifications.py, in EVENT_MESSAGE_KIND`; `src/core/notifications.py, in message_channels_for`
 
-The table lists the events in the order the screen shows them. It gives each event's priority, its channels at launch, its wait between two alerts, and what raises it in the running program. Nothing in the program raises three of the events. The screen spells P/L as Pnl, TA as Ta and API as Api in these names.
+The table lists the events in the order the screen shows them. It gives each event's priority, its channels at launch, its wait between two alerts, and what raises it in the running program. The screen spells P/L as Pnl, TA as Ta and API as Api in these names.
 
 Code: `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`; `src/gui/main_tabs/alerts_tab_surface.py, in event_title`
 
@@ -106,13 +106,13 @@ Code: `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`; `src/gu
 | Pnl Milestone | medium | In-App, Telegram, SMS | 1 hour | The fleet's realised profit passes a new multiple of the P/L threshold on Settings > SMS | `src/core/notifications.py, in NotificationManager.check_pnl_milestone` |
 | Drawdown Warning | high | In-App, Sound, Telegram, SMS | 5 minutes | A warning risk alert at a dashboard refresh | `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts` |
 | Drawdown Critical | critical | In-App, Sound, Telegram, SMS | 10 minutes | A critical risk alert at a dashboard refresh | `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts`; `src/trading/risk_manager.py, in RiskManager.evaluate` |
-| Ta Consensus Flip | medium | In-App | 5 minutes | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
-| Spread Detected | low | In-App | 2 minutes | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
+| Ta Consensus Flip | medium | In-App, Telegram, SMS | 5 minutes | A Scrumming bot's vote that turns from bullish to bearish, or from bearish to bullish, at its tick | `src/trading/scrumming_bot.py, in ScrummingBot.tick`; `src/core/notifications.py, in NotificationManager.note_consensus` |
+| Spread Detected | low | In-App, Telegram, SMS | 2 minutes | A Market Inspector Refresh that keeps an opposing pair, and a venue book spread past its asset class tolerance | `src/trading/market_inspector.py, in MarketInspector.scan_universe`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._judged_book_spread` |
 | Connection Lost | high | In-App, Sound, Telegram, SMS | 60 seconds | An exchange call goes unanswered, once until the exchange answers again | `src/exchange/ccxt_connector.py, in note_venue_refusal` |
 | Connection Restored | medium | In-App, Telegram, SMS | 60 seconds | The exchange answers again after a lost connection | `src/exchange/ccxt_connector.py, in note_venue_answered` |
 | Api Error | high | In-App, Telegram, SMS | 1 hour | An exchange call the venue refuses with an answer, such as a rate limit or a rejected key. On a broker or on Robinhood, also a call that gets no answer. | `src/exchange/ccxt_connector.py, in note_venue_refusal`; `src/exchange/api_logger.py, in note_failed_call` |
 | Low Balance | high | In-App, Telegram, SMS | 1 hour | A buy, a first buy or a Manual Fire fold that the free cash cannot cover | `src/core/notifications.py, in send_low_balance`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._buy_exceeds_free_cash` |
-| Daily Summary | low | In-App, Telegram | 23 hours | Nothing | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
+| Daily Summary | low | In-App, Telegram, SMS | 60 seconds | The first dashboard refresh of a new day, once a day | `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.check_daily_summary` |
 
 An alert raised during its wait goes to no channel, not even In-App. The Notification History table does not list it.
 
@@ -131,6 +131,9 @@ Code: `src/core/notifications.py, in EVENT_MESSAGE_KIND`; `src/core/sms_engine.p
 | P/L threshold alerts | Pnl Milestone, Drawdown Warning, Drawdown Critical | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 | Low balance warnings | Low Balance | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 | Exchange connection status | Connection Lost, Connection Restored | `src/core/sms_engine.py, in EVENT_SWITCHES` |
+| Daily summary | Daily Summary | `src/core/sms_engine.py, in EVENT_SWITCHES` |
+| TA consensus flips | Ta Consensus Flip | `src/core/sms_engine.py, in EVENT_SWITCHES` |
+| Spread detected | Spread Detected | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 
 A text message goes only while Enable SMS notifications and the event's own box are both ticked. With Delivery on Immediate, the engine also drops a message past Max messages per hour, or inside Min time between messages. A Yes in the SMS column sends the event to the SMS engine, and the boxes still decide.
 
@@ -147,6 +150,28 @@ Code: `src/core/notifications.py, in NotificationManager._send_sms`; `src/core/s
 The launch hands the saved Settings > SMS values to the SMS engine before the first fill. Save on that page hands them over again at once.
 
 Code: `main.py, in main`; `src/core/sms_engine.py, in sms_config_from_settings`; `src/gui/main_window.py, in MainWindow._on_settings_changed`
+
+## The day's summary, a vote's turn and a spread
+
+The Daily Summary carries the two figures the header strip shows since 00:00: CYCLES TODAY, and TRADES / FILLS PER DAY. Each figure reads as the header writes it.
+
+Code: `src/gui/main_tabs/header_strip_surface.py, in day_summary`; `src/gui/main_tabs/header_strip_surface.py, in DAY_CARD_KEYS`
+
+The notification manager holds the day's figures from each dashboard refresh. At the first refresh of the next day, it sends them, with that day's date in the title. It never goes back to an earlier day, so a clock set back sends nothing. A new launch starts with no day held, so a restart inside a day sends no second message. A day that ends while the program is closed sends nothing.
+
+Code: `src/core/notifications.py, in NotificationManager.check_daily_summary`
+
+The TA Consensus Flip reads each Scrumming bot's vote at its tick. A flip is a vote that lands on bullish after the bot last held bearish, or on bearish after it last held bullish. A neutral vote keeps the side the bot held. So bullish, neutral, bearish is one flip, at bearish. The first side a bot reads after a launch is no flip.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`; `src/core/notifications.py, in consensus_turn`
+
+The message names the bot's market, the two sides and the vote's confidence, such as `BULLISH to BEARISH at confidence 0.38`.
+
+Code: `src/core/notifications.py, in CONSENSUS_FLIP_WORDS_FORMAT`
+
+Spread Detected comes from two readings. A Market Inspector Refresh that keeps opposing pairs sends one notice that names each pair. A venue book spread past its asset class tolerance sends one notice that names the market, the spread and the tolerance. That reading holds a sale, a fold buy or a Manual Fire, and an exit sells all the same.
+
+Code: `src/trading/market_inspector.py, in MarketInspector.scan_universe`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._judged_book_spread`
 
 ## The dollar figure in a fill message
 
@@ -226,9 +251,9 @@ At the program's close, the notification manager finishes every alert it holds. 
 
 Code: `main.py, in main`; `src/core/notifications.py, in NotificationManager.drain`; `src/core/sms_engine.py, in SMSEngine.send_queued`
 
-Each dashboard refresh hands the notification manager two things. One is each risk alert: a warning one as a Drawdown Warning alert, and a critical one as a Drawdown Critical alert. The other is the fleet's total realised profit, for the milestone check. [The header strip](../06-trading-tab.md#the-header-strip) gives how often the refresh runs.
+Each dashboard refresh hands the notification manager three things. One is each risk alert: a warning one as a Drawdown Warning alert, and a critical one as a Drawdown Critical alert. The second is the fleet's total realised profit, for the milestone check. The third is the header's two figures since 00:00, for the Daily Summary. [The header strip](../06-trading-tab.md#the-header-strip) gives how often the refresh runs.
 
-Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts`; `src/core/notifications.py, in NotificationManager.check_pnl_milestone`
+Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts`; `src/core/notifications.py, in NotificationManager.check_pnl_milestone`; `src/core/notifications.py, in NotificationManager.check_daily_summary`
 
 Run from the source folder, the module that describes the screen loads only when a request for the screen arrives. A request comes only through the desktop bridge. The bridge runs only when the desktop shell starts the program with its bridge option. So a session that never asks for the screen never loads that module.
 

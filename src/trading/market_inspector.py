@@ -52,6 +52,11 @@ SIGNAL_ENTRY_SHORT_LOW = "ENTRY_SHORT_LOW"
 SIGNAL_WATCHLIST = "WATCHLIST"
 SIGNAL_NONE = "NONE"
 
+#: The subject and the words a scan that keeps pairs hands ``send_spread_detected``.
+PAIRS_SUBJECT_FORMAT = "{count} opposing pair(s)"
+PAIR_WORDS_FORMAT = "{long} long against {short} short"
+PAIR_JOIN = "; "
+
 
 @dataclass
 class TimeframeAnalysis:
@@ -383,6 +388,18 @@ class MarketInspector:
         self._last_scan_ts = 0.0
         self._last_pairs = self._find_opposing_pairs(signals, closes_by_symbol)
         self._last_scan_ts = _time.time()
+        if self._last_pairs:
+            from ..core.notifications import send_spread_detected
+
+            send_spread_detected(
+                PAIRS_SUBJECT_FORMAT.format(count=len(self._last_pairs)),
+                PAIR_JOIN.join(
+                    PAIR_WORDS_FORMAT.format(
+                        long=pair.long_side.symbol, short=pair.short_side.symbol
+                    )
+                    for pair in self._last_pairs
+                ),
+            )
 
     def get_signal(self, symbol: str) -> Optional[MarketSignal]:
         """Convenience lookup used by the Bot Details Market Inspector

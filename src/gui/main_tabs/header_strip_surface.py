@@ -2207,6 +2207,33 @@ def cycle_time_text(stats: Optional[dict], bot_id: Any, statuses: Any = None) ->
     return card_text(card, counter_amount(stats, card, bot_id, statuses))
 
 
+#: The ``COUNTER_CARDS`` keys counted from 00:00, the two figures a Daily Summary carries.
+DAY_CARD_KEYS = ("cycles_today", "trades_today")
+
+#: One Daily Summary figure, its caption then its text, and the join between two.
+DAY_FIGURE_FORMAT = "{label} {text}"
+DAY_FIGURE_JOIN = ", "
+
+
+def day_summary(stats: Optional[dict]) -> Optional[tuple[float, str]]:
+    """The day ``stats`` counted from, with each ``DAY_CARD_KEYS`` card's unmasked text; None without a ``VenueTree``."""
+    from ...trading.container.aggregation import VENUE_TREE_KEY, VenueTree
+
+    data = stats if isinstance(stats, dict) else {}
+    tree = data.get(VENUE_TREE_KEY)
+    if not isinstance(tree, VenueTree):
+        return None
+    _history_start_s, day_start_s = tree.starts
+    words = DAY_FIGURE_JOIN.join(
+        DAY_FIGURE_FORMAT.format(
+            label=card["label"], text=card_text(card, counter_amount(data, card))
+        )
+        for card in COUNTER_CARDS
+        if card["key"] in DAY_CARD_KEYS
+    )
+    return day_start_s, words
+
+
 def exchange_amount(stats: Optional[dict], key: str) -> Any:
     """One exchange-sourced figure from ``stats``, or ``None`` when
     ``EXCHANGE_FRESHNESS_KEY`` counts no answered bot.
