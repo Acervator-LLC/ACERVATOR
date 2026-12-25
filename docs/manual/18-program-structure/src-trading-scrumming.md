@@ -4,7 +4,7 @@ Reference. One chart for each of the 15 Python modules in `src/trading/scrumming
 
 ### src/trading/scrumming/__init__.py
 
-Imported by 43. Imports 10.
+Imported by 44. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -12,6 +12,7 @@ flowchart LR
     n_src_exchange_api_access_py["src/exchange/api_access.py"] --> n_src_trading_scrumming___init___py
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_trading_scrumming___init___py
     n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"] --> n_src_trading_scrumming___init___py
+    n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_trading_scrumming___init___py
     n_src_gui_live_settings_fold_tranches_tab_py["src/gui/live_settings/fold_tranches_tab.py"] --> n_src_trading_scrumming___init___py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_trading_scrumming___init___py
     n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"] --> n_src_trading_scrumming___init___py
@@ -241,7 +242,7 @@ flowchart LR
 
 ### src/trading/scrumming/sizing.py
 
-Imported by 51. Imports 9.
+Imported by 52. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -249,6 +250,7 @@ flowchart LR
     n_src_exchange_api_access_py["src/exchange/api_access.py"] --> n_src_trading_scrumming_sizing_py
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_trading_scrumming_sizing_py
     n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"] --> n_src_trading_scrumming_sizing_py
+    n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_trading_scrumming_sizing_py
     n_src_gui_live_settings_fold_tranches_tab_py["src/gui/live_settings/fold_tranches_tab.py"] --> n_src_trading_scrumming_sizing_py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_trading_scrumming_sizing_py
     n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"] --> n_src_trading_scrumming_sizing_py

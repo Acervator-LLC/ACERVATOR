@@ -2648,9 +2648,25 @@ Code: `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/bot_wizard.p
 | Exchange | Lists the stored venues that serve the class. When you pick one, the page lists the markets [the market record](#the-market-record) holds for that venue in that class. It does this in both builds, and it asks the venue nothing. The Qt build reads the record away from the window's thread. Its status line says what it waits for, and Next waits until the rows arrive. | `src/gui/main_window.py, in MainWindow._matching_exchanges`; `src/gui/bot_wizard.py, in AssetSelectionPage._fetch_markets`; `src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows` |
 | No venue picked | +Bot refuses before the wizard opens when no stored venue serves the class. So only the Electron shell's bridge can ask for a wizard with no venue. Then the page's checks say that no venue is named, and read no venue's rules. Finish refuses. | `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/main_tabs/bot_wizard_surface.py, in unnamed_venue_reason` |
 | Base Currency | Lists seven fixed currencies first. Then it lists every other currency that the venue quotes a market in, even a currency with only one market. It opens on a currency the venue quotes. | `src/gui/main_tabs/bot_wizard_surface.py, in base_items_for`; `src/gui/main_tabs/bot_wizard_surface.py, in opening_base_index` |
-| Target Asset | Lists the markets quoted in that base currency, in the record's symbol order. A market the venue's record refuses, or one in a sector with no built variant, says so and says why. The page reads no price, so a market that its price alone leaves with no built variant is still listed, and its first order is refused with the reason. | `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets`; `src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows` |
+| Target Asset | Lists the markets quoted in that base currency, in the record's symbol order. A market the venue's record refuses, or one in a sector with no built variant, says so and says why. The list reads no price. When you pick a market, the page reads that market's price once. If that price leaves the market with no built variant, its entry then says why, and the status line counts it. | `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets`; `src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows`; `src/gui/main_tabs/bot_wizard_surface.py, in market_reason` |
+| Bot Variant | Shows when you pick a market. It names the variant the market trades under, at its price and at the Target Balance and Opposing Trade Interval of the Trading Parameters page. A spot market that steps in parts of a unit shows its class's variant, the name the Trading Mode page shows. For a market that no built variant fits, the row shows the reason instead, and Finish names the same reason. With no price read, the row names no variant and says why. | `src/gui/main_tabs/bot_wizard_surface.py, in variant_line`; `src/gui/bot_wizard.py, in AssetSelectionPage.write_picked`; `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.read_variant_line` |
 | Information button | The Qt build opens the asset's description. The React build always answers that no description is available. | `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.show_info` |
 | Status line | Counts the pairs, and counts the pairs that cannot carry a bot. | `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets` |
+
+When you pick a market, the page asks for its price once, away from the window's thread. The price pool answers with no call to the venue while it holds a fresh price for that market. Otherwise the window's connection to the venue asks for one ticker. A venue that no bot has connected to gives no price. Its public reader would first read the venue's whole market list, which takes more than one call. A market that you pick again reads no second price. Both builds use this one read.
+
+Code: `src/gui/main_tabs/bot_wizard_surface.py, in picked_price`
+
+```python
+slot = get_data_pool().get_ticker(named, asked)
+if slot is not None and slot.is_fresh:
+    return float(slot.last), EMPTY_TEXT
+held = readable_bag(connectors)
+shown = named.capitalize()
+if held.get(named) is None:
+    return None, NO_CONNECTION_FORMAT.format(venue=shown)
+read = ConnectorMarket(named, lambda: held, schedule).ticker_read(asked)
+```
 
 Each market has a bot variant. It is the Scrumming variant of the market's class, such as Crypto Scrumming on the Crypto tab. Whole Unit Scrumming takes its place only on a market whose size step is one unit or more. There, it takes its place only while the smallest whole-unit order costs more than the bot's interval share. That share is the Opposing Trade Interval percent of the Target Balance. A dated contract, and a market that publishes its own order sizes, take the same test. The venue's minimum order cost never picks the variant. A spot market that steps in parts of a unit always keeps its class's variant.
 
@@ -2679,7 +2695,7 @@ return float(
 )
 ```
 
-No built variant fits a contract that steps in parts of one contract, or publishes no step, while its smallest order costs more than the interval share. Each order on it is refused. The Simulator, the Paper Trader and the Market Inspector's scan name the smallest order, the interval share and the step. An inverse contract's record carries no contract size, so the program prices it as it prices a spot market.
+No built variant fits some contracts. Such a contract steps in parts of one contract, or publishes no step, and its smallest order costs more than the interval share. Each order on it is refused. The Simulator, the Paper Trader, the Market Inspector's scan and the wizard's Bot Variant row name the smallest order, the interval share and the step. An inverse contract's record carries no contract size, so the program prices it as it prices a spot market.
 
 Code: `src/trading/scrumming/sizing.py, in contract_fits_no_variant`
 
