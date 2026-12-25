@@ -113,6 +113,21 @@ The replay on its own fills ran the seven changes and a null change over 3 to 17
 
 No change brings both sides closer to their bands. Change 1 above, a quarter of the band width, sells 0.022 band widths less far past the upper band. It buys 0.005 band widths further inside the lower band. A tenth of the band width buys 0.034 closer to the lower band and sells 0.009 less far past the upper band. The null change moves nothing, and the vote deadband changes no decision, as in sample.
 
+## The reversal detectors
+
+Bollinger's W-bottom and M-top, and Wyckoff's spring and its mirror, the upthrust, were built in their published forms from candles alone. Each pair ran as one change on its own fills, the W-bottom and the spring on the buy side, the M-top and the upthrust on the sale side. While a side's pattern stood, it passed the gates a band touch passes on that side. Each cell counts the reads whose decision changed, sales then buys.
+
+| The change | 18 November to 2 December | 3 to 17 December |
+| --- | ---: | ---: |
+| The W-bottom releases a buy and the M-top a sale | 0 / 0 | 0 / 0 |
+| The spring releases a buy and the upthrust a sale | 2 / 4 | 0 / 2 |
+
+Neither pair left any bot holding other units than the shipped chains leave it, in either window. Out of sample each pair fires within one candle of 90 of 316 recorded sales and 58 of 383 recorded buys, the baseline's own counts. Neither pair reaches a chain, and the three detector modules the code held are kept outside the program.
+
+Code: `unreached/trading/indicators/w_bottom.py, in detect_w_bottom`; `unreached/trading/indicators/m_top.py, in detect_m_top`
+
+Code: `unreached/trading/indicators/spring.py, in detect_volume_confirmed_spring`
+
 ## Where the automatic trades filled against the band
 
 Each row reads the band the bot recorded at the moment it fired, against the price the trade filled at. Only trades from 26 November on carry the recorded band.
@@ -248,7 +263,7 @@ Accumulation phases, composite demand, structural reads.
 - **Last reading, Part 6.** Pushed back: “volume signals were not composed into a volume-confirmed spring test”. Status: “CLOSED”. It closed with “a spring composite detector (OBV divergence, Landing Strip, band position under 0.2, and a test of swing-low support with a snapback)”.
 - **Satisfied now.** 59% of the 455 automatic buys since 26 November filled at or past the lower band (this report: where the automatic trades filled).
 - **Improved since.** New Trading Rule 1 reads each candle's own colour before a trade, `src/trading/gate_chain.py, in CandleColourGate`. It was added on 3 December. From 6 to 17 December it alone held 35 scrum reads and 1,635 fold reads inside the zone (this report: what held a trade).
-- **Pushes back.** No gate in the fold chain calls the spring detector, `src/trading/gate_chain.py, in build_scrumming_fold_chain`. No voter calls it either, so the composite never reaches a buy. Its effect is not measured. The reading that would measure it is the spring test at each of the 283 anchored buys of the replay window.
+- **Pushes back.** No gate or voter reads a spring, `src/trading/gate_chain.py, in build_scrumming_fold_chain`. Wyckoff's spring, with the upthrust as its mirror, changed 2 buys and no sale out of sample and left every bot holding the same units, so it reaches no buy (this report: the reversal detectors). The composite the code called a spring is kept outside the program.
 - **Improved since.** The volume score scores each one-sided term's twin, `src/trading/indicators/volume.py, in VolumeAnalysis.compute`: the buying climax beside the capitulation, and the weak decline beside the weak rally. The weak-rally term was on at 628 of 1,828 sales and 120 of 1,848 buys (full report: the mirror check). The capitulation term was on at 2 sales and 2 buys.
 
 ### L2, Volatility Bands Lead
@@ -263,7 +278,7 @@ Envelopes, bandwidth, percent-position, confirmation discipline.
 - **Improved since.** Band pace holds a band touch while the band races, `src/trading/gate_chain.py, in BandPaceGate`. It was added on 30 November. Alone, it held 997 fold reads (this report: what held a trade).
 - **Pushes back.** BB Tolerance is a share of the price, not of the band. A quarter of the band width moves the firing reads 81% closer to the upper band (this report: what to change). It moves them 69% closer to the lower band. The cost is 4 of 214 sale orders and 8 of 283 buy orders.
 - **Pushes back.** Band pace has no scrum twin. It held 3,294 fold reads inside the zone and none on the scrum side (full report: the mirror check). The operator's ruling keeps it so: a scrum at or past the upper band fires at once, however fast the band moves (this report: the gate twins).
-- **Pushes back.** No gate in either chain calls the W-bottom or the M-top detector: `src/trading/gate_chain.py, in build_scrumming_scrum_chain` and `build_scrumming_fold_chain`. The effect is not measured. The reading that would measure it is each detector at the 497 anchored trades of the replay window.
+- **Pushes back.** No gate in either chain reads a W-bottom or an M-top: `src/trading/gate_chain.py, in build_scrumming_scrum_chain` and `build_scrumming_fold_chain`. Bollinger's W-bottom and M-top, each releasing its own side, changed no decision in either window (this report: the reversal detectors). The detectors the code held are kept outside the program.
 
 ### L3, Mean Reversion Lead
 
@@ -291,7 +306,7 @@ Momentum oscillators, ATR, trend-strength indices.
 - **Improved since.** Stochastic RSI votes at the published levels, 20 and 80, with 50 the centerline, `src/trading/indicators/stochastic_rsi.py, in StochasticRSI.compute`. With the volume twins and the Vortex's side reading, the replay changes 469 sale and 490 buy decisions stood down in sample, and 420 and 531 out of sample (this report: the maths).
 - **Pushes back.** Vortex reads the side VI+ stands on at a gap of any size, `src/trading/indicators/vortex.py, in VortexIndicator.compute`, and caps either line at 1.30 alike. The 1.30 ceiling, the 0.70 floor and the 0.05 rise in the gap that grades its confidence are still the code's own numbers.
 - **Pushes back.** Kaufman ER pointed neither way at 57% of fired sales and 55% of fired buys (this report: the twelve voters). That is the remainder after its turn and further shares.
-- **Pushes back.** Eight voters still have no gate of their own: Vortex, MACD, Stochastic RSI, Ichimoku, Volume, Slingshot, Supertrend and RSI. Volume still folds its signals into one vote. No Keltner band position voter is among the twelve in `DEFAULT_WEIGHTS`.
+- **Pushes back.** Eight voters still have no gate of their own: Vortex, MACD, Stochastic RSI, Ichimoku, Volume, Slingshot, Supertrend and RSI. Volume still folds its signals into one vote. No Keltner band position voter is among the twelve in `DEFAULT_WEIGHTS`. The one Part 6 printed was never built: no commit adds or removes one, and the initial upload names the three voters that phase added as Kaufman ER, Supertrend and Z-Score.
 
 ### L5, Tail Risk Lead
 
@@ -364,7 +379,7 @@ The line of least resistance, pyramiding with conviction.
 ### Across the ten
 
 - **The band decides.** L2, L3, L4 and L9 meet one fact: six gates never decided a trade (this report: what held a trade). The vote alone held 16 scrum and 206 fold reads inside the zone. The one lever with a measured effect is BB Tolerance as a share of the band width (this report: what to change).
-- **Built and not reached.** The spring detector (L1) and the W-bottom and M-top detectors (L2) have no caller. No Keltner band position voter (L4) is among the twelve.
+- **Measured and not reached.** Replayed in their published forms, the spring with the upthrust (L1) and the W-bottom with the M-top (L2) left every bot holding the same units. None reaches a chain, and the three detectors are kept outside the program. The Keltner band position voter Part 6 printed (L4) was never built.
 - **Mirrors.** One reading has no twin on the other side of the market. Band pace stands on the fold side only, by the operator's ruling (L2). The volume score now scores each term's twin (L1), and ADX and the Efficiency Ratio stand on both sides (L3).
 - **Measurement.** The replay now carries each bot's holding (L7). Out of sample no change repeats its gain on both sides (L8). The window is eight months (L5).
 - **The outcome.** The bots hold 1.39 times the units of just holding (this report: holding against just holding). 30 of 39 assets are ahead and 9 are behind.
