@@ -27,7 +27,7 @@ from http import HTTPStatus
 from io import BytesIO
 from statistics import median
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 from urllib.error import HTTPError
 
 import numpy as np
@@ -3029,7 +3029,7 @@ class LegendSpot:
 
     x: float
     y: float
-    loc: str
+    loc: Literal["lower center", "upper left"]
     columns: int
 
 
