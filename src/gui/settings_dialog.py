@@ -1741,6 +1741,12 @@ if _HAS_QT:
             rf = QFL(rate_group)
             rf.setSpacing(6)
             rf.setContentsMargins(8, 16, 8, 8)
+            delivery = sds.spec_for("sms_delivery")
+            self._sms_delivery = QComboBox()
+            self._sms_delivery.setMinimumHeight(delivery["min_height"])
+            for label, value in delivery["items"]:
+                self._sms_delivery.addItem(label, value)
+            rf.addRow(delivery["label"], self._sms_delivery)
             self._sms_max_hour = QSpinBox()
             self._sms_max_hour.setMinimumHeight(28)
             self._sms_max_hour.setRange(*FIELD_BOUNDS["max_messages_per_hour"])

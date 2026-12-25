@@ -2472,7 +2472,9 @@ class BotContainer:
                 getattr(self.config, "ta_timeframe", "1h"),
             )
         self._task = asyncio.create_task(self._run_with_guard())
-        self._bus.emit("bot.started", bot_id=self.bot_id, config=self.config)
+        from ..core.notifications import BOT_STARTED_TOPIC
+
+        self._bus.emit(BOT_STARTED_TOPIC, bot_id=self.bot_id, config=self.config)
         logger.info("Bot %s starting on %s", self.bot_id, self.config.symbol)
 
     async def restart(self) -> None:
@@ -2482,6 +2484,8 @@ class BotContainer:
 
     async def stop(self) -> None:
         """Stop the trading loop task and unregister from the data pool."""
+        from ..core.notifications import BOT_STOPPED_TOPIC
+
         self._stop_event.set()
         self._pause_event.set()  # Unpause so the loop can exit
         while self._task and not self._task.done():
@@ -2499,7 +2503,7 @@ class BotContainer:
                 self.config.symbol,
                 getattr(self.config, "ta_timeframe", "1h"),
             )
-        self._bus.emit("bot.stopped", bot_id=self.bot_id)
+        self._bus.emit(BOT_STOPPED_TOPIC, bot_id=self.bot_id, config=self.config)
         logger.info("Bot %s stopped", self.bot_id)
 
     async def pause(self) -> None:
@@ -2518,6 +2522,7 @@ class BotContainer:
         """Run ``tick`` once per fleet-clock block of this bot's venue until stopped,
         emitting ``bot.error`` on failure and cooling down after
         ``MAX_CONSECUTIVE_ERRORS``."""
+        from ..core.notifications import BOT_ERROR_TOPIC
         from ..exchange.fleet_clock import venue_clock
 
         if self.state == BotState.STARTING:
@@ -2566,10 +2571,11 @@ class BotContainer:
                         exc,
                     )
                     self._bus.emit(
-                        "bot.error",
+                        BOT_ERROR_TOPIC,
                         bot_id=self.bot_id,
                         error=str(exc),
                         consecutive=self.stats.consecutive_errors,
+                        config=self.config,
                     )
 
                     if self.stats.consecutive_errors >= self.MAX_CONSECUTIVE_ERRORS:

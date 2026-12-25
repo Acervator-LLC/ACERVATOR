@@ -776,36 +776,31 @@ def quote_short_of_spend(free: float, quote: str, spend: float) -> str:
 
 
 def _alert_venue(event_name: str, title: str, message: str) -> None:
-    """Send one venue alert on its own thread, so no channel blocks a venue call.
+    """Send the ``AlertEvent`` named ``event_name``, whose channels ``NotificationManager.send`` runs off this thread."""
+    try:
+        from ..core.notifications import AlertEvent, get_notification_manager
 
-    The Telegram channel places an HTTPS request, and the callers run on the
-    asyncio loop thread.
-    """
+        event = getattr(AlertEvent, event_name, None)
+        if event is not None:
+            get_notification_manager().send(event, title, message)
+    except Exception as exc:  # an alert channel must not fail a venue call
+        logger.warning("Venue alert %s not sent: %s", event_name, exc)
 
-    def deliver() -> None:
-        try:
-            from ..core.notifications import AlertEvent, get_notification_manager
 
-            event = getattr(AlertEvent, event_name, None)
-            if event is not None:
-                get_notification_manager().send(event, title, message)
-        except Exception as exc:  # an alert channel must not fail a venue call
-            logger.warning("Venue alert %s not sent: %s", event_name, exc)
-
-    threading.Thread(target=deliver, daemon=True, name="venue-alert").start()
+#: What the API error alert says each refusal class other than ``VENUE_LOST`` means.
+VENUE_REFUSAL_WORDS: dict[str, str] = {
+    VENUE_RATE_LIMITED: "The venue refused it for its rate limit.",
+    VENUE_CREDENTIAL_REJECTED: "The venue rejected the credential.",
+    VENUE_ANSWERED: "The venue answered with an error.",
+}
 
 
 def note_venue_refusal(exchange_id: str, exc: BaseException) -> str:
-    """Record one venue refusal where it changes the venue's state, and name its class.
+    """Record one ``exchange_id`` refusal where it changes the venue's state, send its alert, and name its class.
 
-    Called from the paths that already catch a venue refusing a call, in this
-    module and in the window's bot-connect path.
-    A lost connection writes the record the Exchange Status panel draws red and
-    sends the lost-connection alert. A rejected credential drops the record, so
-    the panel draws the venue unchecked, which is the colour the manual labels
-    "No valid credentials". A rate limit writes nothing, because the venue
-    answered.
+    A lost connection calls ``record_connection_lost`` and sends ``CONNECTION_LOST``; any other refusal sends ``send_api_error``, and a rejected credential also calls ``forget``.
     """
+    from ..core.notifications import send_api_error
     from .credential_state import (
         CONNECTION_LOST,
         forget,
@@ -823,8 +818,13 @@ def note_venue_refusal(exchange_id: str, exc: BaseException) -> str:
                 f"{type(exc).__name__} on an exchange call. "
                 "The venue did not answer.",
             )
-    elif kind == VENUE_CREDENTIAL_REJECTED:
+        return kind
+    if kind == VENUE_CREDENTIAL_REJECTED:
         forget(exchange_id)
+    send_api_error(
+        exchange_id,
+        f"{type(exc).__name__} on an exchange call. {VENUE_REFUSAL_WORDS[kind]}",
+    )
     return kind
 
 
@@ -4666,6 +4666,9 @@ class CCXTConnector(ExchangeInterface):
             level="warning",
             data_usage="No order reaches the venue and no fill is booked.",
         )
+        from ..core.notifications import send_low_balance
+
+        send_low_balance(symbol, refusal)
         raise OrderRefused(refusal)
 
     # Submission is never retried: create_order is not idempotent without a

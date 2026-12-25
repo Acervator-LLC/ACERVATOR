@@ -1,18 +1,18 @@
-"""``NotificationManager.send`` routes one ``AlertEvent`` to every
-``AlertChannel`` the event's ``AlertRule`` names.
+"""``NotificationManager.send`` admits one ``AlertEvent`` under its ``AlertRule``
+and runs each ``AlertChannel`` the rule names on ``ALERT_THREAD``.
 
-``NotificationManager.attach_to_bus`` subscribes ``FILL_TOPIC``, so a fill
-raises ``BUY_FILLED`` or ``SELL_FILLED`` with no window in the path, and
-``get_notification_manager`` attaches the process-wide manager as it builds it.
-``EVENT_MESSAGE_KIND`` pairs an ``AlertEvent`` with the ``sms_engine`` event
-kind it reports, and ``message_channels_for`` gives every paired event the
-``TELEGRAM`` and ``SMS`` channels.
+``NotificationManager.attach_to_bus`` subscribes ``FILL_TOPIC`` and
+``BOT_STATE_TOPICS``, so fills and bot state changes raise their events with no
+window in the path. ``EVENT_MESSAGE_KIND`` pairs an ``AlertEvent`` with the
+``sms_engine`` event kind it reports, and ``message_channels_for`` gives every
+paired event the ``TELEGRAM`` and ``SMS`` channels.
 """
 
 from __future__ import annotations
 
 from .safe_url import safe_urlopen
 import logging
+import queue
 import threading
 import time
 from dataclasses import dataclass, field, replace
@@ -21,11 +21,14 @@ from typing import Any, Optional
 
 from .emit_contracts import FILL_TOPIC, FillShapeError, SettledFill, read_settled_fill
 from .sms_engine import (
+    EVENT_BALANCE_WARNING,
     EVENT_BOT_STATE,
     EVENT_BUY_FILL,
     EVENT_CONNECTION,
+    EVENT_ERROR,
     EVENT_PL_THRESHOLD,
     EVENT_SELL_FILL,
+    HOURLY_WINDOW_S,
 )
 
 logger = logging.getLogger("acervator.notifications")
@@ -33,10 +36,13 @@ logger = logging.getLogger("acervator.notifications")
 BUY_SIDE = "BUY"
 SELL_SIDE = "SELL"
 
-#: The thread one fill's channels are driven on. The emitters run on a bot's own
-#: loop thread and the Telegram channel places an HTTPS request, so no channel
-#: may run where it can hold up a trading tick.
-FILL_ALERT_THREAD = "fill-alert"
+#: The thread every admitted alert's channels run on, oldest first.
+ALERT_THREAD = "alert-delivery"
+
+#: The bus topics ``BotContainer`` emits as a bot starts, stops and fails a tick.
+BOT_STARTED_TOPIC = "bot.started"
+BOT_STOPPED_TOPIC = "bot.stopped"
+BOT_ERROR_TOPIC = "bot.error"
 
 
 class AlertChannel(Enum):
@@ -69,6 +75,8 @@ class AlertEvent(Enum):
     SPREAD_DETECTED = "spread_detected"
     CONNECTION_LOST = "connection_lost"
     CONNECTION_RESTORED = "connection_restored"
+    API_ERROR = "api_error"
+    LOW_BALANCE = "low_balance"
     DAILY_SUMMARY = "daily_summary"
 
 
@@ -89,6 +97,8 @@ EVENT_MESSAGE_KIND: dict[AlertEvent, str] = {
     AlertEvent.DRAWDOWN_CRITICAL: EVENT_PL_THRESHOLD,
     AlertEvent.CONNECTION_LOST: EVENT_CONNECTION,
     AlertEvent.CONNECTION_RESTORED: EVENT_CONNECTION,
+    AlertEvent.API_ERROR: EVENT_ERROR,
+    AlertEvent.LOW_BALANCE: EVENT_BALANCE_WARNING,
 }
 
 #: The channels every event reaches, before its own message pairing is read.
@@ -119,6 +129,36 @@ FILL_SIDE_EVENTS: dict[str, AlertEvent] = {
     BUY_SIDE: AlertEvent.BUY_FILLED,
     SELL_SIDE: AlertEvent.SELL_FILLED,
 }
+
+#: The alert each bot state topic raises.
+BOT_STATE_TOPICS: dict[str, AlertEvent] = {
+    BOT_STARTED_TOPIC: AlertEvent.BOT_STARTED,
+    BOT_STOPPED_TOPIC: AlertEvent.BOT_STOPPED,
+    BOT_ERROR_TOPIC: AlertEvent.BOT_ERROR,
+}
+
+#: The title each bot state alert carries, naming the bot's market.
+BOT_STATE_TITLE_FORMATS: dict[AlertEvent, str] = {
+    AlertEvent.BOT_STARTED: "Bot started: {market}",
+    AlertEvent.BOT_STOPPED: "Bot stopped: {market}",
+    AlertEvent.BOT_ERROR: "Bot error: {market}",
+}
+
+#: The message a start or a stop carries; a ``BOT_ERROR`` carries the error itself.
+BOT_STATE_WORDS: dict[AlertEvent, str] = {
+    AlertEvent.BOT_STARTED: "Trading loop started on {venue}.",
+    AlertEvent.BOT_STOPPED: "Trading loop stopped on {venue}.",
+}
+
+#: The alert each ``RiskManager`` severity raises.
+RISK_SEVERITY_EVENTS: dict[str, AlertEvent] = {
+    "warning": AlertEvent.DRAWDOWN_WARNING,
+    "critical": AlertEvent.DRAWDOWN_CRITICAL,
+}
+
+#: The titles ``send_api_error`` and ``send_low_balance`` give their alerts.
+API_ERROR_TITLE_FORMAT = "{venue} API error"
+LOW_BALANCE_TITLE_FORMAT = "Low balance: {market}"
 
 
 def fill_alert_event(side: Any) -> Optional[AlertEvent]:
@@ -269,6 +309,18 @@ class NotificationManager:
             channels=message_channels_for(AlertEvent.CONNECTION_RESTORED),
             priority=AlertPriority.MEDIUM,
         ),
+        AlertEvent.API_ERROR: AlertRule(
+            event=AlertEvent.API_ERROR,
+            channels=message_channels_for(AlertEvent.API_ERROR),
+            priority=AlertPriority.HIGH,
+            cooldown_seconds=HOURLY_WINDOW_S,
+        ),
+        AlertEvent.LOW_BALANCE: AlertRule(
+            event=AlertEvent.LOW_BALANCE,
+            channels=message_channels_for(AlertEvent.LOW_BALANCE),
+            priority=AlertPriority.HIGH,
+            cooldown_seconds=HOURLY_WINDOW_S,
+        ),
         AlertEvent.DAILY_SUMMARY: AlertRule(
             event=AlertEvent.DAILY_SUMMARY,
             channels=message_channels_for(AlertEvent.DAILY_SUMMARY, TELEGRAM_EXTRA),
@@ -286,11 +338,14 @@ class NotificationManager:
         self._history: list[Notification] = []
         self._max_history = 1000
         self._telegram_config: dict = {}  # bot_token, chat_id
-        self._bus_unsubscribe = None
+        self._bus_unsubscribes: list = []
         self._enabled = True
         # Which whole multiples of pl_threshold_amount have already been sent.
         self._pnl_steps_reached: set[int] = set()
         self._pnl_step: float = 0.0
+        self._admit_lock = threading.Lock()
+        self._deliveries: queue.Queue = queue.Queue()
+        self._deliverer: Optional[threading.Thread] = None
 
         # Channel handlers
         self._handlers: dict[AlertChannel, callable] = {
@@ -345,27 +400,27 @@ class NotificationManager:
             return ""
 
     def attach_to_bus(self, bus) -> None:
-        """Subscribe ``FILL_TOPIC`` so every filled trade raises its own event.
+        """Subscribe ``FILL_TOPIC`` and ``BOT_STATE_TOPICS`` so a fill or a bot state change raises its event.
 
-        A second call drops the previous subscription first, so one manager
-        cannot answer one fill twice.
+        A second call drops the earlier ``_bus_unsubscribes`` first.
         """
-        if self._bus_unsubscribe is not None:
+        for unsubscribe in self._bus_unsubscribes:
             try:
-                self._bus_unsubscribe()
+                unsubscribe()
             except Exception as exc:
-                logger.warning("fill subscription not removed: %s", exc)
-            self._bus_unsubscribe = None
-        self._bus_unsubscribe = bus.subscribe(FILL_TOPIC, self._on_trade_filled)
-        logger.info("NotificationManager subscribed to %s", FILL_TOPIC)
+                logger.warning("bus subscription not removed: %s", exc)
+        self._bus_unsubscribes = [bus.subscribe(FILL_TOPIC, self._on_trade_filled)]
+        for topic in BOT_STATE_TOPICS:
+            self._bus_unsubscribes.append(bus.subscribe(topic, self._on_bot_state))
+        logger.info(
+            "NotificationManager subscribed to %s and %s",
+            FILL_TOPIC,
+            ", ".join(BOT_STATE_TOPICS),
+        )
 
     def _on_trade_filled(self, event) -> None:
         """Raise ``BUY_FILLED`` or ``SELL_FILLED`` for one ``FILL_TOPIC`` event, read
         through ``read_settled_fill``.
-
-        The channels run on a ``FILL_ALERT_THREAD`` thread, because the emitters
-        run on a bot's own loop thread and the Telegram channel places an HTTPS
-        request.
         """
         try:
             fill = read_settled_fill(getattr(event, "data", None))
@@ -376,16 +431,24 @@ class NotificationManager:
         if alert is None:
             logger.debug("fill with side %r raises no alert", fill.side)
             return
-        title = FILL_TITLES[alert]
-        message = fill_message(fill)
+        self.send(alert, FILL_TITLES[alert], fill_message(fill))
 
-        def deliver() -> None:
-            try:
-                self.send(alert, title, message)
-            except Exception as exc:
-                logger.warning("fill alert %s not sent: %s", alert.value, exc)
-
-        threading.Thread(target=deliver, daemon=True, name=FILL_ALERT_THREAD).start()
+    def _on_bot_state(self, event) -> None:
+        """Raise the ``BOT_STATE_TOPICS`` alert one topic names; of a run of failed ticks, only the first."""
+        alert = BOT_STATE_TOPICS.get(str(getattr(event, "topic", "")))
+        data = getattr(event, "data", None) or {}
+        if alert is None:
+            return
+        if alert is AlertEvent.BOT_ERROR and data.get("consecutive") != 1:
+            return
+        config = data.get("config")
+        market = str(getattr(config, "symbol", "") or data.get("bot_id", ""))
+        if alert is AlertEvent.BOT_ERROR:
+            words = str(data.get("error", ""))
+        else:
+            venue = str(getattr(config, "exchange_id", "") or "").capitalize()
+            words = BOT_STATE_WORDS[alert].format(venue=venue)
+        self.send(alert, BOT_STATE_TITLE_FORMATS[alert].format(market=market), words)
 
     def set_rule(
         self,
@@ -434,46 +497,77 @@ class NotificationManager:
     def send(
         self, event: AlertEvent, title: str, message: str, force: bool = False
     ) -> Optional[Notification]:
-        """
-        Send a notification for an event.
-        Returns the Notification if sent, None if suppressed.
-        """
-        if not self._enabled and not force:
-            return None
+        """Queue one alert its rule admits for ``ALERT_THREAD``; None when suppressed."""
+        with self._admit_lock:
+            if not self._enabled and not force:
+                return None
 
-        rule = self._rules.get(event)
-        if not rule or not rule.enabled:
-            return None
+            rule = self._rules.get(event)
+            if not rule or not rule.enabled:
+                return None
 
-        now = time.time()
-        if now - rule.last_sent < rule.cooldown_seconds:
-            return None
+            now = time.time()
+            if now - rule.last_sent < rule.cooldown_seconds:
+                return None
 
-        rule.last_sent = now
-        channels_sent: list[str] = []
+            rule.last_sent = now
+            channels = list(rule.channels)
+            notification = Notification(
+                timestamp=now,
+                event=event,
+                priority=rule.priority,
+                title=title,
+                message=message,
+                channels_sent=[one.name for one in channels],
+            )
+            self._history.append(notification)
+            if len(self._history) > self._max_history:
+                self._history = self._history[-self._max_history :]
+            self._deliveries.put((notification, channels))
+            if self._deliverer is None or not self._deliverer.is_alive():
+                self._deliverer = threading.Thread(
+                    target=self._deliver_queued, daemon=True, name=ALERT_THREAD
+                )
+                self._deliverer.start()
 
-        for channel in rule.channels:
+        return notification
+
+    def drain(self) -> None:
+        """Wait until ``ALERT_THREAD`` has run every queued alert; ``main`` calls it at shutdown."""
+        self._deliveries.join()
+
+    def _deliver_queued(self) -> None:
+        """Run each ``_deliveries`` entry's channels, oldest first, for the life of the process."""
+        while True:
+            notification, channels = self._deliveries.get()
+            try:
+                self._deliver(notification, channels)
+            except Exception as exc:
+                logger.error("alert %s not delivered: %s", notification.event, exc)
+            finally:
+                self._deliveries.task_done()
+
+    def _deliver(self, notification: Notification, channels: list) -> None:
+        """Hand ``notification`` to the handler of each of ``channels``, logging a handler's fault."""
+        for channel in channels:
             handler = self._handlers.get(channel)
             if handler:
                 try:
-                    handler(event, title, message, rule.priority)
-                    channels_sent.append(channel.name)
+                    handler(
+                        notification.event,
+                        notification.title,
+                        notification.message,
+                        notification.priority,
+                    )
                 except Exception as e:
                     logger.error("Notification channel %s failed: %s", channel.name, e)
 
-        notification = Notification(
-            timestamp=now,
-            event=event,
-            priority=rule.priority,
-            title=title,
-            message=message,
-            channels_sent=channels_sent,
-        )
-        self._history.append(notification)
-        if len(self._history) > self._max_history:
-            self._history = self._history[-self._max_history :]
-
-        return notification
+    def send_risk_alerts(self, alerts: list) -> None:
+        """Send each ``RiskAlert`` in ``alerts`` as the event ``RISK_SEVERITY_EVENTS`` pairs with its severity."""
+        for alert in alerts:
+            event = RISK_SEVERITY_EVENTS.get(str(getattr(alert, "severity", "")))
+            if event is not None:
+                self.send(event, f"Risk: {alert.rule_name}", alert.message)
 
     def check_pnl_milestone(self, total_pnl: float):
         """Raise ``PNL_MILESTONE`` for each new multiple of the stored threshold.
@@ -624,3 +718,27 @@ def get_notification_manager() -> NotificationManager:
 
         _instance.attach_to_bus(get_event_bus())
     return _instance
+
+
+def send_api_error(venue: str, words: str) -> None:
+    """Send ``API_ERROR`` naming ``venue`` and, in ``words``, the call it refused."""
+    _send_quietly(
+        AlertEvent.API_ERROR,
+        API_ERROR_TITLE_FORMAT.format(venue=str(venue).capitalize()),
+        words,
+    )
+
+
+def send_low_balance(market: str, words: str) -> None:
+    """Send ``LOW_BALANCE`` naming ``market`` and, in ``words``, the cash a buy found short."""
+    _send_quietly(
+        AlertEvent.LOW_BALANCE, LOW_BALANCE_TITLE_FORMAT.format(market=market), words
+    )
+
+
+def _send_quietly(event: AlertEvent, title: str, message: str) -> None:
+    """Hand one alert to ``get_notification_manager``, and log any fault it raises."""
+    try:
+        get_notification_manager().send(event, title, message)
+    except Exception as exc:
+        logger.warning("alert %s not sent: %s", event.value, exc)

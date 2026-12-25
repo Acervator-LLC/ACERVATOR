@@ -166,8 +166,8 @@ class AppSettings:
     # sound_engine.sound_config_from_settings reads this group back.
     sound: dict = field(default_factory=lambda: asdict(SoundConfig()))
 
-    # The SMS page's twenty-two values. The name carries the channels the page
-    # is to hold; sms_engine.sms_config_from_settings reads this group back.
+    # Every SMSConfig field the SMS page sets. The name carries the channels the
+    # page is to hold; sms_engine.sms_config_from_settings reads this group back.
     message_channels: dict = field(default_factory=lambda: asdict(SMSConfig()))
 
     # Topology proposal id -> the epoch second its dismissal lapses at.
