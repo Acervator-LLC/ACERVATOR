@@ -440,7 +440,7 @@ flowchart LR
 
 ### src/exchange/data_pool.py
 
-Imported by 15. Imports 16.
+Imported by 16. Imports 16.
 
 ```mermaid
 flowchart LR
@@ -451,6 +451,7 @@ flowchart LR
     n_src_exchange_chart_data_py["src/exchange/chart_data.py"] --> n_src_exchange_data_pool_py
     n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"] --> n_src_exchange_data_pool_py
     n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"] --> n_src_exchange_data_pool_py
+    n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_exchange_data_pool_py
     n_src_gui_main_tabs_table_cells_surface_py["src/gui/main_tabs/table_cells_surface.py"] --> n_src_exchange_data_pool_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_data_pool_py
     n_src_gui_react_exchange_tab_py["src/gui/react_exchange_tab.py"] --> n_src_exchange_data_pool_py
@@ -817,12 +818,13 @@ flowchart LR
 
 ### src/exchange/public_market.py
 
-Imported by 6. Imports 9.
+Imported by 7. Imports 9.
 
 ```mermaid
 flowchart LR
     n_src_exchange_public_market_py["src/exchange/public_market.py"]
     n_src_exchange_market_record_py["src/exchange/market_record.py"] --> n_src_exchange_public_market_py
+    n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_exchange_public_market_py
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_exchange_public_market_py
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_exchange_public_market_py
     n_src_paper_live_feed_source_py["src/paper/live_feed_source.py"] --> n_src_exchange_public_market_py

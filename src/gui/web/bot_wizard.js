@@ -1344,6 +1344,30 @@
     });
   }
 
+  // The row naming the picked market's variant, or why no built variant fits it.
+  var VARIANT_ROW = "variant";
+  var VARIANT_PART = "variant-line";
+  var VARIANT_LABEL = "variant_label";
+  var VARIANT_LINE = "variant_line";
+
+  function VariantRow(props) {
+    var body = { key: VARIANT_ROW };
+    body[PART_ATTR] = ROW_PART;
+    body[NAME_ATTR] = VARIANT_ROW;
+    body.style = { display: FLEX, flexDirection: ROW_DIRECTION, alignItems: CENTER };
+    var labelBody = { key: ROW_LABEL_PART };
+    labelBody[PART_ATTR] = ROW_LABEL_PART;
+    labelBody[NAME_ATTR] = VARIANT_ROW;
+    var lineBody = { key: VARIANT_PART };
+    lineBody[PART_ATTR] = VARIANT_PART;
+    lineBody[NAME_ATTR] = VARIANT_LINE;
+    lineBody.style = noteStyle(true);
+    return element(DIV_TAG, body, [
+      element(SPAN_TAG, labelBody, text(props.label)),
+      element(DIV_TAG, lineBody, text(props.value))
+    ]);
+  }
+
   function AssetBody(props) {
     var pieces = [];
     props.rows.forEach(function (one) {
@@ -1382,6 +1406,12 @@
       }
     };
     pieces.push(element(BUTTON_TAG, infoBody, text(props.infoText)));
+    var asset = bag(ASSET_PAGE);
+    if (label(asset[VARIANT_LINE])) {
+      pieces.push(
+        element(VariantRow, { key: VARIANT_ROW, label: asset[VARIANT_LABEL], value: asset[VARIANT_LINE] })
+      );
+    }
     pieces.push(
       element(StatusNote, { key: STATUS_PART, name: STATUS, value: props.status, wrapped: true })
     );
