@@ -2553,8 +2553,11 @@ coinbase.parse_position    contracts from net_size, contractSize beside it
 hands the contract count to `sized_order`. The step and the minimum the venue
 publishes for a contract market are both counts of contracts, so they are
 measured against the contract count. The dollar checks stay in units. The
-smallest order value and the whole-unit position floor read the same figures
-they always read.
+smallest order value multiplies the smallest contract count by the contract
+size before the price, so the variant test and every floor read one figure.
+The whole-unit position floor counts one unit as one base unit.
+
+Code: `src/trading/scrumming/sizing.py, in smallest_amount_units`
 
 ```mermaid
 flowchart TD

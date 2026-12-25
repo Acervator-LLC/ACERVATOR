@@ -2103,39 +2103,42 @@ def bot_scrum_excess_usd(target_balance: Any, scrumming_interval_pct: Any) -> fl
     return held
 
 
+def smallest_amount_units(rules: Any) -> Optional[float]:
+    """``MarketRules.smallest_amount`` in base units through ``MarketRules.contract_size``, None where the venue published no amount."""
+    amount = getattr(rules, "smallest_amount", None)
+    if amount is None:
+        return None
+    return float(
+        units_for_contracts(float(amount), getattr(rules, "contract_size", None))
+    )
+
+
+def smallest_amount_usd(rules: Any, price: Optional[float]) -> Optional[float]:
+    """``smallest_amount_units`` at ``price``, None while either is unread or ``price`` is not positive."""
+    units = smallest_amount_units(rules)
+    if units is None or price is None or not math.isfinite(price) or price <= 0.0:
+        return None
+    return units * float(price)
+
+
 def smallest_order_usd(rules: Any, price: Optional[float]) -> Optional[float]:
-    """The smallest order ``rules`` accepts, in quote currency, at ``price``.
-
-    ``MarketRules.smallest_amount`` at ``price`` and the venue's own minimum
-    order cost, whichever is larger; None when a published size rule needs a
-    price and none is known.
-
-    OVERTAKEN: "None when a published size rule needs a price and none is
-    known."
-    None when a published size rule needs a price and none is known, and also
-    when the venue published no size rule and no ``min_cost``, because the floor
-    is then unknown rather than zero. A ``min_cost`` the venue published AS zero
-    is a known floor of zero and stays one.
-    """
+    """The larger of ``smallest_amount_usd`` and a published ``min_cost``, None while the venue published neither or ``price`` is unread."""
     cost = getattr(rules, "min_cost", None)
     cost_published = cost is not None and math.isfinite(cost)
     floor_usd = float(cost) if cost_published else 0.0
-    amount = getattr(rules, "smallest_amount", None)
-    if amount is None:
+    if getattr(rules, "smallest_amount", None) is None:
         return floor_usd if cost_published else None
-    if price is None or not math.isfinite(price) or price <= 0.0:
+    amount_usd = smallest_amount_usd(rules, price)
+    if amount_usd is None:
         return None
-    return max(floor_usd, float(amount) * float(price))
+    return max(floor_usd, amount_usd)
 
 
 def whole_unit_order_usd(rules: Any, price: Optional[float]) -> Optional[float]:
-    """``MarketRules.smallest_amount`` at ``price`` while ``recorded_unit_rule`` reads ``WHOLE_UNITS``, else None."""
+    """``smallest_amount_usd`` while ``recorded_unit_rule`` reads ``WHOLE_UNITS``, else None."""
     if recorded_unit_rule(rules) != WHOLE_UNITS:
         return None
-    amount = getattr(rules, "smallest_amount", None)
-    if amount is None or price is None or not math.isfinite(price) or price <= 0.0:
-        return None
-    return float(amount) * float(price)
+    return smallest_amount_usd(rules, price)
 
 
 def smallest_whole_order_over_excess(
@@ -2268,6 +2271,16 @@ WHOLE_UNIT_STEP_IS_A_FRACTION = (
     "fractions, so no built variant sizes an order costing this much"
 )
 
+#: What ``untradeable_reason`` names for a market ``contract_fits_no_variant`` reads True.
+CONTRACT_FITS_NO_VARIANT_FORMAT = (
+    "This contract's smallest order, {units:g} units, costs ${cost:,.2f}, more "
+    "than the ${excess:,.2f} excess, and it {step}, so no built variant sizes it"
+)
+
+#: The two steps ``CONTRACT_FITS_NO_VARIANT_FORMAT`` names, by ``recorded_unit_rule``.
+CONTRACT_STEP_IN_PARTS = "steps in parts of one contract"
+CONTRACT_STEP_UNPUBLISHED = "publishes no size step"
+
 
 # OVERTAKEN in venue_variant's docstring below: "``VARIANT_WHOLE_UNIT`` while
 # ``tradeable_answer`` reads ``TRADEABLE_NO``, ``VARIANT_LIMIT_ONLY`` while the
@@ -2398,6 +2411,27 @@ def variant_trades_market(
     return variant_holds_market(rules, "", "", price, excess_usd)
 
 
+def contract_fits_no_variant(
+    rules: Any,
+    price: Optional[float] = None,
+    excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
+) -> bool:
+    """True while a market with a published ``contract_size`` steps outside ``WHOLE_UNITS`` and ``smallest_amount_usd`` exceeds ``excess_usd``."""
+    if rules is None or not getattr(rules, "read", False):
+        return False
+    if not contract_size_divides(getattr(rules, "contract_size", None)):
+        return False
+    if recorded_unit_rule(rules) == WHOLE_UNITS:
+        return False
+    order_usd = smallest_amount_usd(rules, price)
+    return (
+        order_usd is not None
+        and math.isfinite(excess_usd)
+        and excess_usd > 0.0
+        and order_usd > excess_usd
+    )
+
+
 def variant_holds_market(
     rules: Any,
     asset_class: str = "",
@@ -2405,14 +2439,11 @@ def variant_holds_market(
     price: Optional[float] = None,
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
 ) -> bool:
-    """True while the program holds the variant ``venue_variant`` selects for
-    one market, reading the pair as well as the variant name.
-
-    ``VARIANTS_BUILT`` answers every name, and ``VARIANT_WHOLE_UNIT`` holds only
-    a market ``market_unit_rule`` reads in ``WHOLE_UNITS``.
-    """
+    """True while ``VARIANTS_BUILT`` holds ``sector_variant``, ``contract_fits_no_variant`` reads False, and a Whole Unit market sizes in ``WHOLE_UNITS``."""
     variant = sector_variant(asset_class, rules, price, excess_usd)
     if not variant_built(variant):
+        return False
+    if contract_fits_no_variant(rules, price, excess_usd):
         return False
     if variant != VARIANT_WHOLE_UNIT:
         return True
@@ -2442,22 +2473,27 @@ def untradeable_reason(
     asset_class: str = "",
     venue: str = "",
 ) -> str:
-    """Why one market is read and not traded, empty while
-    ``variant_holds_market`` holds it.
-
-    ``UNTRADEABLE_REASON_FORMAT`` names a variant ``VARIANTS_BUILT`` lacks, and
-    ``WHOLE_UNIT_STEP_IS_A_FRACTION`` names a built ``VARIANT_WHOLE_UNIT`` whose
-    market steps in fractions.
-    """
+    """Why ``variant_holds_market`` refuses one market, in its order of tests, empty while it holds the market."""
     variant = sector_variant(asset_class, rules, price, excess_usd)
     if variant_holds_market(rules, asset_class, venue, price, excess_usd):
         return ""
-    if variant_built(variant):
-        return WHOLE_UNIT_STEP_IS_A_FRACTION
-    return UNTRADEABLE_REASON_FORMAT.format(
-        variant=variant,
-        market=SECTOR_MARKET_FORMAT.format(sector=str(asset_class or "")),
-    )
+    if not variant_built(variant):
+        return UNTRADEABLE_REASON_FORMAT.format(
+            variant=variant,
+            market=SECTOR_MARKET_FORMAT.format(sector=str(asset_class or "")),
+        )
+    if contract_fits_no_variant(rules, price, excess_usd):
+        return CONTRACT_FITS_NO_VARIANT_FORMAT.format(
+            units=smallest_amount_units(rules),
+            cost=smallest_amount_usd(rules, price),
+            excess=excess_usd,
+            step=(
+                CONTRACT_STEP_IN_PARTS
+                if recorded_unit_rule(rules) == FRACTIONAL_UNITS
+                else CONTRACT_STEP_UNPUBLISHED
+            ),
+        )
+    return WHOLE_UNIT_STEP_IS_A_FRACTION
 
 
 #: Why a product's own permission set refuses an order: it names no shape at all
@@ -2790,8 +2826,8 @@ def growth_within_target(
 
 
 def rung_floor_units(rules: Any, price: float) -> Optional[float]:
-    """``rules.smallest_amount`` raised to ``min_cost`` at ``price``, ceiled onto ``amount_increment``; None while ``smallest_amount`` is."""
-    smallest = rules.smallest_amount
+    """``smallest_amount_units`` raised to ``min_cost`` at ``price``, ceiled onto the base-unit step; None while no amount is published."""
+    smallest = smallest_amount_units(rules)
     cost = rules.min_cost
     if smallest is None or cost is None or not math.isfinite(cost) or cost <= 0.0:
         return smallest
@@ -2800,10 +2836,11 @@ def rung_floor_units(rules: Any, price: float) -> Optional[float]:
     cost_floor_units = Decimal(repr(float(cost))) / Decimal(repr(float(price)))
     increment = rules.amount_increment
     if increment is not None and math.isfinite(increment) and increment > 0.0:
-        step = Decimal(repr(float(increment)))
+        stepped = units_for_contracts(float(increment), rules.contract_size)
+        step = Decimal(repr(float(stepped)))
         steps = (cost_floor_units / step).to_integral_value(rounding=ROUND_CEILING)
         cost_floor_units = steps * step
-    return max(float(smallest), float(cost_floor_units))
+    return max(smallest, float(cost_floor_units))
 
 
 #: Which rule sized an order's amount: the market's own recorded rules, the
@@ -4797,6 +4834,9 @@ __all__ = [
     "CLASS_INDICES",
     "CLASS_STOCKS",
     "CONTRACT_COUNT_FORMAT",
+    "CONTRACT_FITS_NO_VARIANT_FORMAT",
+    "CONTRACT_STEP_IN_PARTS",
+    "CONTRACT_STEP_UNPUBLISHED",
     "DRAWDOWN_STATE",
     "EARLIER_ORDER_SOURCE",
     "FLEET_EXCESS_NOTE_FORMAT",
@@ -4875,6 +4915,7 @@ __all__ = [
     "clearing_refusal",
     "clearing_venue_reached",
     "contract_count_note",
+    "contract_fits_no_variant",
     "contract_size_divides",
     "contracts_for_units",
     "cycle_growth_cap_usd",
@@ -4932,6 +4973,8 @@ __all__ = [
     "size_shape_refusal",
     "single_unit_tolerance_usd",
     "sized_units",
+    "smallest_amount_units",
+    "smallest_amount_usd",
     "smallest_order_usd",
     "spend_less_unsettled_usd",
     "taker_limit_price",

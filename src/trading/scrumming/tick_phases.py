@@ -2033,6 +2033,10 @@ class TickPhaseMixin:
             )
             _rules_sc = await self._get_market_rules(self.config.symbol)
             _min_amt_sc = _rules_sc.min_amount
+            if _min_amt_sc is not None:
+                _min_amt_sc = units_for_contracts(
+                    float(_min_amt_sc), _rules_sc.contract_size
+                )
             _min_cost_sc = _rules_sc.min_cost
             _below_min_cost_sc = (
                 _min_cost_sc is not None and _scrum_notional_usd < _min_cost_sc
@@ -3221,12 +3225,14 @@ class TickPhaseMixin:
         self._emit_gate_decision_at_fire(side="SELL", trade_action="DIST")
         self._last_trade_price = dist_fill
 
+        from .sizing import smallest_amount_units
+
         _venue_rules = await self._get_market_rules(self.config.symbol)
         take_off_dist_sets(
             self._dist_sets,
             _sold_units,
             fold_price_cap,
-            float(_venue_rules.smallest_amount or 0.0),
+            float(smallest_amount_units(_venue_rules) or 0.0),
         )
 
         from .sizing import record_event_ids
