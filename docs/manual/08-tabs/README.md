@@ -1,54 +1,50 @@
 # Subsystem Detail
 
-Reference. One file per subsystem tab, written from the source. Each file
-names the module that implements the screen, the symbols inside it, the
-bridge method that serves its renderer, and the screen's current state.
+This reference page is the index of the tab pages. Each screen of the main window has its own page under this one. A page says what its screen shows and what each control does. It names the code behind each part, and says whether the window draws the screen today.
 
-The parent part is [08-tabs.md](../08-tabs.md), which points here for every
-screen but Main Window, Market Inspector and Asset Charts, and carries the
-manual's own text for those three. The rows below run in the
-order the tab list in [04-manual-parts.md](../04-manual-parts.md) sets,
-which is the order [08-tabs.md](../08-tabs.md) runs its sections in.
+Code: `src/gui/main_window.py, in MainWindow._setup_ui`
 
-## How a tab's file is kept
+[Subsystem Tabs](../08-tabs.md) is the part above this page. It lists the eleven tabs on the bar, and links the page of each tab that has one. It also holds the manual's own text for the Main Window, the Market Inspector and the Asset Charts.
 
-Each tab has one section, and that section is its file below. A change to a tab
-updates that file's current entry for the subject in place, and the file holds
-no dated heading.
+Code: `src/gui/main_tabs/main_window_surface.py, in CANONICAL_TAB_ORDER`
 
 ## Contents
 
-| File | Covers | State |
-| ---- | ------ | ----- |
-| [portfolio-panels.md](portfolio-panels.md) | The header strip: the money strip, the grey counters panel, the asset class square and the privacy dots | Live |
-| [simulator.md](simulator.md) | Live's tab forked over Stone Tablets: Validation, Back Test, Portfolio Battery, the gate-latch criterion, the replay layer | Live |
-| [paper-trader.md](paper-trader.md) | The live feed, the fake balance, the paper log | Live |
-| [proof-of-accumulation.md](proof-of-accumulation.md) | The Proof of Accumulation design and the PoA and Quint tabs | Drawn on the bar, does not open; no code |
-| [market-inspector.md](market-inspector.md) | Higher-timeframe scanner, opposing pairs, topology proposals, adopt | Live |
-| [bot-swarm.md](bot-swarm.md) | Nodes, Smart Wires, wire credits, the Fold Tranche queue | Live |
-| [asset-charts.md](asset-charts.md) | One candlestick chart, stepped between the markets the bots trade and the markets ATA-SMP has called | Live |
-| [history.md](history.md) | Venue trade history, grading, gate analysis | Live |
-| [console.md](console.md) | Python log tail and the emitter signal stream | Live |
-| [system-status.md](system-status.md) | The Emitter Network and the Watchdog; the tab draws the Emitter Network | Live |
-| [settings.md](settings.md) | Every control on the nine Settings pages, and what each page stores | Live |
-| [alerts.md](alerts.md) | The two channel forms, the Event Routing table, the notification history | Both builds complete, the window opens neither |
-| [promotion-pipeline.md](promotion-pipeline.md) | How a strategy earns its way to real money | Four of four steps built |
+The table lists the pages under this one. They follow the order of the tab list in [the manual's parts](../04-manual-parts.md), and the Alerts and Promotion Pipeline pages come last. The State column says where the window shows each screen today.
+
+Code: `src/gui/main_window.py, in MainWindow._setup_ui`; `src/gui/main_window.py, in MainWindow._open_settings`
+
+| Page | What it covers | State | Code |
+| --- | --- | --- | --- |
+| [Portfolio Information Panels](portfolio-panels.md) | The header strip above the tab bar: the money strip, the grey counters panel, the asset class square and the privacy dots | Built. It shows above every tab. | `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_strip` |
+| [Simulator](simulator.md) | The Sim tab: the Live tab's layout over stored candles, with three run modes, Validation, Back Test and Portfolio Battery | Built. It opens from the tab bar. | `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._build_simulator_tab` |
+| [Paper Trader](paper-trader.md) | The Paper tab: paper bots on live prices against a fake budget, and the paper log | Built. It opens from the tab bar. | `src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._build_paper_trader_tab` |
+| [Proof of Accumulation](proof-of-accumulation.md) | The Proof of Accumulation design, and the PoA and Quint tabs | Both tabs sit on the tab bar, and neither one opens. No code of the design remains. | `src/gui/main_window.py, in MainWindow._add_inactive_tabs`; `src/gui/main_tabs/main_window_surface.py, in INACTIVE_TABS` |
+| [Market Inspector](market-inspector.md) | The Inspector tab: the market scan, opposing pairs, Bot Swarm topology proposals, Adopt and ATA-SMP | Built. It opens from the tab bar. | `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab` |
+| [Bot Swarm](bot-swarm.md) | The Swarm tab: the bot cards, the Smart Wires, wire credits and the Fold Tranche queue | Built. It opens from the tab bar. | `src/gui/main_tabs/bot_swarm_tab.py, in BotSwarmTabMixin._build_bot_swarm_tab` |
+| [Asset Charts](asset-charts.md) | The Charts tab: one candlestick chart, stepped between the markets the bots trade and the markets ATA-SMP has called | Built. It opens from the tab bar. | `src/gui/main_tabs/charts_tab.py, in ChartsTabMixin._build_charts_tab` |
+| [History](history.md) | The History tab: the trades from each exchange, their grades and the gate analysis | Built. It opens from the tab bar. | `src/gui/main_tabs/history_tab.py, in HistoryTabMixin._build_history_tab` |
+| [Console](console.md) | The Console tab: the program log above, and the Emitter Network's records below | Built. It opens from the tab bar. | `src/gui/main_tabs/console_tab.py, in ConsoleTabMixin._build_console_tab` |
+| [System Status](system-status.md) | The Status tab, which draws the Emitter Network, and the Watchdog, a separate program | Built. It opens from the tab bar. | `src/gui/main_tabs/system_status_tab.py, in SystemStatusTabMixin._build_system_status_tab` |
+| [Settings](settings.md) | Every control on the nine Settings pages, and what each page stores | Built. It opens from the File menu. | `src/gui/main_window.py, in MainWindow._open_settings`; `src/gui/main_tabs/settings_dialog_surface.py, in TAB_TITLES` |
+| [Notifications and Alerts](alerts.md) | The two channel forms, the Event Routing table and the Notification History table | Both builds are complete. The window opens neither one. | `src/gui/main_tabs/retired_tabs.py, in RetiredTabsMixin._install_retired_tab_sentinels`; `src/gui/variant_surface.py, in ALERTS` |
+| [The Promotion Pipeline](promotion-pipeline.md) | The four steps a strategy takes to real money | All four steps are built. Only the Market Inspector hands a strategy on, to each of the other three. | `src/gui/main_window.py, in MainWindow._push_candidate_to_sim`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab.push_to_paper`; `src/gui/main_window.py, in MainWindow._adopt_topology_proposal` |
 
 ## The tab bar
 
-The bar's eleven tabs, their order and the two tabs that open no screen are on
-[08-tabs.md](../08-tabs.md#tab-bar).
+The bar shows eleven tabs. Two of them, PoA and Quint, open no screen. [The tab bar](../08-tabs.md#the-tab-bar) gives the order of the tabs, and tells how the bar works.
 
-The Live tab has its own part, [06-trading-tab.md](../06-trading-tab.md). The
-Indicator Voting Panel has [07-indicators.md](../07-indicators.md).
+Code: `src/gui/main_tabs/main_window_surface.py, in CANONICAL_TAB_ORDER`; `src/gui/main_tabs/main_window_surface.py, in INACTIVE_TABS`
+
+The Live tab has its own part, [the Trading tab](../06-trading-tab.md). The Indicator Voting Panel on that tab has its own part too, [Indicators](../07-indicators.md).
+
+Code: `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab`; `src/gui/indicator_panel.py, in IndicatorVotingPanel`
 
 ## The screens the window does not build
 
-Every screen the window does not build gets a sentinel instead of a widget, so
-a legacy reader gets that sentinel rather than an error. The list covers the
-analytics, risk, journal, alerts and audio pages.
+The window does not build five screens: Analytics, Risk, Journal, Alerts and the audio suite. It marks each one as not built. The dashboard refresh asks for the Risk and Alerts screens, finds neither, and skips them. Nothing asks for the other three.
 
-`src/gui/main_tabs/retired_tabs.py, in RetiredTabsMixin._install_retired_tab_sentinels`
+Code: `src/gui/main_tabs/retired_tabs.py, in RetiredTabsMixin._install_retired_tab_sentinels`; `src/gui/main_window.py, in MainWindow._refresh_dashboard`
 
 ```python
 def _install_retired_tab_sentinels(self) -> None:
@@ -61,17 +57,23 @@ def _install_retired_tab_sentinels(self) -> None:
 
 ### The engines behind those screens
 
-The window builds two of the engines behind those screens: the risk engine and
-the notification manager. Each dashboard refresh runs one risk sweep, and a
-critical risk alert goes to the notification manager
-(`src/gui/main_window.py, in MainWindow._refresh_dashboard`).
-[alerts.md](alerts.md#the-state-of-this-screen) states what the refresh hands
-the notification manager and when it runs.
+Each of those screens has an engine behind it, the part of the program that does the screen's work. The table gives each engine's state in the running program.
 
-The audio suite's chime plays from the Market Inspector
-(`src/gui/market_inspector.py, in MarketInspectorTab._chime_for`).
+Code: `src/gui/main_tabs/retired_tabs.py, in RetiredTabsMixin._install_retired_tab_sentinels`
 
-`src/gui/main_window.py, in MainWindow.__init__`
+| Screen | Engine | In the running program | Code |
+| --- | --- | --- | --- |
+| Alerts | The notification manager, which sends every alert | Built at launch, before the window opens. The window takes the same one. | `main.py, in main`; `src/core/notifications.py, in get_notification_manager` |
+| Risk | The risk engine | Built by the window. It runs one sweep at each dashboard refresh. | `src/gui/main_window.py, in MainWindow.__init__`; `src/trading/risk_manager.py, in RiskManager.evaluate` |
+| Journal | The trade journal | Built for each note the AI review sends, while the Log AI feedback to trade journal box on Settings > AI Monitor is ticked | `src/gui/main_window.py, in MainWindow._on_ai_feedback`; `src/trading/reconciliation.py, in TradeJournal` |
+| Journal | The reconciliation engine | Not built | `src/trading/reconciliation.py, in ReconciliationEngine` |
+| Journal | The crash snapshot | Not built | `src/trading/reconciliation.py, in CrashRecovery` |
+| Analytics | The analytics engine | Not built. Its module sits in the unreached folder, outside the program. | `unreached/trading/analytics_engine.py, in AnalyticsEngine` |
+| Audio suite | The audio engine | Only its chime plays. The Market Inspector plays it when the ATA-SMP scan finds a new hit, and when a follow-up read confirms a call. | `src/gui/market_inspector.py, in MarketInspectorTab._chime_for`; `src/gui/audio_suite.py, in Chime` |
+
+The window builds the risk engine and takes the notification manager in the same few lines.
+
+Code: `src/gui/main_window.py, in MainWindow.__init__`
 
 ```python
             from ..trading.risk_manager import RiskManager
@@ -81,25 +83,15 @@ The audio suite's chime plays from the Market Inspector
             self._notif_manager = get_notification_manager()
 ```
 
-The window builds none of the other engines behind those screens.
+Each dashboard refresh runs one risk sweep, and sends each critical risk alert to the notification manager. [The state of this screen](alerts.md#the-state-of-this-screen) on the Alerts page says what else the refresh hands over.
 
-| Engine | In the running window |
-| --- | --- |
-| analytics | not built |
-| testnet bridge | not installed |
-| trade journal | built only when an AI note is written (`src/gui/main_window.py, in MainWindow._on_ai_feedback`) |
-| reconciliation engine | not built |
-| crash snapshot | not built |
-| risk engine | one sweep at each dashboard refresh |
+Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`
 
 ### When a risk rule raises its alert
 
-Each of the seven risk rules raises its alert only for a reading strictly
-beyond its limit. A reading exactly on the limit raises none. Every alert text
-says the reading "exceeds" the limit, and every alert's reading does. The one
-test sits on the rule, and every rule calls it.
+The risk engine has seven rules. Each one raises its alert only for a reading above its limit. A reading exactly on the limit raises nothing. One test on the rule decides this, and every rule uses it.
 
-`src/trading/risk_manager.py, in RiskRule.exceeded_by`
+Code: `src/trading/risk_manager.py, in RiskRule.exceeded_by`
 
 ```python
     def exceeded_by(self, reading: float) -> bool:
@@ -109,33 +101,61 @@ test sits on the rule, and every rule calls it.
         return reading > self.threshold
 ```
 
-Every alert writes one warning line to the Console and to `system.log`. A
-critical alert also goes to the notification manager, which sends it to the
-alert sound, Telegram and SMS. SMS sends only while the "P/L threshold alerts"
-box on `Settings > SMS` is ticked.
+Total P/L is the realised and unrealised profit of all bots together. The table gives each rule, its limit, what it reads and the level of its alert.
 
-| rule | limit | what it reads | severity |
-| --- | --- | --- | --- |
-| `max_drawdown` | 10 % | the fall of total P/L from its peak | warning |
-| `critical_drawdown` | 25 % | the fall of total P/L from its peak | critical |
-| `per_bot_loss` | $50 | one bot's realised loss | warning |
-| `asset_concentration` | 40 % | one asset's share of the running target balance | warning |
-| `exchange_concentration` | 60 % | one venue's share of the running target balance | warning |
-| `correlated_exposure` | 50 % | the combined share of a pair at a correlation of 0.7 or more | warning |
-| `rapid_loss` | 5 % | the fall of total P/L inside 300 s | critical |
+Code: `src/trading/risk_manager.py, in RiskManager._build_snapshot`; `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES`
 
-A rule that alerts waits out its cooldown before it alerts again: 300 s, and
-600 s for `rapid_loss`. A reading on the limit raises nothing, so it starts no
-cooldown. Another asset beyond the limit in the same sweep then raises the
-alert for that rule.
+| Rule | Limit | What it reads | Alert | Code |
+| --- | --- | --- | --- | --- |
+| `max_drawdown` | 10 % | The fall of total P/L from its highest point | Warning | `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES` |
+| `critical_drawdown` | 25 % | The fall of total P/L from its highest point | Critical | `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES` |
+| `per_bot_loss` | $50 | One bot's realised loss | Warning | `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES` |
+| `asset_concentration` | 40 % | One asset's share of the Target Balance of the running bots | Warning | `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES` |
+| `exchange_concentration` | 60 % | One exchange's share of the Target Balance of the running bots | Warning | `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES` |
+| `correlated_exposure` | 50 % | The joint share of two assets that move together, at a correlation of 0.7 or more | Warning | `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES`; `src/trading/risk_manager.py, in CRYPTO_CORRELATIONS` |
+| `rapid_loss` | 5 % | The fall of total P/L within 300 seconds | Critical | `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES` |
+
+The two drawdown rules read nothing until total P/L has once been above zero. The `rapid_loss` rule reads nothing while the oldest reading in its 300 seconds is zero or less.
+
+Code: `src/trading/risk_manager.py, in RiskManager.evaluate`
+
+The correlation rule reads a fixed table of 15 asset pairs. A pair that the table does not hold counts as not correlated.
+
+Code: `src/trading/risk_manager.py, in CRYPTO_CORRELATIONS`; `src/trading/risk_manager.py, in get_correlation`
+
+Six of the seven alert texts say that the reading exceeds the limit. The `rapid_loss` text names a possible flash crash instead.
+
+Code: `src/trading/risk_manager.py, in RiskManager.evaluate`
+
+After a rule raises its alert, it waits 300 seconds before it raises it again. The `rapid_loss` rule waits 600 seconds. In one sweep, a rule raises at most one alert. A reading on the limit raises nothing, and starts no wait.
+
+Code: `src/trading/risk_manager.py, in RiskManager._trigger_rule`
+
+The `per_bot_loss` rule raises at most one alert for each bot, until the program restarts.
+
+Code: `src/trading/risk_manager.py, in RiskManager.evaluate`
+
+Each alert writes one warning line to the program log. The line names the rule's action, such as pause_all. No rule pauses or stops a bot, whatever its action says.
+
+Code: `src/trading/risk_manager.py, in RiskManager._trigger_rule`
+
+The Console tab shows the program log, and the file system.log keeps it.
+
+Code: `src/gui/main_tabs/console_tab_surface.py, in HANDLER_LOGGERS`; `src/core/logging_engine.py, in LogManager.__init__`
+
+A critical alert also goes to the notification manager, as a Drawdown Critical alert. The notification manager sends it to In-App, Sound, Telegram and SMS. After one, it sends no other for 10 minutes.
+
+Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`
+
+Telegram sends nothing while the window builds no Alerts screen, because only that screen sets a bot token. A text message goes only while two boxes on Settings > SMS are ticked: Enable SMS notifications and P/L threshold alerts.
+
+Code: `src/core/notifications.py, in NotificationManager._send_telegram`; `src/core/sms_engine.py, in SMSEngine.send`
 
 ## How a screen reaches its renderer
 
-One registry maps a method name to a view-model function. A surface is a plain
-function that takes the request's parameters and returns a serialisable result,
-and a screen is reachable exactly when its method appears in that registry.
+A renderer is a web page that draws a screen. The page asks the Python program for the screen by its method name. One list, the registry, pairs each method name with the surface that answers it. A page can reach a screen only when the screen's method is on that list.
 
-`src/core/desktop_bridge.py, in build_registry`
+Code: `src/core/desktop_bridge.py, in build_registry`
 
 ```python
 def build_registry(live: Any = None) -> Dict[str, Handler]:
@@ -146,28 +166,35 @@ def build_registry(live: Any = None) -> Dict[str, Handler]:
     """
 ```
 
-The transport is one JSON object per line over the pipe the parent process
-already owns: no socket and no port.
+A surface is the part of the program that describes one screen as plain data: its values, its labels and its controls. It takes the details of a request, and gives back data that a web page can read.
 
-Each surface module holds the screen as data. Nothing in one imports Qt, which
-is why the same view model serves the Qt tab and the renderer without a second
-description of the screen existing.
+Code: `src/core/desktop_bridge.py, in Handler`
+
+Both builds of a screen read the same surface. The Swarm tab is one case: its Qt tab and its React page read one surface.
+
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab`; `src/gui/react_bot_swarm_tab.py, in BotSwarmReactTab.answer_call`
+
+Of the 97 screen surfaces, 95 load nothing from Qt, the toolkit the Qt build draws with. The surfaces of the asset class square and the header strip load it only to measure text. With no Qt window running, they give a fixed width.
+
+Code: `src/gui/main_tabs/asset_class_surface.py, in label_width_px`; `src/gui/main_tabs/header_strip_surface.py, in counter_text_floor_w`
+
+The desktop shell is a separate window program, built with Electron. It starts the trading program with the bridge option. The two then talk through the pipe that the shell opened when it started the program. Each request and each answer is one line of text in JSON form. The bridge opens no network port.
+
+Code: `desktop/main.js, in BRIDGE_FLAG`; `main.py, in start_bridge`; `src/core/desktop_bridge.py, in serve_and_push`
+
+The window you open from the desktop does not start the bridge. In the React build, the Swarm tab reads the same registry inside the program.
+
+Code: `main.py, in bridge_requested`; `src/gui/react_bot_swarm_tab.py, in BotSwarmReactTab._registry`
 
 ### The retired pages in the registry
 
-The five surfaces behind the retired tabs are in that registry, and building
-the registry imports none of them. Each one is imported on the first request
-for its own method, so a session that never asks for a retired page never
-loads its surface.
+Each of the five screens the window does not build has a method of its own. Building the registry loads none of their surfaces. A surface loads on the first request for its own screen. A session that never asks for a retired page never loads its surface.
 
-The registry takes a page only when the running program can find its surface.
-So a run from the source folder answers all five pages, and a packaged build,
-which carries none of the five surfaces, answers none.
-[17-what-the-build-includes.md](../../reference/17-what-the-build-includes.md#what-a-request-for-a-left-out-page-gets)
-states what such a request gets, and the rule that leaves the five out of the
-build.
+Code: `src/gui/main_tabs/retired_surfaces.py, in SURFACE_MODULES`; `src/gui/main_tabs/retired_surfaces.py, in on_demand_handlers`
 
-`src/gui/main_tabs/retired_surfaces.py, in on_demand_handlers`
+The registry takes a page only when the program can find that page's surface. A run from the source folder answers all five pages. A packaged build carries none of the five surfaces, so it answers none. [What the Build Includes](../../reference/17-what-the-build-includes.md#what-a-request-for-a-left-out-page-gets) says what such a request gets, and why the build leaves the five out.
+
+Code: `src/gui/main_tabs/retired_surfaces.py, in _is_carried`; `tools/spec_common.py, in retired_src_modules`
 
 ```python
 def on_demand_handlers() -> dict[str, Callable[[dict], dict]]:
@@ -189,16 +216,16 @@ def _is_carried(module_name: str) -> bool:
 
 ### Where a surface reads its tokens
 
-The design system table and the theme engine import no Qt, so a surface reads
-its tokens from them, and the design system surface serves the whole table to a
-page. A surface whose values a Qt module declares keeps its own copy, because a
-surface reaches no Qt module. Its module docstring says so, and nothing compares
-the two copies.
+A token is one named style value, such as a colour, a font or a size. The design system table holds 195 tokens in one place. That table and the theme engine load nothing from Qt, so a surface can read its tokens from them. The design system surface hands the whole table to a web page.
 
-`src/gui/main_tabs/design_system_surface.py, in TOKENS`
+Code: `src/gui/main_tabs/design_system_surface.py, in TOKENS`; `src/gui/main_tabs/design_system_surface.py, in build_view_model`
 
 ```python
 TOKENS: dict[str, Any] = {name: getattr(design_system, name) for name in TOKEN_NAMES}
 ```
+
+A surface does not read the Qt code of its screen. Where that Qt code sets a value, such as the size of a widget, the surface keeps its own copy. 29 of the 97 surfaces say so in their opening note, and each note names the Qt module it copies. A change to one copy does not change the other, and 27 of the notes say that nothing compares the two.
+
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in WireBoard`; `src/gui/main_tabs/market_inspector_surface.py, in MarketInspectorScreenModel`
 
 Back to [the manual index](../README.md).

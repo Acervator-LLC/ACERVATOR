@@ -437,9 +437,9 @@ def trading_products(
 def trading_rules(
     reads: Any, accepted_quotes: Iterable[str] = DEFAULT_QUOTES
 ) -> dict[str, tuple]:
-    """Each base's published rules and the venue's own last price, off the
-    ``market_table`` each venue in ``reads`` already holds, as
-    ``(MarketRules, price or None)``.
+    """Each base's rules, the venue's last price and the symbol, off the
+    ``market_table`` each venue in ``reads`` holds, as
+    ``(MarketRules, price or None, symbol)``.
 
     ``market_table`` loads nothing here, so an empty answer says no venue
     holds a table yet.
@@ -463,6 +463,7 @@ def trading_rules(
             found[base_u] = (
                 market_rules(market, mode, exchange_id=str(venue)),
                 record_price(market),
+                symbol,
             )
     return found
 

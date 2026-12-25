@@ -26,6 +26,8 @@ from .target_ramp import RAMP_MODES, RAMP_SEARCH
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from .sizing import QuoteRate
+
 logger = logging.getLogger("acervator.scrumming")
 
 #: ``BotStats`` fields only this bot's own fills move.
@@ -216,6 +218,7 @@ class StateSerializerMixin:
     _main_lots: list[dict]
     _park_wire_credits: Callable[..., float]
     _quote_to_usd: float
+    quote_rate: Callable[[], QuoteRate]
     _scrum_sells_lifetime: int
     _scrum_target_mode: str
     _scrum_target_side: str | None
@@ -263,7 +266,7 @@ class StateSerializerMixin:
             "last_trade_price": float(self._last_trade_price),
             "last_trade_side": self._last_trade_side,
             "first_buy_made": bool(self._first_buy_made),
-            "quote_to_usd": float(self._quote_to_usd or 1.0),
+            "quote_to_usd": self.quote_rate().usd,
             "highest_venue_fee_pct": float(
                 as_finite_float(getattr(self, "highest_venue_fee_pct", 0.0)) or 0.0
             ),

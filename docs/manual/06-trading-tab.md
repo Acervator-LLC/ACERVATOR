@@ -2648,7 +2648,7 @@ Code: `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/bot_wizard.p
 | Exchange | Lists the stored venues that serve the class. When you pick one, the page lists the markets [the market record](#the-market-record) holds for that venue in that class. It does this in both builds, and it asks the venue nothing. The Qt build reads the record away from the window's thread. Its status line says what it waits for, and Next waits until the rows arrive. | `src/gui/main_window.py, in MainWindow._matching_exchanges`; `src/gui/bot_wizard.py, in AssetSelectionPage._fetch_markets`; `src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows` |
 | No venue picked | +Bot refuses before the wizard opens when no stored venue serves the class. So only the Electron shell's bridge can ask for a wizard with no venue. Then the page's checks say that no venue is named, and read no venue's rules. Finish refuses. | `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/main_tabs/bot_wizard_surface.py, in unnamed_venue_reason` |
 | Base Currency | Lists seven fixed currencies first. Then it lists every other currency that the venue quotes a market in, even a currency with only one market. It opens on a currency the venue quotes. | `src/gui/main_tabs/bot_wizard_surface.py, in base_items_for`; `src/gui/main_tabs/bot_wizard_surface.py, in opening_base_index` |
-| Target Asset | Lists the markets quoted in that base currency, in the record's symbol order. A market the venue's record refuses, or one in a sector with no built variant, says so and says why. The list reads no price. When you pick a market, the page reads that market's price once. If that price leaves the market with no built variant, its entry then says why, and the status line counts it. | `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets`; `src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows`; `src/gui/main_tabs/bot_wizard_surface.py, in market_reason` |
+| Target Asset | Lists the markets quoted in that base currency, in the record's symbol order. A market the venue's record refuses, or one in a sector with no built variant, says so and says why. The list reads no price. When you pick a market, the page reads that market's price once, and the dollar rate of its quote once. If they leave the market with no built variant, its entry then says why, and the status line counts it. | `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets`; `src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows`; `src/gui/main_tabs/bot_wizard_surface.py, in market_reason`; `src/gui/main_tabs/bot_wizard_surface.py, in picked_reads` |
 | Bot Variant | Shows when you pick a market. It names the variant the market trades under, at its price and at the Target Balance and Opposing Trade Interval of the Trading Parameters page. A spot market that steps in parts of a unit shows its class's variant, the name the Trading Mode page shows. For a market that no built variant fits, the row shows the reason instead, and Finish names the same reason. With no price read, the row names no variant and says why. | `src/gui/main_tabs/bot_wizard_surface.py, in variant_line`; `src/gui/bot_wizard.py, in AssetSelectionPage.write_picked`; `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.read_variant_line` |
 | Information button | The Qt build opens the asset's description. The React build always answers that no description is available. | `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.show_info` |
 | Status line | Counts the pairs, and counts the pairs that cannot carry a bot. | `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets` |
@@ -2666,6 +2666,20 @@ shown = named.capitalize()
 if held.get(named) is None:
     return None, NO_CONNECTION_FORMAT.format(venue=shown)
 read = ConnectorMarket(named, lambda: held, schedule).ticker_read(asked)
+```
+
+A market quoted in a currency that is not a dollar also needs the dollar rate of that currency. With the price, the pick asks the same way for the price of the currency's dollar pair, such as EUR/USD for a market quoted in euros. The price pool answers with no call while it holds a fresh price for that pair. Otherwise the window's connection asks for one more ticker. A market quoted in a dollar reads no rate.
+
+Code: `src/gui/main_tabs/bot_wizard_surface.py, in picked_reads`
+
+```python
+price, note = picked_price(venue, symbol, connectors, schedule)
+if price is None:
+    return {MARKET_PRICE_NOTE_KEY: note}
+held: dict = {MARKET_PRICE_KEY: price}
+quote = rate_quote(str(symbol or EMPTY_TEXT))
+if quote:
+    rate, _unread = picked_price(venue, rate_symbol(quote), connectors, schedule)
 ```
 
 Each market has a bot variant. It is the Scrumming variant of the market's class, such as Crypto Scrumming on the Crypto tab. Whole Unit Scrumming takes its place only on a market whose size step is one unit or more. There, it takes its place only while the smallest whole-unit order costs more than the bot's interval share. That share is the Opposing Trade Interval percent of the Target Balance. A dated contract, and a market that publishes its own order sizes, take the same test. The venue's minimum order cost never picks the variant. A spot market that steps in parts of a unit always keeps its class's variant.
@@ -2695,6 +2709,32 @@ return float(
 )
 ```
 
+The test sets the smallest order's cost against the interval share in dollars. The program prices the order in the market's quote currency, then turns that figure into dollars at the quote's dollar rate. Twelve quotes count as a dollar and turn at one: USD, USDC, USDT, USDS, USDP, USDD, DAI, BUSD, GUSD, TUSD, PYUSD and FDUSD. The bot reads no rate for these. Any other quote turns at the price of its dollar pair, the market the bot's own rate read asks for. The live bot reads that rate itself. The Simulator and the Paper Trader read the rate the saved bot carries, and the wizard reads it with the pick.
+
+Code: `src/trading/scrumming/sizing.py, in quote_rate`; `src/trading/scrumming/sizing.py, in quote_usd`
+
+```python
+quote = rate_quote(str(symbol or ""))
+if not quote:
+    return QuoteRate("", 1.0)
+if type(rate) not in (int, float) or not math.isfinite(rate) or rate <= 0.0:
+    return QuoteRate(quote, None)
+return QuoteRate(quote, float(rate))
+```
+
+Some markets have no rate for their quote. Where the test prices such a market's smallest order, no built variant trades it. The reason names the order's cost in the quote currency and the dollar pair that no rate was read for. Each order on the market is refused. The Simulator, the Paper Trader, the Market Inspector's scan and the wizard's Bot Variant row name the same reason. The test does not price the smallest order of a spot market that steps in parts of a unit, so such a market needs no rate.
+
+Code: `src/trading/scrumming/sizing.py, in variant_holds_market`; `src/trading/scrumming/sizing.py, in NO_QUOTE_RATE_FORMAT`
+
+```python
+if rate_unread(variant_test_cost(rules, price), rate):
+    return False
+```
+
+A bot saves its rate only after it reads one. For a saved bot that holds no rate, the Simulator and the Paper Trader carry none.
+
+Code: `src/trading/scrumming/state_io.py, in StateSerializerMixin.export_scrumming_state`; `src/paper/fleet_source.py, in paper_bot_from_record`
+
 No built variant fits some contracts. Such a contract steps in parts of one contract, or publishes no step, and its smallest order costs more than the interval share. Each order on it is refused. The Simulator, the Paper Trader, the Market Inspector's scan and the wizard's Bot Variant row name the smallest order, the interval share and the step. An inverse contract's record carries no contract size, so the program prices it as it prices a spot market.
 
 Code: `src/trading/scrumming/sizing.py, in contract_fits_no_variant`
@@ -2704,10 +2744,10 @@ if not contract_size_divides(getattr(rules, "contract_size", None)):
     return False
 if recorded_unit_rule(rules) == WHOLE_UNITS:
     return False
-order_usd = smallest_amount_usd(rules, price)
+order_usd = smallest_amount_usd(rules, price, rate=rate)
 ```
 
-Each order reads the variant again just before it goes out, with the bot's own Target Balance and interval. An order under the venue's minimum is refused for that reason alone.
+Each order reads the variant again just before it goes out, with the bot's own Target Balance, interval and quote rate. An order under the venue's minimum is refused for that reason alone.
 
 Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`
 

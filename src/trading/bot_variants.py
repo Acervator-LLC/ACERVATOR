@@ -9,6 +9,7 @@ from .scrumming.sizing import (
     REFERENCE_SCRUM_EXCESS_USD,
     VARIANT_WHOLE_UNIT,
     VARIANTS_BUILT,
+    QuoteRate,
     sector_variant,
 )
 
@@ -68,11 +69,13 @@ def bot_variant(
     rules: Any = None,
     price: Optional[float] = None,
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
+    *,
+    rate: QuoteRate,
 ) -> str:
-    """``VARIANT_EXTRACTOR`` for an Extractor's ``mode``, else ``sector_variant`` over the market's sector, rules, price and excess."""
+    """``VARIANT_EXTRACTOR`` for an Extractor's ``mode``, else ``sector_variant`` of the sector, rules, price, excess and rate."""
     if str(getattr(mode, "value", mode)) == EXTRACTOR_MODE:
         return VARIANT_EXTRACTOR
-    return sector_variant(asset_class, rules, price, excess_usd)
+    return sector_variant(asset_class, rules, price, excess_usd, rate=rate)
 
 
 def owns(variant: Any, item: str, owners: Optional[frozenset] = None) -> bool:

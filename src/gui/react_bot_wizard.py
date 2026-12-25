@@ -302,7 +302,7 @@ if _HAS_WEBENGINE:
                 wait.end()
 
         def ask_picked_price(self) -> bool:
-            """Ask ``picked_price`` once for the picked market's row while it holds no price and no note."""
+            """Ask ``picked_reads`` once for the picked market's row while it holds no price and no note."""
             from .venue_wait import VenueWait
 
             asset = self._payload.get("asset_page") or {}
@@ -326,22 +326,20 @@ if _HAS_WEBENGINE:
                 self,
                 venue.capitalize(),
                 surface.PRICE_READ_DOING,
-                lambda: surface.picked_price(venue, symbol, connectors, schedule),
+                lambda: surface.picked_reads(venue, symbol, connectors, schedule),
                 lambda answer: self.price_landed(row, answer),
-                lambda exc: self.price_landed(row, (None, str(exc))),
+                lambda exc: self.price_landed(
+                    row, {surface.MARKET_PRICE_NOTE_KEY: str(exc)}
+                ),
                 logger.debug,
             )
             self._price_waits[symbol] = wait
             wait.start()
             return True
 
-        def price_landed(self, row: dict, answer: Any) -> bool:
-            """Keep the price or the note ``answer`` carries on ``row``, then ``redraw`` the page."""
-            price, note = answer
-            if price is None:
-                row[surface.MARKET_PRICE_NOTE_KEY] = note
-            else:
-                row[surface.MARKET_PRICE_KEY] = price
+        def price_landed(self, row: dict, answer: dict) -> bool:
+            """Keep the keys ``answer`` carries on ``row``, then ``redraw`` the page."""
+            row.update(answer)
             return self.redraw()
 
         @property
