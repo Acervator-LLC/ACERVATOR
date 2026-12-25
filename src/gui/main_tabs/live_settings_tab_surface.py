@@ -1282,6 +1282,7 @@ def bot_market_expires(bot: Any) -> bool:
 def bot_variant_name(bot: Any) -> str:
     """The variant ``bot`` answers through ``bot_variant``, else ``bot_variants.bot_variant`` of its config's mode and sector."""
     from ...trading.bot_variants import bot_variant
+    from ...trading.scrumming.sizing import quote_rate
 
     asked = getattr(bot, "bot_variant", None)
     held = str(asked() or "") if callable(asked) else ""
@@ -1289,7 +1290,9 @@ def bot_variant_name(bot: Any) -> str:
         return held
     config = getattr(bot, "config", None)
     return bot_variant(
-        getattr(config, "mode", ""), str(getattr(config, "asset_class", "") or "")
+        getattr(config, "mode", ""),
+        str(getattr(config, "asset_class", "") or ""),
+        rate=quote_rate(getattr(config, "symbol", ""), None),
     )
 
 

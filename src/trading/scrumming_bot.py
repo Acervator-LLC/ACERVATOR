@@ -32,7 +32,6 @@ from ..exchange.base import OrderSide, OrderType, order_turn
 from ..exchange.ccxt_connector import order_stayed_home
 from ..exchange.data_pool import TICKER_TTL_SECONDS
 from ..exchange.idempotency import decision_purpose
-from ..exchange.market_rules_store import quote_currency
 from .target_bands import at_target_dust_band, empty_position
 from .bot_container import (
     BotContainer,
@@ -101,7 +100,12 @@ from .scrumming import (
 )
 from .scrumming.execution import SettledFillFee
 from .scrumming.shadow import REGIME_NONE, regime_of, shadow_units
-from .scrumming.sizing import SELF_DESTRUCT_SALE, rung_floor_units
+from .scrumming.sizing import (
+    SELF_DESTRUCT_SALE,
+    rate_quote,
+    rate_symbol,
+    rung_floor_units,
+)
 from .scrumming.snapshots import GATE_CHAIN_EXIT
 from .scrumming.snapshots import yes_no as _yes_no
 from .scrumming.tick_phases import ENTRY_NO_FILL_EXIT
@@ -243,13 +247,6 @@ _DETONATION_CHECK_INTERVAL_S: float = 3600.0
 _DETONATION_LATCH_MIN_TTL_S: float = 2.0 * _DETONATION_CHECK_INTERVAL_S
 
 
-def rate_quote(symbol: str) -> str:
-    """The quote currency a dollar rate is read for on ``symbol``, empty for a quote that
-    is a dollar and for a symbol that names none."""
-    quote = quote_currency(symbol).upper()
-    return "" if is_usd_stable_quote(quote) else quote
-
-
 def rate_is_fresh(read_at: Optional[ReadMoment]) -> bool:
     """True while a rate read at ``read_at`` is inside the lifetime of a stored price."""
     return read_at is not None and read_at.age_s() <= TICKER_TTL_SECONDS
@@ -261,7 +258,7 @@ def market_and_rate(
     """``market``, and the read of the dollar rate of ``quote`` where it names one."""
     if not quote:
         return (market,)
-    return (market, PriceRead(f"the {quote}/USD rate", rate_at))
+    return (market, PriceRead(f"the {rate_symbol(quote)} rate", rate_at))
 
 
 def ladder_held(watch: OrderWatch, hold: str) -> bool:
@@ -322,29 +319,6 @@ twice the interval, and the comment at that arm says it exists to catch
 harvests "during strong trends". That is the sell the operator's
 exception is about, so that is the reading the exception uses.
 """
-
-
-_USD_STABLE_QUOTES = frozenset(
-    {
-        "USD",
-        "USDC",
-        "USDT",
-        "USDS",
-        "USDP",
-        "USDD",
-        "DAI",
-        "BUSD",
-        "GUSD",
-        "TUSD",
-        "PYUSD",
-        "FDUSD",
-    }
-)
-
-
-def is_usd_stable_quote(currency: str) -> bool:
-    """Return True when ``currency`` is a USD-equivalent stable quote."""
-    return (currency or "").upper() in _USD_STABLE_QUOTES
 
 
 #: What ``ScrummingBot._reconcile_stack_tranches_visible`` names its open-order read.
@@ -2422,7 +2396,7 @@ class ScrummingBot(
         if rate_is_fresh(self._quote_rate_read_at) and self._quote_to_usd > 0:
             return self._quote_to_usd
         try:
-            usd_ticker = await self._get_ticker(f"{quote}/USD")
+            usd_ticker = await self._get_ticker(rate_symbol(quote))
             rate = float(getattr(usd_ticker, "last", 0) or 0)
             if rate > 0:
                 self._quote_to_usd = rate
@@ -2435,7 +2409,7 @@ class ScrummingBot(
                     "bot.log",
                     bot_id=self.bot_id,
                     message=(
-                        f"QUOTE→USD: failed to fetch {quote}/USD rate "
+                        f"QUOTE→USD: failed to fetch {rate_symbol(quote)} rate "
                         f"({type(exc).__name__}: {exc}). Falling back to "
                         f"cached rate {self._quote_to_usd:.4f}. Target "
                         f"Balance evaluation may be off until a successful "

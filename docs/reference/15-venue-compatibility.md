@@ -707,21 +707,24 @@ def tradeable_answer(
 ) -> str:
 ```
 
-### One rule, three answers
+### One rule, four answers
 
 A market can be traded by the built variant when the smallest order the venue
 accepts costs no more than the excess a scrum submits. The smallest order is
 the venue's published minimum size, ceiled onto its own size increment, turned
 into units through the contract size on a contract market, valued at the
-venue's own last price, and never under its minimum order cost.
+venue's own last price, and never under its minimum order cost. That cost is
+then turned into dollars at the market's quote rate, which is one for a dollar
+quote.
 
 | answer | drawn on the row | when |
 | --- | --- | --- |
 | yes | `can size a scrum` | the smallest order costs no more than the excess |
 | no | `cannot size a scrum` | it costs more |
 | unknown | `size rules not read` | no market record was obtained |
+| no rate | `no dollar rate read` | the quote is not a dollar and no price of its dollar pair was read |
 
-Unknown is a third answer and never folds into either other. `MarketRules`
+Unknown and no rate never fold into yes or no. `MarketRules`
 carries an unpublished rule as `None` and sets `read` to False when no record
 was obtained at all, so a venue that publishes nothing and a venue nobody
 reached are told apart.
@@ -857,7 +860,7 @@ a market needs. Until then the step is the answer.
 
 ### A floor of zero the venue never published
 
-The unknown row of the three-answer table above is kept as written. It says the
+The unknown row of the answer table above is kept as written. It says the
 unknown answer is drawn when no market record was obtained.
 
 The true row is: the unknown answer is drawn when no market record was obtained,
@@ -869,9 +872,9 @@ order of zero dollars. Zero is not a floor the venue gave; it is the figure left
 over when no floor was read.
 
 ```python
-# src/trading/scrumming/sizing.py, in smallest_order_usd
+# src/trading/scrumming/sizing.py, in smallest_order_cost
     if getattr(rules, "smallest_amount", None) is None:
-        return floor_usd if cost_published else None
+        return floor if cost_published else None
 ```
 
 A minimum cost the venue published **as** zero is a different thing, and it stays

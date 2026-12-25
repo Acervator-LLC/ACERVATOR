@@ -1327,8 +1327,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   order on it is refused with the reason (`src/trading/scrumming/sizing.py, in
   contract_fits_no_variant`). When you pick a market, the bot wizard reads its
   price once and its Bot Variant row names the variant, or that reason, in both
-  builds (`src/gui/main_tabs/bot_wizard_surface.py, in variant_line`). The
-  derivative sectors' other findings follow the body's Build order.
+  builds (`src/gui/main_tabs/bot_wizard_surface.py, in variant_line`). Every
+  smallest order meets the excess in dollars: a quote that is not a dollar turns
+  at its dollar pair's rate, and a market whose priced order has no rate is
+  refused with that reason (`src/trading/scrumming/sizing.py, in quote_rate`).
+  The derivative sectors' other findings follow the body's Build order.
 - **#55, the Charts tab. Rows 7 and 13 are built.** Each trade the History holds
   marks the chart with its hermetic character, its ink a twentieth of the price
   pane tall and never clipped. One function draws every mark, in both builds,
