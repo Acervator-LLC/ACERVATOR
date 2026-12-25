@@ -604,6 +604,11 @@ NUMBER_FIELDS[EXTRACTOR_FEE_FIELD] = NUMBER_FIELDS["trading_fee"]
 #: The page figures a market's variant reads, so a change to either re-gates the market groups.
 VARIANT_FIGURES = ("target_balance", "scrumming_interval")
 
+#: The ``VARIANT_FIGURES`` values a wizard holds before its parameter page sets them.
+VARIANT_FIGURE_DEFAULTS = tuple(
+    NUMBER_FIELDS[name]["value"] for name in VARIANT_FIGURES
+)
+
 
 GROUP_TITLES = {
     "mode_group": "Trading Parameters",
@@ -720,6 +725,7 @@ ROW_LABELS = {
     "exchange": "Exchange:",
     "base": "Base Currency:",
     "target": "Target Asset:",
+    "variant": "Bot Variant:",
     "pool_base": "Pool Base Currency:",
     "visibility": "Order Visibility:",
     "split_distance": "Split Distance:",
@@ -920,6 +926,29 @@ UNTRADEABLE_REFUSAL_FORMAT = "No bot can be created on this market: {reason}."
 #: The refusal each wizard check answers where no venue is picked.
 NO_VENUE_REASON = "no venue is named, so no venue's rules can be read"
 
+#: The asset page row naming the picked market's variant, keyed in ``ROW_LABELS``.
+VARIANT_ROW = "variant"
+
+#: What the variant row draws while the picked market's row carries no price.
+NO_PRICE_TEXT = "No price is read for this market yet, so no variant is named."
+
+#: Why ``picked_price`` reads no price on a venue no held connection serves.
+NO_CONNECTION_FORMAT = (
+    "No bot holds a connection to {venue}, so its price is not read and no "
+    "variant is named."
+)
+
+#: Why ``picked_price`` reads no price where the venue's answer carried none.
+NO_PRICE_ANSWER_FORMAT = (
+    "{venue} answered no price for this market, so no variant is named: {why}"
+)
+
+#: The ``NO_PRICE_ANSWER_FORMAT`` reason for an answer carrying no last price.
+NO_LAST_PRICE = "its answer carried no last price"
+
+#: What a ``VenueWait`` asking ``picked_price`` names on the status line while it waits.
+PRICE_READ_DOING = "Reading the picked market's price"
+
 NO_INFO_FORMAT = "No info available for {symbol}"
 INFO_TOOL_TIP_FORMAT = "Press to read what {symbol} is."
 
@@ -986,6 +1015,9 @@ MARKET_VOLATILITY_KEY = "volatility"
 #: The last traded price a market row carries. `market_reason` measures the
 #: venue's smallest order against it.
 MARKET_PRICE_KEY = "price"
+
+#: Why a market row carries no price, written by the caller that asked for one.
+MARKET_PRICE_NOTE_KEY = "price_note"
 
 #: What divides the base from the quote in a recorded market symbol.
 MARKET_SYMBOL_SEPARATOR = "/"
@@ -1112,6 +1144,7 @@ RADIO_SET_VISIBLE = "radio.setVisible"
 COMBO_SET_CURRENT_INDEX = "combo.setCurrentIndex"
 COMBO_CLEAR = "combo.clear"
 COMBO_ADD_ITEM = "combo.addItem"
+COMBO_SET_ITEM_TEXT = "combo.setItemText"
 TEXT_SET_TEXT = "line.setText"
 LIST_CLEAR = "list.clear"
 LIST_ADD_ITEM = "list.addItem"
@@ -1149,6 +1182,7 @@ CALL_NAMES = (
     COMBO_SET_CURRENT_INDEX,
     COMBO_CLEAR,
     COMBO_ADD_ITEM,
+    COMBO_SET_ITEM_TEXT,
     TEXT_SET_TEXT,
     LIST_CLEAR,
     LIST_ADD_ITEM,
@@ -1879,18 +1913,37 @@ def unnamed_venue_reason(venue: Any) -> str:
     return EMPTY_TEXT if str(venue or EMPTY_TEXT) else NO_VENUE_REASON
 
 
-def market_reason(rows: Any, market: Any, sector: Any = "", venue: Any = "") -> str:
-    """Why no bot can be created on one market, empty while one can.
-
-    ``unnamed_venue_reason`` answers first, ``clearing_refusal`` then names the
-    clearing venue, and ``variant_holds_market`` reads ``rows``, ``sector`` and ``venue``.
-    """
+def rules_reason(
+    rules: Any, price: Any, sector: Any, venue: Any, excess_usd: Any = None
+) -> str:
+    """Why no bot trades a market of ``rules`` at ``price``, through ``variant_holds_market`` and ``untradeable_reason``."""
     from ...trading.scrumming.sizing import (
+        REFERENCE_SCRUM_EXCESS_USD,
         clearing_refusal,
         untradeable_reason,
         variant_holds_market,
     )
 
+    unnamed = unnamed_venue_reason(venue)
+    if unnamed:
+        return unnamed
+    named = str(venue)
+    held = clearing_refusal(rules, named)
+    if held:
+        return held
+    excess = REFERENCE_SCRUM_EXCESS_USD if excess_usd is None else excess_usd
+    sector_held = normalise_sector(sector)
+    if variant_holds_market(rules, sector_held, named, price, excess):
+        return EMPTY_TEXT
+    return untradeable_reason(
+        rules, price, excess, asset_class=sector_held, venue=named
+    )
+
+
+def market_reason(
+    rows: Any, market: Any, sector: Any = "", venue: Any = "", excess_usd: Any = None
+) -> str:
+    """``rules_reason`` of one market row, its rules read from ``rows`` and its price from the row."""
     symbol = bag_text(market, MARKET_SYMBOL_KEY)
     if not symbol:
         return EMPTY_TEXT
@@ -1899,12 +1952,71 @@ def market_reason(rows: Any, market: Any, sector: Any = "", venue: Any = "") -> 
         return unnamed
     rules = rules_from_row(readable_bag(rows).get(symbol))
     price = bag_number(market, MARKET_PRICE_KEY)
-    held = clearing_refusal(rules, str(venue))
-    if held:
-        return held
-    if variant_holds_market(rules, normalise_sector(sector), str(venue), price):
+    return rules_reason(rules, price, sector, venue, excess_usd)
+
+
+def variant_line(
+    rules: Any,
+    market: Any,
+    sector: Any,
+    venue: Any,
+    balance_usd: Any,
+    interval_pct: Any,
+) -> str:
+    """The variant a picked market trades under at its row's price and the bot's figures, else why none does."""
+    from ...trading.scrumming.sizing import bot_scrum_excess_usd
+
+    if not bag_text(market, MARKET_SYMBOL_KEY):
         return EMPTY_TEXT
-    return untradeable_reason(rules, price)
+    price = bag_number(market, MARKET_PRICE_KEY)
+    held = price if price is not None and price > 0.0 else None
+    excess = bot_scrum_excess_usd(balance_usd, interval_pct)
+    reason = rules_reason(rules, held, sector, venue, excess)
+    if reason:
+        return reason
+    if held is None:
+        return bag_text(market, MARKET_PRICE_NOTE_KEY) or NO_PRICE_TEXT
+    return picked_variant(rules, sector, held, balance_usd, interval_pct)
+
+
+def asset_status_text(rows: Any, reasons: Any, base: Any) -> str:
+    """The asset page's status line over the listed market ``rows`` and each one's reason."""
+    kept = readable_list(rows) or []
+    held = readable_list(reasons) or []
+    refused = sum(1 for one in held[: len(kept)] if one)
+    volumes = (bag_number(row, MARKET_VOLUME_KEY) or 0.0 for row in kept)
+    sorted_note = SORTED_BY_VOLUME_SUFFIX if any(one > 0 for one in volumes) else ""
+    if kept and refused == len(kept):
+        sorted_note = f"{sorted_note} {NO_CREATABLE_PAIR_TEXT}".rstrip()
+    counted = UNTRADEABLE_COUNT_FORMAT.format(count=refused) if refused else EMPTY_TEXT
+    named = str(base or EMPTY_TEXT).strip().upper()
+    return PAIR_COUNT_FORMAT.format(count=len(kept), base=named) + counted + sorted_note
+
+
+def picked_price(venue: Any, symbol: Any, connectors: Any, schedule: Any) -> tuple:
+    """One market's price and why none: the pool's fresh slot, else one ``get_ticker`` on the held connection."""
+    from ...exchange.data_pool import get_data_pool
+    from ...exchange.public_market import ConnectorMarket, VenueRefused
+    from ...trading.container.config import as_finite_float
+
+    named = str(venue or EMPTY_TEXT)
+    asked = str(symbol or EMPTY_TEXT)
+    slot = get_data_pool().get_ticker(named, asked)
+    if slot is not None and slot.is_fresh:
+        return float(slot.last), EMPTY_TEXT
+    held = readable_bag(connectors)
+    shown = named.capitalize()
+    if held.get(named) is None:
+        return None, NO_CONNECTION_FORMAT.format(venue=shown)
+    read = ConnectorMarket(named, lambda: held, schedule).ticker_read(asked)
+    try:
+        answered = read.run()
+    except VenueRefused as exc:
+        return None, NO_PRICE_ANSWER_FORMAT.format(venue=shown, why=exc.message)
+    last = as_finite_float(answered.last)
+    if last is None or last <= 0.0:
+        return None, NO_PRICE_ANSWER_FORMAT.format(venue=shown, why=NO_LAST_PRICE)
+    return last, EMPTY_TEXT
 
 
 def volume_text(volume: Any) -> str:
@@ -2002,12 +2114,15 @@ class BotWizardModel:
         timeframes: Any = None,
         sector: Any = "",
         details_options: Any = DETAILS_OPTION_NAMES,
+        variant_row: Any = False,
     ) -> None:
         """Lay out the five pages from ``exchanges`` and ``defaults``, the targets
         kept to ``sector``'s products, the layer New Bot was pressed on.
 
         ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page offers.
         """
+        self.variant_row = bool(variant_row)
+        self.variant_text = EMPTY_TEXT
         self.calls: list[list] = []
         named = readable_list(details_options) or []
         self.details_options = tuple(
@@ -2071,6 +2186,7 @@ class BotWizardModel:
         self.target_prices: list[Optional[float]] = []
         self.target_expiries: list[bool] = []
         self.target_rules: list = []
+        self.target_rows: list[dict] = []
         self.target_index = -1
         self.alt_items: list[list] = []
         self.asset_status = EMPTY_TEXT
@@ -2452,11 +2568,13 @@ class BotWizardModel:
         self.target_prices = []
         self.target_expiries = []
         self.target_rules = []
+        self.target_rows = list(kept)
         recorded = recorded_venue_rows(found, self.sector)
+        excess = self.bot_excess_usd() if self.variant_row else None
         for row in kept:
             label = pair_label(row)
             named = bag_text(row, MARKET_BASE_KEY)
-            reason = market_reason(recorded, row, self.sector, found)
+            reason = market_reason(recorded, row, self.sector, found, excess)
             if reason:
                 label = UNTRADEABLE_LABEL_FORMAT.format(label=label, reason=reason)
             self.target_items.append([label, named])
@@ -2479,23 +2597,53 @@ class BotWizardModel:
             self.target_prices.append(None)
             self.target_expiries.append(False)
             self.target_rules.append(None)
+            self.target_rows.append({})
             self.calls.append([COMBO_ADD_ITEM, "asset_target", absence, NO_PAIRS_DATA])
         self.target_index = 0 if self.target_items else -1
-        sorted_note = (
-            SORTED_BY_VOLUME_SUFFIX
-            if any((bag_number(row, MARKET_VOLUME_KEY) or 0.0) > 0 for row in kept)
-            else EMPTY_TEXT
-        )
-        refused = sum(1 for one in self.target_reasons[: len(kept)] if one)
-        held = UNTRADEABLE_COUNT_FORMAT.format(count=refused) if refused else EMPTY_TEXT
-        if kept and refused == len(kept):
-            sorted_note = f"{sorted_note} {NO_CREATABLE_PAIR_TEXT}".rstrip()
-        self.asset_status = (
-            PAIR_COUNT_FORMAT.format(count=len(kept), base=base) + held + sorted_note
-        )
+        self.asset_status = asset_status_text(kept, self.target_reasons, base)
         self.calls.append([LABEL_SET_TEXT, "asset_status", self.asset_status])
         self.update_info()
         self.set_market_groups()
+
+    def bot_excess_usd(self) -> float:
+        """``sizing.bot_scrum_excess_usd`` at the page's Target Balance and Opposing Trade Interval."""
+        from ...trading.scrumming.sizing import bot_scrum_excess_usd
+
+        return bot_scrum_excess_usd(
+            self.numbers["target_balance"], self.numbers["scrumming_interval"]
+        )
+
+    def read_variant_line(self) -> None:
+        """Write ``variant_text`` and the picked entry's reason at the page's figures, while ``variant_row`` holds."""
+        at = self.target_index
+        row = self.target_rows[at] if 0 <= at < len(self.target_rows) else {}
+        if not self.variant_row or not bag_text(row, MARKET_SYMBOL_KEY):
+            self.variant_text = EMPTY_TEXT
+            return
+        venue = self.exchange_id_at(self.exchange_index) or EMPTY_TEXT
+        rules = self.target_rules[at]
+        price = bag_number(row, MARKET_PRICE_KEY)
+        reason = rules_reason(rules, price, self.sector, venue, self.bot_excess_usd())
+        label = pair_label(row)
+        if reason:
+            label = UNTRADEABLE_LABEL_FORMAT.format(label=label, reason=reason)
+        self.target_reasons[at] = reason
+        self.target_items[at][0] = label
+        self.calls.append([COMBO_SET_ITEM_TEXT, "asset_target", at, label])
+        kept = [one for one in self.target_rows if bag_text(one, MARKET_SYMBOL_KEY)]
+        self.asset_status = asset_status_text(
+            kept, self.target_reasons, self.combo_text(BASE_COMBO_NAME)
+        )
+        self.calls.append([LABEL_SET_TEXT, "asset_status", self.asset_status])
+        self.variant_text = variant_line(
+            rules,
+            row,
+            self.sector,
+            venue,
+            self.numbers["target_balance"],
+            self.numbers["scrumming_interval"],
+        )
+        self.calls.append([LABEL_SET_TEXT, "variant_line", self.variant_text])
 
     def target_reason(self) -> str:
         """Why no built variant trades the shown pair, empty while one does; ``unnamed_venue_reason`` with no row."""
@@ -2540,13 +2688,14 @@ class BotWizardModel:
         )
 
     def set_market_groups(self) -> None:
-        """Show ``whole_unit_group`` while ``target_variant`` is Whole Unit Scrumming and ``expiry_group`` for a pair the venue expires."""
+        """Show ``whole_unit_group`` and ``expiry_group`` as the picked market needs, then run ``read_variant_line``."""
         picked = bool(self.target_data()) and not self.is_extractor()
         whole = picked and whole_unit_offered(self.target_variant())
         dated = picked and self.target_expires()
         for name, shown in (("whole_unit_group", whole), ("expiry_group", dated)):
             self.group_visible[name] = shown
             self.calls.append([GROUP_SET_VISIBLE, name, shown])
+        self.read_variant_line()
 
     def offered_rows(self) -> list:
         """Every parameter-page row the menu offers for the picked market, in
@@ -3395,6 +3544,8 @@ def asset_page_state(model: BotWizardModel) -> dict:
         "target_reason": model.target_reason(),
         "creatable": model.creatable(),
         "status": model.asset_status,
+        "variant_label": ROW_LABELS[VARIANT_ROW],
+        "variant_line": model.variant_text,
         "info_tool_tip": model.info_tool_tip,
         "info_box": model.info_box,
         "target_minimum_width_px": TARGET_COMBO_MINIMUM_WIDTH_PX,
@@ -3470,6 +3621,7 @@ def build_view_model(
     timeframes: Any = None,
     sector: Any = "",
     details_options: Any = DETAILS_OPTION_NAMES,
+    variant_row: Any = False,
 ) -> dict:
     """Give back the whole wizard state as one serialisable dict, ``sector``
     deciding both the target list and the unit rule the pages state.
@@ -3478,7 +3630,13 @@ def build_view_model(
     """
     model = drive_model(
         BotWizardModel(
-            exchanges, defaults, markets, timeframes, sector, details_options
+            exchanges,
+            defaults,
+            markets,
+            timeframes,
+            sector,
+            details_options,
+            variant_row,
         ),
         dict(steps or {}),
     )
@@ -3595,7 +3753,11 @@ def build_view_model(
     }
 
 
-def view_model(params: dict, details_options: Any = DETAILS_OPTION_NAMES) -> dict:
+def view_model(
+    params: dict,
+    details_options: Any = DETAILS_OPTION_NAMES,
+    variant_row: Any = False,
+) -> dict:
     """Answer the ``bot_wizard.state`` request through ``build_view_model``,
     which lays out fresh pages from ``params`` on every call.
 
@@ -3610,6 +3772,7 @@ def view_model(params: dict, details_options: Any = DETAILS_OPTION_NAMES) -> dic
         params.get("timeframes"),
         params.get("sector"),
         details_options,
+        variant_row,
     )
 
 

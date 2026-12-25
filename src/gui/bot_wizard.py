@@ -226,7 +226,9 @@ if _HAS_QT:
     PAGE_EXTRACTOR_POOL = 4
 
     class AssetSelectionPage(QWizardPage):
-        def __init__(self, exchanges: list[dict], parent=None, sector: str = ""):
+        def __init__(
+            self, exchanges: list[dict], parent=None, sector: str = "", figures=None
+        ):
             super().__init__(parent)
             self.setAccessibleName("Asset Selection Page")
             self.setTitle("Select Asset Pair")
@@ -235,7 +237,14 @@ if _HAS_QT:
             from .main_tabs.bot_wizard_surface import normalise_sector
 
             self._sector = normalise_sector(sector)
+            self._figures = figures
+            self._connectors = dict
+            self._schedule = None
+            self._price_waits: dict = {}
+            self._target_rows: list = []
+            self._target_labels: list = []
             form = QFormLayout(self)
+            self._form = form
 
             self._exchange = QComboBox()
             for exch in exchanges:
@@ -256,6 +265,7 @@ if _HAS_QT:
             self._target.setMinimumWidth(400)
             self._target.setIconSize(QSize(20, 20))
             self._target.currentIndexChanged.connect(self._update_info)
+            self._target.activated.connect(self._on_target_picked)
             set_description(self._target, BOT_WIZARD_DESCRIPTIONS["target"])
             target_row.addWidget(self._target, stretch=1)
             self._info_btn = QPushButton(" ℹ ")
@@ -268,6 +278,14 @@ if _HAS_QT:
             self._info_btn.clicked.connect(self._show_info)
             target_row.addWidget(self._info_btn)
             form.addRow("Target Asset:", target_row)
+
+            from .main_tabs.bot_wizard_surface import ROW_LABELS, VARIANT_ROW
+
+            self._variant = QLabel("")
+            self._variant.setWordWrap(True)
+            self._variant.setObjectName(VARIANT_ROW)
+            form.addRow(ROW_LABELS[VARIANT_ROW], self._variant)
+            form.setRowVisible(self._variant, False)
 
             self._status = QLabel("")
             self._status.setWordWrap(True)
@@ -359,9 +377,8 @@ if _HAS_QT:
 
         def _filter_assets(self):
             from .main_tabs.bot_wizard_surface import (
-                NO_CREATABLE_PAIR_TEXT,
-                UNTRADEABLE_COUNT_FORMAT,
                 UNTRADEABLE_LABEL_FORMAT,
+                asset_status_text,
                 market_expires,
                 market_name,
                 market_reason,
@@ -381,6 +398,9 @@ if _HAS_QT:
             self._target_prices = []
             self._target_expiries = []
             self._target_rules = []
+            self._target_rows = []
+            self._target_labels = []
+            excess = self._bot_excess()
             filtered = [
                 m
                 for m in markets
@@ -413,7 +433,9 @@ if _HAS_QT:
                     parts.append(f"Volat: {swing:.1f}%")
                 named = _market_text(m.get("base"))
                 label = market_name(m) + (f"  ({', '.join(parts)})" if parts else "")
-                reason = market_reason(recorded, m, self._sector, eid)
+                self._target_labels.append(label)
+                self._target_rows.append(m)
+                reason = market_reason(recorded, m, self._sector, eid, excess)
                 if reason:
                     label = UNTRADEABLE_LABEL_FORMAT.format(label=label, reason=reason)
                 self._target_symbols.append(_market_text(m.get("symbol")))
@@ -431,34 +453,139 @@ if _HAS_QT:
                 else:
                     self._target.addItem(label, named)
             if not filtered:
-                self._target.addItem(
-                    no_pairs_reason(markets, base, self._sector, eid), ""
-                )
+                absence = no_pairs_reason(markets, base, self._sector, eid)
+                self._target_labels.append(absence)
+                self._target_rows.append({})
                 self._target_symbols.append("")
                 self._target_reasons.append("")
                 self._target_unit_rules.append("")
                 self._target_prices.append(None)
                 self._target_expiries.append(False)
                 self._target_rules.append(None)
-            refused = sum(1 for one in self._target_reasons if one)
+                self._target.addItem(absence, "")
             self._status.setText(
-                f"{len(filtered)} {base} pairs"
-                + (UNTRADEABLE_COUNT_FORMAT.format(count=refused) if refused else "")
-                + (
-                    " (sorted by volume)"
-                    if any(
-                        (as_finite_float(m.get("volume")) or VOLUME_REFUSED_USD) > 0
-                        for m in filtered
-                    )
-                    else ""
-                )
-                + (
-                    f" {NO_CREATABLE_PAIR_TEXT}"
-                    if filtered and refused == len(filtered)
-                    else ""
-                )
+                asset_status_text(filtered, self._target_reasons, base)
             )
             self._update_info()
+            self.write_picked()
+
+        def _bot_figures(self) -> tuple:
+            """The Target Balance and Opposing Trade Interval ``figures`` answers, else ``VARIANT_FIGURE_DEFAULTS``."""
+            from typing import cast
+
+            from .main_tabs.bot_wizard_surface import VARIANT_FIGURE_DEFAULTS
+
+            if callable(self._figures):
+                return cast(tuple, self._figures())
+            return VARIANT_FIGURE_DEFAULTS
+
+        def _bot_excess(self) -> float:
+            """``sizing.bot_scrum_excess_usd`` at the ``_bot_figures`` the bot is created with."""
+            from src.trading.scrumming.sizing import bot_scrum_excess_usd
+
+            return bot_scrum_excess_usd(*self._bot_figures())
+
+        def set_exchange_source(self, connectors, schedule) -> None:
+            """Take the getter of the window's held connections and the ``schedule`` ``picked_price`` asks through."""
+            self._connectors = connectors
+            self._schedule = schedule
+
+        def _picked_row(self) -> dict:
+            """The market row the target combo shows, empty with none."""
+            at = self._target.currentIndex()
+            held = self._target_rows
+            row = held[at] if 0 <= at < len(held) else {}
+            return row if isinstance(row, dict) else {}
+
+        def write_picked(self) -> None:
+            """Rewrite the shown entry, the status line and the variant row through ``rules_reason`` and ``variant_line``."""
+            from .main_tabs.bot_wizard_surface import (
+                MARKET_PRICE_KEY,
+                UNTRADEABLE_LABEL_FORMAT,
+                asset_status_text,
+                rules_reason,
+                variant_line,
+            )
+
+            row = self._picked_row()
+            if not _market_text(row.get("symbol")):
+                self._variant.setText("")
+                self._form.setRowVisible(self._variant, False)
+                return
+            at = self._target.currentIndex()
+            eid = self._exchange.currentData()
+            rules = self._target_rules[at]
+            price = as_finite_float(row.get(MARKET_PRICE_KEY))
+            reason = rules_reason(rules, price, self._sector, eid, self._bot_excess())
+            label = self._target_labels[at]
+            if reason:
+                label = UNTRADEABLE_LABEL_FORMAT.format(label=label, reason=reason)
+            self._target_reasons[at] = reason
+            self._target_prices[at] = price
+            self._target.setItemText(at, label)
+            kept = [one for one in self._target_rows if _market_text(one.get("symbol"))]
+            base = self._base.currentText()
+            self._status.setText(asset_status_text(kept, self._target_reasons, base))
+            balance, interval = self._bot_figures()
+            line = variant_line(rules, row, self._sector, eid, balance, interval)
+            self._variant.setText(line)
+            self._form.setRowVisible(self._variant, bool(line))
+
+        def _on_target_picked(self, _at: int) -> None:
+            """Run ``read_picked`` for the entry the operator chose."""
+            self.read_picked()
+
+        def read_picked(self) -> None:
+            """Run ``write_picked``, then ask ``picked_price`` once for a shown row holding no price and no note."""
+            from .main_tabs.bot_wizard_surface import (
+                MARKET_PRICE_KEY,
+                MARKET_PRICE_NOTE_KEY,
+                PRICE_READ_DOING,
+                picked_price,
+            )
+            from .venue_wait import VenueWait
+
+            self.write_picked()
+            row = self._picked_row()
+            symbol = _market_text(row.get("symbol"))
+            if not symbol or MARKET_PRICE_KEY in row or MARKET_PRICE_NOTE_KEY in row:
+                return
+            held = self._price_waits.get(symbol)
+            if held is not None and held.on_way:
+                return
+            eid = _market_text(self._exchange.currentData())
+            connectors: dict = self._connectors()
+            schedule = self._schedule
+            wait = VenueWait(
+                self,
+                eid.capitalize(),
+                PRICE_READ_DOING,
+                lambda: picked_price(eid, symbol, connectors, schedule),
+                lambda answer: self._price_landed(row, answer),
+                lambda exc: self._price_landed(row, (None, str(exc))),
+                self._status.setText,
+            )
+            self._price_waits[symbol] = wait
+            wait.start()
+
+        def _price_landed(self, row: dict, answer) -> None:
+            """Keep the price or the note ``answer`` carries on ``row``, then run ``write_picked``."""
+            from .main_tabs.bot_wizard_surface import (
+                MARKET_PRICE_KEY,
+                MARKET_PRICE_NOTE_KEY,
+            )
+
+            price, note = answer
+            if price is None:
+                row[MARKET_PRICE_NOTE_KEY] = note
+            else:
+                row[MARKET_PRICE_KEY] = price
+            self.write_picked()
+
+        def end_price_waits(self) -> None:
+            """End every price read on its way, so a late answer draws nothing."""
+            for wait in self._price_waits.values():
+                wait.end()
 
         def target_symbol(self) -> str:
             """The recorded symbol of the market the target combo shows, empty
@@ -1878,7 +2005,9 @@ if _HAS_QT:
                 (QWizard.WizardButton.FinishButton, WALK_FINISH),
             ):
                 set_description(self.button(which), WALK_TOOLTIPS[step])
-            self._asset_page = AssetSelectionPage(exchanges, sector=self._sector)
+            self._asset_page = AssetSelectionPage(
+                exchanges, sector=self._sector, figures=self._bot_figures
+            )
             self._mode_page = ModeSelectionPage(sector=self._sector)
             self._extractor_pool_page = ExtractorPoolPage(exchanges)
             self._params_page = TradingParamsPage(defaults)
@@ -1893,12 +2022,28 @@ if _HAS_QT:
             self.finished.connect(self._end_market_waits)
 
         def _end_market_waits(self, code: int = 0) -> None:
-            """End both pages' market loads once the wizard closes with *code*."""
+            """End both pages' market loads and the asset page's price reads once the wizard closes with *code*."""
             del code
             self._asset_page.end_market_waits()
+            self._asset_page.end_price_waits()
             self._extractor_pool_page.end_market_waits()
 
+        def _bot_figures(self) -> tuple:
+            """The Target Balance and Opposing Trade Interval ``_params_page`` holds, else ``VARIANT_FIGURE_DEFAULTS`` before it exists."""
+            from .main_tabs.bot_wizard_surface import VARIANT_FIGURE_DEFAULTS
+
+            page = getattr(self, "_params_page", None)
+            if page is None:
+                return VARIANT_FIGURE_DEFAULTS
+            return (page._target_balance.value(), page._scrumming_interval.value())
+
+        def set_exchange_source(self, connectors, schedule) -> None:
+            """Hand the asset page the getter of the window's held connections and the ``schedule`` its price read asks through."""
+            self._asset_page.set_exchange_source(connectors, schedule)
+
         def _on_page_changed(self, page_id):
+            if page_id == PAGE_ASSET:
+                self._asset_page.write_picked()
             if page_id == PAGE_PARAMS:
                 self._params_page.set_mode(
                     self._mode_page.is_grid(),
@@ -1959,6 +2104,7 @@ if _HAS_QT:
             does and empty for the Extractor, which picks no single market."""
             if self._mode_page.is_extractor():
                 return ""
+            self._asset_page.write_picked()
             return self._asset_page.target_reason()
 
         def accept(self) -> None:
