@@ -891,7 +891,7 @@ flowchart LR
 
 ### src/trading/scrumming_bot.py
 
-Imported by 9. Imports 47.
+Imported by 9. Imports 46.
 
 ```mermaid
 flowchart LR
@@ -919,7 +919,6 @@ flowchart LR
     n_src_trading_scrumming_bot_py --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
     n_src_trading_scrumming_bot_py --> n_src_exchange_fleet_clock_py["src/exchange/fleet_clock.py"]
     n_src_trading_scrumming_bot_py --> n_src_exchange_idempotency_py["src/exchange/idempotency.py"]
-    n_src_trading_scrumming_bot_py --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_trading_scrumming_bot_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
