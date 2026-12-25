@@ -259,9 +259,9 @@ class MarketRules:
     ``read`` is False when no market record was obtained at all.
     """
 
-    min_amount: Optional[float] = None  # base units
+    min_amount: Optional[float] = None  # size units, contracts on a contract market
     min_cost: Optional[float] = None  # quote units
-    amount_increment: Optional[float] = None  # base units a size steps by
+    amount_increment: Optional[float] = None  # size units a size steps by
     price_increment: Optional[float] = None  # quote units a price steps by
     price_tiers: Optional[tuple] = None  # (below, step) pairs before price_increment
     quote_increment: Optional[float] = None  # quote units a cash amount steps by
