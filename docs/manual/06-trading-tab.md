@@ -2,7 +2,7 @@
 
 Acervator features a semi-modular / layered design that nests a hyper-vigilant trading engine capable of operating in multiple investment domains simultaneously and all from one terminal. The Main Window contains all of the various subsections found in each subsystem tab. As it stands, the existing and planned subsystem tabs are: Simulator, Paper Trading, Trading (Live), Market Inspector, Bot Swarm, Asset Charts, History, Console, Proof of Accumulation (PoA), and System Status. Most of these subsystems interact with each other to some degree. Key isolations exist between the three trading tabs and their wiring to Market Inspector, Bot Swarm, and History.
 
-Now: the tab bar shows eleven tabs, and the PoA and Quint tabs open no screen. [Tab bar](08-tabs.md#tab-bar) lists every tab in its order.
+Now: the tab bar shows eleven tabs, and the PoA and Quint tabs open no screen. [Tab bar](08-tabs.md#the-tab-bar) lists every tab in its order.
 
 Code: `src/gui/main_tabs/main_window_surface.py, in BAR_TAB_ORDER`
 
