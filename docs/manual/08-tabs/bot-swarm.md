@@ -24,7 +24,7 @@ Code: `src/gui/bot_visualizer.py, in BotVisualizationTab`; `src/trading/smart_wi
 
 ## What builds it
 
-The tab bar names this tab Swarm. At each start, Swarm is the sixth tab from the left. [The tab bar](../08-tabs.md#tab-bar) sets the order and the look of every tab.
+The tab bar names this tab Swarm. At each start, Swarm is the sixth tab from the left. [The tab bar](../08-tabs.md#the-tab-bar) sets the order and the look of every tab.
 
 Code: `src/gui/main_tabs/main_window_surface.py, in SWARM_TAB`; `src/gui/main_tabs/main_window_surface.py, in BAR_TAB_ORDER`
 
