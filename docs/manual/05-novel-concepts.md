@@ -334,17 +334,33 @@ Traditional TA treats a signal (e.g., RSI > 70) as context-independent. Position
 
 #### The band position on the vote
 
-The band context enters after the vote, not inside the voters. One function reads the band position once, marks the upper quarter and the middle band, and adds a position boost from the votes that arrive. A bullish Vortex over 0.5 confidence adds 0.12 at the upper band, and a bullish Vortex takes 0.05 back in the middle. A bullish MACD over 0.3 confidence adds 0.08 and takes 0.03 on the same test. Ichimoku adds 0.05 when bullish and takes 0.05 when bearish, at any band position. A Stochastic RSI over 0.7 confidence adds 0.10 when bearish and takes 0.08 when bullish, at any band position. The swing adds the last term once 60 candles are held. When the newest 20 candles reach a higher high and a higher low than the 20 before them, it adds 0.05 at the upper band and takes 0.08 in the middle. A lower high and a lower low add 0.05 at any band position.
+The band context enters after the vote, not inside the voters. Each side of the market reads its own position boost from the votes that arrive. The sale's boost reads the upper quarter of the band, a band position over 0.75, and the bullish votes. The buy's boost reads the reflection: the lower quarter, under 0.25, and the bearish votes. Both read the middle band, from 0.35 to 0.65.
 
-Code: `src/trading/vote_floor.py, in position_boost`
+For the sale, a bullish Vortex over 0.5 confidence adds 0.12 at the upper band, and a bullish Vortex takes 0.05 back in the middle. A bullish MACD over 0.3 confidence adds 0.08 and takes 0.03 on the same test. A Stochastic RSI over 0.7 confidence adds 0.10 when bearish and takes 0.08 when bullish, at any band position. The swing adds the last term once 60 candles are held. When the newest 20 candles reach a higher high and a higher low than the 20 before them, it adds 0.05 at the upper band and takes 0.08 in the middle. A lower high and a lower low add 0.05 at any band position.
 
-A Live bot's tick and the Market Inspector scan read this one function. A Paper bot's check, the Simulator's back test and the Validation replay read it through the back test's vote. Each caller therefore eases its floor by the same boost on the same votes.
+For the buy, each term is the mirror. A bearish Vortex over 0.5 confidence adds 0.12 at the lower band and takes 0.05 in the middle. A bearish MACD over 0.3 confidence adds 0.08 and takes 0.03 on the same test. A Stochastic RSI over 0.7 confidence adds 0.10 when bullish and takes 0.08 when bearish, at any band position. A lower high and a lower low add 0.05 at the lower band and take 0.08 in the middle, and a higher high and a higher low add 0.05 at any band position.
+
+Ichimoku adds 0.05 to both boosts when bullish and takes 0.05 when bearish, at any band position.
+
+Code: `src/trading/vote_floor.py, in position_boost`; `src/trading/vote_floor.py, in side_frame`
+
+```python
+deeper, turn = DEEPER_WAY[side], TURN_WAY[side]
+position = float(band_position)
+if side == SCRUM_SIDE:
+    at_band = position > UPPER_ZONE_FLOOR
+else:
+    at_band = position < LOWER_ZONE_CEILING
+in_middle = MIDDLE_ZONE[0] <= position <= MIDDLE_ZONE[1]
+```
+
+A Live bot's tick and the Market Inspector scan read this one function. A Paper bot's check, the Simulator's back test and the Validation replay read it through the back test's vote. Each caller therefore eases each side's floor by that side's boost on the same votes.
 
 Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`; `src/trading/ata_gate_scan.py, in build_context`
 
 Code: `src/simulator/back_test.py, in ta_direction`
 
-The boost eases or tightens the confidence floor the vote has to clear: the floor is 0.25 over one plus the boost. A boost of plus 0.12 gives 0.2232 and a boost of minus 0.05 gives 0.2632. A boost of minus one gives infinity, which no confidence can clear, so a fully contradicted reading is refused outright.
+Each side's boost eases or tightens that side's confidence floor: the floor is 0.25 over one plus the boost. A bullish or neutral vote has to clear the sale's floor for a sale, and a bearish or neutral vote the buy's floor for a buy. A boost of plus 0.12 gives 0.2232 and a boost of minus 0.05 gives 0.2632. A boost of minus one gives infinity, which no confidence can clear, so a fully contradicted reading is refused outright.
 
 The floor sits just above the vote's two-indicator line at every boost, no boost included. The line is the confidence the two heaviest voters reach at full confidence, with every other voter at none, at the bot's weights on that tick (`src/trading/ta_engine.py, in two_indicator_ceiling`). At equal weights the line is 0.1667, and at the published weights it is 0.1966. Where two indicators reach 0.25 or more, through voters that abstain or weights that lean on two, the floor rises just above what they reach. At equal weights that starts when four of the twelve abstain, and at the published weights when the three lightest abstain. A bot with every weight at zero reads a line of 0.0, so its floor does not move.
 

@@ -452,14 +452,15 @@ def build_context(
     zone, ramp = side_zone(summary, candles, held, SIDE_DELTA[side])
     scrum_side = side == SIDE_SCRUM
     timing = zone.scrum if scrum_side else zone.fold
-    in_zone = zone.upper if scrum_side else zone.lower
     signals = getattr(summary, "signals", None) or []
-    floor = vote_floor.confidence_floor(
-        signals, vote_floor.position_boost(signals, bb_pos, candles)
+    floors = vote_floor.side_floors(
+        signals, vote_floor.side_boosts(signals, bb_pos, candles)
     )
     direction = getattr(summary, "consensus_direction", SignalDirection.NEUTRAL)
     confidence = float(getattr(summary, "consensus_confidence", NO_WEIGHT))
-    is_bullish, is_bearish = vote_sides(direction, confidence, floor, None, signals)
+    is_bullish, is_bearish = vote_sides(
+        direction, confidence, floors.scrum, floors.fold, None, signals
+    )
     trend_strength = bull_candle_count(candles) / TREND_CANDLES
     trend_hold = trend_strength > TREND_MIN_BULL_SHARE
     _, breaker = breaker_reading(candles, held)
@@ -525,7 +526,8 @@ def build_context(
         efficiency_ratio=signal_detail(summary, "kaufman_er", "er"),
         z_score=signal_detail(summary, "zscore", "z"),
         eff_confidence=confidence,
-        ta_conf_floor=zone.line if in_zone else floor,
+        scrum_conf_floor=zone.line if zone.upper else floors.scrum,
+        fold_conf_floor=zone.line if zone.lower else floors.fold,
         bb_upper_zone=zone.upper,
         bb_lower_zone=zone.lower,
         zone_deeper=zone.scrum_deeper if scrum_side else zone.fold_deeper,

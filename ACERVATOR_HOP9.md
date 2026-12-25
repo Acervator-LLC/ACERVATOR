@@ -1032,6 +1032,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/gui/main_tabs/start_all_progress_surface.py, in SequenceRun`). The bot
   manager's own start-all routine, which nothing called, waits in quarantine
   (`quarantine/src/trading/bot_manager_start_all.py, in BotManagerStartAll`).
+  Row 104 is built: each side reads its own position boost and its own floor.
+  The sale's boost reads the upper band and the bullish votes, and the buy's
+  reads their reflection, the lower band and the bearish votes. A bullish or
+  neutral vote clears the sale's floor for a sale, and a bearish or neutral
+  vote the buy's floor for a buy (`src/trading/vote_floor.py, in side_floors`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list
