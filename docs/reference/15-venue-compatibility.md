@@ -711,8 +711,9 @@ def tradeable_answer(
 
 A market can be traded by the built variant when the smallest order the venue
 accepts costs no more than the excess a scrum submits. The smallest order is
-the venue's published minimum size, ceiled onto its own size increment, valued
-at the venue's own last price, and never under its minimum order cost.
+the venue's published minimum size, ceiled onto its own size increment, turned
+into units through the contract size on a contract market, valued at the
+venue's own last price, and never under its minimum order cost.
 
 | answer | drawn on the row | when |
 | --- | --- | --- |
@@ -869,7 +870,7 @@ over when no floor was read.
 
 ```python
 # src/trading/scrumming/sizing.py, in smallest_order_usd
-    if amount is None:
+    if getattr(rules, "smallest_amount", None) is None:
         return floor_usd if cost_published else None
 ```
 

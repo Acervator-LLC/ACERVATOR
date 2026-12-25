@@ -625,20 +625,20 @@ The ticker field labels a row before any bot exists. The fleet's largest excess 
 
 Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`; `src/trading/scrumming/sizing.py, in bot_scrum_excess_usd`
 
-The smallest order the venue accepts is its published minimum size at the venue's own last price. It never falls under the venue's minimum order cost. With no published size rule and no minimum cost, the floor is unknown rather than zero.
+The smallest order the venue accepts is its published minimum size at the venue's own last price. On a contract market that minimum counts contracts, so the program first multiplies it by the units one contract stands for. It never falls under the venue's minimum order cost. With no published size rule and no minimum cost, the floor is unknown rather than zero.
 
-Code: `src/trading/scrumming/sizing.py, in smallest_order_usd`
+Code: `src/trading/scrumming/sizing.py, in smallest_order_usd`; `src/trading/scrumming/sizing.py, in smallest_amount_usd`
 
 ```python
     cost = getattr(rules, "min_cost", None)
     cost_published = cost is not None and math.isfinite(cost)
     floor_usd = float(cost) if cost_published else 0.0
-    amount = getattr(rules, "smallest_amount", None)
-    if amount is None:
+    if getattr(rules, "smallest_amount", None) is None:
         return floor_usd if cost_published else None
-    if price is None or not math.isfinite(price) or price <= 0.0:
+    amount_usd = smallest_amount_usd(rules, price)
+    if amount_usd is None:
         return None
-    return max(floor_usd, float(amount) * float(price))
+    return max(floor_usd, amount_usd)
 ```
 
 The size rules and the price come off the market table the named venue has already loaded, one row per market. No venue is asked. The ticker field reads them for the venue the Exchange box names, and answers all three ways. The crypto rows a sector scan lists carry no size rules, so on that path every crypto row answers unknown.
