@@ -182,6 +182,9 @@ HUNGER_PACE_NONE: int = 0
 HUNGER_PACE_MIN_CANDLES: int = 1
 HUNGER_PACE_MAX_CANDLES: int = 2**31 - 1
 
+#: ``hunger_skew_max`` for a record that stores none.
+HUNGER_SKEW_MAX_DEFAULT: float = 0.20
+
 
 @dataclass
 class BotConfig:
@@ -263,7 +266,7 @@ class BotConfig:
     # shadow_switched_on().
     shadow_enabled: bool = False
     # The most hunger_gain_per_candle may add to the floor skew.
-    hunger_skew_max: float = 0.20
+    hunger_skew_max: float = HUNGER_SKEW_MAX_DEFAULT
 
     visibility: str = "orderbook"  # "orderbook" or "internal"
 
@@ -374,18 +377,6 @@ class BotConfig:
             shorter,
             self.symbol,
         )
-
-    @property
-    def hunger_gain_per_candle(self) -> float:
-        """Return one float step above ``hunger_skew_max`` over ``hunger_pace``, so
-        that many candles reach it; 0.0 while off."""
-        pace = hunger_pace(self)
-        ceiling = as_finite_float(self.hunger_skew_max)
-        if not hunger_switched_on(self) or pace == HUNGER_PACE_NONE:
-            return 0.0
-        if ceiling is None or ceiling <= 0.0:
-            return 0.0
-        return math.nextafter(ceiling / pace, math.inf)
 
     def validate_mode_shape(self) -> list:
         """Return mode-shape violations as human-readable strings.
@@ -728,6 +719,20 @@ def hunger_pace(config) -> int:
     if pace is None or not HUNGER_PACE_MIN_CANDLES <= pace <= HUNGER_PACE_MAX_CANDLES:
         return HUNGER_PACE_NONE
     return pace
+
+
+def hunger_gain_per_candle(config) -> float:
+    """Return one float step above ``hunger_skew_max`` over ``hunger_pace``, so
+    that many candles reach it; 0.0 while off."""
+    pace = hunger_pace(config)
+    ceiling = as_finite_float(
+        getattr(config, "hunger_skew_max", HUNGER_SKEW_MAX_DEFAULT)
+    )
+    if not hunger_switched_on(config) or pace == HUNGER_PACE_NONE:
+        return 0.0
+    if ceiling is None or ceiling <= 0.0:
+        return 0.0
+    return math.nextafter(ceiling / pace, math.inf)
 
 
 def target_growth_pct(config):

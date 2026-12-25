@@ -38,6 +38,8 @@ from ..simulator.back_test import (
     stats_snapshot,
     ta_direction,
     tape_band_touch,
+    tape_delta,
+    tape_hunger,
     tape_meter,
     trend_reading,
 )
@@ -53,7 +55,6 @@ from ..trading.scrumming.sizing import (
     HELD_OUTSIDE_SESSION,
     HELD_UNSETTLED_CASH,
     booked_price,
-    delta_below_interval,
     estimated_fee_usd,
     fold_size_taper,
     market_unit_rule,
@@ -68,7 +69,6 @@ from ..trading.scrumming.sizing import (
     sale_profit_usd,
     sale_proceeds_usd,
     sale_settlement,
-    scrumming_interval_usd,
     settle_fold_plan,
     sized_order,
     spend_less_unsettled_usd,
@@ -89,6 +89,7 @@ from .fleet_source import PaperBot
 from .paper_wire import PaperWireManager
 from ..exchange.fleet_clock import BLOCK_S
 from ..trading import vote_boost
+from ..trading.vote_floor import HungerCount, hunger_skew
 
 logger = logging.getLogger("acervator.paper.run")
 
@@ -214,6 +215,7 @@ class PaperTick:
     ask: float = 0.0
     last: float = 0.0
     zone_state: vote_boost.ZoneState = field(default_factory=vote_boost.ZoneState)
+    hunger: HungerCount = field(default_factory=HungerCount)
 
 
 def taker_fee_pct(bot: PaperBot) -> float:
@@ -322,6 +324,7 @@ def paper_tape_context(
     ticker_last: float,
     htf_bias_name: Optional[str] = None,
     zone: Optional[vote_boost.ZoneRead] = None,
+    hunger: float = 0.0,
 ) -> GateContext:
     """A ``GateContext`` for the newest candle of ``window`` with the position
     priced at ``ticker_last``.
@@ -339,9 +342,8 @@ def paper_tape_context(
     bb_pos = float(reading.bb_position) if reading is not None else 0.0
     upper_dt = reading.upper_line if reading is not None else 1.0
     lower_dt = reading.lower_line if reading is not None else 0.0
-    target_usd = float(getattr(balance, "target_usd", 0.0) or bot.target_usd or 0.0)
+    target_usd, delta, below_interval = tape_delta(bot, balance, last)
     position_usd = balance.value_usd(last)
-    delta = target_delta_usd(position_usd, target_usd)
     if zone is None:
         zone = paper_zone_read(bot, balance, window, summary, last)
     touch = tape_band_touch(bot, window, last, delta)
@@ -349,10 +351,8 @@ def paper_tape_context(
     lower_zone = zone.lower or touch.side == vote_boost.FOLD_SIDE
     htf_blocks_scrum = htf_bias_name == BULLISH
     htf_blocks_fold = htf_bias_name == BEARISH
-    interval_usd = scrumming_interval_usd(target_usd, float(bot.scrumming_interval_pct))
-    below_interval = delta_below_interval(delta, interval_usd)
-    is_bullish, is_bearish, direction_name, _confidence = ta_direction(
-        summary, upper_zone, lower_zone
+    is_bullish, is_bearish, direction_name, confidence, floor = ta_direction(
+        summary, bb_pos, window, hunger, upper_zone, lower_zone
     )
     trend_hold, trend_strength = trend_reading(window)
     effective = effective_gate_flags(
@@ -411,6 +411,8 @@ def paper_tape_context(
         adx=signal_detail(summary, "adx", "adx"),
         efficiency_ratio=signal_detail(summary, "kaufman_er", "er"),
         z_score=signal_detail(summary, "zscore", "z"),
+        eff_confidence=confidence,
+        ta_conf_floor=floor,
         bb_upper_zone=upper_zone,
         bb_lower_zone=lower_zone,
         zone_deeper=zone.scrum_deeper or zone.fold_deeper,
@@ -837,6 +839,7 @@ def tick(
     turns: Any = None,
     candle_read: bool = True,
     sized: bool = True,
+    hunger: Optional[HungerCount] = None,
 ) -> PaperTick:
     """Evaluate the shipped chains against ``book``'s last trade over the
     newest bar of ``candles`` and fill what latched at ``book``'s
@@ -855,6 +858,7 @@ def tick(
     bid = float(held.get("best_bid") or 0.0)
     ask = float(held.get("best_ask") or 0.0)
     last = float(held.get("last") or 0.0)
+    counted = hunger if hunger is not None else HungerCount()
     refusal = refusal_for(bot, candles, book, candle_read, sized)
     if refusal:
         close = float(candles[-1].close) if candles else 0.0
@@ -870,6 +874,7 @@ def tick(
             bid=bid,
             ask=ask,
             last=last or close,
+            hunger=counted,
         )
     window = list(candles[-WINDOW_CANDLES:])
     reading = bb_reading(window, bot)
@@ -885,9 +890,17 @@ def tick(
     stamp = int(window[-1].timestamp)
     last = last or close
     reset_growth_cycle(balance, reading)
+    counted = tape_hunger(bot, balance, window, reading, last, counted)
     zone = paper_zone_read(bot, balance, window, summary, last)
     context = paper_tape_context(
-        bot, balance, window, reading, summary, last, zone=zone
+        bot,
+        balance,
+        window,
+        reading,
+        summary,
+        last,
+        zone=zone,
+        hunger=hunger_skew(bot, counted.candles),
     )
     armed = latch(context)
     state = vote_boost.zone_state(
@@ -930,6 +943,7 @@ def tick(
         if filled is not None and wires is not None:
             land_wire_credits(wires, bot.bot_id, balance)
     if filled is not None:
+        counted = HungerCount()
         filled = replace(
             filled,
             bid=bid,
@@ -957,6 +971,7 @@ def tick(
         ask=ask,
         last=last,
         zone_state=state,
+        hunger=counted,
     )
 
 
@@ -987,6 +1002,8 @@ class PaperRun:
     market_rules: dict[str, MarketRules] = field(default_factory=dict)
     #: The ``ChartTurns`` each ``tick`` joins, by ``(venue, symbol, timeframe)``.
     turns: dict[tuple[str, str, str], Any] = field(default_factory=dict)
+    #: Each bot's ``HungerCount`` after its newest Paper tick, by ``bot_id``.
+    hunger: dict[str, HungerCount] = field(default_factory=dict)
 
     @property
     def running(self) -> bool:
@@ -1091,6 +1108,7 @@ def record(run: PaperRun, bot: PaperBot, seen: PaperTick) -> None:
 
     run.ticks.append(seen)
     run.zone_states[bot.bot_id] = seen.zone_state
+    run.hunger[bot.bot_id] = seen.hunger
     run.zone_counts[bot.bot_id] = next_zone_count(
         run.zone_counts.get(bot.bot_id) or ZoneCount(),
         seen.zone_state,
@@ -1419,6 +1437,7 @@ class PaperRunner:
             turns,
             candle_read,
             sized,
+            self._run.hunger.get(bot.bot_id),
         )
         refused_before = self._run.refusals.get(bot.bot_id, "")
         record(self._run, bot, seen)

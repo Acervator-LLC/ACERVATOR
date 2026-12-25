@@ -112,8 +112,14 @@ from ..trading.stone_tablets.registry import (
 )
 from ..trading.ta_engine import (
     MIN_CANDLES_FOR_TA,
-    three_indicator_floor,
     vote_sides,
+)
+from ..trading.vote_floor import (
+    HungerCount,
+    confidence_floor,
+    hunger_skew,
+    next_hunger,
+    position_boost,
 )
 from .fleet_source import NEW_ORIGIN, SimBot
 from .portfolios import asset_class, trading_venue
@@ -144,10 +150,6 @@ TABLET_SUFFIX = ".json"
 #: The candle window every tick reads, and the least a window may hold.
 WINDOW_CANDLES = RERUN_WINDOW_CANDLES
 MIN_CANDLES = MIN_RERUN_CANDLES
-
-#: ``_TA_CONFIDENCE_FLOOR`` in ``scrumming_bot``, unskewed; ``ta_direction`` reads it
-#: through ``three_indicator_floor``.
-TA_CONFIDENCE_FLOOR = 0.25
 
 #: ``ta_timeframe`` when a stored config names none. Every live tablet is 5m.
 DEFAULT_TIMEFRAME = "5m"
@@ -1100,17 +1102,22 @@ def signal_detail(summary: Any, indicator: str, key: str) -> float:
 
 
 def ta_direction(
-    summary: Any, upper_zone: bool = False, lower_zone: bool = False
-) -> tuple[bool, bool, str, float]:
-    """``(is_bullish, is_bearish, direction_name, confidence)`` for one window,
-    ``vote_sides`` against ``three_indicator_floor`` of ``TA_CONFIDENCE_FLOOR``;
+    summary: Any,
+    band_position: float,
+    window: Sequence[Any],
+    hunger: float = 0.0,
+    upper_zone: bool = False,
+    lower_zone: bool = False,
+) -> tuple[bool, bool, str, float, float]:
+    """``(is_bullish, is_bearish, direction_name, confidence, floor)`` of one window at ``confidence_floor`` with ``hunger``;
     True on the side ``upper_zone`` or ``lower_zone`` names, where ``zone_timing`` sets when.
     """
     if summary is None:
-        return False, False, NEUTRAL, 0.0
+        return False, False, NEUTRAL, 0.0, 0.0
     direction = summary.consensus_direction
     confidence = float(summary.consensus_confidence)
-    floor = three_indicator_floor(TA_CONFIDENCE_FLOOR, summary.signals)
+    boost = position_boost(summary.signals, band_position, window)
+    floor = confidence_floor(summary.signals, boost, hunger)
     is_bullish, is_bearish = vote_sides(
         direction, confidence, floor, None, summary.signals
     )
@@ -1119,6 +1126,7 @@ def ta_direction(
         is_bearish or lower_zone,
         direction.name,
         confidence,
+        floor,
     )
 
 
@@ -1177,6 +1185,35 @@ def tape_meter(bot: Any, holder: Any, context: GateContext, zone: Any) -> Any:
     )
 
 
+def tape_delta(bot: Any, position: Any, price: float) -> tuple[float, float, bool]:
+    """``(target_usd, delta, below_interval)`` of ``position`` at ``price``, against its grown target or ``bot``'s."""
+    target_usd = float(getattr(position, "target_usd", 0.0) or bot.target_usd or 0.0)
+    delta = target_delta_usd(position.value_usd(price), target_usd)
+    interval_usd = scrumming_interval_usd(target_usd, float(bot.scrumming_interval_pct))
+    return target_usd, delta, delta_below_interval(delta, interval_usd)
+
+
+def tape_hunger(
+    bot: Any,
+    position: Any,
+    window: Sequence[Any],
+    reading: Any,
+    price: float,
+    held: HungerCount,
+) -> HungerCount:
+    """``next_hunger`` of ``held`` for ``position`` at ``price``, its dead zone past the interval and inside ``reading``."""
+    target_usd, delta, below_interval = tape_delta(bot, position, price)
+    return next_hunger(
+        held,
+        window,
+        delta,
+        price,
+        reading,
+        distance_clear=not below_interval,
+        target_usd=target_usd,
+    )
+
+
 def tape_context(
     bot: SimBot,
     position: Any,
@@ -1185,6 +1222,7 @@ def tape_context(
     summary: Any,
     htf_bias_name: Optional[str] = None,
     zone: Any = None,
+    hunger: float = 0.0,
 ) -> GateContext:
     """A ``GateContext`` for the last candle of ``window`` and the ``position``
     holding it, ``zone`` the ``tape_zone_read`` the caller holds or read here.
@@ -1203,8 +1241,7 @@ def tape_context(
     bb_pos = float(reading.bb_position) if reading is not None else 0.0
     upper_dt = reading.upper_line if reading is not None else 1.0
     lower_dt = reading.lower_line if reading is not None else 0.0
-    target_usd = float(getattr(position, "target_usd", 0.0) or bot.target_usd or 0.0)
-    delta = target_delta_usd(position.value_usd(close), target_usd)
+    target_usd, delta, below_interval = tape_delta(bot, position, close)
     if zone is None:
         zone = tape_zone_read(bot, position, window, summary)
     touch = tape_band_touch(bot, window, close, delta)
@@ -1212,10 +1249,8 @@ def tape_context(
     lower_zone = zone.lower or touch.side == FOLD_SIDE
     htf_blocks_scrum = htf_bias_name == BULLISH
     htf_blocks_fold = htf_bias_name == BEARISH
-    interval_usd = scrumming_interval_usd(target_usd, float(bot.scrumming_interval_pct))
-    below_interval = delta_below_interval(delta, interval_usd)
-    is_bullish, is_bearish, direction_name, _confidence = ta_direction(
-        summary, upper_zone, lower_zone
+    is_bullish, is_bearish, direction_name, confidence, floor = ta_direction(
+        summary, bb_pos, window, hunger, upper_zone, lower_zone
     )
     trend_hold, trend_strength = trend_reading(window)
     effective = effective_gate_flags(
@@ -1274,6 +1309,8 @@ def tape_context(
         adx=signal_detail(summary, "adx", "adx"),
         efficiency_ratio=signal_detail(summary, "kaufman_er", "er"),
         z_score=signal_detail(summary, "zscore", "z"),
+        eff_confidence=confidence,
+        ta_conf_floor=floor,
         bb_upper_zone=upper_zone,
         bb_lower_zone=lower_zone,
         zone_deeper=zone.scrum_deeper or zone.fold_deeper,
@@ -2004,6 +2041,7 @@ def walk(
 
     turns = ChartTurns()
     zone_count = ZoneCount()
+    hunger = HungerCount()
     for index in range(MIN_CANDLES - 1, len(candles), max(int(step), 1)):
         if stop is not None and stop():
             halted = True
@@ -2021,9 +2059,18 @@ def walk(
         htf_name, htf_detail = higher_tf_bias(tapes, index, phantom_engine)
         bias_counts[str(htf_name)] = bias_counts.get(str(htf_name), 0) + 1
         reset_growth_cycle(position, reading)
+        price = float(window[-1].close)
+        hunger = tape_hunger(bot, position, window, reading, price, hunger)
         zone = tape_zone_read(bot, position, window, summary)
         context = tape_context(
-            bot, position, window, reading, summary, htf_name, zone=zone
+            bot,
+            position,
+            window,
+            reading,
+            summary,
+            htf_name,
+            zone=zone,
+            hunger=hunger_skew(bot, hunger.candles),
         )
         armed = latch(context)
         last_state = zone_state(
@@ -2035,7 +2082,6 @@ def walk(
             meter=tape_meter(bot, position, context, zone),
         )
         ticks += 1
-        price = float(window[-1].close)
         stamp = int(window[-1].timestamp)
         filled = None
         if armed["scrum_armed"]:
@@ -2068,6 +2114,7 @@ def walk(
             if filled is not None and wires is not None:
                 land_wire_credits(wires, bot.bot_id, position)
         if filled is not None:
+            hunger = HungerCount()
             filled = replace(
                 filled,
                 htf_bias=str(htf_name or ""),
@@ -2781,7 +2828,6 @@ __all__ = [
     "STATS_WRITTEN_SIGNAL",
     "STOPPED_STATE",
     "StatsSink",
-    "TA_CONFIDENCE_FLOOR",
     "UNCITED_RULE",
     "UNROLLED",
     "WALK_ENDED_LINE_FORMAT",
@@ -2835,6 +2881,8 @@ __all__ = [
     "sim_scrum_excess_usd",
     "stats_snapshot",
     "ta_direction",
+    "tape_delta",
+    "tape_hunger",
     "tablet_key_of",
     "tape_context",
     "trend_reading",
