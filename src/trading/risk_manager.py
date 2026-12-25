@@ -1,12 +1,5 @@
 # Copyright (c) 2025 Anthony L. Brown (Ekthelius the Accumulator). All rights reserved.
-"""Portfolio-level risk monitoring.
-
-``RiskManager.evaluate`` builds a ``PortfolioSnapshot`` from ``list_bots`` and
-tests it against every enabled ``RiskRule``, returning the ``RiskAlert`` rows
-raised this cycle. ``_trigger_rule`` appends each row to ``_alerts`` and logs
-it. ``get_status`` reports the latest snapshot, the last hour of alerts and
-each ``RiskRule``.
-"""
+"""``RiskManager`` raises a ``RiskAlert`` for each ``RiskRule`` breach."""
 
 from __future__ import annotations
 
@@ -120,11 +113,7 @@ def get_correlation(asset_a: str, asset_b: str) -> float:
 
 
 class RiskManager:
-    """Portfolio-level risk monitoring across the bots ``list_bots`` reports.
-
-    ``evaluate`` raises one ``RiskAlert`` per breach through ``_trigger_rule``,
-    and no method here pauses, stops or otherwise commands a bot.
-    """
+    """``evaluate`` raises each ``RiskAlert``; no method here pauses or stops a bot."""
 
     DEFAULT_RULES = [
         RiskRule(
@@ -438,11 +427,7 @@ class RiskManager:
         bot_id: str = "",
         value: float = 0.0,
     ) -> Optional[RiskAlert]:
-        """Append a ``RiskAlert`` unless ``rule.cooldown_seconds`` has yet to elapse.
-
-        ``rule.action`` sets the alert's ``severity``, and a ``bot_id`` joins
-        ``_alerted_bots``.
-        """
+        """Raise a ``RiskAlert`` per cooldown; ``rule.action`` sets its ``severity``."""
         if now - rule.last_triggered < rule.cooldown_seconds:
             return None
 
