@@ -1032,6 +1032,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/gui/main_tabs/start_all_progress_surface.py, in SequenceRun`). The bot
   manager's own start-all routine, which nothing called, waits in quarantine
   (`quarantine/src/trading/bot_manager_start_all.py, in BotManagerStartAll`).
+  Row 104 is built: each side reads its own position boost and its own floor.
+  The sale's boost reads the upper band and the bullish votes, and the buy's
+  reads their reflection, the lower band and the bearish votes. A bullish or
+  neutral vote clears the sale's floor for a sale, and a bearish or neutral
+  vote the buy's floor for a buy (`src/trading/vote_floor.py, in side_floors`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list
@@ -1337,8 +1342,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   replays the whole paint list and reads its clock from the same module
   (`main.py, in SplashScreen.paintEvent`). Row 5 waits on decision 2, and row 9
   is next (`gh issue view 980`).
-- **#2040, the manual in plain language. Rows 6, 7, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19 and 26 are built.**
-  Thirteen pages read in short, plain sentences. One is the tab index page,
+- **#2040, the manual in plain language. Rows 6, 7, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 22, 26 and 28 are built.**
+  Fifteen pages read in short, plain sentences. One is the tab index page,
   [docs/manual/08-tabs.md](docs/manual/08-tabs.md). Four more are the Charts page,
   [docs/manual/08-tabs/asset-charts.md](docs/manual/08-tabs/asset-charts.md),
   the Bot Swarm page,
@@ -1361,13 +1366,17 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   the trade record page,
   [docs/manual/10-live-trade-history.md](docs/manual/10-live-trade-history.md),
   and the Trading page,
-  [docs/manual/06-trading-tab.md](docs/manual/06-trading-tab.md). Each says what
+  [docs/manual/06-trading-tab.md](docs/manual/06-trading-tab.md). Two reference
+  pages join them. One is the decision records and glossary page,
+  [docs/manual/12-adr-index-and-glossary.md](docs/manual/12-adr-index-and-glossary.md),
+  whose entries name each word in his term. The other is the innovation score page,
+  [docs/manual/19-innovation-score.md](docs/manual/19-innovation-score.md). Each says what
   the operator sees and does. After each paragraph and Now: line, a line that starts
   with "Code:" names the module and symbol behind it. Each table keeps its paths
   in a last column named Code, and no path sits inside a sentence. Each settings
   row on the Simulator page names its range and default. His sentences
   on a page take proofreading corrections only, each listed before and after on
-  the issue. The other 16 rows take the same shape, one part to a unit
+  the issue. The other 14 rows take the same shape, one part to a unit
   (`gh issue view 2040`).
 - **#407, the Inspector tab. Rows 20 to 25 are built.** Neither build
   draws the "Include active markets" switch, and the Opposing Trades zone keeps

@@ -468,6 +468,7 @@ flowchart LR
     n_src_trading_vote_floor_py["src/trading/vote_floor.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_vote_floor_py["src/trading/vote_floor.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_vote_floor_py["src/trading/vote_floor.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
+    n_src_trading_vote_floor_py["src/trading/vote_floor.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"] --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]

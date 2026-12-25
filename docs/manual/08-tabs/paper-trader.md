@@ -568,7 +568,7 @@ A check builds the same gate reading that a live bot builds, and runs the scrum 
 
 Code: `src/paper/paper_run.py, in tick`; `src/paper/paper_run.py, in paper_tape_context`
 
-The vote clears the floor a live bot's vote clears, eased by the same position boost. While the bot's Hunger box is ticked, its hunger count eases the floor too, as [Hunger and satiety](../05-novel-concepts.md#hunger-and-satiety) states. The run keeps each count in memory.
+The vote clears the floor a live bot's vote clears on each side, eased by that side's position boost. While the bot's Hunger box is ticked, its hunger count eases the floor too, as [Hunger and satiety](../05-novel-concepts.md#hunger-and-satiety) states. The run keeps each count in memory.
 
 Code: `src/simulator/back_test.py, in ta_direction`; `src/paper/paper_run.py, in PaperRun`
 

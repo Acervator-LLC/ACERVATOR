@@ -3868,7 +3868,7 @@ class ScrummingBot(
 
         from . import vote_floor
 
-        position_boost = vote_floor.position_boost(summary.signals, bb_pos, candles)
+        boosts = vote_floor.side_boosts(summary.signals, bb_pos, candles)
 
         trend_hold = False
         trend_strength = 0.5
@@ -3961,10 +3961,11 @@ class ScrummingBot(
             f"state_ta_vote_{summary.consensus_direction.name}", ticker.last
         ):
             _skew_note = ""
-            if position_boost or hunger_skew:
-                _skew_note = f", floor skew {position_boost:+.2f} position" + (
-                    "" if not hunger_skew else f" {hunger_skew:+.2f} hunger"
-                )
+            if boosts.scrum or boosts.fold or hunger_skew:
+                _skew_note = (
+                    f", floor skew {boosts.scrum:+.2f} scrum position"
+                    f" {boosts.fold:+.2f} fold position"
+                ) + ("" if not hunger_skew else f" {hunger_skew:+.2f} hunger")
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
@@ -4041,18 +4042,25 @@ class ScrummingBot(
             )
         _bb_upper_zone = _bb_upper_zone or _late_side == SCRUM_SIDE
         _bb_lower_zone = _bb_lower_zone or _late_side == FOLD_SIDE
-        # _eff_conf_floor carries hunger for both chains; _floor_no_hunger serves
-        # the DIST sale and the hedge top-up.
-        _eff_conf_floor = vote_floor.confidence_floor(
-            summary.signals, position_boost, hunger_skew
-        )
-        _floor_no_hunger = vote_floor.confidence_floor(summary.signals, position_boost)
+        # _eff_floors carry hunger for both chains; _floors_no_hunger serve the DIST sale and the hedge top-up.
+        _eff_floors = vote_floor.side_floors(summary.signals, boosts, hunger_skew)
+        _floors_no_hunger = vote_floor.side_floors(summary.signals, boosts)
 
         is_bullish, is_bearish = vote_sides(
-            eff_direction, eff_confidence, _eff_conf_floor, None, summary.signals
+            eff_direction,
+            eff_confidence,
+            _eff_floors.scrum,
+            _eff_floors.fold,
+            None,
+            summary.signals,
         )
         _bullish_no_hunger, _ = vote_sides(
-            eff_direction, eff_confidence, _floor_no_hunger, None, summary.signals
+            eff_direction,
+            eff_confidence,
+            _floors_no_hunger.scrum,
+            _floors_no_hunger.fold,
+            None,
+            summary.signals,
         )
         for _timing, _side_word, _in_zone, _touched in (
             (_scrum_timing, "SCRUM", _bb_upper_zone, _touch_scrum),
@@ -4086,8 +4094,8 @@ class ScrummingBot(
                         f"{_next}."
                     ),
                 )
-        _scrum_floor = _zone_floor if _bb_upper_zone else _eff_conf_floor
-        _fold_floor = _zone_floor if _bb_lower_zone else _eff_conf_floor
+        _scrum_floor = _zone_floor if _bb_upper_zone else _eff_floors.scrum
+        _fold_floor = _zone_floor if _bb_lower_zone else _eff_floors.fold
         # Inside the zone zone_timing sets when, so the vote holds nothing there.
         if _bb_upper_zone:
             is_bullish = True
@@ -4248,7 +4256,8 @@ class ScrummingBot(
             efficiency_ratio=_extract_signal_detail(summary, "kaufman_er", "er", 0.0),
             z_score=_extract_signal_detail(summary, "zscore", "z", 0.0),
             eff_confidence=float(eff_confidence),
-            ta_conf_floor=float(_scrum_floor),
+            scrum_conf_floor=float(_scrum_floor),
+            fold_conf_floor=float(_fold_floor),
             bb_upper_zone=bool(_bb_upper_zone),
             zone_deeper=bool(_scrum_deeper),
             **_zone_rule.timing_fields(_scrum_timing),
@@ -4352,7 +4361,7 @@ class ScrummingBot(
                 eff_direction,
                 eff_confidence,
                 _scrum_floor,
-                position_boost,
+                boosts.scrum,
                 _scrum_chain_result,
             )
 
@@ -4514,7 +4523,8 @@ class ScrummingBot(
             efficiency_ratio=_extract_signal_detail(summary, "kaufman_er", "er", 0.0),
             z_score=_extract_signal_detail(summary, "zscore", "z", 0.0),
             eff_confidence=float(eff_confidence),
-            ta_conf_floor=float(_fold_floor),
+            scrum_conf_floor=float(_scrum_floor),
+            fold_conf_floor=float(_fold_floor),
             bb_upper_zone=bool(_bb_upper_zone),
             bb_lower_zone=bool(_bb_lower_zone),
             zone_deeper=bool(_fold_deeper),

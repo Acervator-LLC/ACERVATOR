@@ -577,21 +577,22 @@ def three_indicator_floor(floor: float, signals: Sequence[Signal]) -> float:
 def vote_sides(
     direction: Optional[SignalDirection],
     confidence: float,
-    floor: float,
+    scrum_floor: float,
+    fold_floor: float,
     band: Optional[BBProximityResult],
     signals: Sequence[Signal],
 ) -> tuple[bool, bool]:
-    """``(is_bullish, is_bearish)`` for ``direction`` at ``confidence`` against
-    ``floor``; a ``band`` landing strip sets its side where ``three_agree`` holds."""
+    """``(is_bullish, is_bearish)`` for ``direction`` at ``confidence`` against ``scrum_floor`` and ``fold_floor``; a ``band`` strip sets its side."""
     strip = band.landing_strip_side if band is not None and band.landing_strip else ""
     if strip and not three_agree(confidence, signals):
         strip = ""
-    clears = confidence >= floor
     is_bullish = strip == "upper" or (
-        direction in (SignalDirection.BULLISH, SignalDirection.NEUTRAL) and clears
+        direction in (SignalDirection.BULLISH, SignalDirection.NEUTRAL)
+        and confidence >= scrum_floor
     )
     is_bearish = strip == "lower" or (
-        direction in (SignalDirection.BEARISH, SignalDirection.NEUTRAL) and clears
+        direction in (SignalDirection.BEARISH, SignalDirection.NEUTRAL)
+        and confidence >= fold_floor
     )
     return is_bullish, is_bearish
 

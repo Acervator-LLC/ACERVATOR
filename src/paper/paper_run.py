@@ -351,7 +351,7 @@ def paper_tape_context(
     lower_zone = zone.lower or touch.side == vote_boost.FOLD_SIDE
     htf_blocks_scrum = htf_bias_name == BULLISH
     htf_blocks_fold = htf_bias_name == BEARISH
-    is_bullish, is_bearish, direction_name, confidence, floor = ta_direction(
+    is_bullish, is_bearish, direction_name, confidence, floors = ta_direction(
         summary, bb_pos, window, hunger, upper_zone, lower_zone
     )
     trend_hold, trend_strength = trend_reading(window)
@@ -412,7 +412,8 @@ def paper_tape_context(
         efficiency_ratio=signal_detail(summary, "kaufman_er", "er"),
         z_score=signal_detail(summary, "zscore", "z"),
         eff_confidence=confidence,
-        ta_conf_floor=floor,
+        scrum_conf_floor=floors.scrum,
+        fold_conf_floor=floors.fold,
         bb_upper_zone=upper_zone,
         bb_lower_zone=lower_zone,
         zone_deeper=zone.scrum_deeper or zone.fold_deeper,

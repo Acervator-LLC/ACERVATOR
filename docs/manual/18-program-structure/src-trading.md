@@ -1233,7 +1233,7 @@ flowchart LR
 
 ### src/trading/vote_boost.py
 
-Imported by 15. Imports 14.
+Imported by 16. Imports 14.
 
 ```mermaid
 flowchart LR
@@ -1252,6 +1252,7 @@ flowchart LR
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_vote_boost_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_vote_boost_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_vote_boost_py
+    n_src_trading_vote_floor_py["src/trading/vote_floor.py"] --> n_src_trading_vote_boost_py
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_vote_boost_py
     n_src_trading_vote_boost_py --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_trading_vote_boost_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
@@ -1271,7 +1272,7 @@ flowchart LR
 
 ### src/trading/vote_floor.py
 
-Imported by 5. Imports 7.
+Imported by 5. Imports 8.
 
 ```mermaid
 flowchart LR
@@ -1288,6 +1289,7 @@ flowchart LR
     n_src_trading_vote_floor_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
     n_src_trading_vote_floor_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_vote_floor_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
+    n_src_trading_vote_floor_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
 ```
 
 ### src/trading/wallet_reservations.py

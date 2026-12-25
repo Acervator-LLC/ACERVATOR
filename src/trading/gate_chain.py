@@ -182,10 +182,10 @@ class GateContext:
     # 0.0 reads as not-populated or exactly at mean; ZScoreExtremityGate passes.
     z_score: float = 0.0
 
-    # The collated vote confidence and the floor it is read against. Both 0.0
-    # leaves TADirectionGate on its plain refusal text.
+    # The collated vote confidence and each side's floor; TADirectionGate names its own side's.
     eff_confidence: float = 0.0
-    ta_conf_floor: float = 0.0
+    scrum_conf_floor: float = 0.0
+    fold_conf_floor: float = 0.0
 
     # Price inside BB Tolerance of the band the delta points to, as band_zone answers.
     bb_upper_zone: bool = False
@@ -342,17 +342,14 @@ class TADirectionGate(Gate):
         self.name = f"ta_{('bullish' if side == 'scrum' else 'bearish')}"
 
     def _refusal(self, ctx: GateContext) -> str:
-        """The refusal text, naming the floor when the direction cleared it.
-
-        ``eff_confidence`` and ``ta_conf_floor`` both 0.0 leaves the plain
-        direction text.
-        """
+        """The refusal text, naming ``scrum_conf_floor`` or ``fold_conf_floor`` by side when the direction cleared it."""
         wanted = "BULLISH" if self.side == "scrum" else "BEARISH"
+        floor = ctx.scrum_conf_floor if self.side == "scrum" else ctx.fold_conf_floor
         direction_ok = ctx.eff_direction_name in (wanted, "NEUTRAL")
-        if direction_ok and (ctx.eff_confidence or ctx.ta_conf_floor):
+        if direction_ok and (ctx.eff_confidence or floor):
             return (
                 f"TA-conf-below-floor(dir={ctx.eff_direction_name},"
-                f"conf={ctx.eff_confidence:.4f}<{ctx.ta_conf_floor:.4f})"
+                f"conf={ctx.eff_confidence:.4f}<{floor:.4f})"
             )
         return f"TA-not-{wanted.lower()}(dir={ctx.eff_direction_name})"
 
