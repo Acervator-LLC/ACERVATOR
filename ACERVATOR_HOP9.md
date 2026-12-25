@@ -1354,8 +1354,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   replays the whole paint list and reads its clock from the same module
   (`main.py, in SplashScreen.paintEvent`). Row 5 waits on decision 2, and row 9
   is next (`gh issue view 980`).
-- **#2040, the manual in plain language. Rows 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 25, 26 and 28 are built.**
-  Nineteen pages read in short, plain sentences. Two are the tab index page,
+- **#2040, the manual in plain language. Rows 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 25, 26 and 28 are built.**
+  Twenty pages read in short, plain sentences. Two are the tab index page,
   [docs/manual/08-tabs.md](docs/manual/08-tabs.md), and the Subsystem Detail page,
   [docs/manual/08-tabs/README.md](docs/manual/08-tabs/README.md). Four more are the Charts page,
   [docs/manual/08-tabs/asset-charts.md](docs/manual/08-tabs/asset-charts.md),
@@ -1392,12 +1392,15 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   promotion pipeline page,
   [docs/manual/08-tabs/promotion-pipeline.md](docs/manual/08-tabs/promotion-pipeline.md),
   draws the five hand-offs the code makes between its four steps. Each says what
-  the operator sees and does. After each paragraph and Now: line, a line that starts
+  the operator sees and does. The Executive Summary page,
+  [docs/manual/03-executive-summary.md](docs/manual/03-executive-summary.md),
+  keeps his text with its proofreading corrections, and two Now: lines say what
+  the code does today. After each paragraph and Now: line, a line that starts
   with "Code:" names the module and symbol behind it. Each table keeps its paths
   in a last column named Code, and no path sits inside a sentence. Each settings
   row on the Simulator page names its range and default. His sentences
   on a page take proofreading corrections only, each listed before and after on
-  the issue. The other 10 rows take the same shape, one part to a unit
+  the issue. The other 9 rows take the same shape, one part to a unit
   (`gh issue view 2040`).
 - **#407, the Inspector tab. Rows 20 to 25 are built.** Neither build
   draws the "Include active markets" switch, and the Opposing Trades zone keeps
