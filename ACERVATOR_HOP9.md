@@ -1315,7 +1315,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   US refuses a stock order, naming its terms. Schwab, Gate.io, Crypto.com and
   Robinhood are not established. Every MEXC and KuCoin contract order, in any
   sector, is refused, naming why (`src/exchange/ccxt_connector.py, in
-  order_refusal`). The derivative sectors follow.
+  order_refusal`). In the four derivative sectors, every reading of a market's
+  smallest order counts the contract size (`src/trading/scrumming/sizing.py, in
+  smallest_amount_units`). A contract that steps in parts of one contract while
+  its smallest order costs more than the excess has no built variant, and each
+  order on it is refused with the reason (`src/trading/scrumming/sizing.py, in
+  contract_fits_no_variant`). The derivative sectors' records and error names
+  follow.
 - **#55, the Charts tab. Rows 7 and 13 are built.** Each trade the History holds
   marks the chart with its hermetic character, its ink a twentieth of the price
   pane tall and never clipped. One function draws every mark, in both builds,

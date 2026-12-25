@@ -2648,11 +2648,11 @@ Code: `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/bot_wizard.p
 | Exchange | Lists the stored venues that serve the class. When you pick one, the page lists the markets [the market record](#the-market-record) holds for that venue in that class. It does this in both builds, and it asks the venue nothing. The Qt build reads the record away from the window's thread. Its status line says what it waits for, and Next waits until the rows arrive. | `src/gui/main_window.py, in MainWindow._matching_exchanges`; `src/gui/bot_wizard.py, in AssetSelectionPage._fetch_markets`; `src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows` |
 | No venue picked | +Bot refuses before the wizard opens when no stored venue serves the class. So only the Electron shell's bridge can ask for a wizard with no venue. Then the page's checks say that no venue is named, and read no venue's rules. Finish refuses. | `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/main_tabs/bot_wizard_surface.py, in unnamed_venue_reason` |
 | Base Currency | Lists seven fixed currencies first. Then it lists every other currency that the venue quotes a market in, even a currency with only one market. It opens on a currency the venue quotes. | `src/gui/main_tabs/bot_wizard_surface.py, in base_items_for`; `src/gui/main_tabs/bot_wizard_surface.py, in opening_base_index` |
-| Target Asset | Lists the markets quoted in that base currency, in the record's symbol order. A market that no bot can trade says so, and says why. | `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets` |
+| Target Asset | Lists the markets quoted in that base currency, in the record's symbol order. A market the venue's record refuses, or one in a sector with no built variant, says so and says why. The page reads no price, so a market that its price alone leaves with no built variant is still listed, and its first order is refused with the reason. | `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets`; `src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows` |
 | Information button | The Qt build opens the asset's description. The React build always answers that no description is available. | `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.show_info` |
 | Status line | Counts the pairs, and counts the pairs that cannot carry a bot. | `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets` |
 
-Each market has a bot variant. It is the Scrumming variant of the market's class, such as Crypto Scrumming on the Crypto tab. Whole Unit Scrumming takes its place only on a market whose size step is one unit or more. There, it takes its place only while the smallest whole-unit order costs more than the bot's interval share. That share is the Opposing Trade Interval percent of the Target Balance. A dated contract, and a market that publishes its own order sizes, take the same test. The venue's minimum order cost never picks the variant. A market that steps in parts of a unit always keeps its class's variant.
+Each market has a bot variant. It is the Scrumming variant of the market's class, such as Crypto Scrumming on the Crypto tab. Whole Unit Scrumming takes its place only on a market whose size step is one unit or more. There, it takes its place only while the smallest whole-unit order costs more than the bot's interval share. That share is the Opposing Trade Interval percent of the Target Balance. A dated contract, and a market that publishes its own order sizes, take the same test. The venue's minimum order cost never picks the variant. A spot market that steps in parts of a unit always keeps its class's variant.
 
 Code: `src/trading/scrumming/sizing.py, in smallest_whole_order_over_excess`
 
@@ -2664,6 +2664,31 @@ return (
     and excess_usd > 0.0
     and unit_usd > excess_usd
 )
+```
+
+On a contract market, the venue counts its smallest order in contracts. The program multiplies that count by the contract size, the units one contract stands for, and then by the price. So a contract that costs more than the interval share takes Whole Unit Scrumming, and one that costs less keeps its class's variant. Every reading of the smallest order takes this one figure: the variant, the tradeable answer and the floors that size an order.
+
+Code: `src/trading/scrumming/sizing.py, in smallest_amount_units`
+
+```python
+amount = getattr(rules, "smallest_amount", None)
+if amount is None:
+    return None
+return float(
+    units_for_contracts(float(amount), getattr(rules, "contract_size", None))
+)
+```
+
+No built variant fits a contract that steps in parts of one contract, or publishes no step, while its smallest order costs more than the interval share. Each order on it is refused. The Simulator, the Paper Trader and the Market Inspector's scan name the smallest order, the interval share and the step. An inverse contract's record carries no contract size, so the program prices it as it prices a spot market.
+
+Code: `src/trading/scrumming/sizing.py, in contract_fits_no_variant`
+
+```python
+if not contract_size_divides(getattr(rules, "contract_size", None)):
+    return False
+if recorded_unit_rule(rules) == WHOLE_UNITS:
+    return False
+order_usd = smallest_amount_usd(rules, price)
 ```
 
 Each order reads the variant again just before it goes out, with the bot's own Target Balance and interval. An order under the venue's minimum is refused for that reason alone.

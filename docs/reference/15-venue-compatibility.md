@@ -711,8 +711,9 @@ def tradeable_answer(
 
 A market can be traded by the built variant when the smallest order the venue
 accepts costs no more than the excess a scrum submits. The smallest order is
-the venue's published minimum size, ceiled onto its own size increment, valued
-at the venue's own last price, and never under its minimum order cost.
+the venue's published minimum size, ceiled onto its own size increment, turned
+into units through the contract size on a contract market, valued at the
+venue's own last price, and never under its minimum order cost.
 
 | answer | drawn on the row | when |
 | --- | --- | --- |
@@ -869,7 +870,7 @@ over when no floor was read.
 
 ```python
 # src/trading/scrumming/sizing.py, in smallest_order_usd
-    if amount is None:
+    if getattr(rules, "smallest_amount", None) is None:
         return floor_usd if cost_published else None
 ```
 
@@ -2553,8 +2554,11 @@ coinbase.parse_position    contracts from net_size, contractSize beside it
 hands the contract count to `sized_order`. The step and the minimum the venue
 publishes for a contract market are both counts of contracts, so they are
 measured against the contract count. The dollar checks stay in units. The
-smallest order value and the whole-unit position floor read the same figures
-they always read.
+smallest order value multiplies the smallest contract count by the contract
+size before the price, so the variant test and every floor read one figure.
+The whole-unit position floor counts one unit as one base unit.
+
+Code: `src/trading/scrumming/sizing.py, in smallest_amount_units`
 
 ```mermaid
 flowchart TD
