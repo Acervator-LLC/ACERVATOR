@@ -1870,16 +1870,9 @@ if _HAS_QT:
 
                 try:
                     if self._risk_manager:
-                        from ..core.notifications import AlertEvent
-
-                        new_alerts = self._risk_manager.evaluate(self._bot_manager)
-                        for alert in new_alerts:
-                            if alert.severity == "critical":
-                                self._notif_manager.send(
-                                    AlertEvent.DRAWDOWN_CRITICAL,
-                                    f"Risk: {alert.rule_name}",
-                                    alert.message,
-                                )
+                        self._notif_manager.send_risk_alerts(
+                            self._risk_manager.evaluate(self._bot_manager)
+                        )
 
                     if self._notif_manager and agg:
                         self._notif_manager.check_pnl_milestone(

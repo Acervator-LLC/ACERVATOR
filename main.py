@@ -1885,6 +1885,8 @@ def main() -> int:
     except Exception as _lock_exc:  # noqa: BLE001
         log_manager.warning(f"Instance handle release raised: {_lock_exc}")
     loop.run_until_complete(bot_manager.stop_all())
+    get_notification_manager().drain()
+    get_sms_engine().send_queued()
     try:
         _drained = drain_pending_tasks(loop)
         if _drained:
