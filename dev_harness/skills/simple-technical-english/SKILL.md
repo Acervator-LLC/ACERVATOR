@@ -52,6 +52,26 @@ before it reaches him, or drop it.
 Anything else is noise. See the `hyper-refocus` skill: check every line against
 the item before it reaches him.
 
+## Figures in his text
+
+Operator, 2026-12-25, on a TA report line: *"Huh?  What is this even attempting
+to say or claim?  I want these sorts of sentences and language gone.  This is
+not how I talk and it is vague.  What sample?"* and *"It has no grounding in the
+harvest-fold system."*
+
+- **Name the data in the same sentence.** His bots' records at real fills, with
+  the dates; his logs; or a replay of the bots' gate code over the recorded
+  candles, with the dates, called a replay.
+- **No statistics words.** No p, sample, in sample, out of sample, sign test,
+  two-sided or significant. A test's figures stay in the iteration record on the
+  issue; his text says what happened, in counts.
+- **Speak the harvest-fold system's terms.** Scrum, Fold, Target Balance, units
+  held, cycle.
+
+| wrong | right |
+|---|---|
+| "A hold on their majority, on both sides, left 23 bots with more units and 17 with fewer out of sample, p 0.43." | "In a replay of the bots' gate code over the recorded prices of 3 to 17 December, making each trade wait for the trend indicators left 23 bots with more units and 17 with fewer. The wait gives no gain, and it stops almost every trade." |
+
 ## The test
 
 Read it back as someone who owns the business and does not write code. If a
