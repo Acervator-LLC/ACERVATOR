@@ -409,22 +409,24 @@ def wire_outflow_cap_pct(
     retained_usd: object,
 ) -> float:
     """``compute_safe_outflow_pct`` of a sale's ``profit_usd`` over the sending bot's figures, divided by ``wire_count``; 0.0 where a figure is unreadable."""
-    from .container.config import as_finite_float, target_growth_pct
+    from .container.config import as_finite_float
+    from .otd_math import DistanceSettingUnreadable, setting_pct
 
     profit = as_finite_float(profit_usd)
     target = as_finite_float(target_usd)
     price = as_finite_float(sale_price)
-    interval = as_finite_float(getattr(settings, "scrumming_interval_pct", None))
     cash = as_finite_float(cash_usd)
-    growth = as_finite_float(target_growth_pct(settings))
     retained = as_finite_float(retained_usd)
+    try:
+        interval = setting_pct(settings, "scrumming_interval_pct")
+        growth = setting_pct(settings, "max_target_growth_pct", 0.0)
+    except DistanceSettingUnreadable:
+        return 0.0
     if (
         profit is None
         or target is None
         or price is None
-        or interval is None
         or cash is None
-        or growth is None
         or retained is None
     ):
         return 0.0

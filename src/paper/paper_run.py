@@ -572,7 +572,7 @@ def apply_scrum(
         proceeds -= route_sale_profit(
             wires, bot, proceeds, units, float(price), figures
         )
-    balance.retained_this_cycle_usd += proceeds * _rate
+    balance.retained_this_cycle_usd += proceeds * (_rate.usd or 1.0)
     balance.units -= units
     book_vwap_fill(balance, units, float(price), bought=False)
     balance.cash_usd += proceeds
