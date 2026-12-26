@@ -3281,6 +3281,94 @@ class HodlComparison:
 
 
 @dataclass(frozen=True)
+class HeldClose:
+    """One candle close of a base: its opening ``at``, the bot's ``units`` then, and
+    the ``close``."""
+
+    at: datetime
+    units: float
+    close: float
+
+    @property
+    def usd(self) -> float:
+        """Return ``units`` times ``close``, the held value at this close."""
+        return self.units * self.close
+
+
+@dataclass(frozen=True)
+class HeldFall:
+    """One base's ``closes`` read from ``first_at`` to ``last_at``, and its deepest
+    fall's ``peak`` and ``low``."""
+
+    label: str
+    asset: str
+    closes: int = 0
+    first_at: datetime = BASELINE_DAY
+    last_at: datetime = BASELINE_DAY
+    peak: HeldClose | None = None
+    low: HeldClose | None = None
+
+
+CAUSE_RISE = "the price rose"
+CAUSE_HELD = "less held value than the money in"
+CAUSE_ONE_BUY = "one buy, below the opening Target Balance"
+CAUSE_UNDATED = "undated money in"
+CAUSE_NO_UNITS = "no units held"
+CAUSE_NONE = "no cause in the records"
+
+
+@dataclass(frozen=True)
+class FewerCause:
+    """One ``HodlRow`` whose HODL holds more units than its bot, with the bot's last
+    buy and later sales."""
+
+    row: HodlRow
+    side: str
+    buys: int = 0
+    last_buy: float | None = None
+    sales_after: int = 0
+    last_sale: float | None = None
+
+    @property
+    def money_usd(self) -> float:
+        """Return HODL's money in, the dollars of every ``MoneyIn`` of ``row``."""
+        return math.fsum(one.dollars for one in self.row.money_in)
+
+    @property
+    def held_usd(self) -> float:
+        """Return the bot's held value, ``row.bot_units`` times ``row.last_price``."""
+        return self.row.bot_units * self.row.last_price
+
+    def mean_price(self, hodl_units: float) -> float:
+        """Return the mean price HODL paid a unit, fee included, while holding
+        ``hodl_units``."""
+        return self.money_usd / hodl_units if hodl_units > 0.0 else 0.0
+
+    def price_part(self, hodl_units: float) -> float:
+        """Return ``row.last_price`` over the mean price HODL paid a unit while holding
+        ``hodl_units``."""
+        money = self.money_usd
+        return self.row.last_price * hodl_units / money if money > 0.0 else 0.0
+
+    @property
+    def reasons(self) -> tuple[str, ...]:
+        """Return each cause putting HODL ahead at every end of ``row``'s range where
+        ``side`` leads."""
+        found: list[str] = [CAUSE_UNDATED] if self.side == "across" else []
+        ends = [self.row.hodl_high]
+        if self.side == "more":
+            ends.append(self.row.hodl_low)
+        if self.row.bot_units <= 0.0:
+            found.append(CAUSE_NO_UNITS)
+        elif all(self.price_part(units) > 1.0 for units in ends):
+            found.append(CAUSE_RISE)
+        if 0.0 < self.held_usd < self.money_usd:
+            topped = any(one.kind == MONEY_RISE for one in self.row.money_in)
+            found.append(CAUSE_ONE_BUY if topped and self.buys == 1 else CAUSE_HELD)
+        return tuple(found) or (CAUSE_NONE,)
+
+
+@dataclass(frozen=True)
 class BaseRow:
     """One base's fill counts and the two ends of its buy VWAP trajectory."""
 
@@ -3383,6 +3471,8 @@ class Evidence:
     live_evidence_fills: tuple[Fill, ...] = ()
     backup: tuple[BackupStretch, ...] = ()
     hodl: HodlComparison = HodlComparison((), (), 0.0, 0.0, 0.0)
+    falls: tuple[HeldFall, ...] = ()
+    causes: tuple[FewerCause, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -4143,6 +4233,104 @@ def hodl_comparison(
         ends - timedelta(days=1),
         math.fsum(row.bot_net_usd for row in priced),
     )
+
+
+def deepest_fall(
+    row: HodlRow,
+    orders: Sequence[RecordOrder],
+    rows: Sequence[Sequence[float]],
+    end_ms: int,
+) -> HeldFall:
+    """Return ``row``'s ``HeldFall``: the closes of ``rows`` up to ``end_ms`` from its
+    first order, and its deepest fall."""
+    if not orders:
+        return HeldFall(row.label, row.asset)
+    first_ms = int(orders[0].closed * 1000)
+    opens = [candle[0] for candle in rows]
+    span = rows[
+        bisect_left(opens, first_ms - first_ms % BAND_BAR_MS) : bisect_right(
+            opens, end_ms
+        )
+    ]
+    if not span:
+        return HeldFall(row.label, row.asset)
+    held_units = 0.0
+    step = 0
+    top: HeldClose | None = None
+    best: tuple[HeldClose, HeldClose] | None = None
+    for candle in span:
+        shut_s = (candle[0] + BAND_BAR_MS) / 1000.0
+        while step < len(orders) and orders[step].closed < shut_s:
+            one = orders[step]
+            held_units += one.units if one.side == "buy" else -one.units
+            step += 1
+        here = HeldClose(utc_ms(candle[0]), held_units, float(candle[4]))
+        if top is None or here.usd > top.usd:
+            top = here
+            continue
+        drop = top.usd - here.usd
+        if top.usd > 0.0 and (
+            best is None or drop * best[0].usd > (best[0].usd - best[1].usd) * top.usd
+        ):
+            best = (top, here)
+    peak, low = best or (None, None)
+    return HeldFall(
+        row.label,
+        row.asset,
+        len(span),
+        utc_ms(span[0][0]),
+        utc_ms(span[-1][0]),
+        peak,
+        low,
+    )
+
+
+def held_falls(
+    orders: Mapping[str, Sequence[RecordOrder]],
+    hodl: HodlComparison,
+    candles: Mapping[str, list[list[float]]],
+    ends: datetime,
+) -> tuple[HeldFall, ...]:
+    """Return a ``HeldFall`` for each ``hodl.rows`` base from its record orders and
+    candles before ``ends``."""
+    end_ms = int(ends.timestamp() * 1000) - 1
+    return tuple(
+        deepest_fall(
+            row, orders.get(row.asset) or (), candles.get(row.asset) or [], end_ms
+        )
+        for row in hodl.rows
+    )
+
+
+def fewer_causes(
+    hodl: HodlComparison, orders: Mapping[str, Sequence[RecordOrder]]
+) -> tuple[FewerCause, ...]:
+    """Return a ``FewerCause`` for each ``hodl.rows`` base whose ``hodl_side`` reads
+    more or across."""
+    out: list[FewerCause] = []
+    for row in hodl.rows:
+        side = hodl_side(row.hodl_low, row.hodl_high, row.bot_units)
+        if side not in ("more", "across"):
+            continue
+        traded = orders.get(row.asset) or ()
+        buys = [one.closed for one in traded if one.side == "buy"]
+        last_buy = max(buys) if buys else None
+        sales = [
+            one.closed
+            for one in traded
+            if one.side == "sell" and (last_buy is None or one.closed > last_buy)
+        ]
+        out.append(
+            FewerCause(
+                row,
+                side,
+                len(buys),
+                last_buy,
+                len(sales),
+                max(sales) if sales else None,
+            )
+        )
+    return tuple(out)
 
 
 def spoken_list(items: Sequence[str]) -> str:
@@ -5647,6 +5835,8 @@ def read_evidence(
     for fill in fills:
         by_asset.setdefault(fill.asset, []).append(fill)
     ranked = sorted(by_asset.items(), key=lambda one: labels[one[0]])
+    orders = record_orders(entries)
+    hodl = hodl_comparison(orders, readings, labels, filled, window.ends, returns)
     return Evidence(
         exports=len(indexed),
         labels=labels,
@@ -5664,9 +5854,9 @@ def read_evidence(
         ),
         live_evidence_fills=tuple(indexed[newest_export(dated)]) if dated else (),
         backup=tuple(stretches),
-        hodl=hodl_comparison(
-            record_orders(entries), readings, labels, filled, window.ends, returns
-        ),
+        hodl=hodl,
+        falls=held_falls(orders, hodl, filled, window.ends),
+        causes=fewer_causes(hodl, orders),
     )
 
 
@@ -5918,7 +6108,13 @@ def record_lines(evidence: Evidence | None, history_dir: Path | None) -> list[st
         f" left out, {sum(1 for row in hodl.rows if not row.settled)} bases whose"
         f" first buy is above the first reading; HODL holds {side}"
     )
-    return [head, *(f"export fills {line}" for line in backup_lines(evidence)), tally]
+    return [
+        head,
+        *(f"export fills {line}" for line in backup_lines(evidence)),
+        tally,
+        fall_tally(evidence.falls),
+        cause_tally(evidence.causes),
+    ]
 
 
 HODL_TABLE_SIDES = {
@@ -5950,6 +6146,148 @@ def hodl_lines(hodl: HodlComparison) -> list[str]:
             f" | {sum(1 for one in changes if not one.dated)}"
             f" | {len(untied_changes(row))} | {len(row.returns)}"
             f" | {'yes' if row.settled else 'no'} | {side} | {spent} |"
+        )
+    return out
+
+
+VALUE_WORDS = ("higher", "lower")
+UNIT_WORDS = ("more", "fewer")
+
+
+def move_words(before: float, after: float, words: tuple[str, str]) -> str:
+    """Return ``after`` against ``before`` as a percentage beside one of ``words``, or
+    the same."""
+    if before <= 0.0:
+        return "not read"
+    change = after / before - 1.0
+    text = f"{abs(change):.1%}"
+    if text == "0.0%":
+        return "the same"
+    return f"{text} {words[0] if change > 0.0 else words[1]}"
+
+
+def money_days(row: HodlRow) -> str:
+    """Return the day of ``row``'s first buy to the last day its ``money_in``
+    reaches."""
+    last = max(one.end for one in row.money_in)
+    return range_text(when_day(row.money_in[0].end), when_day(last))
+
+
+def fall_lines(falls: Sequence[HeldFall]) -> list[str]:
+    """Return one table row per ``falls`` entry, as the TA report's deepest-fall section
+    prints it."""
+    out = [
+        "",
+        (
+            "| Asset | Closes read | From | To | Peak | Low"
+            " | Held value, low against peak | Close, low against peak"
+            " | Units held, low against peak |"
+        ),
+        "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: |",
+    ]
+    for fall in falls:
+        read = f"| {fall.label} | {fall.closes:,}"
+        if fall.closes:
+            read += f" | {day_label(fall.first_at)} | {day_label(fall.last_at)}"
+        else:
+            read += " | none | none"
+        if fall.peak is None or fall.low is None:
+            out.append(f"{read} | none | none | no fall | no fall | no fall |")
+            continue
+        peak, low = fall.peak, fall.low
+        out.append(
+            f"{read} | {day_label(peak.at)} | {day_label(low.at)}"
+            f" | {move_words(peak.usd, low.usd, VALUE_WORDS)}"
+            f" | {move_words(peak.close, low.close, VALUE_WORDS)}"
+            f" | {move_words(peak.units, low.units, UNIT_WORDS)} |"
+        )
+    return out
+
+
+def fall_detail_lines(falls: Sequence[HeldFall]) -> list[str]:
+    """Return each ``falls`` entry's peak and low units, closes and held values, by
+    label."""
+    out: list[str] = []
+    for fall in falls:
+        if fall.peak is None or fall.low is None:
+            continue
+        ends = [
+            f"{name} {one.at:%d %b %H:%M} UTC, {one.units:.6g} units at"
+            f" {price_label(one.close)} = {amount_text(one.usd)}"
+            for name, one in (("peak", fall.peak), ("low", fall.low))
+        ]
+        moved = move_words(fall.peak.usd, fall.low.usd, VALUE_WORDS)
+        out.append(f"held fall {fall.label}: {'; '.join(ends)}; held value {moved}")
+    return out
+
+
+def fall_tally(falls: Sequence[HeldFall]) -> str:
+    """Return one line counting ``falls`` by how ``move_words`` reads units held from
+    peak to low."""
+    moves: Counter[str] = Counter()
+    emptied = 0
+    steepest = ("", 1.0, 1.0)
+    for fall in falls:
+        peak, low = fall.peak, fall.low
+        if peak is None or low is None:
+            continue
+        moves[move_words(peak.units, low.units, UNIT_WORDS).rsplit(" ", 1)[-1]] += 1
+        emptied += low.usd <= 0.0
+        if low.close * steepest[2] < steepest[1] * peak.close:
+            steepest = (fall.label, low.close, peak.close)
+    falling = sum(moves.values())
+    single = sum(1 for fall in falls if fall.closes == 1)
+    close_fall = move_words(steepest[2], steepest[1], VALUE_WORDS)
+    return (
+        f"held falls: {len(falls)} bases, {falling} falling below a running peak and"
+        f" {len(falls) - falling} not, {single} of them with one close; at the low the"
+        f" units held read fewer on {moves['fewer']}, more on {moves['more']} and the"
+        f" same on {moves['same']}; the held value falls to nothing on {emptied}; the"
+        f" close falls most on {steepest[0] or 'none'}, {close_fall}"
+    )
+
+
+def cause_tally(causes: Sequence[FewerCause]) -> str:
+    """Return one line counting ``causes`` by ``side`` and by each of their
+    ``reasons``."""
+    sides = Counter(cause.side for cause in causes)
+    reasons = Counter(reason for cause in causes for reason in cause.reasons)
+    named = "; ".join(
+        f"{reason} on {count}" for reason, count in sorted(reasons.items())
+    )
+    return (
+        f"fewer units than HODL: {len(causes)} bases, {sides['more']} at both ends of"
+        f" HODL's range and {sides['across']} across it; {named or 'no cause'}"
+    )
+
+
+def cause_lines(causes: Sequence[FewerCause]) -> list[str]:
+    """Return one table row per ``causes`` entry, as the TA report's fewer-units section
+    prints it."""
+    out = [
+        "",
+        (
+            "| Asset | HODL's units against the bot's | HODL's money in"
+            " | Last close against HODL's mean buy price"
+            " | Bot's held value against HODL's money in | Bot's last buy"
+            " | Sales after it | Cause |"
+        ),
+        "| --- | --- | --- | ---: | ---: | --- | ---: | --- |",
+    ]
+    for cause in causes:
+        row = cause.row
+        price = range_text(
+            move_words(1.0, cause.price_part(row.hodl_low), VALUE_WORDS),
+            move_words(1.0, cause.price_part(row.hodl_high), VALUE_WORDS),
+        )
+        held = move_words(cause.money_usd, cause.held_usd, VALUE_WORDS)
+        bought = "none" if cause.last_buy is None else when_day(cause.last_buy)
+        sold = str(cause.sales_after)
+        if cause.last_sale is not None:
+            sold += f", to {when_day(cause.last_sale)}"
+        out.append(
+            f"| {row.label} | {HODL_TABLE_SIDES[cause.side]} | {money_days(row)}"
+            f" | {price} | {held} | {bought} | {sold} | {'; '.join(cause.reasons)} |"
         )
     return out
 
@@ -6031,7 +6369,17 @@ def measurement_lines(evidence: Evidence | None, evidence_dir: Path) -> list[str
             f"| {row.label} | {row.buys} | {row.sells} | {row.final_buy_vwap:g} "
             f"| {row.sell_vwap:g} | {ratio:.3f} |"
         )
-    return out + bound_lines(evidence) + hodl_lines(evidence.hodl)
+    return [
+        *out,
+        *bound_lines(evidence),
+        *hodl_lines(evidence.hodl),
+        *fall_lines(evidence.falls),
+        *cause_lines(evidence.causes),
+        "",
+        fall_tally(evidence.falls),
+        cause_tally(evidence.causes),
+        *fall_detail_lines(evidence.falls),
+    ]
 
 
 def portfolio_lines(
@@ -6878,15 +7226,15 @@ def _ta_text_slide(prs: Presentation, title: str, paragraphs: Sequence[str]) -> 
     _ta_note(slide)
 
 
-def _ta_table_slide(
+def _table_slide(
     prs: Presentation,
     title: str,
     reading: str,
     rows: Sequence[Sequence[str]],
     widths: Sequence[int],
-) -> None:
-    """Add one slide with ``title``, the ``reading`` line and the table ``rows`` in
-    ``widths``, at the largest size that fits."""
+) -> Slide:
+    """Add and return one slide holding ``title``, the ``reading`` line and the table
+    ``rows`` in ``widths``."""
     size_pt = fitted_table_size(rows, widths, TA_TABLE, f"'{title}'")
     heights = table_heights(rows, size_pt, widths)
     box = Box(TA_TABLE.left, TA_TABLE.top, TA_TABLE.width, emu(sum(heights)))
@@ -6901,7 +7249,19 @@ def _ta_table_slide(
         widths=list(widths),
         heights=heights,
     )
-    _ta_note(slide)
+    return slide
+
+
+def _ta_table_slide(
+    prs: Presentation,
+    title: str,
+    reading: str,
+    rows: Sequence[Sequence[str]],
+    widths: Sequence[int],
+) -> None:
+    """Add one slide with ``title``, the ``reading`` line and the table ``rows`` in
+    ``widths``, at the largest size that fits."""
+    _ta_note(_table_slide(prs, title, reading, rows, widths))
 
 
 def lead_parts(blocks: Sequence[Block]) -> tuple[list[list[str]], list[list[str]]]:
@@ -7000,6 +7360,109 @@ def _deck_ta_report(prs: Presentation, page: Path) -> None:
             _ta_table_slide(prs, title, reading, [rows[0], *group], widths)
 
 
+def _note_table_slides(
+    prs: Presentation, title: str, reading: str, rows: Sequence[list[str]], note: str
+) -> None:
+    """Add ``rows`` under ``title`` as ``row_groups`` table slides, each carrying the
+    source ``note``."""
+    widths = slide_column_widths(rows, TA_TABLE.width)
+    groups = row_groups(rows[0], rows[1:], widths)
+    for group in groups:
+        named = title
+        if len(groups) > 1:
+            named = f"{title}, {group[0][0]} to {group[-1][0]}"
+        source_note(_table_slide(prs, named, reading, [rows[0], *group], widths), note)
+
+
+def _deck_fall_dollars(prs: Presentation, source: DeckSource) -> None:
+    """Add each ``HeldFall`` by asset name, with the units, close and held value at its
+    peak and low."""
+    rows = [
+        [
+            "Asset",
+            "Peak, UTC",
+            "Peak units",
+            "Peak close",
+            "Peak held value",
+            "Low, UTC",
+            "Low units",
+            "Low close",
+            "Low held value",
+            "Held value, low against peak",
+        ]
+    ]
+    for fall in source.evidence.falls:
+        if fall.peak is None or fall.low is None:
+            continue
+        cells = [fall.asset]
+        for one in (fall.peak, fall.low):
+            cells += [
+                f"{one.at:%d %b %H:%M}",
+                units_text(one.units),
+                price_label(one.close),
+                amount_text(one.usd),
+            ]
+        cells.append(move_words(fall.peak.usd, fall.low.usd, VALUE_WORDS))
+        rows.append(cells)
+    if not rows[1:]:
+        return
+    last_day = long_day(source.evidence.hodl.last_day)
+    _note_table_slides(
+        prs,
+        "The deepest fall of held value, in your dollars",
+        f"Units held times each recorded five-minute candle close, from your trade"
+        f" record of {long_day(BASELINE_DAY)} to {last_day}.",
+        rows,
+        "tools/build_product_manual.py, in deepest_fall",
+    )
+
+
+def _deck_cause_dollars(prs: Presentation, source: DeckSource) -> None:
+    """Add each ``FewerCause`` by asset name, with both sides' units, HODL's money in
+    and prices, and held value."""
+    rows = [
+        [
+            "Asset",
+            "HODL's units",
+            "Bot's units",
+            "HODL's money in",
+            "HODL's mean buy price",
+            "Last close",
+            "Bot's held value",
+            "Cause",
+        ]
+    ]
+    for cause in source.evidence.causes:
+        row = cause.row
+        rows.append(
+            [
+                row.asset,
+                range_text(units_text(row.hodl_low), units_text(row.hodl_high)),
+                units_text(row.bot_units),
+                amount_text(cause.money_usd),
+                range_text(
+                    price_label(cause.mean_price(row.hodl_high)),
+                    price_label(cause.mean_price(row.hodl_low)),
+                ),
+                price_label(row.last_price),
+                amount_text(cause.held_usd),
+                "; ".join(cause.reasons),
+            ]
+        )
+    if not rows[1:]:
+        return
+    last_day = long_day(source.evidence.hodl.last_day)
+    _note_table_slides(
+        prs,
+        "Where the bot holds fewer units than HODL, in your dollars",
+        "HODL's money in follows your first buy and the gate log's Target Balance"
+        " readings. The last close is each asset's last recorded close up to"
+        f" {last_day}.",
+        rows,
+        "tools/build_product_manual.py, in fewer_causes",
+    )
+
+
 class DeckFrameError(RuntimeError):
     """A deck ``deck_frame_faults`` refuses, with ``faults`` naming each slide and
     picture size."""
@@ -7079,6 +7542,9 @@ def write_evidence_deck(
             _deck_portfolio(prs, source, label, ledger)
     _deck_hodl(prs, source, account_dollars)
     _deck_portfolio_named(prs, source, ledger)
+    if account_dollars:
+        _deck_fall_dollars(prs, source)
+        _deck_cause_dollars(prs, source)
     _deck_band_bars(prs, source)
     _deck_band_edges(prs, source)
     _deck_grader(prs)
