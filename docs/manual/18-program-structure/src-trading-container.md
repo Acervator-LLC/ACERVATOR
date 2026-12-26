@@ -125,7 +125,7 @@ flowchart LR
 
 ### src/trading/container/config.py
 
-Imported by 75. Imports 6.
+Imported by 75. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -208,7 +208,6 @@ flowchart LR
     n_src_trading_container_config_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_trading_container_config_py --> n_src_core_settings_py["src/core/settings.py"]
     n_src_trading_container_config_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
-    n_src_trading_container_config_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_trading_container_config_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_trading_container_config_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
 ```

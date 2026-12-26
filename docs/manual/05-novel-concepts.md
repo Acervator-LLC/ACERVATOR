@@ -179,9 +179,9 @@ A bot that holds less than 1% of its Target Balance makes its first entry after 
 
 Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initial_entry`
 
-Paper and a Portfolio Battery walk make no first buy. Each opens a bot that already holds its Target Balance. A Back Test runs Live's own bot, on a venue that opens holding the Target Balance in the coin.
+Paper and a Back Test or Portfolio Battery walk make no first buy. Each opens a bot that already holds its Target Balance.
 
-Code: `src/paper/paper_run.py, in opening_balance`; `src/simulator/back_test.py, in opening_position`; `src/simulator/live_run.py, in run_bot`
+Code: `src/paper/paper_run.py, in opening_balance`; `src/simulator/back_test.py, in opening_position`
 
 The Fold and the first entry both refuse to buy while the venue holds more of the coin than the bot's book shows. The bot first takes off what other bots on that venue hold. A gap of 1% of the Target Balance or less refuses nothing. A venue reply that leaves the coin out also refuses the buy. The bot corrects the venue's count for its own fills that the venue has not counted yet. A sale the venue has not counted yet refuses no buy.
 
@@ -467,7 +467,7 @@ else:
 in_middle = MIDDLE_ZONE[0] <= position <= MIDDLE_ZONE[1]
 ```
 
-A Live bot and the Market Inspector scan both work out the boost this way, and a Back Test does so through Live's own bot. A Paper bot, a Portfolio Battery walk and a Validation run do so through the Simulator's vote reader. So every one of them moves each side's floor by that side's boost, on the same votes.
+A Live bot and the Market Inspector scan both work out the boost this way. A Paper bot, a Back Test or Portfolio Battery walk and a Validation run do so through the Simulator's vote reader. So every one of them moves each side's floor by that side's boost, on the same votes.
 
 Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`; `src/trading/ata_gate_scan.py, in build_context`; `src/simulator/back_test.py, in ta_direction`
 
@@ -640,7 +640,7 @@ A candle outside the dead zone adds nothing, and the count stays. While a hard c
 
 Code: `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._tick_breaker_holds`; `src/trading/scrumming_bot.py, in ScrummingBot._sate_hunger`
 
-A Paper bot and each step of a Portfolio Battery walk count by the same rule. Each sets the count to zero at its own fill and inside the at-target band. Paper and the walk keep no Minimum Opposing Trade Distance, so for them the dead zone starts at the interval. A Back Test runs Live's own bot, so it counts as Live does.
+A Paper bot and each step of a Back Test or Portfolio Battery walk count by the same rule. Each sets the count to zero at its own fill and inside the at-target band. Paper and the walk keep no Minimum Opposing Trade Distance, so for them the dead zone starts at the interval.
 
 Code: `src/trading/vote_floor.py, in next_hunger`; `src/simulator/back_test.py, in tape_hunger`
 
@@ -817,7 +817,7 @@ A Fold Tranche's Fire is refused while price has not reached its Min rebuy $, an
 
 Code: `src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`
 
-Paper and a Portfolio Battery walk read the same reach at their own fill price, and each pays the Fold Tranches it reaches in full. Paper fills a Fold at the ask. A Back Test runs Live's own bot, so it pays Fold Tranches as Live does.
+Paper and a Back Test or Portfolio Battery walk read the same reach at their own fill price, and each pays the Fold Tranches it reaches in full. Paper fills a Fold at the ask.
 
 Code: `src/simulator/back_test.py, in paid_fold_plan`; `src/paper/paper_run.py, in apply_fold`; `src/simulator/back_test.py, in run`
 
@@ -851,7 +851,7 @@ The bot log names the split in one TARGET GROWTH BELOW VWAP or TARGET GROWTH HEL
 
 Code: `src/trading/scrumming_bot.py, in vwap_growth_line`; `src/trading/scrumming_bot.py, in ScrummingBot._preview_fold_growth`
 
-Paper and a Portfolio Battery walk open the VWAP at the opening fill. A buy moves it, and a sale leaves it where it was, as the venue's Avg Entry does. Each run writes the VWAP into its record, and that tab's Fold Tranches table reads it there. A Back Test runs Live's own bot, which reads the VWAP as Live does.
+Paper and a Back Test or Portfolio Battery walk open the VWAP at the opening fill. A buy moves it, and a sale leaves it where it was, as the venue's Avg Entry does. Each run writes the VWAP into its record, and that tab's Fold Tranches table reads it there.
 
 Code: `src/simulator/back_test.py, in book_vwap_fill`; `src/simulator/back_test.py, in stats_snapshot`; `src/simulator/back_test.py, in run`
 
@@ -912,7 +912,7 @@ profit = max(0.0, usd - part_usd)
 
 The sale's own Fold Tranche carries the rest of the sale's dollars and units. A sale that sells only chunk units at or past their transit then queues no Fold Tranche of its own. The cycle profit sits apart from the Fold Tranche's own sale dollars. A later Fold that pays the Fold Tranche counts the profit in its Surplus. Max Target Growth % then caps a Surplus with that profit in it, as [the Trading Parameters rows](06-trading-tab.md#trading-parameters) state.
 
-Paper and a Portfolio Battery walk pay each Fold Tranche they reach in full, so no Fold Tranche there is partially filled. A Back Test runs Live's own bot.
+Paper and a Back Test or Portfolio Battery walk pay each Fold Tranche they reach in full, so no Fold Tranche there is partially filled.
 
 Code: `src/paper/paper_run.py, in apply_fold`; `src/simulator/back_test.py, in apply_fold`
 
@@ -944,7 +944,7 @@ The bot runs the funding after each sale queues its Fold Tranches, and after eac
 
 Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/state_io.py, in StateSerializerMixin.export_scrumming_state`
 
-Paper and a Portfolio Battery walk mark, credit and fund Standing Tranches the same way. A Back Test runs Live's own bot.
+Paper and a Back Test or Portfolio Battery walk mark, credit and fund Standing Tranches the same way.
 
 Code: `src/simulator/back_test.py, in mark_standing_tranches`; `src/simulator/back_test.py, in grow_target`; `src/simulator/back_test.py, in fund_standing_tranches`
 

@@ -4,7 +4,7 @@ Reference. One chart for each of the 3 Python modules in `src/`, read as [Progra
 
 ### src/__init__.py
 
-Imported by 212. Imports 1.
+Imported by 211. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -30,7 +30,6 @@ flowchart LR
     n_src_exchange_history_start_py["src/exchange/history_start.py"] --> n_src___init___py
     n_src_exchange_history_store_py["src/exchange/history_store.py"] --> n_src___init___py
     n_src_exchange_history_surface_py["src/exchange/history_surface.py"] --> n_src___init___py
-    n_src_exchange_idempotency_py["src/exchange/idempotency.py"] --> n_src___init___py
     n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"] --> n_src___init___py
     n_src_gui_alerts_tab_py["src/gui/alerts_tab.py"] --> n_src___init___py
     n_src_gui_audio_suite_py["src/gui/audio_suite.py"] --> n_src___init___py

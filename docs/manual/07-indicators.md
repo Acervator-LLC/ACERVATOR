@@ -8,7 +8,7 @@ Now: the panel holds no TF Lock control. The phantom settings sit on the Phantom
 
 A tick that returns before the gate flags reads no lock (`src/trading/scrumming_bot.py, in ScrummingBot._refresh_phantom_lock`). With several locks active, the bot takes the timeframe of the highest-ranked one (`src/trading/phantom_balance.py, in TimeframeCoordinator.active_lock_timeframe`).
 
-Live reads the lock on both chains, and so does a Back Test, which runs Live's bot. Paper, a Portfolio Battery walk and the Market Inspector scan build both midline flags with no lock (`src/trading/ata_gate_scan.py, in PHANTOM_LOCKED`). The Simulator's replay of a Live record takes the lock from the record's scrum flag and applies it to both sides, so a replayed record answers what Live answered.
+Live reads the lock on both chains. Paper, the back test and the Market Inspector scan build both midline flags with no lock (`src/trading/ata_gate_scan.py, in PHANTOM_LOCKED`). The Simulator's replay of a Live record takes the lock from the record's scrum flag and applies it to both sides, so a replayed record answers what Live answered.
 
 `src/simulator/validation.py, in rerun_context`
 
@@ -1119,7 +1119,7 @@ Each side has its own floor. A bullish or neutral vote has to clear the sale's f
 
 Code: `src/trading/ta_engine.py, in three_indicator_floor`; `src/trading/ta_engine.py, in vote_sides`
 
-One function gives both floors to every caller: a Live bot's tick, which a Back Test runs too, a Paper bot's check, a Portfolio Battery walk, the Validation replay and the Market Inspector scan. Each caller takes both position boosts from one function too, so each eases each side's floor by that side's boost on the same votes. Paper, the walk and the replay count each bot's hunger through the functions Live counts through. [Hunger and satiety](05-novel-concepts.md#hunger-and-satiety) states where their dead zone differs from Live's. The scan and the replay's stood-down run hold no position, so they read no hunger.
+One function gives both floors to every caller: a Live bot's tick, a Paper bot's check, the Simulator's back test, the Validation replay and the Market Inspector scan. Each caller takes both position boosts from one function too, so each eases each side's floor by that side's boost on the same votes. Paper, the back test and the replay count each bot's hunger through the functions Live counts through. [Hunger and satiety](05-novel-concepts.md#hunger-and-satiety) states where their dead zone differs from Live's. The scan and the replay's stood-down run hold no position, so they read no hunger.
 
 Code: `src/trading/vote_floor.py, in side_floors`; `src/trading/vote_floor.py, in side_boosts`; `src/trading/vote_floor.py, in confidence_floor`
 
@@ -1340,7 +1340,7 @@ trend_override = delta > 0 and (
 
 **Design intention.** A move of twice the interval is the profit the whole cycle exists to take, and holding it back to wait out a trend forfeits it. The record names each hold the override clears.
 
-**Functional.** The override is in the live engine alone, which a Back Test runs too. A Portfolio Battery walk and the paper fleet build their gate inputs from the raw trend reading and never clear it, so a walk's tick and a Paper tick hold where a live tick sells. The checkbox tooltip says so on all three screens.
+**Functional.** The override is in the live engine alone. The back test and the paper fleet build their gate inputs from the raw trend reading and never clear it, so a Simulator tick and a Paper tick hold where a live tick sells. The checkbox tooltip says so on all three screens.
 
 ### Where the armed flag comes from
 
@@ -1357,7 +1357,7 @@ self._last_gate_state["scrum_blockers"] = self._bank_blockers(
 
 ### The one effective-flag mapping
 
-**Functional.** Five raw readings become five effective readings through one function. A cleared require box passes its direction outright; a cleared hold or defer box drops its block. Four readers call it: the live tick, which a Back Test runs too, the Market Inspector's gate scan, a Portfolio Battery walk and the paper fleet.
+**Functional.** Five raw readings become five effective readings through one function. A cleared require box passes its direction outright; a cleared hold or defer box drops its block. Four readers call it: the live tick, the Market Inspector's gate scan, the back test and the paper fleet.
 
 `src/trading/gate_chain.py, in effective_gate_flags`
 
