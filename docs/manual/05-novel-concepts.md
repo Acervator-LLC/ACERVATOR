@@ -555,9 +555,9 @@ A detonation and the exit of a Shadow Tranche queue no buy-back, so every dollar
 
 Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._route_unfoldable_proceeds`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_dist_fill`
 
-An outflow cap can lower each wire's percentage, so the sending bot keeps what its own next fold and growth need. The cap holds back two amounts from the sale's dollars. The first is the cash a fold of one Scrumming Interval would lack, with a 10 percent margin. The second is the part of the Maximum Target Growth Per Cycle that the bot's sale dollars do not yet cover. That count holds the dollars of its scrums and Manual Fire sales since its last fold. A fold from the tick and a Manual Fire buy each start that count again at zero. The part of the sale's dollars left after both, as a percentage, is the cap. Each wire's percentage stays at or under the cap divided by the number of wires. A cap under 1 percent sends nothing.
+An outflow cap can lower each wire's percentage, so the sending bot keeps what its own next fold and growth need. The cap holds back two amounts from the sale's Profit. The first is the cash a fold of one Scrumming Interval would lack, times a factor. The factor is 0.2 when the sale price is at the top of the bot's Bollinger band, and it rises in a straight line to 2.0 at the bottom. It is also 2.0 while the bot has read no band. The cash is the venue's free dollar balance on Live and the bot's own cash in Paper. The second is the part of the Maximum Target Growth Per Cycle that the bot's sale dollars do not yet cover. That count holds the dollars of its scrums and Manual Fire sales since its last fold. A fold from the tick and a Manual Fire buy each start that count again at zero. Paper keeps the same count for its own sales, and each of its folds starts it again. The part of the Profit left after both, as a percentage, is the cap. Each wire's percentage stays at or under the cap divided by the number of wires. A cap under 1 percent sends nothing. Live and Paper read the cap through one function, each from its own bot's figures.
 
-Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._outflow_cap_pct`; `src/trading/smart_wire.py, in compute_safe_outflow_pct`; `src/trading/scrumming_bot.py, in ScrummingBot.get_swos_inputs`; `src/trading/scrumming_bot.py, in ScrummingBot.reset_swos_cycle`
+Code: `src/trading/smart_wire.py, in wire_outflow_cap_pct`; `src/trading/smart_wire.py, in compute_safe_outflow_pct`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._outflow_cap_pct`; `src/paper/paper_wire.py, in PaperWireManager.distribute_sale_profit`; `src/trading/scrumming_bot.py, in ScrummingBot.reset_swos_cycle`
 
 A wire books whole cents and carries the rest. A share under one cent waits on the wire until the carried total reaches one cent. Each wire writes one line in the bot log for each sale, and that line shows in the Trading Gate Activity pane.
 
@@ -784,9 +784,9 @@ Each Fold from the tick buys the whole Target Delta once the shortfall passes th
 
 Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`
 
-Before the buy, the bot lists the queued Fold Tranches that the price reaches, highest sale price first. Price reaches a Fold Tranche at or under its Min rebuy $. A Fold Tranche stays off the list while its dollars cannot buy back its units at the ask. A Shadow Tranche stays off it too. The Fold leaves each Fold Tranche that is off the list queued as it was.
+Before the buy, the bot lists the queued Fold Tranches that the price reaches, highest sale price first. Price reaches a Fold Tranche at or under its Min rebuy $. A Fold Tranche stays off the list while its dollars cannot buy back its units at the ask. While the Accumulation Shadow box is unticked, a Shadow Tranche stays off it too. While the box is ticked, the list takes each marked Fold Tranche the price reaches, and the Fold moves that tranche's units onto a Shadow Tranche. The Fold leaves each Fold Tranche that is off the list queued as it was.
 
-Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/sizing.py, in tranche_short_at_fill`
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/sizing.py, in tranche_short_at_fill`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_then_ladder`
 
 ```python
 reached = [

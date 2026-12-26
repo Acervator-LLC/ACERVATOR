@@ -18,7 +18,6 @@ from ..trading.smart_wire import (
     REMOVE_ACT,
     WireCarries,
     WireMakers,
-    compute_safe_outflow_pct,
     mature_profit_usd,
     pct_kind_refusal,
     profit_held_usd,
@@ -28,6 +27,7 @@ from ..trading.smart_wire import (
     scaled_wire_pct,
     wire_booking,
     wire_change_refusal,
+    wire_outflow_cap_pct,
     wire_share_usd,
     wire_total_pct,
 )
@@ -39,9 +39,6 @@ SALE_WIRE_TYPE = "SCRUM_ROUTE"
 
 #: The provenance key ``register_bot`` writes for capital no wire supplied.
 SEED_SOURCE = "SEED"
-
-#: What ``_safe_outflow_pct`` answers with no ``get_swos_inputs``.
-UNCAPPED_OUTFLOW_PCT: float = 100.0
 
 
 @dataclass
@@ -713,26 +710,6 @@ class PaperWireManager:
         target = self._wallets.get(str(target_id), "")
         return not source or not target or source == target
 
-    def _safe_outflow_pct(self, source_id: str, profit_usd: float) -> float:
-        """``compute_safe_outflow_pct`` over the attached source's
-        ``get_swos_inputs``, or ``UNCAPPED_OUTFLOW_PCT`` when it answers none."""
-        source_ref = self._bot_refs.get(str(source_id))
-        getter = getattr(source_ref, "get_swos_inputs", None)
-        if getter is None:
-            return UNCAPPED_OUTFLOW_PCT
-        try:
-            inputs = getter()
-        except Exception as exc:  # noqa: BLE001 - the cap is advisory on Live too
-            logger.debug(
-                "paper wire: %s get_swos_inputs raised %s; no safety cap this fire",
-                source_id,
-                exc,
-            )
-            return UNCAPPED_OUTFLOW_PCT
-        if not inputs:
-            return UNCAPPED_OUTFLOW_PCT
-        return compute_safe_outflow_pct(scrum_profit_usd=float(profit_usd), **inputs)
-
     def _land_booked(
         self, source_id: str, target_id: str, booked_usd: Decimal, ref: str
     ) -> dict:
@@ -750,12 +727,9 @@ class PaperWireManager:
         return landed
 
     def distribute_sale_profit(
-        self, source_id: str, profit_usd: float, ref: str = ""
+        self, source_id: str, profit_usd: float, ref: str = "", *, figures: dict
     ) -> list[dict]:
-        """Route each wire's share of ``source_id``'s ``profit_usd`` to the target and answer one result row per wire.
-
-        A share is capped by ``_safe_outflow_pct``, joins the wire's ``WireCarries`` dollars, and ``wire_booking`` books their whole ``_min_wire`` steps through ``_land_booked`` and ``_book``; no failure raises.
-        """
+        """Route each wire's share of ``profit_usd``, capped by ``wire_outflow_cap_pct`` over ``figures``, and answer one row per wire."""
         results: list[dict] = []
         profit = profit_held_usd(profit_usd)
         if profit <= 0:
@@ -763,8 +737,9 @@ class PaperWireManager:
         outgoing = self._wires.get(str(source_id))
         if not outgoing:
             return results
-        safe_pct = self._safe_outflow_pct(source_id, float(profit))
-        per_wire_safe_pct = safe_pct / max(1, len(outgoing))
+        per_wire_safe_pct = wire_outflow_cap_pct(
+            float(profit), len(outgoing), **figures
+        )
         total_pct = wire_total_pct(outgoing.values())
         routed = Decimal(0)
         for target_id, raw_pct in outgoing.items():
@@ -885,7 +860,6 @@ __all__ = [
     "SALE_WIRE_TYPE",
     "MIN_WIRE_USD",
     "SEED_SOURCE",
-    "UNCAPPED_OUTFLOW_PCT",
     "PaperWireLedger",
     "PaperWireManager",
     "PaperWireTransaction",
