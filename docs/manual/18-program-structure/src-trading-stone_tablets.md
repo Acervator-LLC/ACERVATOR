@@ -4,7 +4,7 @@ Reference. One chart for each of the 7 Python modules in `src/trading/stone_tabl
 
 ### src/trading/stone_tablets/__init__.py
 
-Imported by 19. Imports 1.
+Imported by 21. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -19,10 +19,12 @@ flowchart LR
     n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"] --> n_src_trading_stone_tablets___init___py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_stone_tablets___init___py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_stone_tablets___init___py
+    n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_trading_stone_tablets___init___py
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_trading_stone_tablets___init___py
     n_src_simulator_read_only_connector_py["src/simulator/read_only_connector.py"] --> n_src_trading_stone_tablets___init___py
     n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"] --> n_src_trading_stone_tablets___init___py
     n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"] --> n_src_trading_stone_tablets___init___py
+    n_src_simulator_tablet_venue_py["src/simulator/tablet_venue.py"] --> n_src_trading_stone_tablets___init___py
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_trading_stone_tablets___init___py
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_stone_tablets___init___py
     n_tests_conftest_py["tests/conftest.py"] --> n_src_trading_stone_tablets___init___py
@@ -117,7 +119,7 @@ flowchart LR
 
 ### src/trading/stone_tablets/registry.py
 
-Imported by 11. Imports 3.
+Imported by 13. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -126,9 +128,11 @@ flowchart LR
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_trading_stone_tablets_registry_py
     n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"] --> n_src_trading_stone_tablets_registry_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_stone_tablets_registry_py
+    n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_trading_stone_tablets_registry_py
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_trading_stone_tablets_registry_py
     n_src_simulator_read_only_connector_py["src/simulator/read_only_connector.py"] --> n_src_trading_stone_tablets_registry_py
     n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"] --> n_src_trading_stone_tablets_registry_py
+    n_src_simulator_tablet_venue_py["src/simulator/tablet_venue.py"] --> n_src_trading_stone_tablets_registry_py
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_stone_tablets_registry_py
     n_src_trading_stone_tablets___init___py["src/trading/stone_tablets/__init__.py"] --> n_src_trading_stone_tablets_registry_py
     n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"] --> n_src_trading_stone_tablets_registry_py

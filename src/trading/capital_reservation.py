@@ -624,6 +624,11 @@ _global_registry: Optional[CapitalReservationRegistry] = None
 
 def get_registry() -> CapitalReservationRegistry:
     """Return the shared ``CapitalReservationRegistry``, constructing it once."""
+    from ..core.sim_run import current_run
+
+    run = current_run()
+    if run is not None:
+        return run.capital_registry
     global _global_registry
     if _global_registry is None:
         _global_registry = CapitalReservationRegistry()
