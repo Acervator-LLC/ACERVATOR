@@ -3140,6 +3140,37 @@ DECK_STATEMENT = Box(
     emu(SLIDE_H - Inches(0.58) - DECK_FRAME.top - DECK_FRAME.height),
 )
 DECK_STATEMENT_SIZES = (13, 12, 11, 10, 9, 8, 7)
+PORTFOLIO_FOLDER = "portfolio"
+PORTFOLIO_FILE_DAY = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+PORTFOLIO_LINE_FLOOR = 0.6
+PORTFOLIO_LINE_SHARE = 0.5
+PORTFOLIO_MONTH_FLOOR = 0.5
+PORTFOLIO_MONTH_GAP_PX = 20
+PORTFOLIO_MONTH_MIN_PX = 10
+PORTFOLIO_OPENING_SHARE = 0.05
+PORTFOLIO_OPENING_DAYS = 4
+PORTFOLIO_RISE_SHARE = 0.05
+PORTFOLIO_LINE_PT = 1.8
+PORTFOLIO_NAMED = ("A01", "A03", "A14", "A15")
+PORTFOLIO_NAMED_FIGURE = "portfolio_named.png"
+NEIGHBOUR_STEPS = ((0, 1), (1, -1), (1, 0), (1, 1))
+
+
+@dataclass(frozen=True)
+class PortfolioChart:
+    """The ``PORTFOLIO_FOLDER`` picture, its line's box in pixels, and the days that
+    box's edges stand for."""
+
+    name: str
+    pixels: np.ndarray
+    left: int
+    right: int
+    top: int
+    bottom: int
+    first_day: datetime
+    last_day: datetime
+    month_names: tuple[int, ...]
+    first_rise: int | None
 
 
 @dataclass(frozen=True)
@@ -3390,13 +3421,14 @@ class BandBar:
 
 @dataclass(frozen=True)
 class DeckSource:
-    """The ``Evidence``, its ``pictures`` drawn on ``SLIDE_BASE``, its fills grouped by
-    label, and one ``BaseRow`` per label."""
+    """The ``Evidence``, its ``pictures``, its fills grouped by label, one ``BaseRow``
+    per label, and any ``PortfolioChart``."""
 
     evidence: Evidence
     pictures: dict[str, bytes]
     groups: dict[str, list[Fill]]
     rows: dict[str, BaseRow]
+    portfolio: PortfolioChart | None = None
 
 
 def parse_money(text: str) -> float:
@@ -3609,6 +3641,180 @@ def close_at(rows: Sequence[Sequence[float]], ts_ms: int) -> float:
     """Return the close of the last candle at or before ts_ms, or 0.0 when none is."""
     index = bisect_right([row[0] for row in rows], float(ts_ms)) - 1
     return float(rows[index][4]) if index >= 0 else 0.0
+
+
+def file_day(path: Path) -> datetime | None:
+    """Return the UTC day ``PORTFOLIO_FILE_DAY`` finds in ``path``'s name, or None."""
+    found = PORTFOLIO_FILE_DAY.search(path.stem)
+    if found is None:
+        return None
+    year, month, day = (int(part) for part in found.groups())
+    try:
+        return datetime(year, month, day, tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def portfolio_picture(evidence_dir: Path) -> tuple[Path, datetime] | None:
+    """Return the newest picture under ``PORTFOLIO_FOLDER`` by its ``file_day``, with
+    that day, or None."""
+    dated: list[tuple[datetime, Path]] = []
+    for path in (evidence_dir / PORTFOLIO_FOLDER).glob("*.png"):
+        day = file_day(path)
+        if day is not None:
+            dated.append((day, path))
+    if not dated:
+        return None
+    day, path = max(dated)
+    return path, day
+
+
+def group_root(parent: list[int], at: int) -> int:
+    """Return the root of cell ``at`` in ``parent``, halving each path it walks."""
+    while parent[at] != at:
+        parent[at] = parent[parent[at]]
+        at = parent[at]
+    return at
+
+
+def bright_groups(mask: np.ndarray) -> list[list[tuple[int, int]]]:
+    """Return each group of true ``mask`` cells joined side to side or corner to corner,
+    as row and column pairs."""
+    rows, columns = np.nonzero(mask)
+    cells = [
+        (int(row), int(column))
+        for row, column in zip(rows.tolist(), columns.tolist(), strict=True)
+    ]
+    index = {cell: at for at, cell in enumerate(cells)}
+    parent = list(range(len(cells)))
+    for at, (row, column) in enumerate(cells):
+        for step_row, step_column in NEIGHBOUR_STEPS:
+            near = index.get((row + step_row, column + step_column))
+            if near is not None:
+                parent[group_root(parent, near)] = group_root(parent, at)
+    groups: dict[int, list[tuple[int, int]]] = {}
+    for at, cell in enumerate(cells):
+        groups.setdefault(group_root(parent, at), []).append(cell)
+    return list(groups.values())
+
+
+def line_cells(pixels: np.ndarray) -> list[tuple[int, int]]:
+    """Return the ``bright_groups`` group of ``PORTFOLIO_LINE_FLOOR`` cells that
+    spans the most columns."""
+    groups = bright_groups(pixels.min(axis=2) >= PORTFOLIO_LINE_FLOOR)
+    if not groups:
+        return []
+    return max(groups, key=lambda cells: len({column for _, column in cells}))
+
+
+def month_centres(pixels: np.ndarray, bottom: int) -> tuple[int, ...]:
+    """Return the middle column of each ``PORTFOLIO_MONTH_MIN_PX`` wide run of
+    ``PORTFOLIO_MONTH_FLOOR`` columns below row ``bottom``."""
+    band = pixels[bottom + 1 :].max(axis=2) >= PORTFOLIO_MONTH_FLOOR
+    runs: list[list[int]] = []
+    for column in (int(at) for at in np.nonzero(band.any(axis=0))[0].tolist()):
+        if runs and column - runs[-1][-1] <= PORTFOLIO_MONTH_GAP_PX:
+            runs[-1].append(column)
+        else:
+            runs.append([column])
+    return tuple(
+        round((run[0] + run[-1]) / 2)
+        for run in runs
+        if run[-1] - run[0] >= PORTFOLIO_MONTH_MIN_PX
+    )
+
+
+def first_rise(cells: Sequence[tuple[int, int]], top: int, bottom: int) -> int | None:
+    """Return the first column where the line's top stands ``PORTFOLIO_RISE_SHARE``
+    of its height above its opening level."""
+    tops: dict[int, int] = {}
+    for row, column in cells:
+        tops[column] = min(row, tops.get(column, row))
+    ordered = sorted(tops)
+    if not ordered:
+        return None
+    opening = ordered[: max(1, round(len(ordered) * PORTFOLIO_OPENING_SHARE))]
+    level = Counter(tops[column] for column in opening).most_common(1)[0][0]
+    reached = False
+    for column in ordered:
+        reached = reached or tops[column] == level
+        if reached and level - tops[column] >= PORTFOLIO_RISE_SHARE * (bottom - top):
+            return column
+    return None
+
+
+def read_portfolio(evidence_dir: Path) -> PortfolioChart | None:
+    """Return the ``portfolio_picture`` as a ``PortfolioChart`` from ``BASELINE_DAY``
+    to its file's day, or None."""
+    from matplotlib.image import imread
+
+    found = portfolio_picture(evidence_dir)
+    if found is None:
+        return None
+    path, last_day = found
+    pixels = np.asarray(imread(path), dtype=float)
+    if pixels.ndim == 2:
+        pixels = np.stack([pixels] * 3, axis=2)
+    pixels = pixels[:, :, :3]
+    cells = line_cells(pixels)
+    columns = [column for _, column in cells]
+    rows = [row for row, _ in cells]
+    wide = len(set(columns)) >= PORTFOLIO_LINE_SHARE * pixels.shape[1]
+    if not wide or last_day <= BASELINE_DAY:
+        return None
+    top, bottom = min(rows), max(rows)
+    return PortfolioChart(
+        name=path.name,
+        pixels=pixels,
+        left=min(columns),
+        right=max(columns),
+        top=top,
+        bottom=bottom,
+        first_day=BASELINE_DAY,
+        last_day=last_day,
+        month_names=month_centres(pixels, bottom),
+        first_rise=first_rise(cells, top, bottom),
+    )
+
+
+def portfolio_span(chart: PortfolioChart) -> timedelta:
+    """Return the time from the start of ``chart.first_day`` to the end of
+    ``chart.last_day``."""
+    return chart.last_day + timedelta(days=1) - chart.first_day
+
+
+def portfolio_day(chart: PortfolioChart, column: float) -> datetime:
+    """Return the moment ``column`` of ``chart`` stands for, each day the same width."""
+    span_part = (column - chart.left) / (chart.right - chart.left)
+    return chart.first_day + span_part * portfolio_span(chart)
+
+
+def portfolio_column(chart: PortfolioChart, when: datetime) -> float:
+    """Return the column of ``chart`` that ``when`` falls on, each day the same
+    width."""
+    span_part = (when - chart.first_day) / portfolio_span(chart)
+    return chart.left + span_part * (chart.right - chart.left)
+
+
+def portfolio_days(chart: PortfolioChart) -> str:
+    """Return ``chart.first_day`` to ``chart.last_day`` as the slides and lines write
+    them."""
+    first = long_day(chart.first_day)
+    return f"{first} to {long_day(chart.last_day)} {chart.last_day:%Y}"
+
+
+def portfolio_closes(
+    chart: PortfolioChart, rows: Sequence[Sequence[float]]
+) -> list[tuple[datetime, float]]:
+    """Return each UTC day's last candle close in ``rows`` within ``portfolio_span``,
+    with that candle's time."""
+    start_ms = chart.first_day.timestamp() * 1000
+    end_ms = start_ms + portfolio_span(chart).total_seconds() * 1000
+    closes: dict[int, tuple[datetime, float]] = {}
+    for row in rows:
+        if start_ms <= row[0] < end_ms:
+            closes[int(row[0] // DAY_MS)] = (utc_ms(row[0]), float(row[4]))
+    return [closes[day] for day in sorted(closes)]
 
 
 GATE_ANCHOR_FIELD = '"anchor_target_balance"'
@@ -5029,6 +5235,79 @@ def slide_pictures(evidence: Evidence | None) -> dict[str, bytes]:
     return {name: png for name, png, _ in drawn if png}
 
 
+def portfolio_pens(chart: PortfolioChart) -> list[str]:
+    """Return the ``series`` entries clearing the large-text floor on ``chart``'s corner
+    pixel, highest contrast first."""
+    corner = "#" + "".join(
+        f"{round(255 * float(value)):02x}" for value in chart.pixels[0, 0]
+    )
+    readings = {
+        colour: validate_contrast(colour, corner, large_text=True)
+        for colour in series()
+    }
+    clearing = [colour for colour, (clears, _) in readings.items() if clears]
+    return sorted(clearing, key=lambda colour: readings[colour][1], reverse=True)
+
+
+def _draw_portfolio(
+    chart: PortfolioChart, lines: Sequence[tuple[str, Sequence[tuple[datetime, float]]]]
+) -> Figure:
+    """Return ``chart``'s picture on ``SLIDE_CHART`` with each named line of daily
+    closes spread over its line's height."""
+    figure = _chart_figure(SLIDE_CHART)
+    axis = figure.add_axes((0.0, 0.0, 1.0, 1.0))
+    height, width = chart.pixels.shape[:2]
+    axis.imshow(chart.pixels, extent=(0.0, float(width), float(height), 0.0))
+    pens = portfolio_pens(chart) or series()
+    reach = chart.bottom - chart.top
+    for place, (name, closes) in enumerate(lines):
+        if not closes:
+            continue
+        prices = [price for _, price in closes]
+        low, high = min(prices), max(prices)
+        spread = high - low
+        lifts = [(price - low) / spread if spread > 0 else 0.5 for price in prices]
+        axis.plot(
+            [portfolio_column(chart, when) + 0.5 for when, _ in closes],
+            [chart.bottom + 0.5 - lift * reach for lift in lifts],
+            color=pens[place % len(pens)],
+            lw=PORTFOLIO_LINE_PT,
+            label=name,
+        )
+    axis.set_xlim(0.0, float(width))
+    axis.set_ylim(float(height), 0.0)
+    axis.set_axis_off()
+    if axis.get_legend_handles_labels()[0]:
+        axis.legend(loc="upper left", labelcolor="linecolor", frameon=False)
+    return figure
+
+
+def portfolio_pictures(evidence: Evidence, chart: PortfolioChart) -> dict[str, bytes]:
+    """Return each charted base's ``_draw_portfolio`` picture and the
+    ``PORTFOLIO_NAMED`` bases' picture, by file name."""
+    assets = {label: asset for asset, label in evidence.labels.items()}
+    labels = sorted(label_groups(evidence.labels, evidence.fills))
+    closes = {
+        label: portfolio_closes(chart, evidence.filled_candles.get(assets[label], []))
+        for label in labels
+    }
+    out = {
+        asset_figure_name("portfolio", label): chart_png(
+            _draw_portfolio(chart, [(assets[label], closes[label])]), SLIDE_CHART
+        )
+        for label in labels
+        if closes[label]
+    }
+    named = [
+        (assets[label], closes[label]) for label in PORTFOLIO_NAMED if closes.get(label)
+    ]
+    if named:
+        out[PORTFOLIO_NAMED_FIGURE] = chart_png(
+            _draw_portfolio(chart, named), SLIDE_CHART
+        )
+    return out
+
+
 def _write_asset_vwap(figures_dir: Path, evidence: Evidence) -> list[tuple[str, str]]:
     """Write each ``chart_pictures`` PNG drawn on ``PAGE_BASE`` into ``figures_dir``,
     and drop ``RETIRED_FIGURES``."""
@@ -5755,6 +6034,47 @@ def measurement_lines(evidence: Evidence | None, evidence_dir: Path) -> list[str
     return out + bound_lines(evidence) + hodl_lines(evidence.hodl)
 
 
+def portfolio_lines(
+    chart: PortfolioChart | None, evidence: Evidence | None, evidence_dir: Path
+) -> list[str]:
+    """Return ``chart``'s line box and days, the days its month names and first rise
+    fall on, and the bases' first buys."""
+    if chart is None:
+        folder = evidence_dir / PORTFOLIO_FOLDER
+        absent = (
+            f"portfolio picture: absent - no picture under {folder} carries a day"
+            " in its name and a line across half its width"
+        )
+        return [absent]
+    pace = (chart.right - chart.left) / (portfolio_span(chart) / timedelta(days=1))
+    months = ", ".join(
+        f"x {column} on {long_day(portfolio_day(chart, column))}"
+        for column in chart.month_names
+    )
+    rise = "nowhere"
+    if chart.first_rise is not None:
+        rise_day = long_day(portfolio_day(chart, chart.first_rise))
+        rise = f"at x {chart.first_rise} on {rise_day}"
+    opened: dict[str, datetime] = {}
+    for fill in evidence.fills if evidence else []:
+        if fill.side == "buy":
+            opened[fill.asset] = min(fill.when, opened.get(fill.asset, fill.when))
+    days = list(dict.fromkeys(long_day(when) for when in sorted(opened.values())))
+    first_buys = ", ".join(days[:PORTFOLIO_OPENING_DAYS])
+    height, width = chart.pixels.shape[:2]
+    box_line = (
+        f"portfolio picture: {chart.name}, its line from x {chart.left} to"
+        f" {chart.right} and y {chart.top} to {chart.bottom} of {width} by {height}"
+        f" pixels, {portfolio_days(chart)}, {pace:.2f} pixels a day"
+    )
+    month_line = f"portfolio picture: month names centred at {months or 'no column'}"
+    rise_line = (
+        f"portfolio picture: the line first rises {rise}; the record's bases make"
+        f" their first buys on {first_buys or 'no day'}"
+    )
+    return [box_line, month_line, rise_line]
+
+
 def band_tally(fills: Sequence[Fill], rows: Sequence[Sequence[float]]) -> BandTally:
     """Return ``fills`` counted against the ``candle_band`` their chart draws on
     ``rows``."""
@@ -6068,6 +6388,55 @@ def _deck_hodl(prs: Presentation, source: DeckSource, dollars: bool = False) -> 
         size=fitted_text_size(body, TA_PROSE, "the portfolio slide"),
     )
     source_note(slide, "tools/build_product_manual.py, in hodl_comparison")
+
+
+def _deck_portfolio(
+    prs: Presentation, source: DeckSource, label: str, ledger: Ledger
+) -> None:
+    """Add the slide laying ``label``'s daily closes over the ``PortfolioChart``, or
+    none without one."""
+    chart = source.portfolio
+    if chart is None:
+        return
+    asset = next(asset for asset, one in source.evidence.labels.items() if one == label)
+    closes = portfolio_closes(chart, source.evidence.filled_candles.get(asset, []))
+    days = portfolio_days(chart)
+    reading = f"{days}. The record holds no candle of {asset} on these days."
+    if closes:
+        reading = (
+            f"{days}. The coloured line is {asset}'s daily close, spread over the"
+            " height of the portfolio's line, so it shows direction, not dollars."
+        )
+        first, last = closes[0][0], closes[-1][0]
+        if first.date() > chart.first_day.date() or last.date() < chart.last_day.date():
+            reading += (
+                f" The record holds its candles from {long_day(first)} to"
+                f" {long_day(last)}."
+            )
+    slide = blank(prs)
+    heading(slide, f"{asset} against the portfolio", reading)
+    _deck_picture(slide, source, asset_figure_name("portfolio", label), ledger)
+    source_note(slide, "tools/build_product_manual.py, in portfolio_pictures")
+
+
+def _deck_portfolio_named(
+    prs: Presentation, source: DeckSource, ledger: Ledger
+) -> None:
+    """Add the slide laying the ``PORTFOLIO_NAMED`` bases over the ``PortfolioChart``
+    together, or none without one."""
+    chart = source.portfolio
+    if chart is None:
+        return
+    slide = blank(prs)
+    heading(
+        slide,
+        "The four you named against the portfolio",
+        f"{portfolio_days(chart)}. Each coloured line is one asset's daily close,"
+        " spread over the height of the portfolio's line, so the lines show"
+        " direction, not dollars.",
+    )
+    _deck_picture(slide, source, PORTFOLIO_NAMED_FIGURE, ledger)
+    source_note(slide, "tools/build_product_manual.py, in portfolio_pictures")
 
 
 def _share(tally: BandTally) -> str:
@@ -6680,6 +7049,7 @@ def write_evidence_deck(
     *,
     account_dollars: bool = False,
     ta_page: Path | None = None,
+    portfolio: PortfolioChart | None = None,
 ) -> str:
     """Write the evidence slides, and the TA report from ``ta_page``, to ``deck`` once
     ``deck_frame_faults`` reads none."""
@@ -6689,7 +7059,8 @@ def write_evidence_deck(
         return f"refused - {deck} is inside the repository, so it takes no dollars"
     groups = label_groups(evidence.labels, evidence.fills)
     rows = {row.label: row for row in base_rows(evidence.fills, evidence.labels)}
-    source = DeckSource(evidence, dict(pictures), groups, rows)
+    chart = portfolio if account_dollars else None
+    source = DeckSource(evidence, dict(pictures), groups, rows, chart)
     prs = pptx.Presentation()
     prs.slide_width = SLIDE_W
     prs.slide_height = SLIDE_H
@@ -6705,7 +7076,9 @@ def write_evidence_deck(
         _deck_base(prs, source, label, ledger, account_dollars)
         if account_dollars:
             _deck_pair_dollars(prs, source, label)
+            _deck_portfolio(prs, source, label, ledger)
     _deck_hodl(prs, source, account_dollars)
+    _deck_portfolio_named(prs, source, ledger)
     _deck_band_bars(prs, source)
     _deck_band_edges(prs, source)
     _deck_grader(prs)
@@ -7017,14 +7390,25 @@ def write_evidence(args: argparse.Namespace) -> list[tuple[str, str]] | None:
     ):
         print(console_safe(f"figure {figure}: {outcome}"))
     pictures = slide_pictures(evidence)
-    decks = [(args.deck, False)]
+    chart = read_portfolio(args.evidence_dir)
+    for line in portfolio_lines(chart, evidence, args.evidence_dir):
+        print(console_safe(line))
+    decks = [(args.deck, False, pictures)]
     if args.operator_deck is not None:
-        decks.append((args.operator_deck, True))
+        drawn = dict(pictures)
+        if chart is not None and evidence is not None:
+            drawn.update(portfolio_pictures(evidence, chart))
+        decks.append((args.operator_deck, True, drawn))
     ta_page = args.docs_dir / TA_REPORT_FILE
-    for deck, dollars in decks:
+    for deck, dollars, held in decks:
         try:
             outcome = write_evidence_deck(
-                deck, pictures, evidence, account_dollars=dollars, ta_page=ta_page
+                deck,
+                held,
+                evidence,
+                account_dollars=dollars,
+                ta_page=ta_page,
+                portfolio=chart,
             )
         except DeckFrameError as refusal:
             for fault in refusal.faults:
@@ -7096,6 +7480,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.measure:
         evidence = read_evidence(args.evidence_dir, args.motd, args.history_dir)
         for line in measurement_lines(evidence, args.evidence_dir):
+            print(console_safe(line))
+        chart = read_portfolio(args.evidence_dir)
+        for line in portfolio_lines(chart, evidence, args.evidence_dir):
             print(console_safe(line))
         return 0
 
