@@ -252,12 +252,12 @@ One path per call; the archetype scans only its first argument. Report `passed`,
 never a delta. Run the Truth Archetype before any public post: rule `T008` refuses a
 machine path or an asset name read from the gitignored export.
 
-**The merge gate** is GitHub CI's `ci-gate` status plus `passed=True` from the
-owning archetype on every changed file. The referee's scripts below watch the
-checks and merge the tested head.
-**Never name the local gate in a brief, never retry it, never wait on it**: two of
-its lanes collect no test by his decision, and a hook refuses a brief that names
-it.
+**The merge gate** is the `ci-gate` status in GitHub CI plus `passed=True` from
+the owning archetype on every changed file. The referee's scripts below watch
+the checks and merge the tested head.
+**Never name the local gate in a brief, never retry it, never wait on it.** Two
+of its lanes collect no test by his decision, and a hook refuses a brief that
+names it.
 
 **The referee's scripts sit in `tools/referee/`**, one per step, each run by hand
 from the main tree. The shell scripts find the tree through git, and two
