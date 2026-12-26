@@ -397,6 +397,11 @@ _singleton_lock = threading.Lock()
 
 def get_idempotency_layer() -> IdempotencyLayer:
     """Return the process-wide IdempotencyLayer (lazy-init)."""
+    from src.core.sim_run import current_run
+
+    run = current_run()
+    if run is not None:
+        return run.idempotency_layer
     global _layer
     if _layer is None:
         with _singleton_lock:

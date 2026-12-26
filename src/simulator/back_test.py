@@ -1,46 +1,9 @@
-"""The run modes' walk: the shipped gate chains over Stone Tablet candles, each
-trade sized by ``src.trading.scrumming.sizing``.
-
-``new_bot`` makes one operator-defined ``SimBot`` and ``fleet_source.live_fleet``
-supplies the imported clone. ``tape_context`` builds a ``GateContext`` from a
-tablet window, the simulated position's grown target and the higher-timeframe
-bias ``weigh_higher_tf_bias`` reads over ``phantom_tapes`` (the walk's own
-candles rolled up to each phantom timeframe through the registry's
-``_rollup``), ``validation.latch`` evaluates the same scrum and fold chains
-live runs, ``apply_scrum`` forms one fold tranche per lot it sells from and
-``apply_fold`` rebuys the eligible tranches, books the bought lots and grows
-the target by the surplus under ``cycle_growth_cap_usd`` with
-``growth_cycle_side`` resetting the cycle, each sized with the Live bot's own
-functions, and ``run`` walks each bot's tablet keeping units, lots, cash and
-fold tranches under one ``funding`` (Back Test from each bot's own scrum
-proceeds, Validation and Portfolio Battery from ``run_budget_usd``, the sum of
-the held Target Balances), emitting a ``BotStatsSnapshot`` on the run's bus
-under ``STATS_TOPIC`` every tick and every fill. Each bot walks every bar of
-every year file the store holds for its asset on its venue, joined in time
-order and rolled up to its ``ta_timeframe`` through ``bot_tape``, with no
-stepping; ``fleet_cost`` states the candles and the minutes before the walk,
-``progress`` carries one line at each walk's start, every
-``PROGRESS_EVERY_BARS`` bars and at its end, and ``BOT_WALKED_SIGNAL`` is
-emitted once per bot. ``cited_rule_for`` names the unit rule a bot's class
-trades under on its venue, every fill is sized under it, and a bot with no
-cited rule is ``UNCITED_RULE`` and walks nothing. ``missing_pairs`` names the
-tablets a run needs and ``download_missing`` fills them through the shipped
-``GapFiller``.
-
-OVERTAKEN: "``cited_rule_for`` names the unit rule a bot's class trades under on
-its venue, every fill is sized under it".
-``venue_rules_for`` reads the ``MarketRules`` recorded for the bot's market on
-the venue that would execute the order, and ``sized_order`` sizes every fill on
-those rules where they were recorded and on the cited rule where they were not.
-``rule_source_line`` names which of the two sized the bot's orders, and every
-``SimTrade`` carries that source.
-"""
+"""Simulator records and sizing: ``run`` hands each bot to ``live_run.run_fleet``, and ``walk`` steps the chains for ``portfolio_battery``."""
 
 from __future__ import annotations
 
 import logging
 import math
-import time
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Optional, Sequence
 
@@ -108,8 +71,6 @@ from ..trading.scrumming.sizing import estimated_fee_usd as fee_usd
 from ..trading.stone_tablets.registry import (
     _TF_SECONDS,
     NATIVE_TIMEFRAME,
-    READ_TIMEFRAMES,
-    StoneTabletsRegistry,
     _rollup,
 )
 from ..trading.ta_engine import (
@@ -138,7 +99,6 @@ from .validation import (
     MIN_RERUN_CANDLES,
     RERUN_WINDOW_CANDLES,
     bb_reading,
-    candle_interval_ms,
     iso_stamp,
     latch,
 )
@@ -198,14 +158,8 @@ FUNDINGS = (FUNDED_BY_PROCEEDS, FUNDED_BY_TARGETS)
 #: ends before its first one.
 PROGRESS_EVERY_BARS = 5_000
 
-#: The seconds one thousand gate-chain evaluations take on the Qt build with
-#: the sim bus live and phantoms on, read off the walked lines (5.49 and 5.27
-#: over two 6,000-bar walks); ``fleet_cost`` states the expected minutes at
-#: this rate before a walk.
-WALK_SECONDS_PER_THOUSAND = 5.4
-
-#: The signal one bot's whole walk emits through ``signal_contract``.
-BOT_WALKED_SIGNAL = "sim.backtest.bot_walked"
+#: Seconds per 1,000 checks of Live's ``ScrummingBot`` in a Back Test: 4,273.8 s over 34,577 checks, one run.
+RUN_SECONDS_PER_THOUSAND = 123.6
 
 #: The Trading Gate Activity line ``run`` writes once, naming the weighting the rerun
 #: votes at. No gate record carries the weighting its decision was made under,
@@ -217,20 +171,7 @@ WEIGHTING_LINE_FORMAT = (
     "weight you have changed since then moves this reading."
 )
 
-#: The Trading Gate Activity lines one bot's Back Test walk writes through ``progress``.
-WALK_STARTED_LINE_FORMAT = (
-    "Walking {bot_id} ({symbol}) at {timeframe} on {exchange_id}: {files} "
-    "file(s), {bars:,} bar(s), {evaluations:,} evaluation(s) to make."
-)
-WALK_PROGRESS_LINE_FORMAT = (
-    "{bot_id}: bar {bar:,} of {bars:,}, {evaluations:,} evaluation(s), "
-    "{scrums} scrum sell(s), {folds} fold buy(s), {seconds:.1f} s."
-)
-WALK_ENDED_LINE_FORMAT = (
-    "{bot_id} walked: {evaluations:,} evaluation(s) over {bars:,} bar(s) in "
-    "{files} file(s), {seconds:.1f} s ({per_thousand:.2f} s per 1,000); "
-    "{scrums} scrum sell(s), {folds} fold buy(s)."
-)
+#: The line ``BotResult.stopped_at`` writes, and the rate line ``portfolio_battery`` writes.
 WALK_STOPPED_LINE_FORMAT = (
     "{bot_id} stopped at bar {bar:,} of {bars:,} ({candle_at}): "
     "{evaluations:,} evaluation(s) made."
@@ -900,54 +841,48 @@ def stored_entries(
     )
 
 
-def rolled_bars(stored_candles: int, timeframe: str) -> int:
-    """About how many ``timeframe`` bars ``stored_candles`` of the size ``stored_timeframe``
-    names make; zero for a timeframe outside ``READ_TIMEFRAMES``."""
-    from ..trading.stone_tablets.registry import stored_timeframe
+def native_per_candle(timeframe: str) -> int:
+    """How many candles of its stored size one ``timeframe`` candle holds; zero for a size no tablet stores."""
+    from ..trading.stone_tablets.registry import step_ms, stored_timeframe
 
     stored = stored_timeframe(timeframe)
     if not stored:
         return 0
-    if stored == timeframe:
-        return int(stored_candles)
-    factor = _TF_SECONDS[timeframe] // _TF_SECONDS[NATIVE_TIMEFRAME]
-    return int(math.ceil(int(stored_candles) / float(max(factor, 1))))
+    return step_ms(timeframe) // step_ms(stored)
 
 
-def bot_tape(registry: StoneTabletsRegistry, files: Sequence[Any], bot: SimBot) -> list:
-    """Every bar across ``files`` at ``bot_timeframe`` for ``bot``'s asset on its venue,
-    in time order, through ``registry.get_candles``; none without files, outside
-    ``READ_TIMEFRAMES`` or where ``unserved_text`` refuses."""
-    timeframe = bot_timeframe(bot)
-    if not files or timeframe not in READ_TIMEFRAMES or unserved_text(bot):
-        return []
-    since = min(int(one.first_ts_ms) for one in files)
-    until = max(int(one.last_ts_ms) for one in files)
-    return registry.get_candles(
-        bot.asset, since, until, timeframe=timeframe, exchange_id=bot.exchange_id
-    )
+def run_checks(files: Sequence[Any], candles: int, timeframe: str) -> int:
+    """About how many closes a run checks across ``files``, after ``READ_CANDLES`` warm-up candles of ``timeframe``."""
+    from ..trading.candle_feed import READ_CANDLES
+    from ..trading.stone_tablets.registry import step_ms, stored_timeframe
+
+    per_candle = native_per_candle(timeframe)
+    if per_candle <= 0 or not files:
+        return 0
+    warm_up = READ_CANDLES * per_candle
+    if int(candles) < warm_up:
+        return 0
+    native_ms = step_ms(stored_timeframe(timeframe))
+    first_ms = min(int(one.first_ts_ms) for one in files)
+    last_ms = max(int(one.last_ts_ms) for one in files)
+    return max((last_ms - first_ms) // native_ms + 2 - warm_up, 0)
 
 
 @dataclass(frozen=True)
 class BotCost:
-    """What one bot's walk covers, read off the MANIFEST before it runs."""
+    """What one bot's run covers, read off the MANIFEST before it runs."""
 
     bot_id: str
     symbol: str
     timeframe: str
     files: tuple[str, ...]
     candles: int
-    bars: int
-
-    @property
-    def evaluations(self) -> int:
-        """``evaluations_expected`` over ``bars``."""
-        return evaluations_expected(self.bars)
+    checks: int
 
     @property
     def absent(self) -> bool:
-        """True when the bot has no bar to walk at ``timeframe``."""
-        return self.bars <= 0
+        """True when the bot has no close to check after the warm-up."""
+        return self.checks <= 0
 
 
 @dataclass(frozen=True)
@@ -955,43 +890,41 @@ class FleetCost:
     """What a Back Test over a fleet covers and about how long it takes."""
 
     bots: tuple[BotCost, ...]
-    per_thousand: float = WALK_SECONDS_PER_THOUSAND
+    per_thousand: float = RUN_SECONDS_PER_THOUSAND
 
     @property
-    def walking(self) -> list[BotCost]:
-        """Every bot with a bar to walk."""
+    def running(self) -> list[BotCost]:
+        """Every bot with a close to check."""
         return [one for one in self.bots if not one.absent]
 
     @property
     def absent(self) -> list[str]:
-        """The ids of every bot with no bar to walk at its timeframe."""
+        """The ids of every bot with no close to check at its timeframe."""
         return [one.bot_id for one in self.bots if one.absent]
 
     @property
     def files(self) -> int:
-        """The files the walking bots read, summed."""
-        return sum(len(one.files) for one in self.walking)
+        """The files the running bots read, summed."""
+        return sum(len(one.files) for one in self.running)
 
     @property
     def candles(self) -> int:
-        """The native candles the walking bots read, summed."""
-        return sum(one.candles for one in self.walking)
+        """The native candles the running bots read, summed."""
+        return sum(one.candles for one in self.running)
 
     @property
-    def evaluations(self) -> int:
-        """The evaluations the walking bots make, summed."""
-        return sum(one.evaluations for one in self.walking)
+    def checks(self) -> int:
+        """The checks the running bots make, summed."""
+        return sum(one.checks for one in self.running)
 
     @property
     def minutes(self) -> float:
-        """``evaluations`` at ``per_thousand``, in minutes."""
-        return self.evaluations * self.per_thousand / 1000.0 / 60.0
+        """``checks`` at ``per_thousand``, in minutes."""
+        return self.checks * self.per_thousand / 1000.0 / 60.0
 
 
 def fleet_cost(bots: Sequence[SimBot], tablets: Any) -> FleetCost:
-    """One ``BotCost`` per bot off ``tablets.entries()``: its ``stored_entries`` files,
-    their candles summed, and ``rolled_bars`` at its timeframe unless ``unserved_text``
-    refuses; no body is read."""
+    """One ``BotCost`` per bot off ``tablets.entries()``: its files, their candles summed, and its ``run_checks``; no body is read."""
     entries = tablets.entries()
     out = []
     for bot in bots:
@@ -1005,9 +938,9 @@ def fleet_cost(bots: Sequence[SimBot], tablets: Any) -> FleetCost:
                 timeframe=timeframe,
                 files=tuple(tablet_key_of(one) for one in files),
                 candles=candles,
-                bars=(
-                    rolled_bars(candles, timeframe)
-                    if files and not unserved_text(bot)
+                checks=(
+                    run_checks(files, candles, timeframe)
+                    if not unserved_text(bot)
                     else 0
                 ),
             )
@@ -2473,30 +2406,35 @@ def run(
     bus: Any = None,
     progress: Optional[Callable[[str], None]] = None,
     wires: Any = None,
+    records: Optional[Callable[[str], Optional[dict]]] = None,
 ) -> BackTestRun:
-    """Walk every bot over every bar of its whole tablet through
-    ``_walk_fleet`` and write the pass through ``write_report`` onto
-    ``BackTestRun.report``.
-
-    ``funding``, ``on_trade``, ``stop``, ``progress`` and ``wires`` reach
-    ``_walk_fleet`` unchanged; ``bus`` becomes the ``RunEmitter`` every row of
-    the pass goes through, under ``new_run_id``; a ``_walk_fleet`` that raises
-    reaches ``write_partial`` with the exception and re-raises.
-    """
+    """Run each bot as Live's ``ScrummingBot`` via ``live_run.run_fleet``, records from ``records``; write ``write_report``, or ``write_partial`` on a raise."""
+    from .live_run import run_fleet
     from .parity_report import BACK_TEST, new_run_id, write_partial, write_report
 
     emitter = RunEmitter(bus, new_run_id(BACK_TEST), BACK_TEST)
     try:
-        outcome = _walk_fleet(
+        fleet = run_fleet(
             bots,
             tablets,
-            exchange_id,
             funding,
-            on_trade,
-            stop,
-            emitter,
-            progress,
-            wires,
+            records=records,
+            on_trade=on_trade,
+            stop=stop,
+            emitter=emitter,
+            progress=progress,
+            wires=wires,
+        )
+        outcome = BackTestRun(
+            exchange_id=exchange_id,
+            bots=tuple(bots),
+            results=tuple(fleet.results),
+            missing=tuple(fleet.missing),
+            bot_outcomes=dict(fleet.bot_outcomes),
+            interval_ms=int(fleet.interval_ms),
+            funding=funding,
+            budget_usd=fleet.budget_usd,
+            stopped=bool(fleet.stopped),
         )
     except Exception as exc:
         emitter.close()
@@ -2512,260 +2450,6 @@ def run(
         raise
     outcome = replace(outcome, run_id=emitter.run_id, emitted=emitter.close())
     return replace(outcome, report=write_report(BACK_TEST, outcome, tablets))
-
-
-def _walk_bot(
-    bot: SimBot,
-    files: Sequence[Any],
-    bars: Sequence[Sequence[float]],
-    funding: str,
-    rule: str,
-    on_trade: Optional[TradeSink],
-    stop: Optional[Callable[[], bool]],
-    emitter: Optional[RunEmitter],
-    say: Callable[[str], None],
-    rules: Optional[MarketRules] = None,
-    wires: Any = None,
-    budget_usd: Optional[float] = None,
-) -> BotResult:
-    """``walk`` over every bar of ``bars`` for ``bot``, timed around the walk
-    alone, with ``WALK_STARTED_LINE_FORMAT`` before it,
-    ``WALK_PROGRESS_LINE_FORMAT`` every ``PROGRESS_EVERY_BARS`` bars and
-    ``WALK_ENDED_LINE_FORMAT`` or ``stopped_at`` after it through ``say``, and
-    ``BOT_WALKED_SIGNAL`` emitted once. ``wires`` and ``budget_usd`` reach
-    ``walk`` unchanged."""
-    from ..trading.indicators.types import candles_from_raw
-
-    keys = tuple(tablet_key_of(one) for one in files)
-    timeframe = bot_timeframe(bot)
-    expected = evaluations_expected(len(bars))
-    say(
-        WALK_STARTED_LINE_FORMAT.format(
-            bot_id=bot.bot_id,
-            symbol=bot.symbol,
-            timeframe=timeframe,
-            exchange_id=bot.exchange_id,
-            files=len(keys),
-            bars=len(bars),
-            evaluations=expected,
-        )
-    )
-    filled: list[SimTrade] = []
-
-    def took(trade: SimTrade) -> None:
-        filled.append(trade)
-        if on_trade is not None:
-            on_trade(trade)
-
-    started = time.perf_counter()
-
-    def on_tick(bar: int, bar_count: int, ticks: int) -> None:
-        if bar % PROGRESS_EVERY_BARS != 0 or bar >= bar_count:
-            return
-        say(
-            WALK_PROGRESS_LINE_FORMAT.format(
-                bot_id=bot.bot_id,
-                bar=bar,
-                bars=bar_count,
-                evaluations=ticks,
-                scrums=sum(1 for one in filled if one.side == SCRUM),
-                folds=sum(1 for one in filled if one.side == FOLD),
-                seconds=time.perf_counter() - started,
-            )
-        )
-
-    walked = walk(
-        bot,
-        candles_from_raw(bars),
-        funding=funding,
-        rule=rule,
-        rules=rules,
-        on_trade=took,
-        stop=stop,
-        emitter=emitter,
-        on_tick=on_tick,
-        wires=wires,
-        budget_usd=budget_usd,
-    )
-    seconds = time.perf_counter() - started
-    result = replace(
-        walked,
-        tablet_key=", ".join(keys),
-        tablet_files=keys,
-        timeframe=timeframe,
-        bars=len(bars),
-        evaluations_expected=expected,
-        walk_seconds=seconds,
-    )
-    if result.order_refusals:
-        say(order_refusal_line(bot.bot_id, bot.symbol, result.order_refusals))
-    if result.stopped:
-        say(result.stopped_at)
-    else:
-        say(
-            WALK_ENDED_LINE_FORMAT.format(
-                bot_id=bot.bot_id,
-                evaluations=result.ticks,
-                bars=result.bars,
-                files=len(keys),
-                seconds=seconds,
-                per_thousand=result.seconds_per_thousand,
-                scrums=result.scrum_trades,
-                folds=result.fold_trades,
-            )
-        )
-    pin_emit(
-        BOT_WALKED_SIGNAL,
-        actual={
-            "bot": bot.bot_id,
-            "files": list(keys),
-            "bars": result.bars,
-            "evaluations": result.ticks,
-            "fills": len(result.trades),
-            "seconds": round(seconds, 3),
-            "stopped": bool(result.stopped),
-        },
-        expected={"evaluations": expected, "stopped": False},
-        ok=result.ticks == expected and not result.stopped,
-        context={
-            "symbol": bot.symbol,
-            "timeframe": timeframe,
-            "exchange_id": bot.exchange_id,
-            "run_id": emitter.run_id if emitter is not None else "",
-        },
-    )
-    return result
-
-
-def _walk_fleet(
-    bots: Sequence[SimBot],
-    tablets: Any,
-    exchange_id: str,
-    funding: str,
-    on_trade: Optional[TradeSink] = None,
-    stop: Optional[Callable[[], bool]] = None,
-    emitter: Optional[RunEmitter] = None,
-    progress: Optional[Callable[[str], None]] = None,
-    wires: Any = None,
-) -> BackTestRun:
-    """Walk every bot over every bar of every year file the store holds for
-    its asset on its venue and report what the gates latched.
-
-    A ``StoneTabletsRegistry`` on ``tablets.root()`` reads each bot's tape
-    through ``bot_tape`` at the bot's own timeframe; ``funding`` of
-    ``FUNDED_BY_TARGETS`` reads ``run_budget_usd`` once here and caps no fold;
-    ``on_trade``, ``stop`` and ``emitter`` reach every ``walk`` and ``stop`` is
-    read before each bot as well; ``progress`` is handed each bot's lines; a
-    bot whose ``cited_rule_for`` answers no rule is ``UNCITED_RULE`` and a bot
-    with no bar at its timeframe is ``NO_TABLET``, each named through
-    ``emitter.bot_line`` and ``progress`` and walking nothing. ``wires`` reaches
-    every ``_walk_bot`` unchanged, so one manager holds the whole fleet's
-    ledgers for the pass.
-    """
-    budget = run_budget_usd(bots) if funding == FUNDED_BY_TARGETS else None
-
-    def say(line: str) -> None:
-        if progress is not None:
-            progress(line)
-
-    say(weighting_line())
-    entries = tablets.entries()
-    registry = StoneTabletsRegistry(tablets.root())
-    outcomes: dict[str, int] = {name: 0 for name in BOT_OUTCOMES}
-    results: list[BotResult] = []
-    interval_ms = 0
-    halted = False
-    for bot in bots:
-        if stop is not None and stop():
-            halted = True
-            break
-        class_name, venue, rule = cited_rule_for(bot.asset, bot.exchange_id)
-        if rule is None:
-            outcomes[UNCITED_RULE] += 1
-            results.append(
-                BotResult(
-                    bot_id=bot.bot_id,
-                    symbol=bot.symbol,
-                    tablet_key="",
-                    outcome=UNCITED_RULE,
-                    asset_class=class_name,
-                    venue=venue,
-                )
-            )
-            if emitter is not None:
-                emitter.bot_line(bot.bot_id, uncited_rule_line(results[-1]))
-            say(uncited_rule_line(results[-1]))
-            continue
-        files = stored_entries(entries, bot.asset, bot.exchange_id, bot_timeframe(bot))
-        raw = bot_tape(registry, files, bot)
-        if not raw:
-            outcomes[NO_TABLET] += 1
-            results.append(
-                BotResult(
-                    bot_id=bot.bot_id,
-                    symbol=bot.symbol,
-                    tablet_key="",
-                    outcome=NO_TABLET,
-                    asset_class=class_name,
-                    venue=venue,
-                    unit_rule=rule,
-                    timeframe=bot_timeframe(bot),
-                )
-            )
-            line = no_tablet_line(bot, bot_timeframe(bot))
-            if emitter is not None:
-                emitter.bot_line(bot.bot_id, line)
-            say(line)
-            continue
-        if not interval_ms and len(raw) > 1:
-            interval_ms = candle_interval_ms([int(one[0]) for one in raw])
-        market = venue_rules_for(bot.asset, bot.exchange_id, bot.symbol)
-        line = rule_source_line(bot.bot_id, bot.symbol, venue, market, rule)
-        if emitter is not None:
-            emitter.bot_line(bot.bot_id, line)
-        say(line)
-        # The last close is the price the variant's smallest order is measured at.
-        line = variant_line(
-            bot.bot_id,
-            bot.symbol,
-            market,
-            raw[-1][4] if raw else None,
-            class_name,
-            venue,
-            sim_scrum_excess_usd(bot),
-            rate=quote_rate(bot.symbol, bot.quote_to_usd),
-        )
-        if emitter is not None:
-            emitter.bot_line(bot.bot_id, line)
-        say(line)
-        walked = _walk_bot(
-            bot,
-            files,
-            raw,
-            funding,
-            rule,
-            on_trade,
-            stop,
-            emitter,
-            say,
-            market,
-            wires,
-            budget_usd=budget,
-        )
-        halted = halted or walked.stopped
-        results.append(replace(walked, asset_class=class_name, venue=venue))
-        outcomes[walked.outcome] += 1
-    return BackTestRun(
-        exchange_id=exchange_id,
-        bots=tuple(bots),
-        results=tuple(results),
-        missing=tuple(missing_pairs(bots, entries)),
-        bot_outcomes=outcomes,
-        interval_ms=interval_ms,
-        funding=funding,
-        budget_usd=budget,
-        stopped=halted,
-    )
 
 
 async def download_missing(
@@ -2807,7 +2491,6 @@ __all__ = [
     "BELOW_ONE_UNIT",
     "BELOW_PARENT",
     "BOT_OUTCOMES",
-    "BOT_WALKED_SIGNAL",
     "BackTestRun",
     "BotCost",
     "BotResult",
@@ -2831,6 +2514,7 @@ __all__ = [
     "PhantomTape",
     "RATE_LINE_FORMAT",
     "RUNNING_STATE",
+    "RUN_SECONDS_PER_THOUSAND",
     "RUN_VWAP_KEY",
     "SCRUM",
     "SHORT_TABLET",
@@ -2844,10 +2528,6 @@ __all__ = [
     "StatsSink",
     "UNCITED_RULE",
     "UNROLLED",
-    "WALK_ENDED_LINE_FORMAT",
-    "WALK_PROGRESS_LINE_FORMAT",
-    "WALK_SECONDS_PER_THOUSAND",
-    "WALK_STARTED_LINE_FORMAT",
     "WALK_STOPPED_LINE_FORMAT",
     "WINDOW_CANDLES",
     "SimPosition",
@@ -2856,7 +2536,6 @@ __all__ = [
     "apply_fold",
     "apply_scrum",
     "book_vwap_fill",
-    "bot_tape",
     "bot_timeframe",
     "cited_rule_for",
     "download_missing",
@@ -2872,6 +2551,7 @@ __all__ = [
     "land_wire_credits",
     "missing_pairs",
     "stored_entries",
+    "native_per_candle",
     "new_bot",
     "new_bots",
     "no_tablet_line",
@@ -2883,11 +2563,11 @@ __all__ = [
     "pin_htf_bias",
     "pin_stats_written",
     "reset_growth_cycle",
-    "rolled_bars",
     "route_sale_profit",
     "rule_source_line",
     "run",
     "run_budget_usd",
+    "run_checks",
     "seconds_per_thousand",
     "short_tablet_line",
     "signal_detail",
