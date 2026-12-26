@@ -1,4 +1,4 @@
-"""Live's own Scrumming bot over a Stone Tablet: the run's clock, its event loop, its own objects and its logs."""
+"""Live's own Scrumming bots over the Stone Tablets, together in Live's BotManager: the run's clock, its event loop, its own objects and its logs."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import threading
 import time
 from bisect import bisect_right
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterator, Optional, Sequence
 
@@ -21,13 +21,15 @@ from ..core.logging_engine import (
 )
 from ..core.notifications import NotificationManager
 from ..core.sim_run import current_run, entered
+from ..exchange.api_access import venue_class
 from ..exchange.base import OrderSide
+from ..exchange.fleet_clock import FleetClock
 from ..exchange.history_store import HistoryStore
 from ..exchange.idempotency import IdempotencyLayer
+from ..exchange.market_pairs_scout import MarketPairsScout
+from ..trading.bot_container import BotManager
 from ..trading.candle_feed import READ_CANDLES
 from ..trading.capital_reservation import CapitalReservationRegistry
-from ..trading.container.config import BotMode, phantom_restore_kwargs
-from ..trading.container.restore import restored_config
 from ..trading.otd_math import trading_fee_pct_from_config
 from ..trading.scrumming.sizing import (
     RULE_SOURCE_CITED,
@@ -81,7 +83,7 @@ from .back_test import (
     weighting_line,
 )
 from .sim_bus import RunEmitter, new_sim_bus
-from .tablet_venue import TabletVenue
+from .tablet_venue import TabletAccount, TabletVenue
 from .validation import candle_interval_ms, iso_stamp
 
 logger = logging.getLogger("acervator.simulator.live_run")
@@ -106,30 +108,37 @@ SYSTEM_LINE_FORMAT = "%(asctime)s [%(levelname)s] %(message)s"
 #: The ``bot.log`` line an alert becomes in a run, which sends none.
 ALERT_KEPT_FORMAT = "ALERT NOT SENT, BACK TEST: {event}: {title}: {message}"
 
-#: The Trading Gate Activity lines one bot's run writes.
+#: The Trading Gate Activity lines a run writes.
+TOGETHER_LINE_FORMAT = (
+    "The run ticks {bots} bot(s) together on one clock in Live's bot manager, "
+    "over one account at each exchange: {exchanges}."
+)
 RUN_STARTED_LINE_FORMAT = (
     "Running {bot_id} ({symbol}) on {exchange_id} as Live's Scrumming bot: "
     "{files} file(s), {steps:,} close(s) of the tablet's {native} candles from "
     "{start_at}, the first after {read} closed {timeframe} candles."
 )
 RUN_OPENED_LINE_FORMAT = (
-    "{bot_id}: the venue opens with {units:.8f} {asset}, worth the Target "
-    "Balance of ${target:,.2f} at the {open_at} close of ${price:.8f}, and "
-    "${cash:,.2f} of cash."
+    "{bot_id}: the {exchange_id} account takes in {units:.8f} {asset}, worth the "
+    "Target Balance of ${target:,.2f} at the {open_at} close of ${price:.8f}, "
+    "and ${cash:,.2f} of cash."
 )
 RUN_PROGRESS_LINE_FORMAT = (
     "{bot_id}: close {step:,} of {steps:,} ({candle_at}), {checks:,} check(s), "
-    "{sells} sale(s), {buys} buy(s), {seconds:.1f} s."
+    "{sells} sale(s), {buys} buy(s), {seconds:.1f} s of the run's time."
 )
 RUN_ENDED_LINE_FORMAT = (
     "{bot_id} ran as Live's Scrumming bot: {checks:,} check(s) over {steps:,} "
-    "close(s) in {seconds:.1f} s; {sells} sale(s), {buys} buy(s)."
+    "close(s), {seconds:.1f} s of the run's time; {sells} sale(s), {buys} buy(s)."
 )
 SHORT_RUN_LINE_FORMAT = (
     "{bot_id}: the Stone Tablet builds {candles} {timeframe} candles, under "
     "the {read} a Live read asks for; nothing ran."
 )
-WIRES_IDLE_LINE = "Smart Wires carry no profit in this Back Test: each bot runs alone."
+WIRES_IDLE_LINE = (
+    "Smart Wires carry no profit in this Back Test: the run's bot manager holds "
+    "no wire."
+)
 
 
 def seconds_of(ms: float) -> float:
@@ -197,7 +206,7 @@ class RunLoop(asyncio.SelectorEventLoop):
 
 @dataclass
 class SimRun:
-    """One bot's run: its clock and the objects Live's process-wide accessors answer while it is current."""
+    """One run: its clock and the objects Live's process-wide accessors answer while it is current."""
 
     clock: RunClock
     event_bus: Any
@@ -208,6 +217,7 @@ class SimRun:
     notification_manager: Any = None
     block_clock: Any = None
     chart_turns: dict = field(default_factory=dict)
+    pairs_scout: Any = field(default_factory=MarketPairsScout)
 
     def iso_now(self) -> str:
         """The run's clock as an ISO time in UTC, the shape ``LogEntry`` stamps."""
@@ -221,19 +231,18 @@ class SimRun:
 
 
 class RunAlerts(NotificationManager):
-    """Live's alert rules over one run bot, each alert a ``bot.log`` line on the run's bus and none delivered."""
+    """Live's alert rules over a run's bots, each alert a ``bot.log`` line on the run's bus and none delivered."""
 
-    def __init__(self, bus: Any, bot_id: str) -> None:
+    def __init__(self, bus: Any) -> None:
         super().__init__()
         self._run_bus = bus
-        self._run_bot_id = str(bot_id)
 
     def send(self, event: Any, title: str, message: str, force: bool = False) -> None:
-        """Write one alert as a ``bot.log`` line on the run's bus, and deliver nothing."""
+        """Write one alert as a ``bot.log`` line naming no bot on the run's bus, and deliver nothing."""
         del force
         self._run_bus.emit(
             "bot.log",
-            bot_id=self._run_bot_id,
+            bot_id="",
             message=ALERT_KEPT_FORMAT.format(
                 event=getattr(event, "value", event), title=title, message=message
             ),
@@ -395,62 +404,54 @@ def fill_trade(
     )
 
 
-class TabletBlocks:
-    """The ``FleetClock`` ``venue_clock`` answers in a run: each block a tablet close, the venue settled at it."""
+@dataclass
+class TabletBlocks(FleetClock):
+    """The ``FleetClock`` ``venue_clock`` answers in a run: ``land`` wakes the checks of named bot tasks at a close."""
 
-    def __init__(
-        self,
-        venue: TabletVenue,
-        clock: RunClock,
-        steps_ms: Sequence[int],
-        stop: Optional[Callable[[], bool]],
-        checked: Callable[[int, int], None],
-    ) -> None:
-        self._venue = venue
-        self._clock = clock
-        self._steps_ms = list(steps_ms)
-        self._stop = stop
-        self._checked = checked
-        self._index = 0
-        self._block_ms = 0
-        self.done = asyncio.Event()
-        self.halted = False
+    admitted: Optional[set] = None
 
     async def next_block(self, after_s: float, attended: bool) -> float:
-        """Sleep the run's clock to the next close not behind it, settle the venue there, and answer it in seconds."""
-        del after_s, attended
-        now_ms = self._venue.now_ms()
-        while (
-            self._index < len(self._steps_ms) and self._steps_ms[self._index] < now_ms
-        ):
-            self._index += 1
-        halted = self._stop is not None and self._stop()
-        if halted or self._index >= len(self._steps_ms):
-            self.halted = halted
-            self.done.set()
-            await asyncio.get_running_loop().create_future()
-        self._block_ms = self._steps_ms[self._index]
-        self._index += 1
-        await asyncio.sleep(seconds_of(self._block_ms) - self._clock.now_s)
-        self._venue.settle()
-        return seconds_of(self._block_ms)
+        """The landed block after ``after_s`` where this task is ``admitted``, else this task's wait for ``land``."""
+        del attended
+        task = asyncio.current_task()
+        if self.landed_s > after_s and (self.admitted is None or task in self.admitted):
+            self.checking += 1
+            return self.landed_s
+        waiter = asyncio.get_running_loop().create_future()
+        self.waiters.append((task, waiter))
+        return await waiter
 
-    def checked(self, block_s: float) -> None:
-        """Hand ``checked`` the closes checked so far and the close of ``block_s``."""
-        del block_s
-        self._checked(self._index, self._block_ms)
+    def land(self, block_s: float, tasks: Optional[set] = None) -> int:
+        """Land ``block_s`` for the waits of ``tasks``, every wait where None, and answer how many woke."""
+        self.landed_s = block_s
+        self.admitted = tasks
+        woken: list = []
+        kept: list = []
+        for task, waiter in self.waiters:
+            if waiter.done():
+                continue
+            if tasks is None or task in tasks:
+                woken.append(waiter)
+            else:
+                kept.append((task, waiter))
+        self.waiters = kept
+        for waiter in woken:
+            waiter.set_result(block_s)
+        self.checking = len(woken)
+        self.settled = asyncio.Event()
+        if not woken:
+            self.settled.set()
+        return len(woken)
 
+    def waiting(self, tasks: set) -> bool:
+        """True where each task of ``tasks`` waits for a landing or has ended."""
+        parked = {task for task, waiter in self.waiters if not waiter.done()}
+        return all(task.done() or task in parked for task in tasks)
 
-async def _run_live(live: ScrummingBot, blocks: TabletBlocks) -> None:
-    """Start ``live`` as Live does, wait until ``blocks`` ends or its loop does, then stop it as Live does."""
-    await live.start()
-    ended = asyncio.ensure_future(blocks.done.wait())
-    waits = {ended}
-    if live._task is not None:
-        waits.add(live._task)
-    await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
-    ended.cancel()
-    await live.stop()
+    async def checks_done(self) -> None:
+        """Wait, on no timer, until each check of the landed block is done."""
+        if self.settled is not None:
+            await self.settled.wait()
 
 
 def _line(
@@ -519,9 +520,15 @@ def _prepared(
             timeframe=timeframe,
         )
     native = stored_timeframe(timeframe)
+    native_ms = candle_ms(native)
     starts = candle_starts(rows, native, timeframe)
     opening_ms = first_close_ms(starts, timeframe)
-    if opening_ms is None:
+    steps_ms = (
+        []
+        if opening_ms is None
+        else list(range(opening_ms, int(rows[-1][0]) + native_ms + 1, native_ms))
+    )
+    if opening_ms is None or not steps_ms:
         _line(
             emitter,
             say,
@@ -544,7 +551,6 @@ def _prepared(
             unit_rule=rule,
             timeframe=timeframe,
         )
-    native_ms = candle_ms(native)
     ts_list = [int(row[0]) for row in rows]
     return (
         TabletRun(
@@ -552,9 +558,7 @@ def _prepared(
             keys=tuple(tablet_key_of(one) for one in files),
             native=native,
             timeframe=timeframe,
-            steps_ms=list(
-                range(opening_ms, int(rows[-1][0]) + native_ms + 1, native_ms)
-            ),
+            steps_ms=steps_ms,
             opening_ms=opening_ms,
             open_price=float(
                 rows[bisect_right(ts_list, opening_ms - native_ms) - 1][4]
@@ -568,28 +572,9 @@ def _prepared(
     )
 
 
-def _live_bot(
-    bot: Any, record: dict, config: Any, venue: TabletVenue, scope: SimRun
-) -> ScrummingBot:
-    """Live's ``ScrummingBot`` built as ``restore_bots_from_state`` builds a saved one, over ``venue`` inside ``scope``."""
-    scope.history_store = HistoryStore(get_sim_dir() / SIM_HISTORY_DIR)
-    scope.idempotency_layer = IdempotencyLayer()
-    scope.wallet_reservations = WalletReservations()
-    scope.capital_registry = CapitalReservationRegistry(
-        state_path=get_sim_dir() / RESERVATION_STATE_NAME, autosave=False
-    )
-    scope.notification_manager = RunAlerts(scope.event_bus, bot.bot_id)
-    live = ScrummingBot(
-        config,
-        venue,
-        ta_weights=weights_in_force(),
-        capital_registry=scope.capital_registry,
-        **phantom_restore_kwargs(record, bot.bot_id),
-    )
-    live.bot_id = bot.bot_id
-    if live._bus is not scope.event_bus:
-        raise RuntimeError(f"bot {bot.bot_id} holds a bus that is not the run's")
-    return live
+def opening_record(record: dict) -> dict:
+    """``record`` with empty ``stats`` and ``scrumming_state``, the saved record a new bot carries."""
+    return {**record, "stats": {}, "scrumming_state": {}}
 
 
 @dataclass
@@ -602,26 +587,45 @@ class RunTally:
     fold_latched: int = 0
     fills_seen: int = 0
     start_units: float = 0.0
+    seconds: float = 0.0
     bias_counts: dict = field(default_factory=dict)
     trades: list = field(default_factory=list)
     target_path: list = field(default_factory=list)
 
 
+@dataclass
+class FleetBot:
+    """One bot of a run: its record, tablet, account, handle, Live's bot, its counts and its result."""
+
+    bot: Any
+    record: dict
+    tablet: TabletRun
+    account: Any = None
+    venue: Any = None
+    live: Any = None
+    cash: float = 0.0
+    tally: RunTally = field(default_factory=RunTally)
+    checked: Optional[Callable[[int, int], None]] = None
+    result: Optional[BotResult] = None
+
+
 def _checker(
-    bot: Any,
-    live: ScrummingBot,
-    venue: TabletVenue,
-    tablet: TabletRun,
-    tally: RunTally,
+    one: FleetBot,
     emitter: Optional[RunEmitter],
     say: Callable[[str], None],
     on_trade: Optional[TradeSink],
 ) -> Callable[[int, int], None]:
-    """The callback ``_drive`` calls after each check: ``_last_gate_state`` counts, fills, snapshots and progress lines."""
+    """The callback the run calls after each check: ``_last_gate_state`` counts, fills, snapshots and progress lines."""
+    bot, live, venue, tablet, tally = (
+        one.bot,
+        one.live,
+        one.venue,
+        one.tablet,
+        one.tally,
+    )
     rule_source = (
         RULE_SOURCE_RECORDED if recorded_size_rules(tablet.rules) else RULE_SOURCE_CITED
     )
-    started = time.perf_counter()
 
     def checked(step: int, step_ms: int) -> None:
         tally.checks += 1
@@ -666,26 +670,24 @@ def _checker(
                     steps=len(tablet.steps_ms),
                     candle_at=iso_stamp(step_ms) or "none",
                     checks=tally.checks,
-                    sells=sum(1 for one in tally.trades if one.side == SCRUM),
-                    buys=sum(1 for one in tally.trades if one.side == FOLD),
-                    seconds=time.perf_counter() - started,
+                    sells=sum(1 for trade in tally.trades if trade.side == SCRUM),
+                    buys=sum(1 for trade in tally.trades if trade.side == FOLD),
+                    seconds=tally.seconds,
                 )
             )
 
     return checked
 
 
-def _result(
-    bot: Any,
-    live: ScrummingBot,
-    venue: TabletVenue,
-    tablet: TabletRun,
-    tally: RunTally,
-    closing: BotStatsSnapshot,
-    halted: bool,
-    seconds: float,
-) -> BotResult:
-    """The ``BotResult`` of one bot's run, each figure read off Live's bot or the venue."""
+def _result(one: FleetBot, closing: BotStatsSnapshot, halted: bool) -> BotResult:
+    """The ``BotResult`` of one bot's run, each figure read off Live's bot or its handle."""
+    bot, live, venue, tablet, tally = (
+        one.bot,
+        one.live,
+        one.venue,
+        one.tablet,
+        one.tally,
+    )
     rate = float(live._quote_to_usd or 1.0)
     last_index = max(venue.closed_index(), 0)
     trades = tuple(tally.trades)
@@ -704,7 +706,7 @@ def _result(
         start_price=tablet.open_price,
         end_price=float(tablet.rows[last_index][4]),
         cash_usd=venue.cash_total() * rate,
-        fees_usd=sum(one.fee_usd for one in trades),
+        fees_usd=sum(trade.fee_usd for trade in trades),
         first_ts_ms=int(tablet.rows[0][0]),
         last_ts_ms=int(tablet.rows[last_index][0]),
         asset_class=tablet.class_name,
@@ -721,8 +723,8 @@ def _result(
                 list(live._phantom_timeframes) if live._phantoms_enabled else []
             ),
             "refused": {
-                one: "the venue serves no candle of that size"
-                for one in live._phantom_tf_dropped
+                dropped: "the venue serves no candle of that size"
+                for dropped in live._phantom_tf_dropped
             },
             "bias_counts": dict(tally.bias_counts),
         },
@@ -731,20 +733,19 @@ def _result(
         timeframe=tablet.timeframe,
         bars=len(tablet.rows),
         evaluations_expected=len(tablet.steps_ms),
-        walk_seconds=seconds,
+        walk_seconds=tally.seconds,
     )
 
 
 def _opening_lines(
-    bot: Any,
-    tablet: TabletRun,
+    one: FleetBot,
     units: float,
     target_usd: float,
-    cash: float,
     emitter: Optional[RunEmitter],
     say: Callable[[str], None],
 ) -> None:
-    """Write ``bot``'s rule source, variant, started and opened lines at the run's opening close."""
+    """Write ``one``'s rule source, variant, started and opened lines at its opening close."""
+    bot, tablet = one.bot, one.tablet
     rate_reading = quote_rate(bot.symbol, bot.quote_to_usd)
     for line in (
         rule_source_line(
@@ -781,111 +782,249 @@ def _opening_lines(
         bot.bot_id,
         RUN_OPENED_LINE_FORMAT.format(
             bot_id=bot.bot_id,
+            exchange_id=bot.exchange_id,
             units=units,
             asset=bot.asset,
             target=target_usd,
             open_at=iso_stamp(tablet.opening_ms) or "none",
             price=tablet.open_price,
-            cash=cash,
+            cash=one.cash,
         ),
         tablet.opening_ms,
     )
 
 
-def run_bot(
-    bot: Any,
-    record: Optional[dict],
-    entries: Sequence[Any],
-    registry: StoneTabletsRegistry,
-    funding: str,
-    budget_usd: Optional[float],
-    on_trade: Optional[TradeSink],
+def _fill_scope(scope: SimRun) -> None:
+    """Give ``scope`` the run's own History store, layers, registry, alert keeper and block clock."""
+    scope.history_store = HistoryStore(get_sim_dir() / SIM_HISTORY_DIR)
+    scope.idempotency_layer = IdempotencyLayer()
+    scope.wallet_reservations = WalletReservations()
+    scope.capital_registry = CapitalReservationRegistry(
+        state_path=get_sim_dir() / RESERVATION_STATE_NAME, autosave=False
+    )
+    scope.notification_manager = RunAlerts(scope.event_bus)
+    scope.block_clock = TabletBlocks()
+
+
+def _restored_manager(fleet: Sequence[FleetBot], scope: SimRun) -> BotManager:
+    """Live's ``BotManager`` on the run's bus, holding each bot of ``fleet`` as ``restore_bots_from_state`` restores it."""
+    manager = BotManager(bus=scope.event_bus)
+    manager.set_venue_class_reader(venue_class)
+    manager.set_ta_weights(weights_in_force())
+    manager.restore_bots_from_state(
+        {"bots": {one.bot.bot_id: opening_record(one.record) for one in fleet}}
+    )
+    for one in fleet:
+        live = manager.get_bot(one.bot.bot_id)
+        if live is None:
+            manager.detach_bus()
+            raise ValueError(
+                f"Live's restore loaded no bot {one.bot.bot_id}: "
+                f"{manager._restore_ledger.get(one.bot.bot_id, 'no reason recorded')}"
+            )
+        if live._bus is not scope.event_bus:
+            manager.detach_bus()
+            raise RuntimeError(
+                f"bot {one.bot.bot_id} holds a bus that is not the run's"
+            )
+        one.live = live
+    return manager
+
+
+async def _open_bot(
+    one: FleetBot, emitter: Optional[RunEmitter], say: Callable[[str], None]
+) -> None:
+    """Put ``one``'s units worth its Target Balance into its account, write its opening lines, and start it."""
+    target_usd = float(one.live.config.target_balance or 0.0)
+    price = one.tablet.open_price
+    units = target_usd / price if price > 0.0 else 0.0
+    one.account.deposit(one.venue.base, units)
+    if one.cash:
+        one.account.deposit(one.venue.quote, one.cash)
+    _opening_lines(one, units, target_usd, emitter, say)
+    await one.live.start()
+
+
+async def _close_bot(
+    one: FleetBot,
+    halted: bool,
+    emitter: Optional[RunEmitter],
+    say: Callable[[str], None],
+) -> None:
+    """Stop ``one`` as Live does, emit its closing snapshot, and write its result and its end line."""
+    await one.live.stop()
+    closing = bot_snapshot(
+        one.bot,
+        one.live,
+        one.venue.now_ms(),
+        one.tally.checks,
+        SNAPSHOT_END,
+        STOPPED_STATE,
+    )
+    emit_stats(emitter, closing)
+    result = _result(one, closing, halted)
+    one.result = result
+    if result.stopped:
+        say(result.stopped_at)
+        return
+    say(
+        RUN_ENDED_LINE_FORMAT.format(
+            bot_id=result.bot_id,
+            checks=result.ticks,
+            steps=len(one.tablet.steps_ms),
+            seconds=result.walk_seconds,
+            sells=result.scrum_trades,
+            buys=result.fold_trades,
+        )
+    )
+
+
+def _tasks(fleet: Sequence[FleetBot]) -> set:
+    """The tick-loop task of each bot of ``fleet`` that has one."""
+    return {one.live._task for one in fleet if one.live._task is not None}
+
+
+async def _parked(blocks: TabletBlocks, tasks: set) -> None:
+    """Yield to the loop until each task of ``tasks`` waits on ``blocks``, one yield per task at most."""
+    for _ in range(len(tasks) + 1):
+        if blocks.waiting(tasks):
+            return
+        await asyncio.sleep(0)
+
+
+async def _run_together(
+    fleet: Sequence[FleetBot],
+    accounts: Sequence[TabletAccount],
+    clock: RunClock,
+    blocks: TabletBlocks,
+    steps_ms: Sequence[int],
     stop: Optional[Callable[[], bool]],
     emitter: Optional[RunEmitter],
     say: Callable[[str], None],
-) -> BotResult:
-    """Run ``bot`` alone as Live's ``ScrummingBot`` over its tablet on a ``TabletVenue`` at a ``RunClock``."""
-    tablet, skipped = _prepared(bot, entries, registry, emitter, say)
-    if tablet is None:
-        return (
-            skipped
-            if skipped is not None
-            else BotResult(bot.bot_id, bot.symbol, "", NO_TABLET)
+) -> bool:
+    """Tick ``fleet`` at each close of ``steps_ms``, landing each close for its opening bots before the rest; True where stopped."""
+    pending = list(fleet)
+    running: list[FleetBot] = []
+    halted = False
+    mark = time.perf_counter()
+    try:
+        for step_ms in steps_ms:
+            if stop is not None and stop():
+                halted = True
+                break
+            block_s = seconds_of(step_ms)
+            if block_s < clock.now_s:
+                continue
+            await asyncio.sleep(block_s - clock.now_s)
+            for account in accounts:
+                account.settle()
+            openers = [one for one in pending if one.tablet.opening_ms <= step_ms]
+            for one in openers:
+                pending.remove(one)
+                await _open_bot(one, emitter, say)
+                running.append(one)
+            opening = _tasks(openers)
+            await _parked(blocks, opening)
+            if opening:
+                blocks.land(block_s, opening)
+                await blocks.checks_done()
+            blocks.land(block_s, _tasks([one for one in running if one not in openers]))
+            await blocks.checks_done()
+            checked = [one for one in running if one.live._fleet_block_s == block_s]
+            now = time.perf_counter()
+            for one in checked:
+                one.tally.seconds += (now - mark) / len(checked)
+                if one.checked is not None:
+                    one.checked(bisect_right(one.tablet.steps_ms, step_ms), step_ms)
+            mark = now
+            ended = [held for held in running if held.tablet.steps_ms[-1] <= step_ms]
+            for one in ended:
+                running.remove(one)
+                await _close_bot(one, False, emitter, say)
+            if not pending and not running:
+                break
+    finally:
+        for one in running:
+            await _close_bot(one, halted, emitter, say)
+    return halted
+
+
+def _tick_together(
+    fleet: Sequence[FleetBot],
+    funding: str,
+    stop: Optional[Callable[[], bool]],
+    emitter: Optional[RunEmitter],
+    on_trade: Optional[TradeSink],
+    say: Callable[[str], None],
+) -> bool:
+    """Run ``fleet`` in Live's ``BotManager`` over shared accounts on one ``RunClock``; True where ``stop`` ended it."""
+    steps_ms = sorted({step for one in fleet for step in one.tablet.steps_ms})
+    clock = RunClock(seconds_of(steps_ms[0]))
+    accounts: dict[str, TabletAccount] = {}
+    for one in fleet:
+        last_ms = one.tablet.steps_ms[-1]
+        one.tablet = replace(
+            one.tablet,
+            steps_ms=[
+                step for step in steps_ms if one.tablet.opening_ms <= step <= last_ms
+            ],
         )
-    if record is None or not isinstance(record.get("config"), dict):
-        raise ValueError(f"the sim fleet holds no saved record for bot {bot.bot_id}")
-    config = restored_config(BotMode.SCRUMMING, dict(record["config"]))
-    target_usd = float(config.target_balance or 0.0)
-    units = target_usd / tablet.open_price if tablet.open_price > 0.0 else 0.0
-    cash = 0.0 if funding == FUNDED_BY_PROCEEDS else float(budget_usd or 0.0)
-    clock = RunClock(seconds_of(tablet.opening_ms))
-    venue = TabletVenue(
-        exchange_id=bot.exchange_id,
-        symbol=bot.symbol,
-        rows=tablet.rows,
-        timeframe=tablet.native,
-        clock=clock,
-        rules=tablet.rules,
-        fee_pct=trading_fee_pct_from_config(config),
-        units=units,
-        cash=cash,
-    )
+        exchange_id = str(one.bot.exchange_id)
+        if exchange_id not in accounts:
+            accounts[exchange_id] = TabletAccount(exchange_id=exchange_id, clock=clock)
+        one.account = accounts[exchange_id]
+        one.account.market(
+            one.bot.symbol, one.tablet.rows, one.tablet.native, one.tablet.rules
+        )
     bus = (
         emitter.bus
         if emitter is not None and emitter.bus is not None
         else new_sim_bus()
     )
     scope = SimRun(clock=clock, event_bus=bus)
-    tally = RunTally()
-    started = time.perf_counter()
     with entered(scope):
-        _opening_lines(bot, tablet, units, target_usd, cash, emitter, say)
-        live = _live_bot(bot, record, config, venue, scope)
-        blocks = TabletBlocks(
-            venue,
-            clock,
-            tablet.steps_ms,
-            stop,
-            _checker(bot, live, venue, tablet, tally, emitter, say, on_trade),
-        )
-        scope.block_clock = blocks
-        loop = RunLoop(clock)
-        asyncio.set_event_loop(loop)
+        _fill_scope(scope)
+        manager = _restored_manager(fleet, scope)
         try:
-            loop.run_until_complete(_run_live(live, blocks))
-            halted = blocks.halted
-            closing = bot_snapshot(
-                bot, live, venue.now_ms(), tally.checks, SNAPSHOT_END, STOPPED_STATE
+            for one in fleet:
+                config = one.live.config
+                one.venue = TabletVenue(
+                    account=one.account,
+                    symbol=one.bot.symbol,
+                    timeframe=one.tablet.native,
+                    fee_pct=trading_fee_pct_from_config(config),
+                )
+                one.live.exchange = one.venue
+                if funding != FUNDED_BY_PROCEEDS:
+                    one.cash = float(config.target_balance or 0.0)
+                one.checked = _checker(one, emitter, say, on_trade)
+            say(
+                TOGETHER_LINE_FORMAT.format(
+                    bots=len(fleet), exchanges=", ".join(sorted(accounts))
+                )
             )
-            emit_stats(emitter, closing)
-            loop.run_until_complete(loop.shutdown_asyncgens())
+            loop = RunLoop(clock)
+            asyncio.set_event_loop(loop)
+            try:
+                halted = loop.run_until_complete(
+                    _run_together(
+                        fleet,
+                        list(accounts.values()),
+                        clock,
+                        scope.block_clock,
+                        steps_ms,
+                        stop,
+                        emitter,
+                        say,
+                    )
+                )
+                loop.run_until_complete(loop.shutdown_asyncgens())
+            finally:
+                asyncio.set_event_loop(None)
+                loop.close()
         finally:
-            asyncio.set_event_loop(None)
-            loop.close()
-        result = _result(
-            bot,
-            live,
-            venue,
-            tablet,
-            tally,
-            closing,
-            halted,
-            time.perf_counter() - started,
-        )
-    if result.stopped:
-        say(result.stopped_at)
-    else:
-        say(
-            RUN_ENDED_LINE_FORMAT.format(
-                bot_id=bot.bot_id,
-                checks=tally.checks,
-                steps=len(tablet.steps_ms),
-                seconds=result.walk_seconds,
-                sells=result.scrum_trades,
-                buys=result.fold_trades,
-            )
-        )
-    return result
+            manager.detach_bus()
+    return halted
 
 
 @dataclass(frozen=True)
@@ -911,7 +1050,7 @@ def run_fleet(
     progress: Optional[Callable[[str], None]] = None,
     wires: Any = None,
 ) -> FleetRun:
-    """Run each bot of ``bots`` alone, one after another, through ``run_bot`` with the run's clock and logs in place."""
+    """Run ``bots`` together as Live's ``ScrummingBot`` in Live's ``BotManager``, each from its opening close to its tablet's last."""
     budget = run_budget_usd(bots) if funding != FUNDED_BY_PROCEEDS else None
 
     def say(line: str) -> None:
@@ -921,44 +1060,49 @@ def run_fleet(
     say(weighting_line())
     if wires is not None and wires.export_wires():
         say(WIRES_IDLE_LINE)
-    outcomes: dict[str, int] = {name: 0 for name in BOT_OUTCOMES}
-    results: list[BotResult] = []
-    interval_ms = 0
+    skipped: dict[str, BotResult] = {}
+    fleet: list[FleetBot] = []
     halted = False
     with clock_follows_runs(), run_lines_routed():
         entries = tablets.entries()
         registry = StoneTabletsRegistry(tablets.root())
         for bot in bots:
-            if stop is not None and stop():
-                halted = True
-                break
-            record = records(bot.bot_id) if records is not None else None
-            result = run_bot(
-                bot,
-                record,
-                entries,
-                registry,
-                funding,
-                budget,
-                on_trade,
-                stop,
-                emitter,
-                say,
-            )
-            if not interval_ms and result.outcome == BACK_TESTED:
-                files = stored_entries(
-                    entries, bot.asset, bot.exchange_id, bot_timeframe(bot)
+            tablet, result = _prepared(bot, entries, registry, emitter, say)
+            if tablet is None:
+                skipped[bot.bot_id] = (
+                    result
+                    if result is not None
+                    else BotResult(bot.bot_id, bot.symbol, "", NO_TABLET)
                 )
-                rows = native_rows(registry, files, bot)
-                interval_ms = candle_interval_ms([int(one[0]) for one in rows[:2]])
-            halted = halted or result.stopped
-            results.append(result)
-            outcomes[result.outcome] += 1
+                continue
+            record = records(bot.bot_id) if records is not None else None
+            if record is None or not isinstance(record.get("config"), dict):
+                raise ValueError(
+                    f"the sim fleet holds no saved record for bot {bot.bot_id}"
+                )
+            fleet.append(FleetBot(bot=bot, record=record, tablet=tablet))
+        if fleet:
+            halted = _tick_together(fleet, funding, stop, emitter, on_trade, say)
+    ran = {one.bot.bot_id: one.result for one in fleet if one.result is not None}
+    results = [
+        skipped.get(bot.bot_id) or ran[bot.bot_id]
+        for bot in bots
+        if bot.bot_id in skipped or bot.bot_id in ran
+    ]
+    outcomes: dict[str, int] = {name: 0 for name in BOT_OUTCOMES}
+    for result in results:
+        outcomes[result.outcome] += 1
+    tested = [one for one in fleet if one.result is not None]
+    interval_ms = (
+        candle_interval_ms([int(row[0]) for row in tested[0].tablet.rows[:2]])
+        if tested
+        else 0
+    )
     return FleetRun(
         results=tuple(results),
         bot_outcomes=outcomes,
         missing=tuple(missing_pairs(bots, entries)),
         interval_ms=interval_ms,
         budget_usd=budget,
-        stopped=halted,
+        stopped=halted or any(one.stopped for one in results),
     )

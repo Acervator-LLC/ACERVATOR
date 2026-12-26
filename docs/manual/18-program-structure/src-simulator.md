@@ -185,7 +185,7 @@ flowchart LR
 
 ### src/simulator/live_run.py
 
-Imported by 1. Imports 27.
+Imported by 1. Imports 28.
 
 ```mermaid
 flowchart LR
@@ -197,19 +197,20 @@ flowchart LR
     n_src_simulator_live_run_py --> n_src_core_notifications_py["src/core/notifications.py"]
     n_src_simulator_live_run_py --> n_src_core_sim_run_py["src/core/sim_run.py"]
     n_src_simulator_live_run_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_simulator_live_run_py --> n_src_exchange_api_access_py["src/exchange/api_access.py"]
     n_src_simulator_live_run_py --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_simulator_live_run_py --> n_src_exchange_fleet_clock_py["src/exchange/fleet_clock.py"]
     n_src_simulator_live_run_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_simulator_live_run_py --> n_src_exchange_idempotency_py["src/exchange/idempotency.py"]
+    n_src_simulator_live_run_py --> n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"]
     n_src_simulator_live_run_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
     n_src_simulator_live_run_py --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
     n_src_simulator_live_run_py --> n_src_simulator_tablet_venue_py["src/simulator/tablet_venue.py"]
     n_src_simulator_live_run_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
     n_src_simulator_live_run_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_simulator_live_run_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_simulator_live_run_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_simulator_live_run_py --> n_src_trading_capital_reservation_py["src/trading/capital_reservation.py"]
-    n_src_simulator_live_run_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
-    n_src_simulator_live_run_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
-    n_src_simulator_live_run_py --> n_src_trading_container_restore_py["src/trading/container/restore.py"]
     n_src_simulator_live_run_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
     n_src_simulator_live_run_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_simulator_live_run_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]

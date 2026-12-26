@@ -560,6 +560,11 @@ def get_scout() -> Optional[MarketPairsScout]:
 
     Never raises. None means skip cross-pair readings this tick.
     """
+    from ..core.sim_run import current_run
+
+    run = current_run()
+    if run is not None:
+        return run.pairs_scout
     return _SCOUT.get()
 
 
