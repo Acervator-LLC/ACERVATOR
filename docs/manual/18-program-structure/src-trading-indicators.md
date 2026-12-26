@@ -4,12 +4,11 @@ Reference. One chart for each of the 22 Python modules in `src/trading/indicator
 
 ### src/trading/indicators/__init__.py
 
-Imported by 29. Imports 19.
+Imported by 28. Imports 19.
 
 ```mermaid
 flowchart LR
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
-    n_src_core_notifications_py["src/core/notifications.py"] --> n_src_trading_indicators___init___py
     n_src_gui_main_tabs_native_chart_surface_py["src/gui/main_tabs/native_chart_surface.py"] --> n_src_trading_indicators___init___py
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_trading_indicators___init___py
     n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_trading_indicators___init___py
@@ -314,12 +313,11 @@ flowchart LR
 
 ### src/trading/indicators/types.py
 
-Imported by 37. Imports 0.
+Imported by 36. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
-    n_src_core_notifications_py["src/core/notifications.py"] --> n_src_trading_indicators_types_py
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_trading_indicators_types_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_indicators_types_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_indicators_types_py
@@ -388,7 +386,7 @@ flowchart LR
 
 ### src/trading/indicators/zscore.py
 
-Imported by 17. Imports 4.
+Imported by 17. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -410,8 +408,6 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_indicators_zscore_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_zscore_py
     n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"] --> n_src_trading_indicators_zscore_py
-    n_src_trading_indicators_zscore_py --> n_src_core___init___py["src/core/__init__.py"]
-    n_src_trading_indicators_zscore_py --> n_src_core_sim_run_py["src/core/sim_run.py"]
     n_src_trading_indicators_zscore_py --> n_src_trading_indicators_helpers_py["src/trading/indicators/helpers.py"]
     n_src_trading_indicators_zscore_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```

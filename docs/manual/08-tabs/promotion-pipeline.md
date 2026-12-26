@@ -37,7 +37,7 @@ Code: `src/simulator/tablet_source.py, in TabletSource`; `src/paper/paper_exchan
 | Step | What it reads | What it gives you | Code |
 | --- | --- | --- | --- |
 | Market Inspector | The daily and weekly candles of the 100 busiest markets on one exchange, and the list of bots | Two kinds of strategy. An opposing pair is two markets that move against each other. A Bot Swarm topology is a group of bots joined by Smart Wires. | `src/exchange/market_inspector_fetcher.py, in DEFAULT_TOP_N`; `src/trading/market_inspector.py, in MarketInspector._find_opposing_pairs`; `src/trading/topology_proposals.py, in detect_all_topologies` |
-| Simulator | Stone Tablets, the stored past candles of each market. It fetches the candles a tablet lacks from the exchange. | Validation runs the gate chains again on the candle of each recorded trade, and sets its gate lights beside the lights Live recorded. Back Test runs Live's own bots together over the stored candles, and Portfolio Battery walks each bot over them. | `src/simulator/tablet_source.py, in TabletSource`; `src/simulator/validation.py, in _validate`; `src/simulator/live_run.py, in run_fleet`; `src/simulator/back_test.py, in walk` |
+| Simulator | Stone Tablets, the stored past candles of each market. It fetches the candles a tablet lacks from the exchange. | Validation runs the gate chains again on the candle of each recorded trade, and sets its gate lights beside the lights Live recorded. Back Test and Portfolio Battery give each bot's trades over the stored candles. | `src/simulator/tablet_source.py, in TabletSource`; `src/simulator/validation.py, in _validate`; `src/simulator/back_test.py, in walk` |
 | Paper Trader | The live prices of each bot's exchange, read every 5 seconds, and a paper budget, which is not real money | Paper trades, each written to the paper log | `src/paper/paper_exchange.py, in PaperExchange`; `src/paper/paper_run.py, in TICK_INTERVAL_S`; `src/paper/fake_balance.py, in opening_ledger`; `src/paper/paper_log.py, in append_row` |
 | Live | The exchange: its prices, its balances and its fills | Real orders. Each bot also checks the units it holds against the exchange's balance. | `src/trading/bot_container.py, in BotContainer.guarded_place_order`; `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings` |
 
@@ -102,9 +102,9 @@ def latch(context: GateContext) -> dict:
     fold = build_scrumming_fold_chain().evaluate(context)
 ```
 
-Each step runs its own loop around this shared code. A Back Test checks Live's bots together at each candle close of the run's clock. A Portfolio Battery walks each bot over stored candles. Both run as fast as the computer allows. The Paper Trader checks each running paper bot every 5 seconds, as a Live bot does.
+Each step runs its own loop around this shared code. The Simulator walks each bot over stored candles, as fast as the computer allows. The Paper Trader checks each running paper bot every 5 seconds, as a Live bot does.
 
-Code: `src/simulator/live_run.py, in TabletBlocks`; `src/simulator/back_test.py, in walk`; `src/paper/paper_run.py, in PaperRunner.advance`; `src/paper/paper_run.py, in TICK_INTERVAL_S`; `src/exchange/fleet_clock.py, in BLOCK_S`
+Code: `src/simulator/back_test.py, in walk`; `src/paper/paper_run.py, in PaperRunner.advance`; `src/paper/paper_run.py, in TICK_INTERVAL_S`; `src/exchange/fleet_clock.py, in BLOCK_S`
 
 The three steps differ in where the prices and the money come from. The Simulator and the Paper Trader cannot reach a live bot, and neither sends an order to any exchange.
 

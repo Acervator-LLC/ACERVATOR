@@ -214,11 +214,6 @@ def get_event_bus() -> EventBus:
     ``_global_bus`` is built on the first call under ``_bus_lock`` and returned
     unchanged after that.
     """
-    from .sim_run import current_run
-
-    run = current_run()
-    if run is not None:
-        return run.event_bus
     global _global_bus
     if _global_bus is None:
         with _bus_lock:
