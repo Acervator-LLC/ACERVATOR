@@ -935,7 +935,7 @@ flowchart LR
 
 ### src/gui/native_chart.py
 
-Imported by 6. Imports 15.
+Imported by 6. Imports 13.
 
 ```mermaid
 flowchart LR
@@ -950,8 +950,6 @@ flowchart LR
     n_src_gui_native_chart_py --> n_src__variant_py["src/_variant.py"]
     n_src_gui_native_chart_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_gui_native_chart_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
-    n_src_gui_native_chart_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
-    n_src_gui_native_chart_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_gui_native_chart_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_native_chart_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_native_chart_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]

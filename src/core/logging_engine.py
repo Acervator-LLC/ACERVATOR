@@ -73,11 +73,6 @@ class LogEntry:
     data: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        from .sim_run import current_run
-
-        run = current_run()
-        if run is not None and not self.timestamp:
-            self.timestamp = run.iso_now()
         if not self.timestamp:
             self.timestamp = datetime.now(timezone.utc).isoformat()
 
@@ -351,14 +346,6 @@ class PnLCascade:
 
     def record_daily(self, entry: LogEntry) -> None:
         """Append ``entry`` to ``daily/<today>.ndjson``."""
-        from .sim_run import current_run
-
-        run = current_run()
-        if run is not None:
-            path = self._base / "daily" / f"{run.day_now()}.ndjson"
-            with open(path, "a", encoding="utf-8") as f:
-                f.write(entry.to_json() + "\n")
-            return
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         path = self._base / "daily" / f"{today}.ndjson"
         with open(path, "a", encoding="utf-8") as f:

@@ -792,11 +792,6 @@ _STORE_LOCK = threading.Lock()
 
 def get_store() -> HistoryStore:
     """The one ``HistoryStore`` of this process, rooted at ``get_history_store_dir`` on first use, else at ``os.devnull``, where it stores nothing."""
-    from src.core.sim_run import current_run
-
-    run = current_run()
-    if run is not None:
-        return run.history_store
     global _STORE
     with _STORE_LOCK:
         if _STORE is None:

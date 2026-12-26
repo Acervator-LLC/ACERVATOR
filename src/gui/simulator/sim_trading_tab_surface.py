@@ -830,24 +830,24 @@ RUN_STOPPING_FORMAT = (
 RUN_FAILED_FORMAT = "{mode} failed: {error}"
 RUN_THREAD_NAME = "sim-mode-run"
 
-#: How often the rows redraw while a run writes the held records: Live's
+#: How often the rows redraw while a walk writes the held records: Live's
 #: dashboard interval, ``MainWindow._timer.start(2000)``.
 STATS_REDRAW_MS = 2000
 
-#: The Trading Gate Activity lines a run's opening and closing snapshots write.
-BOT_RUN_STARTED_FORMAT = (
-    "{bot_id} running {symbol} {timeframe} from {candle}: target ${target:,.2f}, "
+#: The Trading Gate Activity lines a walk's opening and closing snapshots write.
+WALK_STARTED_FORMAT = (
+    "{bot_id} walking {symbol} {timeframe} from {candle}: target ${target:,.2f}, "
     "{units} units at ${price}."
 )
-BOT_RUN_ENDED_FORMAT = (
-    "{bot_id} run ended at {candle}: {trades} fill(s), target ${target_open:,.2f} "
+WALK_ENDED_FORMAT = (
+    "{bot_id} walk ended at {candle}: {trades} fill(s), target ${target_open:,.2f} "
     "to ${target_end:,.2f}, position ${position:,.2f}, {tranches} fold tranche(s) queued."
 )
 
 #: The signal a Start Run press emits through ``signal_contract``: the press,
 #: whose count of the venue's scrumming rows reading ``running`` after must
 #: equal the run's bot count on ``START_OUTCOME_STARTED`` under Validation and
-#: the count before otherwise; a Back Test row moves when its own run starts.
+#: the count before otherwise; a Back Test row moves when its own walk starts.
 START_PRESSED_SIGNAL = "sim.run.start_pressed"
 START_OUTCOME_STARTED = "started"
 START_OUTCOME_IN_FLIGHT = "refused_in_flight"
@@ -860,15 +860,15 @@ def rows_running(bots: Any) -> int:
     return sum(1 for one in bots if one.state == BotState.RUNNING.value)
 
 
-#: The Back Test started line's text from ``back_test.fleet_cost``: candles, files, checks, minutes, and bots with none to check.
+#: The sentence the Back Test's started line adds from ``back_test.fleet_cost``:
+#: the candles, the files, the evaluations and the minutes at the stated rate,
+#: then the bots with no bar to walk, by name.
 BACK_TEST_COST_FORMAT = (
-    " {running} bot(s) run over {candles:,} candle(s) in {files} file(s), "
-    "{checks:,} check(s) after the warm-up, about {minutes:.1f} min at "
+    " {walking} bot(s) walk {candles:,} candle(s) in {files} file(s), "
+    "{evaluations:,} evaluation(s), about {minutes:.1f} min at "
     "{per_thousand:.2f} s per 1,000{absent}."
 )
-BACK_TEST_ABSENT_FORMAT = (
-    "; {count} bot(s) with too few candles at its timeframe to check: {names}"
-)
+BACK_TEST_ABSENT_FORMAT = "; {count} bot(s) with no tablet at its timeframe: {names}"
 
 
 def back_test_cost_text(cost: Any) -> str:
@@ -876,10 +876,10 @@ def back_test_cost_text(cost: Any) -> str:
     ``BACK_TEST_ABSENT_FORMAT`` clause when ``cost.absent`` names a bot."""
     absent = list(cost.absent)
     return BACK_TEST_COST_FORMAT.format(
-        running=len(cost.running),
+        walking=len(cost.walking),
         candles=int(cost.candles),
         files=int(cost.files),
-        checks=int(cost.checks),
+        evaluations=int(cost.evaluations),
         minutes=float(cost.minutes),
         per_thousand=float(cost.per_thousand),
         absent=(
@@ -924,14 +924,14 @@ def run_in_flight_line(mode: str, bots: int, command: str) -> str:
     )
 
 
-def bot_run_started_line(snapshot: Any) -> str:
-    """``BOT_RUN_STARTED_FORMAT`` over a run's opening ``BotStatsSnapshot``: the
+def walk_started_line(snapshot: Any) -> str:
+    """``WALK_STARTED_FORMAT`` over a walk's opening ``BotStatsSnapshot``: the
     bot, the pair, the timeframe, the opening candle, the target, the units
     and the price it opened at."""
     stats = snapshot.stats
     saved = snapshot.scrumming_state
     units = sum(float(lot.get("units", 0) or 0) for lot in saved.get("main_lots") or [])
-    return BOT_RUN_STARTED_FORMAT.format(
+    return WALK_STARTED_FORMAT.format(
         bot_id=snapshot.bot_id,
         symbol=snapshot.symbol,
         timeframe=snapshot.timeframe or "",
@@ -942,13 +942,13 @@ def bot_run_started_line(snapshot: Any) -> str:
     )
 
 
-def bot_run_ended_line(snapshot: Any) -> str:
-    """``BOT_RUN_ENDED_FORMAT`` over a run's closing ``BotStatsSnapshot``: the
+def walk_ended_line(snapshot: Any) -> str:
+    """``WALK_ENDED_FORMAT`` over a walk's closing ``BotStatsSnapshot``: the
     bot, the last candle, the fills, the target's path, the position and the
     tranches left queued."""
     stats = snapshot.stats
     saved = snapshot.scrumming_state
-    return BOT_RUN_ENDED_FORMAT.format(
+    return WALK_ENDED_FORMAT.format(
         bot_id=snapshot.bot_id,
         candle=iso_stamp(snapshot.ts_ms),
         trades=int(stats.get("total_trades", 0) or 0),
