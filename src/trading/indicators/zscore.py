@@ -197,6 +197,11 @@ _LIVE_TURNS: dict[tuple[str, str, str], ChartTurns] = {}
 def chart_turns(venue: str, symbol: str, timeframe: str) -> ChartTurns:
     """The ``ChartTurns`` every Live read of ``symbol`` on ``venue`` at ``timeframe`` joins."""
     key = (str(venue), str(symbol), str(timeframe))
+    from ...core.sim_run import current_run
+
+    run = current_run()
+    if run is not None:
+        return run.chart_turns.setdefault(key, ChartTurns())
     held = _LIVE_TURNS.get(key)
     if held is None:
         held = _LIVE_TURNS.setdefault(key, ChartTurns())
@@ -205,6 +210,19 @@ def chart_turns(venue: str, symbol: str, timeframe: str) -> ChartTurns:
 
 def saved_market_turns(venue: str, symbol: str) -> dict:
     """``ChartTurns.saved`` of each timeframe ``chart_turns`` holds a finite ``judged_to`` for, on ``venue`` and ``symbol``."""
+    from ...core.sim_run import current_run
+
+    run = current_run()
+    if run is not None:
+        return {
+            timeframe: turns.saved()
+            for (held_venue, held_symbol, timeframe), turns in list(
+                run.chart_turns.items()
+            )
+            if held_venue == str(venue)
+            and held_symbol == str(symbol)
+            and math.isfinite(turns.judged_to)
+        }
     return {
         timeframe: turns.saved()
         for (held_venue, held_symbol, timeframe), turns in list(_LIVE_TURNS.items())

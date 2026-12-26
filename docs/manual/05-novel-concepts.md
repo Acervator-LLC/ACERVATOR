@@ -354,7 +354,7 @@ else:
 in_middle = MIDDLE_ZONE[0] <= position <= MIDDLE_ZONE[1]
 ```
 
-A Live bot's tick and the Market Inspector scan read this one function. A Paper bot's check, the Simulator's back test and the Validation replay read it through the back test's vote. Each caller therefore eases each side's floor by that side's boost on the same votes.
+A Live bot's tick and the Market Inspector scan read this one function, and a Back Test reads it through Live's tick. A Paper bot's check, a Portfolio Battery walk and the Validation replay read it through the walk's vote. Each caller therefore eases each side's floor by that side's boost on the same votes.
 
 Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`; `src/trading/ata_gate_scan.py, in build_context`
 
@@ -453,7 +453,7 @@ The tick adds one when the newest candle of the bot's TA timeframe carries a new
 
 Code: `src/trading/vote_floor.py, in count_hunger_candle`
 
-A Paper bot's check and each back-test step count by the same rule. Each sets the count to zero at its own fill and inside the dust band. Paper and the back test keep no opposing trade distance, so for them the dead zone starts at the interval.
+A Paper bot's check and each step of a Portfolio Battery walk count by the same rule. Each sets the count to zero at its own fill and inside the dust band. Paper and the walk keep no opposing trade distance, so for them the dead zone starts at the interval. A Back Test runs Live's bot, so it counts as Live counts.
 
 Code: `src/trading/vote_floor.py, in next_hunger`; `src/simulator/back_test.py, in tape_hunger`
 

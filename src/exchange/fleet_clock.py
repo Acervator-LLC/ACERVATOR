@@ -130,4 +130,9 @@ _CLOCKS: dict[str, FleetClock] = {}
 
 def venue_clock(exchange_id: str) -> FleetClock:
     """The one ``FleetClock`` of ``exchange_id``, made at its first ask: its refresher lands each block on it."""
+    from ..core.sim_run import current_run
+
+    run = current_run()
+    if run is not None:
+        return run.block_clock
     return _CLOCKS.setdefault(str(exchange_id), FleetClock())
