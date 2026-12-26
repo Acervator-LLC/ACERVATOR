@@ -54,9 +54,9 @@ A Back Test differs from Live in three ways. The tablets hold trades, not quotes
 
 Code: `src/simulator/tablet_venue.py, in TabletMarket.orderbook`; `src/simulator/live_run.py, in TabletBlocks`; `src/simulator/live_run.py, in WIRES_IDLE_LINE`
 
-The bots of one exchange share one account there, as Live's bots do. Each bot reads the units, open orders and fills of the other bots on its asset from Live's bot manager. So a bot counts their units out before it takes its own. A buy reads the account's cash, which every bot's sales fill. At a close where a bot starts, that bot checks first and takes its units, and the bots already running check after it.
+The bots of one exchange share one account there, as Live's bots do. Each bot reads the units, open orders and fills of the other bots on its asset from Live's bot manager. So a bot counts their units out before it takes its own. A buy reads the account's cash, which every bot's sales fill. At a close where a bot starts, that bot checks first and takes its units, and the bots already running check after it. Where a starting bot is not ready to check first, the run stops, and its failed line names that bot.
 
-Code: `src/trading/container/aggregation.py, in FleetAggregationMixin.sum_sibling_tracked_units`; `src/simulator/live_run.py, in _run_together`
+Code: `src/trading/container/aggregation.py, in FleetAggregationMixin.sum_sibling_tracked_units`; `src/simulator/live_run.py, in _run_together`; `src/simulator/live_run.py, in UNPARKED_FORMAT`
 
 The tab saves the three fleets, their Smart Wires and the mode in force to the sim fleet file each time the fleet changes. Run Portfolio's end figures wait for the next such save. At the next launch, each bot loads idle.
 

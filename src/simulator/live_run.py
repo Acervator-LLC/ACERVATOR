@@ -140,6 +140,13 @@ WIRES_IDLE_LINE = (
     "no wire."
 )
 
+#: The error a run raises where an opening bot waits on no block when its close lands.
+UNPARKED_FORMAT = (
+    "Back Test stopped at the {close} close: bot(s) {bots} did not wait on the "
+    "run's block clock before that close landed, so a running bot could read the "
+    "account first."
+)
+
 
 def seconds_of(ms: float) -> float:
     """``ms`` milliseconds in seconds."""
@@ -443,10 +450,14 @@ class TabletBlocks(FleetClock):
             self.settled.set()
         return len(woken)
 
+    def unparked(self, tasks: set) -> set:
+        """Each task of ``tasks`` that has not ended and waits for no landing."""
+        parked = {task for task, waiter in self.waiters if not waiter.done()}
+        return {task for task in tasks if not task.done() and task not in parked}
+
     def waiting(self, tasks: set) -> bool:
         """True where each task of ``tasks`` waits for a landing or has ended."""
-        parked = {task for task, waiter in self.waiters if not waiter.done()}
-        return all(task.done() or task in parked for task in tasks)
+        return not self.unparked(tasks)
 
     async def checks_done(self) -> None:
         """Wait, on no timer, until each check of the landed block is done."""
@@ -925,6 +936,16 @@ async def _run_together(
                 running.append(one)
             opening = _tasks(openers)
             await _parked(blocks, opening)
+            late = blocks.unparked(opening)
+            if late:
+                raise RuntimeError(
+                    UNPARKED_FORMAT.format(
+                        close=iso_stamp(step_ms) or "none",
+                        bots=", ".join(
+                            one.bot.bot_id for one in openers if one.live._task in late
+                        ),
+                    )
+                )
             if opening:
                 blocks.land(block_s, opening)
                 await blocks.checks_done()
