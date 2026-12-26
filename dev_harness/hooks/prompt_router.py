@@ -60,6 +60,7 @@ This hook is wrong if:
   (d) A named skill file does not exist on disk and the miss is silent.
   (e) Any output mentions tokens, context fill, a budget or a handoff.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -202,15 +203,17 @@ def _skill_exists(slug: str) -> bool:
 
 
 def _build_domain_section(
-    domain: str, archetype_module: str, skill_slugs: tuple[str, ...],
+    domain: str,
+    archetype_module: str,
+    skill_slugs: tuple[str, ...],
 ) -> str:
     """Name the archetype and the skills for one matched domain."""
     lines = [f"[routing] task appears to involve **{domain}**."]
     if _archetype_module_exists(archetype_module):
+        lines.append(f"  - After the work, run: `python -m {archetype_module} <path>`")
         lines.append(
-            f"  - After the work, run: `python -m {archetype_module} <path>`")
-        lines.append(
-            "    A `passed=False` archetype report blocks self-reporting done.")
+            "    A `passed=False` archetype report blocks self-reporting done."
+        )
     for slug in skill_slugs:
         if _skill_exists(slug):
             lines.append(f"  - Consult skill: `{slug}`")
@@ -219,7 +222,8 @@ def _build_domain_section(
             # authorship rule stayed unwired. Say it out loud.
             lines.append(
                 f"  - [router defect] skill `{slug}` has no "
-                f".claude/skills/{slug}/SKILL.md on disk.")
+                f".claude/skills/{slug}/SKILL.md on disk."
+            )
     return "\n".join(lines)
 
 
@@ -282,14 +286,18 @@ def _bump_turn(session: str) -> int:
 def _build_law(turn: int) -> str:
     """Render the authorship rule. Long form on the interval, else one line."""
     if turn == 1 or turn % _LAW_FULL_EVERY == 0:
-        return "\n".join([
-            f"[harness-law] turn {turn}",
-            "  The archetype authors code. You referee its findings.",
-            ("  Run `python -m dev_harness.harness.coding_archetype <path>` on "
-             "every file you touch."),
-            "  Report `passed`, never a delta. No archetype run = INVALID.",
-            f"  Skill: `{_LAW_SKILL}`",
-        ])
+        return "\n".join(
+            [
+                f"[harness-law] turn {turn}",
+                "  The archetype authors code. You referee its findings.",
+                (
+                    "  Run `python -m dev_harness.harness.coding_archetype <path>` on "
+                    "every file you touch."
+                ),
+                "  Report `passed`, never a delta. No archetype run = INVALID.",
+                f"  Skill: `{_LAW_SKILL}`",
+            ]
+        )
     return (
         f"[harness-law] turn {turn} - archetype authors, you referee; report "
         f"`passed`, not a delta; no run = INVALID. Skill: `{_LAW_SKILL}`"
@@ -305,7 +313,9 @@ _CATALOGUE_RULES = (
         "Counting and searching",
         re.compile(
             r"\b(count|counted|counting|how many|number of|search|grep|scan|"
-            r"sweep|list of|files? (?:that|which)|remaining|total)\b", re.I),
+            r"sweep|list of|files? (?:that|which)|remaining|total)\b",
+            re.I,
+        ),
         (
             "C8, C15, C25, C26, C30, C33, C45, C56, C82, C83, C87, C89, C103, "
             "C107, C116, C123, C129, C139, C142, C153, C158, C159, C173, C180"
@@ -315,7 +325,9 @@ _CATALOGUE_RULES = (
         "A check that cannot fail",
         re.compile(
             r"\b(control|green|passed|no findings|nothing found|zero|clean|"
-            r"vacuous|prove|proof|verif\w+|gate)\b", re.I),
+            r"vacuous|prove|proof|verif\w+|gate)\b",
+            re.I,
+        ),
         (
             "C1, C2, C3, C4, C5, C6, C7, C9, C10, C17, C18, C22, C23, C29, "
             "C38, C47, C51, C52, C57, C84, C85, C96, C100, C106, C108, C110, "
@@ -327,7 +339,9 @@ _CATALOGUE_RULES = (
         "The machine you are on",
         re.compile(
             r"\b(host|machine|pixel|render|font|platform|windows|linux|"
-            r"parallel|worker|timing|ram|memory|cpu)\b", re.I),
+            r"parallel|worker|timing|ram|memory|cpu)\b",
+            re.I,
+        ),
         (
             "C11, C27, C35, C37, C50, C65, C66, C69, C71, C84, C98, C104, "
             "C127, C134, C140, C176"
@@ -337,47 +351,59 @@ _CATALOGUE_RULES = (
         "Absence read as a value",
         re.compile(
             r"\b(missing|absent|empty|skipped|did not run|never ran|silent|"
-            r"quiet|none|null)\b", re.I),
+            r"quiet|none|null)\b",
+            re.I,
+        ),
         "C13, C30, C40, C41, C57, C59, C92, C99, C120, C121, C138, C160, C165, C177",
     ),
     (
         "A number from recall instead of measurement",
         re.compile(
             r"\b(assume|assumed|recall|remember|should be|probably|"
-            r"typical|usually|known to)\b", re.I),
+            r"typical|usually|known to)\b",
+            re.I,
+        ),
         "C48, C67, C86, C88, C119, C125, C129, C130, C171",
     ),
     (
         "The referee's own conduct",
         re.compile(
             r"\b(brief|dispatch|report(?:ing|ed)? to|my own|invented|"
-            r"rule I|directive)\b", re.I),
+            r"rule I|directive)\b",
+            re.I,
+        ),
         (
             "C25, C82, C83, C86, C88, C89, C90, C91, C93, C94, C95, C97, "
             "C101, C102, C103, C104, C105, C109, C112, C113, C124, C125, "
             "C126, C131, C147, C148, C149, C150, C151, C152, C154, C162, "
-            "C163, C164, C170, C172, C174, C179, C180"
+            "C163, C164, C170, C172, C174, C179, C180, C181"
         ),
     ),
     (
         "Order, identity and position",
         re.compile(
             r"\b(order|ordering|sort|sorted|arrangement|sequence|position|"
-            r"offset|identity|swapped?)\b", re.I),
+            r"offset|identity|swapped?)\b",
+            re.I,
+        ),
         "C3, C19, C24, C43, C46, C60, C128, C143, C162",
     ),
     (
         "Objects, threads and windows that outlive their owner",
         re.compile(
             r"\b(thread|outlive[sd]?|freed|collected|lifetime|owner|"
-            r"orphan\w*|leak\w*|destroyed)\b", re.I),
+            r"orphan\w*|leak\w*|destroyed)\b",
+            re.I,
+        ),
         "C12, C20, C21, C42, C44, C68, C70, C133",
     ),
     (
         "Shells, files and other runs",
         re.compile(
             r"\b(shell|heredoc|exit code|stdout|stderr|redirect\w*|"
-            r"tempfile|scratchpad|worktree|concurrent|subprocess)\b", re.I),
+            r"tempfile|scratchpad|worktree|concurrent|subprocess)\b",
+            re.I,
+        ),
         (
             "C16, C62, C63, C64, C73, C76, C79, C80, C111, C117, C118, C122, "
             "C126, C127, C131, C132, C135, C155, C156, C157, C161, C169, C178"
@@ -387,14 +413,18 @@ _CATALOGUE_RULES = (
         "Comparing values and types",
         re.compile(
             r"\b(compare[sd]?|comparison|equal|equality|isinstance|float|"
-            r"decimal|rounding|nan|tolerance|coerce[sd]?)\b", re.I),
+            r"decimal|rounding|nan|tolerance|coerce[sd]?)\b",
+            re.I,
+        ),
         "C14, C31, C32, C36, C77, C122, C130, C165",
     ),
     (
         "Names, markers and registries",
         re.compile(
             r"\b(renamed?|rename|alias\w*|marker|registry|manifest|noqa|"
-            r"nosec|suppress\w*|allowlist|accessible name)\b", re.I),
+            r"nosec|suppress\w*|allowlist|accessible name)\b",
+            re.I,
+        ),
         (
             "C28, C34, C39, C49, C53, C54, C55, C58, C61, C72, C74, C75, C78, "
             "C81, C123, C146, C168, C175"
@@ -499,11 +529,13 @@ def _build_catalogue_gaps() -> str:
     for title in unrouted:
         lines.append(
             f"  - no entry in `_CATALOGUE_RULES` routes **{title}**, so its rows "
-            f"reach no turn. Add one.")
+            f"reach no turn. Add one."
+        )
     if behind:
         lines.append(
             f"  - {behind} of {len(_CATALOGUE_RULES)} entries carry a shorter "
-            f"row list of their own than the index. The index is what printed.")
+            f"row list of their own than the index. The index is what printed."
+        )
     return "\n".join(lines)
 
 
@@ -542,13 +574,15 @@ def _build_catalogue_section(title: str, rows: str) -> str:
     ``_catalogue_rows`` supplies the list from the catalogue's index, and
     ``rows`` prints only while that catalogue is unreadable.
     """
-    return "\n".join([
-        f"[ocir] this turn touches **{title}**.",
-        f"  - Rows to read before trusting a result: "
-        f"{_catalogue_rows(title, rows)}",
-        f"  - Reach them through the index in "
-        f"`.claude/skills/{_CATALOGUE_SLUG}/SKILL.md`.",
-    ])
+    return "\n".join(
+        [
+            f"[ocir] this turn touches **{title}**.",
+            f"  - Rows to read before trusting a result: "
+            f"{_catalogue_rows(title, rows)}",
+            f"  - Reach them through the index in "
+            f"`.claude/skills/{_CATALOGUE_SLUG}/SKILL.md`.",
+        ]
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -609,7 +643,8 @@ def main() -> int:
     for domain, pattern, archetype_module, skill_slugs in _DOMAIN_RULES:
         if pattern.search(prompt):
             sections.append(
-                _build_domain_section(domain, archetype_module, skill_slugs))
+                _build_domain_section(domain, archetype_module, skill_slugs)
+            )
     if _CASCADE_KEYWORDS.search(prompt):
         sections.append(_build_cascade_reminder())
     for title, pattern, rows in _CATALOGUE_RULES:

@@ -280,7 +280,7 @@ nothing for it. All that ever existed here was a set of references pointing at
 it, and one commit removed them.
 
 ```
-76879e44, 2026-08-22, issue #68, "strip the dead SADP references"
+76879e44, 2026-08-22, "strip the dead SADP references"
 
     pyproject.toml    the coverage source, the omit list, the vulture paths
     README.md         four sections, the launcher line, the battery instructions
@@ -729,14 +729,15 @@ sentence follows it.
 > Eight hooks sit under `~/.claude/hooks/`, also machine-local and also not
 > committed.
 
-Overtaken. Twenty-eight hook files are tracked in `dev_harness/hooks/`, and the
-same twenty-eight run from the machine profile.
+Overtaken. Thirty-three hook files are tracked in `dev_harness/hooks/`. The
+registration file beside them names the event each one runs at.
 
 > The count reads the directory, not a list. Eight names end in `.py` and each of
 > those runs.
 
-Overtaken. Twenty-eight names end in the Python extension. Twenty-two of them run
-at an event, and six sit in the directory with no event calling them.
+Overtaken. Thirty-three names end in the Python extension. Thirty-two of them run
+at an event. The one left is the transcript reader that four hooks import, and no
+event runs it.
 
 > The skills and the hooks run, and they are not in the tree — a reader who
 > searches this repository for them finds nothing, and that is the correct result
@@ -750,39 +751,42 @@ skill.
 ### What each hook refuses or reports
 
 Three more sentences above are overtaken, and the listing under them names eight
-of twenty-eight. Each sentence is quoted whole below, and the true sentence
+of thirty-three. Each sentence is quoted whole below, and the true sentence
 follows it.
 
 > They are the blocking layer, and six of them deny a call outright rather than
 > warn about it.
 
-Overtaken. Twenty-six of the twenty-eight refuse a call. Twenty-four refuse by
+Overtaken. Twenty-nine of the thirty-three refuse a call. Twenty-seven refuse by
 exiting with code 2, and two refuse by printing a deny decision.
 
 > Six saved copies and one cache directory sit beside them, and the listing marks
 > every entry the count leaves out.
 
-Overtaken. The tracked directory holds twenty-nine files and no saved copy. The
-twenty-ninth is the registration record, which is markdown, so the hook count
-counts the twenty-eight Python files. The machine profile still carries six
-saved copies and a cache directory beside its own set.
+Overtaken. The tracked directory holds thirty-five files and no saved copy.
+Thirty-three are Python files. The other two are the registration record, which
+is markdown, and the registration file, which is JSON, so the hook count counts
+the thirty-three Python files.
 
 > Two add context rather than deny, and both are machine-local, not in the tree:
 
-Overtaken. Those two still only report. Both are in the tree with the rest, and
-every other file in the directory refuses something.
+Overtaken. Those two still only report, and so does the truncated-listing hook,
+which adds a note after a shell call. The transcript reader refuses nothing and
+reports nothing, and four hooks import it. Every other hook refuses something.
 
-The hook count, read against the registration record:
+The hook count, read against the registration file:
 
 ```
-29  tracked files in the hooks directory
-28  of them end in the Python extension
+35  tracked files in the hooks directory
+33  of them end in the Python extension
  1  REGISTRATIONS.md, the record of the event each hook runs at
-22  named in the hooks block of the machine settings file, so an event calls them
- 6  on disk, in no block, called by no event
+ 1  settings_hooks.json, the registrations, with __HOOK_DIR__ for the hook folder
+32  registered in settings_hooks.json, so an event calls them
+ 1  transcript_tail.py, which four hooks import and no event calls
 ```
 
-The twenty-two an event calls, and what each one refuses or reports:
+The thirty-two an event calls, and what each one refuses or reports. Each name is
+a file in `dev_harness/hooks/`, and its `main` reads the call:
 
 ```
 archetype_gate.py              --pre refuses a write that adds a high or critical finding
@@ -818,35 +822,95 @@ prompt_router.py               reports the archetype a prompt's task needs, and 
                                skills to load; refuses nothing
 session_stop_backstop.py       reports what is uncommitted at a session boundary;
                                refuses nothing
+block_banned_words.py          refuses the vocabulary the operator banned, in a brief
+                               and in a reply
+block_deflection.py            refuses a reply that hands a technical decision back to
+                               him
+block_delegated_canon.py       refuses a workflow script that spawns an agent to run a
+                               canon command
+block_conversion_table_grounding.py
+                               refuses a brief that grounds a unit to the closed
+                               conversion table
+block_stand_in_without_source.py
+                               refuses a brief that stands in for an outside source
+                               with no section of its real conditions, and a brief that
+                               reads an empty end state as a pass
+block_screen_point_input.py    refuses a script that posts input at a screen point, or
+                               reads the window under one
+block_unloaded_skills.py       refuses a tool call while a skill named at the last
+                               context boundary is not loaded, and records each load
+gate_workflow_script.py        runs the brief hooks over a Workflow script, and passes
+                               a refusal through
+flag_truncated_listing.py      adds a note after a shell call whose output a line limit
+                               may have cut; refuses nothing
+block_uncited_directive.py     refuses a brief or an issue body edit that leaves out a
+                               directive comment of its issue
 ```
 
-The six no event calls, and what each one would refuse:
+The one file no event calls:
 
 ```
-block_banned_words.py                 the vocabulary the operator banned, in a reply
-                                      and in a brief
-block_deflection.py                   a reply handing a technical decision back to him
-block_delegated_canon.py              a workflow script spawning an agent to run a
-                                      canon command
-block_conversion_table_grounding.py   a brief grounding a unit to the closed conversion
-                                      table
-block_stand_in_without_source.py      a brief whose stand-in names nothing the real
-                                      source serves, and a proof ending at an empty state
-block_screen_point_input.py           a script posting input at a screen point, or
-                                      reading the window under one
+transcript_tail.py             reads a session transcript from its end, for the four
+                               hooks that import it
 ```
 
-Each of the six needs an entry in the settings file before it fires, and the
-registration record carries the entry each one wants.
+### A brief or an issue body edit that leaves out a directive comment
+
+A directive comment is a comment on an issue whose first line is a markdown
+heading that holds the word directive, in any case. One hook refuses a brief or
+an issue body edit that leaves one out, and one function in it lists them.
+
+```
+dev_harness/hooks/block_uncited_directive.py
+
+directive_ids    lists the directive comments of one issue with one gh read,
+                 100 comments to a page, every page followed
+uncited          names each directive comment id a text leaves out
+brief_reasons    reads the brief of an Agent call
+edit_reasons     reads a Bash, PowerShell or Monitor command that edits an issue body
+main             exits 2 and writes each reason to standard error, or exits 0
+```
+
+A brief that commissions work names its issue in its first paragraph, as a
+number after a hash sign. It cites the id of each directive comment of that
+issue, and it names a page under the manual folder or the reference folder that
+exists. The hook refuses a brief that breaks one of these, and the refusal names
+each missing id, each missing page, or the missing issue. The hook takes its
+commissioning test and the brief text from the workflow hook, and the Workflow
+gate runs it over a Workflow script:
+
+```
+dev_harness/hooks/block_uncanonized_workflow.py, in COMMISSIONING    imported
+dev_harness/hooks/block_uncanonized_workflow.py, in brief_of         imported
+dev_harness/hooks/gate_workflow_script.py, in BRIEF_HOOKS             runs it on a script
+```
+
+An issue body edit through gh holds the id of each directive comment of that
+issue. The hook reads these forms, and a cd earlier in the same command sets the
+folder it reads a body file from:
+
+```
+gh issue edit N --body TEXT          the issue as a number or a URL, and --repo
+gh issue edit N --body-file FILE     the same, with the body read from FILE
+gh api repos/OWNER/REPO/issues/N     a PATCH, POST or PUT with -f body=TEXT,
+                                     -F body=@FILE or --input FILE; a GET passes
+gh api graphql                       an updateIssue that carries a body is refused,
+                                     as it names its issue by a node id
+```
+
+A brief that commissions no work, and a shell call that edits no issue body,
+pass with no read. All the reads of one call share a 20-second budget, under the
+30-second timeout of its entry in `dev_harness/hooks/settings_hooks.json`. A read
+that fails refuses the call and names the cause: gh not on the path, no network,
+an answer that is not a list of ids, or the budget passed.
 
 ### Where each layer resolves
 
 The harness is in the tree, so every claim above about it resolves to a path a
-reader can open. The skills and the hooks run, and they are not in the tree —
-a reader who searches this repository for them finds nothing, and that is the
-correct result rather than a missing file. The contrast with version one is the
-point: version one's subject has no source anywhere, in this repository or on
-disk.
+reader can open. The skills and the hooks are in the tree as well, under
+`dev_harness/skills/` and `dev_harness/hooks/`, and a session runs them from
+copies in the machine profile. The contrast with version one is the point:
+version one's subject has no source anywhere, in this repository or on disk.
 
 ### A credential written into a page
 

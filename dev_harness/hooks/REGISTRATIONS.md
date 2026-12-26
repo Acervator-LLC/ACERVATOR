@@ -15,6 +15,15 @@ stands for `~/.claude/hooks/`, where each hook is copied.
 - `block_uncanonized_workflow.py` on `Agent` — refuses a commissioning brief that
   omits the six questions, a reading shown to fail, the merge gate command, or a
   bare skill line. A brief that is not commissioning exits 0.
+- `block_uncited_directive.py` on `Agent|Bash|PowerShell|Monitor`, with a
+  30-second timeout — refuses a commissioning brief that leaves out a directive
+  comment id of an issue its first paragraph names, or names no existing page
+  under `docs/manual/` or `docs/reference/`. It refuses a gh call that edits an
+  issue body when the body leaves out a directive comment id of that issue, and
+  either call when the comments cannot be read. A brief that is not
+  commissioning, and a call that edits no issue body, exit 0 with no lookup. It
+  imports `block_uncanonized_workflow.py`, so the two are copied together, and
+  `gate_workflow_script.py` runs it over a Workflow script.
 - `block_unreachable_done.py` on `Agent`
 - `block_off_item.py` on `Agent|SendMessage`
 - `block_new_test.py` on `Write|NotebookEdit`
