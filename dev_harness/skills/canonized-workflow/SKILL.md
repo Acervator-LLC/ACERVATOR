@@ -80,6 +80,42 @@ a subject outside the item against the tree. `T008` refuses a machine path or an
 asset name read from the gitignored export, so run it before any public post. `T000` records a claim it could not
 decide, so an undecided claim is never silent.
 
+`T010` refuses three kinds of sentence he reads, at high. One uses a statistics
+word, one states a count with no data named, and one gives a replay's count
+without calling it a replay. A table row counts as a sentence, and a heading
+counts for statistics words. A `record_*.md` keeps its statistics words,
+because section 6 keeps the test and its p-value in the iteration record:
+
+```
+statistics word    p beside a number, an equals sign or the word value;
+                   p-value; sample; sign test; two-sided; significant;
+                   significance
+a count            a whole number of bots, trades, folds, scrums, sales, buys,
+                   sells or cycles, or a share, a ratio or a multiple of
+                   orders, fills, units or markets; a number after up to, at
+                   most, at least, each, every, per or such as, or before at a
+                   time, or fewer or to a page, is a limit and not a count
+named data         a replay, or a record, log, export, statement, History
+                   store, candle, price or tablet beside a date, in the
+                   sentence or the one before it
+a replay's count   a count in a paragraph that cites
+                   src/simulator/holding_replay.py or
+                   src/simulator/back_test.py, with no word replay in it or
+                   the sentence before it
+skipped            code spans, fences, double quotes and block quotes
+
+dev_harness/harness/truth_archetype.py
+  grounding_findings   reports T010 for each sentence _grounding_reasons faults
+  grounding_units      splits a text into sentences, headings and table rows
+  _grounding_reasons   reads one sentence and the sentence before it
+
+harness_fixtures/truth_archetype/grounding/
+  known_bad.md         the sentence he quoted; exits 1
+  known_good.md        its plain rewrite; exits 0
+  near_miss.md         the words in code, quotes and a block quote; exits 0
+  modes/               each bad input with a corrected and a near-miss twin
+```
+
 **Measured 2026-09-14: this archetype sat in the tree, named in the project
 skill's own table, and no workflow step required it.** Reports reached the
 operator for a full session carrying claims the tree did not support — a screen

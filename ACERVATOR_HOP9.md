@@ -252,6 +252,9 @@ One path per call; the archetype scans only its first argument. Report `passed`,
 never a delta. Run the Truth Archetype before any public post: rule `T008` refuses a
 machine path or an asset name read from the gitignored export.
 
+Rule `T010` refuses a statistics word, a count with no data named in it or the
+sentence before, and a replay's count not called a replay.
+
 **The merge gate** is the `ci-gate` status in GitHub CI plus `passed=True` from
 the owning archetype on every changed file. The referee's scripts below watch
 the checks and merge the tested head.
