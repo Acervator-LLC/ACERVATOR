@@ -14,8 +14,9 @@ import sys
 WRITERS = {"Write", "NotebookEdit"}
 BRIEFS = {"Agent", "SendMessage"}
 
-TOOL_PATH = re.compile(r"(^|[\\/])(?:tools|scripts|bin|utils)[\\/][^\\/]+\.py$",
-                       re.IGNORECASE)
+TOOL_PATH = re.compile(
+    r"(^|[\\/])(?:tools|scripts|bin|utils)[\\/][^\\/]+\.py$", re.IGNORECASE
+)
 
 ROOT_MARKER = "pyproject.toml"
 
