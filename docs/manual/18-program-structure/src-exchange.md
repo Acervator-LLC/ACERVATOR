@@ -296,7 +296,7 @@ flowchart LR
 
 ### src/exchange/ccxt_connector.py
 
-Imported by 32. Imports 30.
+Imported by 33. Imports 30.
 
 ```mermaid
 flowchart LR
@@ -314,6 +314,7 @@ flowchart LR
     n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_tabs_init_wizard_surface_py["src/gui/main_tabs/init_wizard_surface.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_tabs_live_bot_window_surface_py["src/gui/main_tabs/live_bot_window_surface.py"] --> n_src_exchange_ccxt_connector_py
+    n_src_gui_main_tabs_live_settings_tab_surface_py["src/gui/main_tabs/live_settings_tab_surface.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_tabs_preflight_check_surface_py["src/gui/main_tabs/preflight_check_surface.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_ccxt_connector_py
