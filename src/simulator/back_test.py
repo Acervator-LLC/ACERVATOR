@@ -1,4 +1,4 @@
-"""Simulator records and sizing: ``run`` hands each bot to ``live_run.run_fleet``, and ``walk`` steps the chains for ``portfolio_battery``."""
+"""Simulator records and sizing: ``run`` hands the fleet to ``live_run.run_fleet``, and ``walk`` steps the chains for ``portfolio_battery``."""
 
 from __future__ import annotations
 
@@ -2408,7 +2408,7 @@ def run(
     wires: Any = None,
     records: Optional[Callable[[str], Optional[dict]]] = None,
 ) -> BackTestRun:
-    """Run each bot as Live's ``ScrummingBot`` via ``live_run.run_fleet``, records from ``records``; write ``write_report``, or ``write_partial`` on a raise."""
+    """Run the bots together as Live's ``ScrummingBot`` via ``live_run.run_fleet``, records from ``records``; write ``write_report``, or ``write_partial`` on a raise."""
     from .live_run import run_fleet
     from .parity_report import BACK_TEST, new_run_id, write_partial, write_report
 

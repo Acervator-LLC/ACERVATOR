@@ -1106,7 +1106,7 @@ flowchart LR
 
 ### src/gui/main_tabs/live_settings_tab_surface.py
 
-Imported by 11. Imports 16.
+Imported by 11. Imports 17.
 
 ```mermaid
 flowchart LR
@@ -1125,6 +1125,7 @@ flowchart LR
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_gui___init___py["src/gui/__init__.py"]

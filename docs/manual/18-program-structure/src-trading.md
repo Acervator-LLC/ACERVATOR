@@ -385,7 +385,7 @@ flowchart LR
 
 ### src/trading/bot_container.py
 
-Imported by 27. Imports 35.
+Imported by 28. Imports 35.
 
 ```mermaid
 flowchart LR
@@ -402,6 +402,7 @@ flowchart LR
     n_src_gui_main_tabs_bot_swarm_tab_surface_py["src/gui/main_tabs/bot_swarm_tab_surface.py"] --> n_src_trading_bot_container_py
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_bot_container_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_bot_container_py
+    n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_trading_bot_container_py
     n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_trading_bot_container_py
     n_src_trading_container_registry_py["src/trading/container/registry.py"] --> n_src_trading_bot_container_py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_bot_container_py
