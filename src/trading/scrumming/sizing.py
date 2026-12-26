@@ -4915,9 +4915,8 @@ def ratio_to_ceiling(position_usd: float, ceiling_usd: float) -> float:
 
 
 def fold_size_taper(ratio: float) -> float:
-    """The multiplier on a fold's USD size for ``ratio``: full under
-    ``TAPER_START_RATIO``, then linear by ``TAPER_DROP`` to 1.0, and nothing
-    from 1.0 up."""
+    """The multiplier on a fold's dollar size for ``ratio``: full under
+    ``TAPER_START_RATIO``, linear by ``TAPER_DROP`` to 1.0, none from 1.0."""
     if ratio >= 1.0:
         return 0.0
     if ratio < TAPER_START_RATIO:
