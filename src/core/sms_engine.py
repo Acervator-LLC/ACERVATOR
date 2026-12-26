@@ -73,6 +73,7 @@ EVENT_CONNECTION = "connection"
 EVENT_DAILY_SUMMARY = "daily_summary"
 EVENT_CONSENSUS_FLIP = "consensus_flip"
 EVENT_SPREAD = "spread"
+EVENT_RISK_WARNING = "risk_warning"
 
 #: Each event kind ``send`` accepts, and the ``SMSConfig`` switch that gates it.
 #: ``notifications.EVENT_MESSAGE_KIND`` names these constants for its own alert
@@ -88,6 +89,7 @@ EVENT_SWITCHES: dict[str, str] = {
     EVENT_DAILY_SUMMARY: "notify_daily_summary",
     EVENT_CONSENSUS_FLIP: "notify_consensus_flip",
     EVENT_SPREAD: "notify_spread_detected",
+    EVENT_RISK_WARNING: "notify_risk_warning",
 }
 
 
@@ -116,6 +118,7 @@ class SMSConfig:
     notify_daily_summary: bool = False
     notify_consensus_flip: bool = False
     notify_spread_detected: bool = False
+    notify_risk_warning: bool = False
     max_messages_per_hour: int = 20
     cooldown_seconds: int = 30
     delivery: str = IMMEDIATE

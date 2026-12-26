@@ -742,7 +742,7 @@ Code: `src/gui/market_inspector.py, in MarketInspectorTab._chime_for`
 | Enable sound notifications (on) | The main switch. Off silences every clip on this page. Reads `enabled`. | `src/core/sound_engine.py, in SoundEngine.play` |
 | Buy order fills (on) | Plays a rising tone on a buy fill. Reads `buy_sound`. | `src/gui/main_tabs/main_window_surface.py, in trade_filled_sounds` |
 | Sell order fills (on) | Plays a bell tone on a sell fill. Reads `sell_sound`. | `src/gui/main_tabs/main_window_surface.py, in trade_filled_sounds` |
-| Errors (on) | Plays an alert tone when Start or Restart fails, and on a critical risk alert. Reads `error_sound`. | `src/gui/main_window.py, in MainWindow._on_bot_command`; `src/gui/main_window.py, in MainWindow._finish_start`; `src/core/notifications.py, in NotificationManager._send_sound` |
+| Errors (on) | Plays an alert tone when Start or Restart fails, and when a hard circuit breaker trips and pauses a bot. Reads `error_sound`. | `src/gui/main_window.py, in MainWindow._on_bot_command`; `src/gui/main_window.py, in MainWindow._finish_start`; `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._send_hold_alert`; `src/core/notifications.py, in NotificationManager._send_sound` |
 | Bot state changes (on) | Plays a click when one bot's Start, Pause, Stop, Restart or Delete works. Reads `bot_state_sound`. | `src/gui/main_window.py, in MainWindow._on_bot_command`; `src/gui/main_window.py, in MainWindow._finish_start` |
 | Scrum/Fold Fire (on) | Plays a rifle shot on a SCRUM, FOLD or DIST fill, and on a Manual Fire press the bot takes. Reads `fire_sound`. | `src/gui/main_tabs/main_window_surface.py, in trade_filled_sounds`; `src/gui/main_window.py, in MainWindow._on_bot_fire` |
 | Tracking beeps (on) | Beeps once per two-second refresh, for the Scrumming bot of the active class closest to firing. Reads `track_sound`. | `src/gui/main_window.py, in MainWindow._dispatch_tracking_beep` |
@@ -751,9 +751,9 @@ Code: `src/gui/market_inspector.py, in MarketInspectorTab._chime_for`
 | SFX Volume (0 to 100%, 70%) | Sets how loud every clip plays. A move reaches the engine at once, and the engine remakes each clip at that level. Reads `volume`. | `src/core/sound_engine.py, in SoundEngine.update_config` |
 | Test Buy, Test Sell, Test Fire, Test Track, Test Profit, Test Drip | Each hands the engine the page's boxes, then plays its clip. The main box and that clip's own box still apply. | `src/gui/settings_dialog.py, in SettingsDialog._test_sound` |
 
-The click also plays when a bot is built, when Apply changes a running bot, when a venue connection drops, on the first failed tick of a run of failed ticks, and on a warning risk alert.
+The click also plays when a bot is built, when Apply changes a running bot, when a venue connection drops, on the first failed tick of a run of failed ticks, and on a Drawdown Warning. A Risk Warning plays nothing.
 
-Code: `src/gui/main_window.py, in MainWindow._create_from_config`; `src/gui/main_window.py, in MainWindow._on_live_settings_changed`; `src/core/notifications.py, in NotificationManager._send_sound`
+Code: `src/gui/main_window.py, in MainWindow._create_from_config`; `src/gui/main_window.py, in MainWindow._on_live_settings_changed`; `src/core/notifications.py, in NotificationManager._send_sound`; `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`
 
 Pause All and Stop All on the Live tab play nothing. On the Paper tab, each of them plays the click.
 
@@ -802,8 +802,7 @@ Code: `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`
 | A hard circuit breaker pause | None | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
 | A connection lost, or restored | 60 seconds | `src/core/notifications.py, in AlertRule` |
 | A P/L threshold | One hour | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
-| A warning risk alert | Five minutes | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
-| A critical risk alert | Ten minutes | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
+| A Drawdown Warning, or a Risk Warning | None. Each breach of a risk rule sends one, when it starts | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`; `src/trading/risk_manager.py, in RiskManager.evaluate` |
 | An API error, or a low balance | One hour | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`; `src/core/sms_engine.py, in HOURLY_WINDOW_S` |
 | A TA consensus flip | Five minutes | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
 | A spread detected | Two minutes | `src/core/notifications.py, in NotificationManager.DEFAULT_RULES` |
@@ -831,13 +830,14 @@ Code: `src/core/sms_engine.py, in HOURLY_WINDOW_S`
 | Sell fills (on) | Sends a message when a sell fills. Reads `notify_sell_fills`. | `src/core/notifications.py, in NotificationManager._on_trade_filled` |
 | Bot state changes (start/stop/error) (on) | Sends a message when a bot starts, when it stops, on the first failed tick of a run of failed ticks, and when a hard circuit breaker trips and pauses it. No risk rule pauses a bot. Reads `notify_bot_state_changes`. | `src/core/notifications.py, in NotificationManager._on_bot_state`; `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._send_hold_alert` |
 | API errors and failures (on) | Sends a message when a venue refuses a call with an answer, such as a rate limit or a rejected key. On a broker or on Robinhood, a call with no answer sends one too. Reads `notify_errors`. | `src/exchange/ccxt_connector.py, in note_venue_refusal`; `src/exchange/api_logger.py, in note_failed_call` |
-| P/L threshold alerts (off) | Sends a message when realised profit passes a new multiple of P/L threshold. A warning or a critical risk alert sends one too. Reads `notify_pl_threshold`. | `src/core/notifications.py, in NotificationManager.check_pnl_milestone`; `src/core/notifications.py, in NotificationManager.send_risk_alerts` |
+| P/L threshold alerts (off) | Sends a message when realised profit passes a new multiple of P/L threshold. A Drawdown Warning sends one too. Reads `notify_pl_threshold`. | `src/core/notifications.py, in NotificationManager.check_pnl_milestone`; `src/core/notifications.py, in NotificationManager.send_risk_alerts` |
 | P/L threshold ($1 to $100,000, $100) | Sets that multiple. Reads `pl_threshold_amount`. | `src/core/notifications.py, in NotificationManager._pnl_threshold` |
 | Low balance warnings (off) | Sends a message when a bot's free cash cannot cover a buy, its first buy or a Manual Fire fold. Reads `notify_balance_warning`. | `src/core/notifications.py, in send_low_balance` |
 | Exchange connection status (off) | Sends a message when a venue connection drops and when it returns. Reads `notify_connection_status`. | `src/exchange/ccxt_connector.py, in _alert_venue` |
 | Daily summary (off) | Sends one message when a day ends, with that day's CYCLES TODAY and TRADES / FILLS PER DAY as the header shows them. Reads `notify_daily_summary`. | `src/core/notifications.py, in NotificationManager.check_daily_summary` |
 | TA consensus flips (off) | Sends a message when a bot's TA vote turns from bullish to bearish, or from bearish to bullish. Reads `notify_consensus_flip`. | `src/core/notifications.py, in NotificationManager.note_consensus` |
 | Spread detected (off) | Sends a message when a Market Inspector Refresh keeps an opposing pair, and when a venue book spread is past its asset class tolerance. Reads `notify_spread_detected`. | `src/trading/market_inspector.py, in MarketInspector.scan_universe`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._judged_book_spread` |
+| Risk warnings (off) | Sends a message when a bot loss, concentration, correlated asset or rapid loss rule first goes over its limit. Reads `notify_risk_warning`. | `src/core/notifications.py, in NotificationManager.send_risk_alerts`; `src/core/sms_engine.py, in EVENT_SWITCHES` |
 | Delivery (Immediate, or Batch every 1m, 5m, 15m, 1h, 4h, 1d or 1w; Immediate) | Immediate sends each message at once. A batch length holds the messages and sends one batch at the end of each interval of that length. Reads `delivery`. | `src/core/sms_engine.py, in SMSEngine.send`; `src/core/sms_engine.py, in DELIVERIES` |
 | Max messages per hour (1 to 100, 20) | The most messages sent in one hour. Reads `max_messages_per_hour`. | `src/core/sms_engine.py, in SMSEngine.send` |
 | Min time between messages (5 to 300 sec, 30) | The shortest wait between two messages. Reads `cooldown_seconds`. | `src/core/sms_engine.py, in SMSEngine.send` |

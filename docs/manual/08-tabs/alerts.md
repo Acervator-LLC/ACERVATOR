@@ -104,8 +104,8 @@ Code: `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`; `src/gu
 | Buy Filled | low | In-App, Telegram, SMS | 10 seconds | Each buy fill that a bot books | `src/core/notifications.py, in NotificationManager._on_trade_filled`; `src/core/notifications.py, in FILL_COOLDOWN_S` |
 | Sell Filled | low | In-App, Telegram, SMS | 10 seconds | Each sell fill that a bot books | `src/core/notifications.py, in NotificationManager._on_trade_filled`; `src/core/notifications.py, in FILL_COOLDOWN_S` |
 | Pnl Milestone | medium | In-App, Telegram, SMS | 1 hour | The fleet's realised profit passes a new multiple of the P/L threshold on Settings > SMS | `src/core/notifications.py, in NotificationManager.check_pnl_milestone` |
-| Drawdown Warning | high | In-App, Sound, Telegram, SMS | 5 minutes | A warning risk alert at a dashboard refresh | `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts` |
-| Drawdown Critical | critical | In-App, Sound, Telegram, SMS | 10 minutes | A critical risk alert at a dashboard refresh | `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts`; `src/trading/risk_manager.py, in RiskManager.evaluate` |
+| Drawdown Warning | high | In-App, Sound, Telegram, SMS | none | The start of a breach of a drawdown risk rule, `max_drawdown` or `critical_drawdown`, at a dashboard refresh | `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in risk_alert_event`; `src/trading/risk_manager.py, in DRAWDOWN_RULES` |
+| Risk Warning | high | In-App, Telegram, SMS | none | The start of a breach of any other risk rule, at a dashboard refresh. Its title names the rule. | `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in risk_alert_event`; `src/trading/risk_manager.py, in RiskManager.evaluate` |
 | Ta Consensus Flip | medium | In-App, Telegram, SMS | 5 minutes | A Scrumming bot's vote that turns from bullish to bearish, or from bearish to bullish, at its tick | `src/trading/scrumming_bot.py, in ScrummingBot.tick`; `src/core/notifications.py, in NotificationManager.note_consensus` |
 | Spread Detected | low | In-App, Telegram, SMS | 2 minutes | A Market Inspector Refresh that keeps an opposing pair, and a venue book spread past its asset class tolerance | `src/trading/market_inspector.py, in MarketInspector.scan_universe`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._judged_book_spread` |
 | Connection Lost | high | In-App, Sound, Telegram, SMS | 60 seconds | An exchange call goes unanswered, once until the exchange answers again | `src/exchange/ccxt_connector.py, in note_venue_refusal` |
@@ -128,12 +128,13 @@ Code: `src/core/notifications.py, in EVENT_MESSAGE_KIND`; `src/core/sms_engine.p
 | Sell fills | Sell Filled | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 | Bot state changes (start/stop/error) | Bot Started, Bot Stopped, Bot Error, Bot Paused By Risk | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 | API errors and failures | Api Error | `src/core/sms_engine.py, in EVENT_SWITCHES` |
-| P/L threshold alerts | Pnl Milestone, Drawdown Warning, Drawdown Critical | `src/core/sms_engine.py, in EVENT_SWITCHES` |
+| P/L threshold alerts | Pnl Milestone, Drawdown Warning | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 | Low balance warnings | Low Balance | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 | Exchange connection status | Connection Lost, Connection Restored | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 | Daily summary | Daily Summary | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 | TA consensus flips | Ta Consensus Flip | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 | Spread detected | Spread Detected | `src/core/sms_engine.py, in EVENT_SWITCHES` |
+| Risk warnings | Risk Warning | `src/core/sms_engine.py, in EVENT_SWITCHES` |
 
 A text message goes only while Enable SMS notifications and the event's own box are both ticked. With Delivery on Immediate, the engine also drops a message past Max messages per hour, or inside Min time between messages. A Yes in the SMS column sends the event to the SMS engine, and the boxes still decide.
 
@@ -251,7 +252,7 @@ At the program's close, the notification manager finishes every alert it holds. 
 
 Code: `main.py, in main`; `src/core/notifications.py, in NotificationManager.drain`; `src/core/sms_engine.py, in SMSEngine.send_queued`
 
-Each dashboard refresh hands the notification manager three things. One is each risk alert: a warning one as a Drawdown Warning alert, and a critical one as a Drawdown Critical alert. The second is the fleet's total realised profit, for the milestone check. The third is the header's two figures since 00:00, for the Daily Summary. [The header strip](../06-trading-tab.md#the-header-strip) gives how often the refresh runs.
+Each dashboard refresh hands the notification manager three things. One is each risk alert, raised once when a breach starts: a drawdown rule's alert as a Drawdown Warning, and any other rule's alert as a Risk Warning. The second is the fleet's total realised profit, for the milestone check. The third is the header's two figures since 00:00, for the Daily Summary. [The header strip](../06-trading-tab.md#the-header-strip) gives how often the refresh runs.
 
 Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts`; `src/core/notifications.py, in NotificationManager.check_pnl_milestone`; `src/core/notifications.py, in NotificationManager.check_daily_summary`
 
