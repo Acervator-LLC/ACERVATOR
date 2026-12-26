@@ -1573,7 +1573,7 @@ if _HAS_QT:
             pct_spin = QSpinBox()
             pct_spin.setRange(1, 100)
             pct_spin.setValue(50)
-            pct_spin.setSuffix("% of realized profit")
+            pct_spin.setSuffix(viz_surface.WIRE_PCT_SUFFIX)
             params.addRow("Routing:", pct_spin)
             form.addLayout(params)
 

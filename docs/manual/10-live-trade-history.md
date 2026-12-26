@@ -698,6 +698,22 @@ With `--operator-deck` and a path, the build writes a second deck. It adds each 
 
 Code: `tools/build_product_manual.py, in write_evidence_deck`; `tools/build_product_manual.py, in inside_repository`
 
+That deck also lays each base's price over the venue's year-to-date chart of your portfolio. After each base's own slides, one slide shows the chart with that base's daily close over it. After the HODL slide for the whole portfolio, one slide shows the four bases you named together: A01, A03, A14 and A15.
+
+Code: `tools/build_product_manual.py, in portfolio_pictures`; `tools/build_product_manual.py, in _deck_portfolio`
+
+The build reads the newest picture in the `portfolio` folder of the evidence folder. The chart's line runs from 12 April to the day in the picture's file name, and each day takes the same width. Each price line spans the height of the chart's line over those days, so it shows direction, not dollars. The picture stays in the evidence folder, so the tracked deck and this manual never carry it.
+
+Code: `tools/build_product_manual.py, in read_portfolio`; `tools/build_product_manual.py, in portfolio_column`
+
+The build prints the day on which each month name on the picture falls. It also prints the day on which the chart's line first rises, beside the days on which the bases make their first buys. A month name that falls outside its own month shows that the picture's days are wrong.
+
+Code: `tools/build_product_manual.py, in portfolio_lines`; `tools/build_product_manual.py, in main`
+
+After the slide of the four bases you named, that deck gives each base's deepest fall of held value below its running peak. For the peak and for the low, it gives the time, the units held, the close and the held value. Then it gives each base where the bot holds fewer units than HODL. For each, it gives both sides' units, HODL's money in and the mean price HODL paid a unit. It also gives the last close, the bot's held value and the cause. The TA report gives the same readings by label, in shares.
+
+Code: `tools/build_product_manual.py, in _deck_fall_dollars`; `tools/build_product_manual.py, in _deck_cause_dollars`
+
 The same pass draws the three figures of [the live evidence reference](../reference/13-live-evidence.md). Its two HODL figures read the same HODL comparison as the statements below. Its market figure reads the newest export that ends on or before a day the build holds for it.
 
 Code: `tools/build_product_manual.py, in _write_hodl_units`; `tools/build_product_manual.py, in _write_hodl_shares`; `tools/build_product_manual.py, in _write_live_evidence`; `tools/build_product_manual.py, in LIVE_EVIDENCE_EXPORT_DAY`

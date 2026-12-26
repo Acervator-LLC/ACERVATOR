@@ -3140,6 +3140,37 @@ DECK_STATEMENT = Box(
     emu(SLIDE_H - Inches(0.58) - DECK_FRAME.top - DECK_FRAME.height),
 )
 DECK_STATEMENT_SIZES = (13, 12, 11, 10, 9, 8, 7)
+PORTFOLIO_FOLDER = "portfolio"
+PORTFOLIO_FILE_DAY = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+PORTFOLIO_LINE_FLOOR = 0.6
+PORTFOLIO_LINE_SHARE = 0.5
+PORTFOLIO_MONTH_FLOOR = 0.5
+PORTFOLIO_MONTH_GAP_PX = 20
+PORTFOLIO_MONTH_MIN_PX = 10
+PORTFOLIO_OPENING_SHARE = 0.05
+PORTFOLIO_OPENING_DAYS = 4
+PORTFOLIO_RISE_SHARE = 0.05
+PORTFOLIO_LINE_PT = 1.8
+PORTFOLIO_NAMED = ("A01", "A03", "A14", "A15")
+PORTFOLIO_NAMED_FIGURE = "portfolio_named.png"
+NEIGHBOUR_STEPS = ((0, 1), (1, -1), (1, 0), (1, 1))
+
+
+@dataclass(frozen=True)
+class PortfolioChart:
+    """The ``PORTFOLIO_FOLDER`` picture, its line's box in pixels, and the days that
+    box's edges stand for."""
+
+    name: str
+    pixels: np.ndarray
+    left: int
+    right: int
+    top: int
+    bottom: int
+    first_day: datetime
+    last_day: datetime
+    month_names: tuple[int, ...]
+    first_rise: int | None
 
 
 @dataclass(frozen=True)
@@ -3250,6 +3281,94 @@ class HodlComparison:
 
 
 @dataclass(frozen=True)
+class HeldClose:
+    """One candle close of a base: its opening ``at``, the bot's ``units`` then, and
+    the ``close``."""
+
+    at: datetime
+    units: float
+    close: float
+
+    @property
+    def usd(self) -> float:
+        """Return ``units`` times ``close``, the held value at this close."""
+        return self.units * self.close
+
+
+@dataclass(frozen=True)
+class HeldFall:
+    """One base's ``closes`` read from ``first_at`` to ``last_at``, and its deepest
+    fall's ``peak`` and ``low``."""
+
+    label: str
+    asset: str
+    closes: int = 0
+    first_at: datetime = BASELINE_DAY
+    last_at: datetime = BASELINE_DAY
+    peak: HeldClose | None = None
+    low: HeldClose | None = None
+
+
+CAUSE_RISE = "the price rose"
+CAUSE_HELD = "less held value than the money in"
+CAUSE_ONE_BUY = "one buy, below the opening Target Balance"
+CAUSE_UNDATED = "undated money in"
+CAUSE_NO_UNITS = "no units held"
+CAUSE_NONE = "no cause in the records"
+
+
+@dataclass(frozen=True)
+class FewerCause:
+    """One ``HodlRow`` whose HODL holds more units than its bot, with the bot's last
+    buy and later sales."""
+
+    row: HodlRow
+    side: str
+    buys: int = 0
+    last_buy: float | None = None
+    sales_after: int = 0
+    last_sale: float | None = None
+
+    @property
+    def money_usd(self) -> float:
+        """Return HODL's money in, the dollars of every ``MoneyIn`` of ``row``."""
+        return math.fsum(one.dollars for one in self.row.money_in)
+
+    @property
+    def held_usd(self) -> float:
+        """Return the bot's held value, ``row.bot_units`` times ``row.last_price``."""
+        return self.row.bot_units * self.row.last_price
+
+    def mean_price(self, hodl_units: float) -> float:
+        """Return the mean price HODL paid a unit, fee included, while holding
+        ``hodl_units``."""
+        return self.money_usd / hodl_units if hodl_units > 0.0 else 0.0
+
+    def price_part(self, hodl_units: float) -> float:
+        """Return ``row.last_price`` over the mean price HODL paid a unit while holding
+        ``hodl_units``."""
+        money = self.money_usd
+        return self.row.last_price * hodl_units / money if money > 0.0 else 0.0
+
+    @property
+    def reasons(self) -> tuple[str, ...]:
+        """Return each cause putting HODL ahead at every end of ``row``'s range where
+        ``side`` leads."""
+        found: list[str] = [CAUSE_UNDATED] if self.side == "across" else []
+        ends = [self.row.hodl_high]
+        if self.side == "more":
+            ends.append(self.row.hodl_low)
+        if self.row.bot_units <= 0.0:
+            found.append(CAUSE_NO_UNITS)
+        elif all(self.price_part(units) > 1.0 for units in ends):
+            found.append(CAUSE_RISE)
+        if 0.0 < self.held_usd < self.money_usd:
+            topped = any(one.kind == MONEY_RISE for one in self.row.money_in)
+            found.append(CAUSE_ONE_BUY if topped and self.buys == 1 else CAUSE_HELD)
+        return tuple(found) or (CAUSE_NONE,)
+
+
+@dataclass(frozen=True)
 class BaseRow:
     """One base's fill counts and the two ends of its buy VWAP trajectory."""
 
@@ -3352,6 +3471,8 @@ class Evidence:
     live_evidence_fills: tuple[Fill, ...] = ()
     backup: tuple[BackupStretch, ...] = ()
     hodl: HodlComparison = HodlComparison((), (), 0.0, 0.0, 0.0)
+    falls: tuple[HeldFall, ...] = ()
+    causes: tuple[FewerCause, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -3390,13 +3511,14 @@ class BandBar:
 
 @dataclass(frozen=True)
 class DeckSource:
-    """The ``Evidence``, its ``pictures`` drawn on ``SLIDE_BASE``, its fills grouped by
-    label, and one ``BaseRow`` per label."""
+    """The ``Evidence``, its ``pictures``, its fills grouped by label, one ``BaseRow``
+    per label, and any ``PortfolioChart``."""
 
     evidence: Evidence
     pictures: dict[str, bytes]
     groups: dict[str, list[Fill]]
     rows: dict[str, BaseRow]
+    portfolio: PortfolioChart | None = None
 
 
 def parse_money(text: str) -> float:
@@ -3609,6 +3731,180 @@ def close_at(rows: Sequence[Sequence[float]], ts_ms: int) -> float:
     """Return the close of the last candle at or before ts_ms, or 0.0 when none is."""
     index = bisect_right([row[0] for row in rows], float(ts_ms)) - 1
     return float(rows[index][4]) if index >= 0 else 0.0
+
+
+def file_day(path: Path) -> datetime | None:
+    """Return the UTC day ``PORTFOLIO_FILE_DAY`` finds in ``path``'s name, or None."""
+    found = PORTFOLIO_FILE_DAY.search(path.stem)
+    if found is None:
+        return None
+    year, month, day = (int(part) for part in found.groups())
+    try:
+        return datetime(year, month, day, tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def portfolio_picture(evidence_dir: Path) -> tuple[Path, datetime] | None:
+    """Return the newest picture under ``PORTFOLIO_FOLDER`` by its ``file_day``, with
+    that day, or None."""
+    dated: list[tuple[datetime, Path]] = []
+    for path in (evidence_dir / PORTFOLIO_FOLDER).glob("*.png"):
+        day = file_day(path)
+        if day is not None:
+            dated.append((day, path))
+    if not dated:
+        return None
+    day, path = max(dated)
+    return path, day
+
+
+def group_root(parent: list[int], at: int) -> int:
+    """Return the root of cell ``at`` in ``parent``, halving each path it walks."""
+    while parent[at] != at:
+        parent[at] = parent[parent[at]]
+        at = parent[at]
+    return at
+
+
+def bright_groups(mask: np.ndarray) -> list[list[tuple[int, int]]]:
+    """Return each group of true ``mask`` cells joined side to side or corner to corner,
+    as row and column pairs."""
+    rows, columns = np.nonzero(mask)
+    cells = [
+        (int(row), int(column))
+        for row, column in zip(rows.tolist(), columns.tolist(), strict=True)
+    ]
+    index = {cell: at for at, cell in enumerate(cells)}
+    parent = list(range(len(cells)))
+    for at, (row, column) in enumerate(cells):
+        for step_row, step_column in NEIGHBOUR_STEPS:
+            near = index.get((row + step_row, column + step_column))
+            if near is not None:
+                parent[group_root(parent, near)] = group_root(parent, at)
+    groups: dict[int, list[tuple[int, int]]] = {}
+    for at, cell in enumerate(cells):
+        groups.setdefault(group_root(parent, at), []).append(cell)
+    return list(groups.values())
+
+
+def line_cells(pixels: np.ndarray) -> list[tuple[int, int]]:
+    """Return the ``bright_groups`` group of ``PORTFOLIO_LINE_FLOOR`` cells that
+    spans the most columns."""
+    groups = bright_groups(pixels.min(axis=2) >= PORTFOLIO_LINE_FLOOR)
+    if not groups:
+        return []
+    return max(groups, key=lambda cells: len({column for _, column in cells}))
+
+
+def month_centres(pixels: np.ndarray, bottom: int) -> tuple[int, ...]:
+    """Return the middle column of each ``PORTFOLIO_MONTH_MIN_PX`` wide run of
+    ``PORTFOLIO_MONTH_FLOOR`` columns below row ``bottom``."""
+    band = pixels[bottom + 1 :].max(axis=2) >= PORTFOLIO_MONTH_FLOOR
+    runs: list[list[int]] = []
+    for column in (int(at) for at in np.nonzero(band.any(axis=0))[0].tolist()):
+        if runs and column - runs[-1][-1] <= PORTFOLIO_MONTH_GAP_PX:
+            runs[-1].append(column)
+        else:
+            runs.append([column])
+    return tuple(
+        round((run[0] + run[-1]) / 2)
+        for run in runs
+        if run[-1] - run[0] >= PORTFOLIO_MONTH_MIN_PX
+    )
+
+
+def first_rise(cells: Sequence[tuple[int, int]], top: int, bottom: int) -> int | None:
+    """Return the first column where the line's top stands ``PORTFOLIO_RISE_SHARE``
+    of its height above its opening level."""
+    tops: dict[int, int] = {}
+    for row, column in cells:
+        tops[column] = min(row, tops.get(column, row))
+    ordered = sorted(tops)
+    if not ordered:
+        return None
+    opening = ordered[: max(1, round(len(ordered) * PORTFOLIO_OPENING_SHARE))]
+    level = Counter(tops[column] for column in opening).most_common(1)[0][0]
+    reached = False
+    for column in ordered:
+        reached = reached or tops[column] == level
+        if reached and level - tops[column] >= PORTFOLIO_RISE_SHARE * (bottom - top):
+            return column
+    return None
+
+
+def read_portfolio(evidence_dir: Path) -> PortfolioChart | None:
+    """Return the ``portfolio_picture`` as a ``PortfolioChart`` from ``BASELINE_DAY``
+    to its file's day, or None."""
+    from matplotlib.image import imread
+
+    found = portfolio_picture(evidence_dir)
+    if found is None:
+        return None
+    path, last_day = found
+    pixels = np.asarray(imread(path), dtype=float)
+    if pixels.ndim == 2:
+        pixels = np.stack([pixels] * 3, axis=2)
+    pixels = pixels[:, :, :3]
+    cells = line_cells(pixels)
+    columns = [column for _, column in cells]
+    rows = [row for row, _ in cells]
+    wide = len(set(columns)) >= PORTFOLIO_LINE_SHARE * pixels.shape[1]
+    if not wide or last_day <= BASELINE_DAY:
+        return None
+    top, bottom = min(rows), max(rows)
+    return PortfolioChart(
+        name=path.name,
+        pixels=pixels,
+        left=min(columns),
+        right=max(columns),
+        top=top,
+        bottom=bottom,
+        first_day=BASELINE_DAY,
+        last_day=last_day,
+        month_names=month_centres(pixels, bottom),
+        first_rise=first_rise(cells, top, bottom),
+    )
+
+
+def portfolio_span(chart: PortfolioChart) -> timedelta:
+    """Return the time from the start of ``chart.first_day`` to the end of
+    ``chart.last_day``."""
+    return chart.last_day + timedelta(days=1) - chart.first_day
+
+
+def portfolio_day(chart: PortfolioChart, column: float) -> datetime:
+    """Return the moment ``column`` of ``chart`` stands for, each day the same width."""
+    span_part = (column - chart.left) / (chart.right - chart.left)
+    return chart.first_day + span_part * portfolio_span(chart)
+
+
+def portfolio_column(chart: PortfolioChart, when: datetime) -> float:
+    """Return the column of ``chart`` that ``when`` falls on, each day the same
+    width."""
+    span_part = (when - chart.first_day) / portfolio_span(chart)
+    return chart.left + span_part * (chart.right - chart.left)
+
+
+def portfolio_days(chart: PortfolioChart) -> str:
+    """Return ``chart.first_day`` to ``chart.last_day`` as the slides and lines write
+    them."""
+    first = long_day(chart.first_day)
+    return f"{first} to {long_day(chart.last_day)} {chart.last_day:%Y}"
+
+
+def portfolio_closes(
+    chart: PortfolioChart, rows: Sequence[Sequence[float]]
+) -> list[tuple[datetime, float]]:
+    """Return each UTC day's last candle close in ``rows`` within ``portfolio_span``,
+    with that candle's time."""
+    start_ms = chart.first_day.timestamp() * 1000
+    end_ms = start_ms + portfolio_span(chart).total_seconds() * 1000
+    closes: dict[int, tuple[datetime, float]] = {}
+    for row in rows:
+        if start_ms <= row[0] < end_ms:
+            closes[int(row[0] // DAY_MS)] = (utc_ms(row[0]), float(row[4]))
+    return [closes[day] for day in sorted(closes)]
 
 
 GATE_ANCHOR_FIELD = '"anchor_target_balance"'
@@ -3937,6 +4233,104 @@ def hodl_comparison(
         ends - timedelta(days=1),
         math.fsum(row.bot_net_usd for row in priced),
     )
+
+
+def deepest_fall(
+    row: HodlRow,
+    orders: Sequence[RecordOrder],
+    rows: Sequence[Sequence[float]],
+    end_ms: int,
+) -> HeldFall:
+    """Return ``row``'s ``HeldFall``: the closes of ``rows`` up to ``end_ms`` from its
+    first order, and its deepest fall."""
+    if not orders:
+        return HeldFall(row.label, row.asset)
+    first_ms = int(orders[0].closed * 1000)
+    opens = [candle[0] for candle in rows]
+    span = rows[
+        bisect_left(opens, first_ms - first_ms % BAND_BAR_MS) : bisect_right(
+            opens, end_ms
+        )
+    ]
+    if not span:
+        return HeldFall(row.label, row.asset)
+    held_units = 0.0
+    step = 0
+    top: HeldClose | None = None
+    best: tuple[HeldClose, HeldClose] | None = None
+    for candle in span:
+        shut_s = (candle[0] + BAND_BAR_MS) / 1000.0
+        while step < len(orders) and orders[step].closed < shut_s:
+            one = orders[step]
+            held_units += one.units if one.side == "buy" else -one.units
+            step += 1
+        here = HeldClose(utc_ms(candle[0]), held_units, float(candle[4]))
+        if top is None or here.usd > top.usd:
+            top = here
+            continue
+        drop = top.usd - here.usd
+        if top.usd > 0.0 and (
+            best is None or drop * best[0].usd > (best[0].usd - best[1].usd) * top.usd
+        ):
+            best = (top, here)
+    peak, low = best or (None, None)
+    return HeldFall(
+        row.label,
+        row.asset,
+        len(span),
+        utc_ms(span[0][0]),
+        utc_ms(span[-1][0]),
+        peak,
+        low,
+    )
+
+
+def held_falls(
+    orders: Mapping[str, Sequence[RecordOrder]],
+    hodl: HodlComparison,
+    candles: Mapping[str, list[list[float]]],
+    ends: datetime,
+) -> tuple[HeldFall, ...]:
+    """Return a ``HeldFall`` for each ``hodl.rows`` base from its record orders and
+    candles before ``ends``."""
+    end_ms = int(ends.timestamp() * 1000) - 1
+    return tuple(
+        deepest_fall(
+            row, orders.get(row.asset) or (), candles.get(row.asset) or [], end_ms
+        )
+        for row in hodl.rows
+    )
+
+
+def fewer_causes(
+    hodl: HodlComparison, orders: Mapping[str, Sequence[RecordOrder]]
+) -> tuple[FewerCause, ...]:
+    """Return a ``FewerCause`` for each ``hodl.rows`` base whose ``hodl_side`` reads
+    more or across."""
+    out: list[FewerCause] = []
+    for row in hodl.rows:
+        side = hodl_side(row.hodl_low, row.hodl_high, row.bot_units)
+        if side not in ("more", "across"):
+            continue
+        traded = orders.get(row.asset) or ()
+        buys = [one.closed for one in traded if one.side == "buy"]
+        last_buy = max(buys) if buys else None
+        sales = [
+            one.closed
+            for one in traded
+            if one.side == "sell" and (last_buy is None or one.closed > last_buy)
+        ]
+        out.append(
+            FewerCause(
+                row,
+                side,
+                len(buys),
+                last_buy,
+                len(sales),
+                max(sales) if sales else None,
+            )
+        )
+    return tuple(out)
 
 
 def spoken_list(items: Sequence[str]) -> str:
@@ -5029,6 +5423,79 @@ def slide_pictures(evidence: Evidence | None) -> dict[str, bytes]:
     return {name: png for name, png, _ in drawn if png}
 
 
+def portfolio_pens(chart: PortfolioChart) -> list[str]:
+    """Return the ``series`` entries clearing the large-text floor on ``chart``'s corner
+    pixel, highest contrast first."""
+    corner = "#" + "".join(
+        f"{round(255 * float(value)):02x}" for value in chart.pixels[0, 0]
+    )
+    readings = {
+        colour: validate_contrast(colour, corner, large_text=True)
+        for colour in series()
+    }
+    clearing = [colour for colour, (clears, _) in readings.items() if clears]
+    return sorted(clearing, key=lambda colour: readings[colour][1], reverse=True)
+
+
+def _draw_portfolio(
+    chart: PortfolioChart, lines: Sequence[tuple[str, Sequence[tuple[datetime, float]]]]
+) -> Figure:
+    """Return ``chart``'s picture on ``SLIDE_CHART`` with each named line of daily
+    closes spread over its line's height."""
+    figure = _chart_figure(SLIDE_CHART)
+    axis = figure.add_axes((0.0, 0.0, 1.0, 1.0))
+    height, width = chart.pixels.shape[:2]
+    axis.imshow(chart.pixels, extent=(0.0, float(width), float(height), 0.0))
+    pens = portfolio_pens(chart) or series()
+    reach = chart.bottom - chart.top
+    for place, (name, closes) in enumerate(lines):
+        if not closes:
+            continue
+        prices = [price for _, price in closes]
+        low, high = min(prices), max(prices)
+        spread = high - low
+        lifts = [(price - low) / spread if spread > 0 else 0.5 for price in prices]
+        axis.plot(
+            [portfolio_column(chart, when) + 0.5 for when, _ in closes],
+            [chart.bottom + 0.5 - lift * reach for lift in lifts],
+            color=pens[place % len(pens)],
+            lw=PORTFOLIO_LINE_PT,
+            label=name,
+        )
+    axis.set_xlim(0.0, float(width))
+    axis.set_ylim(float(height), 0.0)
+    axis.set_axis_off()
+    if axis.get_legend_handles_labels()[0]:
+        axis.legend(loc="upper left", labelcolor="linecolor", frameon=False)
+    return figure
+
+
+def portfolio_pictures(evidence: Evidence, chart: PortfolioChart) -> dict[str, bytes]:
+    """Return each charted base's ``_draw_portfolio`` picture and the
+    ``PORTFOLIO_NAMED`` bases' picture, by file name."""
+    assets = {label: asset for asset, label in evidence.labels.items()}
+    labels = sorted(label_groups(evidence.labels, evidence.fills))
+    closes = {
+        label: portfolio_closes(chart, evidence.filled_candles.get(assets[label], []))
+        for label in labels
+    }
+    out = {
+        asset_figure_name("portfolio", label): chart_png(
+            _draw_portfolio(chart, [(assets[label], closes[label])]), SLIDE_CHART
+        )
+        for label in labels
+        if closes[label]
+    }
+    named = [
+        (assets[label], closes[label]) for label in PORTFOLIO_NAMED if closes.get(label)
+    ]
+    if named:
+        out[PORTFOLIO_NAMED_FIGURE] = chart_png(
+            _draw_portfolio(chart, named), SLIDE_CHART
+        )
+    return out
+
+
 def _write_asset_vwap(figures_dir: Path, evidence: Evidence) -> list[tuple[str, str]]:
     """Write each ``chart_pictures`` PNG drawn on ``PAGE_BASE`` into ``figures_dir``,
     and drop ``RETIRED_FIGURES``."""
@@ -5368,6 +5835,8 @@ def read_evidence(
     for fill in fills:
         by_asset.setdefault(fill.asset, []).append(fill)
     ranked = sorted(by_asset.items(), key=lambda one: labels[one[0]])
+    orders = record_orders(entries)
+    hodl = hodl_comparison(orders, readings, labels, filled, window.ends, returns)
     return Evidence(
         exports=len(indexed),
         labels=labels,
@@ -5385,9 +5854,9 @@ def read_evidence(
         ),
         live_evidence_fills=tuple(indexed[newest_export(dated)]) if dated else (),
         backup=tuple(stretches),
-        hodl=hodl_comparison(
-            record_orders(entries), readings, labels, filled, window.ends, returns
-        ),
+        hodl=hodl,
+        falls=held_falls(orders, hodl, filled, window.ends),
+        causes=fewer_causes(hodl, orders),
     )
 
 
@@ -5639,7 +6108,13 @@ def record_lines(evidence: Evidence | None, history_dir: Path | None) -> list[st
         f" left out, {sum(1 for row in hodl.rows if not row.settled)} bases whose"
         f" first buy is above the first reading; HODL holds {side}"
     )
-    return [head, *(f"export fills {line}" for line in backup_lines(evidence)), tally]
+    return [
+        head,
+        *(f"export fills {line}" for line in backup_lines(evidence)),
+        tally,
+        fall_tally(evidence.falls),
+        cause_tally(evidence.causes),
+    ]
 
 
 HODL_TABLE_SIDES = {
@@ -5671,6 +6146,148 @@ def hodl_lines(hodl: HodlComparison) -> list[str]:
             f" | {sum(1 for one in changes if not one.dated)}"
             f" | {len(untied_changes(row))} | {len(row.returns)}"
             f" | {'yes' if row.settled else 'no'} | {side} | {spent} |"
+        )
+    return out
+
+
+VALUE_WORDS = ("higher", "lower")
+UNIT_WORDS = ("more", "fewer")
+
+
+def move_words(before: float, after: float, words: tuple[str, str]) -> str:
+    """Return ``after`` against ``before`` as a percentage beside one of ``words``, or
+    the same."""
+    if before <= 0.0:
+        return "not read"
+    change = after / before - 1.0
+    text = f"{abs(change):.1%}"
+    if text == "0.0%":
+        return "the same"
+    return f"{text} {words[0] if change > 0.0 else words[1]}"
+
+
+def money_days(row: HodlRow) -> str:
+    """Return the day of ``row``'s first buy to the last day its ``money_in``
+    reaches."""
+    last = max(one.end for one in row.money_in)
+    return range_text(when_day(row.money_in[0].end), when_day(last))
+
+
+def fall_lines(falls: Sequence[HeldFall]) -> list[str]:
+    """Return one table row per ``falls`` entry, as the TA report's deepest-fall section
+    prints it."""
+    out = [
+        "",
+        (
+            "| Asset | Closes read | From | To | Peak | Low"
+            " | Held value, low against peak | Close, low against peak"
+            " | Units held, low against peak |"
+        ),
+        "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: |",
+    ]
+    for fall in falls:
+        read = f"| {fall.label} | {fall.closes:,}"
+        if fall.closes:
+            read += f" | {day_label(fall.first_at)} | {day_label(fall.last_at)}"
+        else:
+            read += " | none | none"
+        if fall.peak is None or fall.low is None:
+            out.append(f"{read} | none | none | no fall | no fall | no fall |")
+            continue
+        peak, low = fall.peak, fall.low
+        out.append(
+            f"{read} | {day_label(peak.at)} | {day_label(low.at)}"
+            f" | {move_words(peak.usd, low.usd, VALUE_WORDS)}"
+            f" | {move_words(peak.close, low.close, VALUE_WORDS)}"
+            f" | {move_words(peak.units, low.units, UNIT_WORDS)} |"
+        )
+    return out
+
+
+def fall_detail_lines(falls: Sequence[HeldFall]) -> list[str]:
+    """Return each ``falls`` entry's peak and low units, closes and held values, by
+    label."""
+    out: list[str] = []
+    for fall in falls:
+        if fall.peak is None or fall.low is None:
+            continue
+        ends = [
+            f"{name} {one.at:%d %b %H:%M} UTC, {one.units:.6g} units at"
+            f" {price_label(one.close)} = {amount_text(one.usd)}"
+            for name, one in (("peak", fall.peak), ("low", fall.low))
+        ]
+        moved = move_words(fall.peak.usd, fall.low.usd, VALUE_WORDS)
+        out.append(f"held fall {fall.label}: {'; '.join(ends)}; held value {moved}")
+    return out
+
+
+def fall_tally(falls: Sequence[HeldFall]) -> str:
+    """Return one line counting ``falls`` by how ``move_words`` reads units held from
+    peak to low."""
+    moves: Counter[str] = Counter()
+    emptied = 0
+    steepest = ("", 1.0, 1.0)
+    for fall in falls:
+        peak, low = fall.peak, fall.low
+        if peak is None or low is None:
+            continue
+        moves[move_words(peak.units, low.units, UNIT_WORDS).rsplit(" ", 1)[-1]] += 1
+        emptied += low.usd <= 0.0
+        if low.close * steepest[2] < steepest[1] * peak.close:
+            steepest = (fall.label, low.close, peak.close)
+    falling = sum(moves.values())
+    single = sum(1 for fall in falls if fall.closes == 1)
+    close_fall = move_words(steepest[2], steepest[1], VALUE_WORDS)
+    return (
+        f"held falls: {len(falls)} bases, {falling} falling below a running peak and"
+        f" {len(falls) - falling} not, {single} of them with one close; at the low the"
+        f" units held read fewer on {moves['fewer']}, more on {moves['more']} and the"
+        f" same on {moves['same']}; the held value falls to nothing on {emptied}; the"
+        f" close falls most on {steepest[0] or 'none'}, {close_fall}"
+    )
+
+
+def cause_tally(causes: Sequence[FewerCause]) -> str:
+    """Return one line counting ``causes`` by ``side`` and by each of their
+    ``reasons``."""
+    sides = Counter(cause.side for cause in causes)
+    reasons = Counter(reason for cause in causes for reason in cause.reasons)
+    named = "; ".join(
+        f"{reason} on {count}" for reason, count in sorted(reasons.items())
+    )
+    return (
+        f"fewer units than HODL: {len(causes)} bases, {sides['more']} at both ends of"
+        f" HODL's range and {sides['across']} across it; {named or 'no cause'}"
+    )
+
+
+def cause_lines(causes: Sequence[FewerCause]) -> list[str]:
+    """Return one table row per ``causes`` entry, as the TA report's fewer-units section
+    prints it."""
+    out = [
+        "",
+        (
+            "| Asset | HODL's units against the bot's | HODL's money in"
+            " | Last close against HODL's mean buy price"
+            " | Bot's held value against HODL's money in | Bot's last buy"
+            " | Sales after it | Cause |"
+        ),
+        "| --- | --- | --- | ---: | ---: | --- | ---: | --- |",
+    ]
+    for cause in causes:
+        row = cause.row
+        price = range_text(
+            move_words(1.0, cause.price_part(row.hodl_low), VALUE_WORDS),
+            move_words(1.0, cause.price_part(row.hodl_high), VALUE_WORDS),
+        )
+        held = move_words(cause.money_usd, cause.held_usd, VALUE_WORDS)
+        bought = "none" if cause.last_buy is None else when_day(cause.last_buy)
+        sold = str(cause.sales_after)
+        if cause.last_sale is not None:
+            sold += f", to {when_day(cause.last_sale)}"
+        out.append(
+            f"| {row.label} | {HODL_TABLE_SIDES[cause.side]} | {money_days(row)}"
+            f" | {price} | {held} | {bought} | {sold} | {'; '.join(cause.reasons)} |"
         )
     return out
 
@@ -5752,7 +6369,58 @@ def measurement_lines(evidence: Evidence | None, evidence_dir: Path) -> list[str
             f"| {row.label} | {row.buys} | {row.sells} | {row.final_buy_vwap:g} "
             f"| {row.sell_vwap:g} | {ratio:.3f} |"
         )
-    return out + bound_lines(evidence) + hodl_lines(evidence.hodl)
+    return [
+        *out,
+        *bound_lines(evidence),
+        *hodl_lines(evidence.hodl),
+        *fall_lines(evidence.falls),
+        *cause_lines(evidence.causes),
+        "",
+        fall_tally(evidence.falls),
+        cause_tally(evidence.causes),
+        *fall_detail_lines(evidence.falls),
+    ]
+
+
+def portfolio_lines(
+    chart: PortfolioChart | None, evidence: Evidence | None, evidence_dir: Path
+) -> list[str]:
+    """Return ``chart``'s line box and days, the days its month names and first rise
+    fall on, and the bases' first buys."""
+    if chart is None:
+        folder = evidence_dir / PORTFOLIO_FOLDER
+        absent = (
+            f"portfolio picture: absent - no picture under {folder} carries a day"
+            " in its name and a line across half its width"
+        )
+        return [absent]
+    pace = (chart.right - chart.left) / (portfolio_span(chart) / timedelta(days=1))
+    months = ", ".join(
+        f"x {column} on {long_day(portfolio_day(chart, column))}"
+        for column in chart.month_names
+    )
+    rise = "nowhere"
+    if chart.first_rise is not None:
+        rise_day = long_day(portfolio_day(chart, chart.first_rise))
+        rise = f"at x {chart.first_rise} on {rise_day}"
+    opened: dict[str, datetime] = {}
+    for fill in evidence.fills if evidence else []:
+        if fill.side == "buy":
+            opened[fill.asset] = min(fill.when, opened.get(fill.asset, fill.when))
+    days = list(dict.fromkeys(long_day(when) for when in sorted(opened.values())))
+    first_buys = ", ".join(days[:PORTFOLIO_OPENING_DAYS])
+    height, width = chart.pixels.shape[:2]
+    box_line = (
+        f"portfolio picture: {chart.name}, its line from x {chart.left} to"
+        f" {chart.right} and y {chart.top} to {chart.bottom} of {width} by {height}"
+        f" pixels, {portfolio_days(chart)}, {pace:.2f} pixels a day"
+    )
+    month_line = f"portfolio picture: month names centred at {months or 'no column'}"
+    rise_line = (
+        f"portfolio picture: the line first rises {rise}; the record's bases make"
+        f" their first buys on {first_buys or 'no day'}"
+    )
+    return [box_line, month_line, rise_line]
 
 
 def band_tally(fills: Sequence[Fill], rows: Sequence[Sequence[float]]) -> BandTally:
@@ -6068,6 +6736,55 @@ def _deck_hodl(prs: Presentation, source: DeckSource, dollars: bool = False) -> 
         size=fitted_text_size(body, TA_PROSE, "the portfolio slide"),
     )
     source_note(slide, "tools/build_product_manual.py, in hodl_comparison")
+
+
+def _deck_portfolio(
+    prs: Presentation, source: DeckSource, label: str, ledger: Ledger
+) -> None:
+    """Add the slide laying ``label``'s daily closes over the ``PortfolioChart``, or
+    none without one."""
+    chart = source.portfolio
+    if chart is None:
+        return
+    asset = next(asset for asset, one in source.evidence.labels.items() if one == label)
+    closes = portfolio_closes(chart, source.evidence.filled_candles.get(asset, []))
+    days = portfolio_days(chart)
+    reading = f"{days}. The record holds no candle of {asset} on these days."
+    if closes:
+        reading = (
+            f"{days}. The coloured line is {asset}'s daily close, spread over the"
+            " height of the portfolio's line, so it shows direction, not dollars."
+        )
+        first, last = closes[0][0], closes[-1][0]
+        if first.date() > chart.first_day.date() or last.date() < chart.last_day.date():
+            reading += (
+                f" The record holds its candles from {long_day(first)} to"
+                f" {long_day(last)}."
+            )
+    slide = blank(prs)
+    heading(slide, f"{asset} against the portfolio", reading)
+    _deck_picture(slide, source, asset_figure_name("portfolio", label), ledger)
+    source_note(slide, "tools/build_product_manual.py, in portfolio_pictures")
+
+
+def _deck_portfolio_named(
+    prs: Presentation, source: DeckSource, ledger: Ledger
+) -> None:
+    """Add the slide laying the ``PORTFOLIO_NAMED`` bases over the ``PortfolioChart``
+    together, or none without one."""
+    chart = source.portfolio
+    if chart is None:
+        return
+    slide = blank(prs)
+    heading(
+        slide,
+        "The four you named against the portfolio",
+        f"{portfolio_days(chart)}. Each coloured line is one asset's daily close,"
+        " spread over the height of the portfolio's line, so the lines show"
+        " direction, not dollars.",
+    )
+    _deck_picture(slide, source, PORTFOLIO_NAMED_FIGURE, ledger)
+    source_note(slide, "tools/build_product_manual.py, in portfolio_pictures")
 
 
 def _share(tally: BandTally) -> str:
@@ -6509,15 +7226,15 @@ def _ta_text_slide(prs: Presentation, title: str, paragraphs: Sequence[str]) -> 
     _ta_note(slide)
 
 
-def _ta_table_slide(
+def _table_slide(
     prs: Presentation,
     title: str,
     reading: str,
     rows: Sequence[Sequence[str]],
     widths: Sequence[int],
-) -> None:
-    """Add one slide with ``title``, the ``reading`` line and the table ``rows`` in
-    ``widths``, at the largest size that fits."""
+) -> Slide:
+    """Add and return one slide holding ``title``, the ``reading`` line and the table
+    ``rows`` in ``widths``."""
     size_pt = fitted_table_size(rows, widths, TA_TABLE, f"'{title}'")
     heights = table_heights(rows, size_pt, widths)
     box = Box(TA_TABLE.left, TA_TABLE.top, TA_TABLE.width, emu(sum(heights)))
@@ -6532,7 +7249,19 @@ def _ta_table_slide(
         widths=list(widths),
         heights=heights,
     )
-    _ta_note(slide)
+    return slide
+
+
+def _ta_table_slide(
+    prs: Presentation,
+    title: str,
+    reading: str,
+    rows: Sequence[Sequence[str]],
+    widths: Sequence[int],
+) -> None:
+    """Add one slide with ``title``, the ``reading`` line and the table ``rows`` in
+    ``widths``, at the largest size that fits."""
+    _ta_note(_table_slide(prs, title, reading, rows, widths))
 
 
 def lead_parts(blocks: Sequence[Block]) -> tuple[list[list[str]], list[list[str]]]:
@@ -6631,6 +7360,109 @@ def _deck_ta_report(prs: Presentation, page: Path) -> None:
             _ta_table_slide(prs, title, reading, [rows[0], *group], widths)
 
 
+def _note_table_slides(
+    prs: Presentation, title: str, reading: str, rows: Sequence[list[str]], note: str
+) -> None:
+    """Add ``rows`` under ``title`` as ``row_groups`` table slides, each carrying the
+    source ``note``."""
+    widths = slide_column_widths(rows, TA_TABLE.width)
+    groups = row_groups(rows[0], rows[1:], widths)
+    for group in groups:
+        named = title
+        if len(groups) > 1:
+            named = f"{title}, {group[0][0]} to {group[-1][0]}"
+        source_note(_table_slide(prs, named, reading, [rows[0], *group], widths), note)
+
+
+def _deck_fall_dollars(prs: Presentation, source: DeckSource) -> None:
+    """Add each ``HeldFall`` by asset name, with the units, close and held value at its
+    peak and low."""
+    rows = [
+        [
+            "Asset",
+            "Peak, UTC",
+            "Peak units",
+            "Peak close",
+            "Peak held value",
+            "Low, UTC",
+            "Low units",
+            "Low close",
+            "Low held value",
+            "Held value, low against peak",
+        ]
+    ]
+    for fall in source.evidence.falls:
+        if fall.peak is None or fall.low is None:
+            continue
+        cells = [fall.asset]
+        for one in (fall.peak, fall.low):
+            cells += [
+                f"{one.at:%d %b %H:%M}",
+                units_text(one.units),
+                price_label(one.close),
+                amount_text(one.usd),
+            ]
+        cells.append(move_words(fall.peak.usd, fall.low.usd, VALUE_WORDS))
+        rows.append(cells)
+    if not rows[1:]:
+        return
+    last_day = long_day(source.evidence.hodl.last_day)
+    _note_table_slides(
+        prs,
+        "The deepest fall of held value, in your dollars",
+        f"Units held times each recorded five-minute candle close, from your trade"
+        f" record of {long_day(BASELINE_DAY)} to {last_day}.",
+        rows,
+        "tools/build_product_manual.py, in deepest_fall",
+    )
+
+
+def _deck_cause_dollars(prs: Presentation, source: DeckSource) -> None:
+    """Add each ``FewerCause`` by asset name, with both sides' units, HODL's money in
+    and prices, and held value."""
+    rows = [
+        [
+            "Asset",
+            "HODL's units",
+            "Bot's units",
+            "HODL's money in",
+            "HODL's mean buy price",
+            "Last close",
+            "Bot's held value",
+            "Cause",
+        ]
+    ]
+    for cause in source.evidence.causes:
+        row = cause.row
+        rows.append(
+            [
+                row.asset,
+                range_text(units_text(row.hodl_low), units_text(row.hodl_high)),
+                units_text(row.bot_units),
+                amount_text(cause.money_usd),
+                range_text(
+                    price_label(cause.mean_price(row.hodl_high)),
+                    price_label(cause.mean_price(row.hodl_low)),
+                ),
+                price_label(row.last_price),
+                amount_text(cause.held_usd),
+                "; ".join(cause.reasons),
+            ]
+        )
+    if not rows[1:]:
+        return
+    last_day = long_day(source.evidence.hodl.last_day)
+    _note_table_slides(
+        prs,
+        "Where the bot holds fewer units than HODL, in your dollars",
+        "HODL's money in follows your first buy and the gate log's Target Balance"
+        " readings. The last close is each asset's last recorded close up to"
+        f" {last_day}.",
+        rows,
+        "tools/build_product_manual.py, in fewer_causes",
+    )
+
+
 class DeckFrameError(RuntimeError):
     """A deck ``deck_frame_faults`` refuses, with ``faults`` naming each slide and
     picture size."""
@@ -6680,6 +7512,7 @@ def write_evidence_deck(
     *,
     account_dollars: bool = False,
     ta_page: Path | None = None,
+    portfolio: PortfolioChart | None = None,
 ) -> str:
     """Write the evidence slides, and the TA report from ``ta_page``, to ``deck`` once
     ``deck_frame_faults`` reads none."""
@@ -6689,7 +7522,8 @@ def write_evidence_deck(
         return f"refused - {deck} is inside the repository, so it takes no dollars"
     groups = label_groups(evidence.labels, evidence.fills)
     rows = {row.label: row for row in base_rows(evidence.fills, evidence.labels)}
-    source = DeckSource(evidence, dict(pictures), groups, rows)
+    chart = portfolio if account_dollars else None
+    source = DeckSource(evidence, dict(pictures), groups, rows, chart)
     prs = pptx.Presentation()
     prs.slide_width = SLIDE_W
     prs.slide_height = SLIDE_H
@@ -6705,7 +7539,12 @@ def write_evidence_deck(
         _deck_base(prs, source, label, ledger, account_dollars)
         if account_dollars:
             _deck_pair_dollars(prs, source, label)
+            _deck_portfolio(prs, source, label, ledger)
     _deck_hodl(prs, source, account_dollars)
+    _deck_portfolio_named(prs, source, ledger)
+    if account_dollars:
+        _deck_fall_dollars(prs, source)
+        _deck_cause_dollars(prs, source)
     _deck_band_bars(prs, source)
     _deck_band_edges(prs, source)
     _deck_grader(prs)
@@ -7017,14 +7856,25 @@ def write_evidence(args: argparse.Namespace) -> list[tuple[str, str]] | None:
     ):
         print(console_safe(f"figure {figure}: {outcome}"))
     pictures = slide_pictures(evidence)
-    decks = [(args.deck, False)]
+    chart = read_portfolio(args.evidence_dir)
+    for line in portfolio_lines(chart, evidence, args.evidence_dir):
+        print(console_safe(line))
+    decks = [(args.deck, False, pictures)]
     if args.operator_deck is not None:
-        decks.append((args.operator_deck, True))
+        drawn = dict(pictures)
+        if chart is not None and evidence is not None:
+            drawn.update(portfolio_pictures(evidence, chart))
+        decks.append((args.operator_deck, True, drawn))
     ta_page = args.docs_dir / TA_REPORT_FILE
-    for deck, dollars in decks:
+    for deck, dollars, held in decks:
         try:
             outcome = write_evidence_deck(
-                deck, pictures, evidence, account_dollars=dollars, ta_page=ta_page
+                deck,
+                held,
+                evidence,
+                account_dollars=dollars,
+                ta_page=ta_page,
+                portfolio=chart,
             )
         except DeckFrameError as refusal:
             for fault in refusal.faults:
@@ -7096,6 +7946,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.measure:
         evidence = read_evidence(args.evidence_dir, args.motd, args.history_dir)
         for line in measurement_lines(evidence, args.evidence_dir):
+            print(console_safe(line))
+        chart = read_portfolio(args.evidence_dir)
+        for line in portfolio_lines(chart, evidence, args.evidence_dir):
             print(console_safe(line))
         return 0
 
