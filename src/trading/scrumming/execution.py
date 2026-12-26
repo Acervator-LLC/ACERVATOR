@@ -61,12 +61,12 @@ from .sizing import (
     order_spent_credit,
     priced_usd,
     queued_by,
+    rezero_buy_decision,
     routed_share_pct,
     sale_proceeds_usd,
     scale_wire_credits,
     shadow_exit_decision,
     sized_order,
-    standing_fold_decision,
     standing_shadow_exit,
     target_delta_usd,
     tranche_event_names,
@@ -82,6 +82,9 @@ REFUSAL_HOLD_MOVE_FRACTION: float = 0.001
 
 #: The ``_execute_buy`` paths whose ``cost`` is a Fold Tranche's own sale dollars, in the quote currency.
 OWN_TRANCHE_PATHS = ("fold_rebuy", "manual_tranche_fire")
+
+#: The ``_execute_buy`` paths whose repeated decision's earlier order books through ``_book_earlier_order``.
+EARLIER_ORDER_PATHS = (*OWN_TRANCHE_PATHS, "calibrating_fold")
 
 #: The ``_execute_buy`` paths and ``_book_manual_purchase`` labels whose filled units open a Stack ladder.
 LADDER_OPENING_BUYS = (
@@ -1953,11 +1956,8 @@ class ExecutionEngineMixin:
                 ),
             )
 
-            _decision = (
-                standing_fold_decision(
-                    self._unanswered_decisions(SIDE_BUY), self._fold_tranches
-                )
-                or SHORTFALL_BUY
+            _decision = rezero_buy_decision(
+                self._unanswered_decisions(SIDE_BUY), self._fold_tranches, SHORTFALL_BUY
             )
             _lost = self._lost_buy(_decision)
             _reservations.reserve(_wallet_key, buy_usd)
@@ -3796,12 +3796,12 @@ class ExecutionEngineMixin:
             asked = self._order_asked_units(self._last_settled_order or order, amount)
             if (
                 _lost is not None
-                and _own_tranche
+                and _path in EARLIER_ORDER_PATHS
                 and not self._answers_this_send(
                     order,
                     decision,
                     (asked, _lost.intent.amount, filled_units, actual_fill or price),
-                    cost,
+                    cost if _own_tranche else cost / _qrate_buy,
                     sources,
                     booking,
                 )

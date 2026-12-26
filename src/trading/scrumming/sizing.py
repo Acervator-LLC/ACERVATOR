@@ -4179,6 +4179,19 @@ def hedge_budget_after(
     return budget_usd
 
 
+def hedge_held_usd(open_buys: Sequence[dict], entry_price: float, rate: float) -> float:
+    """Dollars the unfilled units of ``open_buys`` priced under ``entry_price`` take from the budget at fill."""
+    held: list[float] = []
+    for record in open_buys:
+        price = as_finite_float(record.get("price")) or 0.0
+        unfilled = (as_finite_float(record.get("asked")) or 0.0) - (
+            as_finite_float(record.get("booked")) or 0.0
+        )
+        if 0.0 < price < entry_price and unfilled > 0.0:
+            held.append(priced_usd(unfilled, price, rate))
+    return math.fsum(held)
+
+
 #: What ``_execute_manual_rebalance`` answers: an order went out or may have, a gate
 #: refused it, or the wallet left it nothing it may spend.
 REBALANCE_SENT = "sent"
@@ -4272,6 +4285,18 @@ def standing_fold_decision(decisions: list, queue: list) -> str:
     return ""
 
 
+#: The decisions of the two buys that re-zero the Target Delta: Manual Fire's and the Fold's.
+REZERO_BUY_DECISIONS = (SHORTFALL_BUY, CALIBRATING_BUY)
+
+
+def rezero_buy_decision(decisions: list, queue: list, own: str) -> str:
+    """The first of ``decisions`` in ``REZERO_BUY_DECISIONS`` or with ``lost_fold_tranches`` in ``queue``, else ``own``."""
+    for decision in decisions:
+        if decision in REZERO_BUY_DECISIONS or lost_fold_tranches(decision, queue):
+            return decision
+    return own
+
+
 def standing_shadow_exit(decisions: list, rows: list) -> str:
     """The first of ``decisions`` naming an event of ``rows``, the shadow exit a wider
     ``rows`` repeats, empty where none does."""
@@ -4327,11 +4352,10 @@ def answer_fits_plan(
 
 
 def booked_at_audit(decision: str) -> bool:
-    """True where ``_settle_lost_order`` may book ``decision``: the excess sale, the
-    shortfall buy, a fold or a tranche fire, and ``SELF_DESTRUCT_SALE``."""
+    """True where ``_settle_lost_order`` may book ``decision``: the excess sale, ``REZERO_BUY_DECISIONS``, a tranche fire, ``SELF_DESTRUCT_SALE``."""
     return decision in (
         EXCESS_SALE,
-        SHORTFALL_BUY,
+        *REZERO_BUY_DECISIONS,
         SELF_DESTRUCT_SALE,
     ) or decision.startswith(FOLD_DECISION_PREFIX)
 
