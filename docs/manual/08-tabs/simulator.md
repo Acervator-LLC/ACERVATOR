@@ -301,11 +301,11 @@ The same replay runs over a window from the command line, `python -m src.simulat
 
 Code: `src/simulator/holding_replay.py, in variants_for`
 
-The two holds end each chain. The first holds a sale while three or more of the four trend readers point up, and a buy while three or more point down. The second does the same with the higher timeframe's bias. The replay builds that bias from the five-minute candles and weighs it as Live weighs its phantom's. Neither release rule passes either hold.
+The first hold keeps a Scrum waiting while three or more of the four trend indicators point up. It keeps a Fold waiting while three or more point down. The second does the same with the 15-minute trend, which the replay builds from the five-minute candles and weighs as Live weighs a Phantom Bot's. Neither the band zone nor the band touch releases either hold.
 
 Code: `src/simulator/holding_replay.py, in ReadingHold`; `src/simulator/holding_replay.py, in tape_reads`
 
-The command line run also reads the voting records. From 26 November, it takes each recorded automatic trade's trend readers' majority from the record its bot wrote at the fill. It takes the bias from the replay. It counts the trades that fired against each reading and with it, and those that moved one band width further within the hour.
+The command line run also reads the bots' own records at each real fill from 26 November. For each automatic Scrum and Fold, it counts whether the trend indicators and the 15-minute trend pointed against it or with it. It also counts the trades after which the price kept going one more Bollinger band width within the hour.
 
 Code: `src/simulator/holding_replay.py, in trade_readings`; `src/simulator/holding_replay.py, in readings_summary`
 

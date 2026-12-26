@@ -661,7 +661,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   follow the body's Build order; verify each against the current tree before
   any fix.
 - **#1823, SPENDABLE reads the exchange's cash.** SPENDABLE now adds the cash each
-  exchange's own balance answer reports, available plus held, in USD and USDC,
+  exchange's own balance answer reports, available plus held, in dollars and dollar coins,
   from the shared balance cache, and its mouse-over names each exchange's figure
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
@@ -793,7 +793,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   with it on (`src/trading/container/config.py, in bot_config_kwargs`).
   Row 39 is done as well: each tranche row's dollars and each budget come from
   one function per side (`src/trading/tranche_budget.py, in stack_tranche_usd`),
-  the Stack Tranche window shows a USD column, TOTAL TRANCHE BUDGET adds the two
+  the Stack Tranche window shows a dollar column, TOTAL TRANCHE BUDGET adds the two
   shown figures to the cent, and a tranche whose dollars cannot be read is left
   out of the sums and named in the hovers and the system log.
   Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
@@ -1036,12 +1036,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   three modules moved to `unreached/trading/indicators/` and the indicator
   package and the TA engine import them no more (`unreached/README.md`). The
   Keltner band position voter Part 6 printed was never built.
-  Row 99 is verified: a hold while three of the four trend readers point into
-  the move, and a hold while the replay's 15m bias does, each on both sides,
-  showed no gain out of sample, so neither reaches a chain. Both stay in the
-  replay's changes (`src/simulator/holding_replay.py, in ReadingHold`), and
-  each run counts the automatic trades fired against each reading from the
-  voting records (`src/simulator/holding_replay.py, in trade_readings`).
+  Row 99 is verified. A Scrum sells into a rise and a Fold buys into a fall,
+  so the trend indicators point the other way at nearly every trade. The bots'
+  records at each real fill, 26 November to 17 December, show it at 398 of 409
+  automatic Scrums and 445 of 468 Folds
+  (`src/simulator/holding_replay.py, in trade_readings`). Replays of the bots'
+  own gate code over the recorded five-minute candles held Scrums and Folds on
+  those indicators, or on a 15-minute trend. Neither hold gave a gain, so
+  neither reaches a chain (`src/simulator/holding_replay.py, in ReadingHold`).
+  Every Live bot runs with its Phantom Bot off, so the higher-timeframe defer
+  holds nothing; row 107 waits on his decision.
   Row 101 is built: a tie a published formula states reads on the decimals
   the venue quoted, at every price scale. ADX gives a tied up and down move to
   neither side, the Money Flow Index credits neither flow on an unchanged
