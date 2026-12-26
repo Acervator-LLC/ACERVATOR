@@ -808,12 +808,14 @@ dollars can hold fewer units, and a rising market lifts both sides at once, so
 units are reported first here.
 
 The two figures below set the units each bot holds against HODL, base by base.
-HODL starts from the base's first buy and makes no Scrum or Fold. It puts in
-the same money on the same dates as the bot's Target Balance readings in the
-gate log. Where the log cannot date a change, HODL is a range between the
-highest and the lowest recorded price around it. The bot's side is every unit
-the record bought less every unit it sold. The build values both sides at the
-base's last recorded candle close up to the record's last day.
+HODL starts from the base's first buy, fee included, and makes no Scrum or
+Fold. It puts in the same money on the same dates as the bot's Target Balance
+readings in the gate log, and each later buy pays the bot's own buy fee rate.
+A return from an Extractor Tranche is accumulation, not money in. Where the log
+cannot date a change, HODL is a range between the highest and the lowest
+recorded price around it. The bot's side is every unit the record bought less
+every unit it sold. The build values both sides at the base's last recorded
+candle close up to the record's last day.
 [The Appendix](../manual/10-live-trade-history.md#hodl-against-the-bots) sets
 out how the money in is read, and prints the same comparison under each base's
 chart.
@@ -825,12 +827,14 @@ The figures read his trade record and the gate log from 12 April to
 
 ```
 bases                                             45
-Target Balance changes the gate log shows         68
-  of them without a date                          46
+Target Balance changes the gate log shows         66
+  of them without a date                          45
+  not in whole cents, tied to no return           13
+Extractor Tranche returns left out                 0
 HODL holds fewer units than the bot           36 of 45
 HODL's range spans the bot's units             1 of 45
-the same units                                 0 of 45
-HODL holds more units than the bot             8 of 45
+the same units                                 1 of 45
+HODL holds more units than the bot             7 of 45
 bases whose first buy is above its first reading   2
 ```
 

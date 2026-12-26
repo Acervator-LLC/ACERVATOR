@@ -266,63 +266,67 @@ The bar zone timing waits at is the two heaviest voters' share of the voted weig
 
 ## HODL against the bots
 
-Each entry sets the units HODL holds on 25 December against the units the bot holds. HODL starts from the asset's first buy in his trade record from 12 April and makes no Scrum or Fold. It puts in the same money on the same dates as the bot's Target Balance readings in the gate log. A raise buys its dollars at the reading where it changes, and a cut sells them. The build values both sides at each asset's last recorded candle close up to 25 December. This section reads his trade record and the gate log from 12 April to 25 December, in the build of 26 December.
+Each entry sets the units HODL holds on 25 December against the units the bot holds. HODL starts from the asset's first buy in his trade record from 12 April, fee included, and makes no Scrum or Fold. It puts in the same money on the same dates as the bot's Target Balance readings in the gate log. A raise buys its dollars at the reading where it changes, and a cut sells them. Each later buy pays the bot's own buy fee rate in his trade record. The build values both sides at each asset's last recorded candle close up to 25 December. This section reads his trade record and the gate log from 12 April to 25 December, in the build of 26 December.
 
-Code: `tools/build_product_manual.py, in hodl_comparison`; `tools/build_product_manual.py, in hodl_money_in`
+Code: `tools/build_product_manual.py, in hodl_money_in`; `tools/build_product_manual.py, in buy_fee_rate`
 
-Any part of the opening Target Balance reading that the first buy leaves unspent, counted in whole cents, is money in. Where the first reading comes after the first buy, the gate log cannot date that part. Nor can it date a change across its rotation gap, from 9 October to 12 December. For each such change, HODL is a range between the highest and the lowest recorded price in the span the log cannot date.
+Any part of the opening Target Balance reading that the first buy and its fee leave unspent, counted in whole cents, is money in. Where the first reading comes after the first buy, the gate log cannot date that part. Nor can it date a change across its rotation gap, from 9 October to 12 December. For each such change, HODL is a range between the highest and the lowest recorded price in the span the log cannot date.
 
 Code: `tools/build_product_manual.py, in hodl_sum`; `tools/build_product_manual.py, in window_extremes`
 
-| Asset | Target Balance changes | Without a date | Money in settled | HODL's units against the bot's |
-| --- | ---: | ---: | --- | --- |
-| A01 | 0 | 0 | no | fewer |
-| A02 | 13 | 2 | yes | fewer |
-| A03 | 5 | 2 | yes | fewer |
-| A04 | 2 | 1 | yes | fewer |
-| A05 | 1 | 1 | yes | more |
-| A06 | 1 | 1 | yes | fewer |
-| A07 | 1 | 1 | yes | fewer |
-| A08 | 1 | 1 | yes | fewer |
-| A09 | 2 | 1 | yes | fewer |
-| A10 | 0 | 0 | no | fewer |
-| A11 | 1 | 1 | yes | more |
-| A12 | 1 | 1 | yes | fewer |
-| A13 | 1 | 1 | yes | more |
-| A14 | 2 | 2 | yes | fewer |
-| A15 | 3 | 2 | yes | fewer |
-| A16 | 1 | 1 | yes | fewer |
-| A17 | 1 | 1 | yes | fewer |
-| A18 | 1 | 1 | yes | fewer |
-| A19 | 3 | 1 | yes | fewer |
-| A20 | 2 | 1 | yes | fewer |
-| A21 | 1 | 1 | yes | fewer |
-| A22 | 1 | 1 | yes | fewer |
-| A23 | 1 | 1 | yes | fewer |
-| A24 | 2 | 1 | yes | fewer |
-| A25 | 1 | 1 | yes | fewer |
-| A26 | 1 | 1 | yes | fewer |
-| A27 | 1 | 1 | yes | fewer |
-| A28 | 1 | 1 | yes | fewer to more |
-| A29 | 1 | 1 | yes | more |
-| A30 | 1 | 1 | yes | fewer |
-| A31 | 1 | 1 | yes | fewer |
-| A32 | 1 | 1 | yes | fewer |
-| A33 | 1 | 1 | yes | fewer |
-| A34 | 1 | 1 | yes | fewer |
-| A35 | 1 | 1 | yes | fewer |
-| A36 | 1 | 1 | yes | fewer |
-| A37 | 1 | 1 | yes | fewer |
-| A38 | 1 | 1 | yes | fewer |
-| A39 | 1 | 1 | yes | fewer |
-| A40 | 1 | 1 | yes | fewer |
-| A41 | 1 | 0 | yes | more |
-| A42 | 1 | 1 | yes | more |
-| A43 | 1 | 1 | yes | more |
-| A44 | 1 | 1 | yes | more |
-| A45 | 1 | 1 | yes | fewer |
+A return from an Extractor Tranche lifts the Target Balance, and it is accumulation, not money in. The build ties a change to the return lines in the diagnostics logs and leaves a tied change out of the money in. The diagnostics logs this build reads run from 13 to 25 December and hold no return line. So the 13 changes not in whole cents, 12 on A02 and 1 on A09, stay in the money in.
 
-Across the 45 assets, from each first buy in his trade record, HODL with the same money in on the same dates holds less value than the bots on 25 December, at each asset's last recorded candle close. Its money in is 45 first buys and 68 Target Balance changes the gate log shows, 46 of them where the log holds no Target Balance reading, so HODL is a range. The records cannot settle the money in for 2 assets, whose first buy is above the first Target Balance reading.
+Code: `tools/build_product_manual.py, in extractor_returns`; `src/trading/scrumming_bot.py, in ScrummingBot.apply_extractor_tranche_return`
+
+| Asset | Target Balance changes | Without a date | Not in whole cents, kept | Extractor returns left out | Money in settled | HODL's units against the bot's |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| A01 | 0 | 0 | 0 | 0 | no | fewer |
+| A02 | 13 | 2 | 12 | 0 | yes | fewer |
+| A03 | 5 | 2 | 0 | 0 | yes | fewer |
+| A04 | 2 | 1 | 0 | 0 | yes | fewer |
+| A05 | 1 | 1 | 0 | 0 | yes | more |
+| A06 | 1 | 1 | 0 | 0 | yes | fewer |
+| A07 | 1 | 1 | 0 | 0 | yes | fewer |
+| A08 | 1 | 1 | 0 | 0 | yes | fewer |
+| A09 | 2 | 1 | 1 | 0 | yes | fewer |
+| A10 | 0 | 0 | 0 | 0 | no | fewer |
+| A11 | 1 | 1 | 0 | 0 | yes | more |
+| A12 | 1 | 1 | 0 | 0 | yes | fewer |
+| A13 | 1 | 1 | 0 | 0 | yes | more |
+| A14 | 2 | 2 | 0 | 0 | yes | fewer |
+| A15 | 3 | 2 | 0 | 0 | yes | fewer |
+| A16 | 1 | 1 | 0 | 0 | yes | fewer |
+| A17 | 1 | 1 | 0 | 0 | yes | fewer |
+| A18 | 1 | 1 | 0 | 0 | yes | fewer |
+| A19 | 3 | 1 | 0 | 0 | yes | fewer |
+| A20 | 2 | 1 | 0 | 0 | yes | fewer |
+| A21 | 1 | 1 | 0 | 0 | yes | fewer |
+| A22 | 1 | 1 | 0 | 0 | yes | fewer |
+| A23 | 1 | 1 | 0 | 0 | yes | fewer |
+| A24 | 2 | 1 | 0 | 0 | yes | fewer |
+| A25 | 1 | 1 | 0 | 0 | yes | fewer |
+| A26 | 1 | 1 | 0 | 0 | yes | fewer |
+| A27 | 1 | 1 | 0 | 0 | yes | fewer |
+| A28 | 1 | 1 | 0 | 0 | yes | fewer to more |
+| A29 | 1 | 1 | 0 | 0 | yes | more |
+| A30 | 1 | 1 | 0 | 0 | yes | fewer |
+| A31 | 1 | 1 | 0 | 0 | yes | fewer |
+| A32 | 1 | 1 | 0 | 0 | yes | fewer |
+| A33 | 0 | 0 | 0 | 0 | yes | fewer |
+| A34 | 1 | 1 | 0 | 0 | yes | fewer |
+| A35 | 1 | 1 | 0 | 0 | yes | fewer |
+| A36 | 1 | 1 | 0 | 0 | yes | fewer |
+| A37 | 1 | 1 | 0 | 0 | yes | fewer |
+| A38 | 1 | 1 | 0 | 0 | yes | fewer |
+| A39 | 1 | 1 | 0 | 0 | yes | fewer |
+| A40 | 1 | 1 | 0 | 0 | yes | fewer |
+| A41 | 0 | 0 | 0 | 0 | yes | the same |
+| A42 | 1 | 1 | 0 | 0 | yes | more |
+| A43 | 1 | 1 | 0 | 0 | yes | more |
+| A44 | 1 | 1 | 0 | 0 | yes | more |
+| A45 | 1 | 1 | 0 | 0 | yes | fewer |
+
+Across the 45 assets, from each first buy in his trade record, HODL with the same money in on the same dates holds less value than the bots on 25 December, at each asset's last recorded candle close. Its money in is 45 first buys and 66 Target Balance changes the gate log shows, 45 of them where the log holds no Target Balance reading, so HODL is a range. No log ties 13 changes not in whole cents to an Extractor Tranche return; they stay in. The records cannot settle the money in for 2 assets, whose first buy is above the first Target Balance reading.
 
 ## The Department Leads' reading
 
@@ -390,8 +394,8 @@ Fat-tail discipline, anti-fragility, asymmetric payoff design.
 
 - **Last reading, Part 6.** Pushed back: “one-year windows cannot show multi-year tails”. Status: “CLOSED”. It closed with “a rolling three-year report across three markets”.
 - **Satisfied now.** HODL puts in each bot's money on the same dates, from his trade record and gate log of 12 April to 25 December. At each asset's last recorded candle close, HODL holds less value than the bots at both ends of its range (this report: HODL against the bots). It holds fewer units than the bot on 36 of the 45 assets. The circuit breaker stands in both chains, `src/trading/gate_chain.py, in CircuitBreakerGate`.
-- **Improved since.** The HODL comparison reads 45 assets, not three markets, from his trade record and gate log of 12 April to 25 December. It counts every Target Balance change as money in (this report: HODL against the bots).
-- **Pushes back.** The gate log cannot date 46 of the 68 Target Balance changes from 12 April to 25 December (this report: HODL against the bots). For each, HODL is a range between the highest and the lowest recorded price where the log is silent. On 2 assets, the first buy sits above the first Target Balance reading, so the records cannot settle their money in. On 8 assets, HODL holds more units than the bot at both ends of its range.
+- **Improved since.** The HODL comparison reads 45 assets, not three markets, from his trade record and gate log of 12 April to 25 December. It counts every Target Balance change as money in except a return from an Extractor Tranche, and each later HODL buy pays the bot's own buy fee rate (this report: HODL against the bots).
+- **Pushes back.** The gate log cannot date 45 of the 66 Target Balance changes from 12 April to 25 December (this report: HODL against the bots). For each, HODL is a range between the highest and the lowest recorded price where the log is silent. The diagnostics logs of 13 to 25 December hold no Extractor Tranche return line, so 13 changes not in whole cents stay in the money in. On 2 assets, the first buy sits above the first Target Balance reading, so the records cannot settle their money in. On 7 assets, HODL holds more units than the bot at both ends of its range.
 - **Pushes back.** The export runs from 12 April to 17 December. Eight months is shorter than the one-year window Part 6 objected to. The deepest fall of each asset's held value below its running peak is not measured. The reading is that fall, from the export and the five-minute candles.
 
 ### L6, Systematic Discipline Lead
@@ -456,8 +460,8 @@ The line of least resistance, pyramiding with conviction.
 - **Measured and not reached.** Replayed in their published forms, the spring with the upthrust (L1) and the W-bottom with the M-top (L2) left every bot holding the same units. None reaches a chain, and the three detectors are kept outside the program. The Keltner band position voter Part 6 printed (L4) was never built. In replays of the bots' own gate code, waiting on the trend indicators (L6, L10) or on the 15-minute trend (L9) gave no gain. Neither wait reaches the gate chains.
 - **Mirrors.** One reading has no twin on the other side of the market. Band pace stands on the fold side only, by the operator's ruling (L2). The volume score now scores each term's twin (L1), and ADX and the Efficiency Ratio stand on both sides (L3).
 - **Measurement.** The replay now carries each bot's holding (L7). In the replay of 3 to 17 December, no change repeats its gain on both sides (L8). The window is eight months (L5).
-- **The outcome.** HODL puts in each bot's money on the same dates, from his trade record and gate log of 12 April to 25 December. At each asset's last recorded candle close, HODL holds less value than the bots at both ends of its range (this report: HODL against the bots). In the same records, HODL holds fewer units than the bot on 36 of 45 assets and more on 8. Its range spans the bot on 1. The gate log cannot date 46 of its 68 Target Balance changes.
+- **The outcome.** HODL puts in each bot's money on the same dates, from his trade record and gate log of 12 April to 25 December. At each asset's last recorded candle close, HODL holds less value than the bots at both ends of its range (this report: HODL against the bots). In the same records, HODL holds fewer units than the bot on 36 of 45 assets and more on 7. It holds the same units on 1, and its range spans the bot on 1. The gate log cannot date 45 of its 66 Target Balance changes.
 
 ## What this page does not claim
 
-Both replays read one price per five-minute candle. The first stands down the holds that need a holding. Its distances compare one change with the same baseline, not the distances the bots filled at. The first replay ran outside the product and fired within one candle of 195 of 214 recorded automatic sales and 196 of 283 recorded automatic buys. Its trade-by-trade output is not kept, so the one trade a side that the product's stood-down pass reads differently is not named. The replay with a holding takes one Target Balance per bot, from the gate logs of 6 to 18 December. It runs today's gate chains, which hold gates the older trades ran without. The band readings for 2 to 17 December come from the bands the bots recorded. The charts now carry the fetched candles for those dates. HODL's figures read units at one price per asset; they are not profit and read no fee. The replay builds its 15-minute trend from the recorded five-minute candles, not from the venue's own 15-minute candles. A Lead's voice and verdict are simulated; its figures and code citations are not.
+Both replays read one price per five-minute candle. The first stands down the holds that need a holding. Its distances compare one change with the same baseline, not the distances the bots filled at. The first replay ran outside the product and fired within one candle of 195 of 214 recorded automatic sales and 196 of 283 recorded automatic buys. Its trade-by-trade output is not kept, so the one trade a side that the product's stood-down pass reads differently is not named. The replay with a holding takes one Target Balance per bot, from the gate logs of 6 to 18 December. It runs today's gate chains, which hold gates the older trades ran without. The band readings for 2 to 17 December come from the bands the bots recorded. The charts now carry the fetched candles for those dates. HODL's figures read units at one price per asset and are not profit. HODL's first buy is the bot's own, fee included, and each later HODL buy pays the bot's own buy fee rate. The replay builds its 15-minute trend from the recorded five-minute candles, not from the venue's own 15-minute candles. A Lead's voice and verdict are simulated; its figures and code citations are not.

@@ -672,7 +672,7 @@ One chart generator draws each chart twice: once at the size of the manual page,
 
 Code: `tools/build_product_manual.py, in chart_pictures`; `tools/build_product_manual.py, in SLIDE_CHART`
 
-Under a base's slide picture sits its HODL statement. It takes the largest type size from 13 to 9 points at which it fits its box. A statement that fits at none of them stops that deck with an error.
+Under a base's slide picture sits its HODL statement. It takes the largest type size from 13 to 8 points at which it fits its box. A statement that fits at none of them stops that deck with an error.
 
 Code: `tools/build_product_manual.py, in DECK_STATEMENT`; `tools/build_product_manual.py, in DECK_STATEMENT_SIZES`; `tools/build_product_manual.py, in fitted_text_size`
 
@@ -708,15 +708,19 @@ Under each base's chart, on its slide in both decks and on its page below, the b
 
 Code: `tools/build_product_manual.py, in hodl_statement`; `tools/build_product_manual.py, in page_statements`
 
-HODL starts from the base's first buy from 12 April and makes no Scrum or Fold. It puts in the same money on the same dates as the bot's Target Balance. A raise buys its dollars at the recorded close of the reading where it changes, and a cut sells them. The build values both sides at the base's last recorded candle close up to the record's last day, and his deck names that day.
+HODL starts from the base's first buy from 12 April, fee included, and makes no Scrum or Fold. It puts in the same money on the same dates as the bot's Target Balance. A raise buys its dollars at the recorded close of the reading where it changes, and a cut sells them. Each buy after the first pays the bot's own buy fee rate: the fees the bot's buys paid in the record over the dollars they bought. The build values both sides at the base's last recorded candle close up to the record's last day, and his deck names that day.
 
-Code: `tools/build_product_manual.py, in hodl_comparison`; `tools/build_product_manual.py, in hodl_money_in`
+Code: `tools/build_product_manual.py, in hodl_money_in`; `tools/build_product_manual.py, in buy_fee_rate`
 
-The build reads the gate logs in the trade folder that holds the History store. A record that a bot writes at a decision carries the bot's Target Balance. Every change between two readings counts, a return from an Extractor Tranche among them.
+The build reads the gate logs in the trade folder that holds the History store. A record that a bot writes at a decision carries the bot's Target Balance. Every change between two readings is money in, except a return from an Extractor Tranche.
 
-Code: `tools/build_product_manual.py, in gate_readings`; `src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin._compounding_snapshot`; `src/trading/scrumming_bot.py, in ScrummingBot.apply_extractor_tranche_return`
+Code: `tools/build_product_manual.py, in gate_readings`; `src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin._compounding_snapshot`
 
-The opening reading is the last reading at or before the first buy, else the first reading after it. Any part of it the first buy leaves unspent, counted in whole cents, is money in. Where the opening reading comes before the first buy, HODL buys that part at the first buy's price. Where the first buy sits above the opening reading, the records cannot settle the money in, and the statement says so.
+A return from an Extractor Tranche lifts the Target Balance, and it is accumulation, not money in. The build reads each return's line in the diagnostics logs of the same trade folder. Where the returns between two readings add up to the change, the change stays out of the money in. A change not in whole cents that no line ties stays in, and the statement says so. The diagnostics logs keep five backups, so a build reads only their newest lines.
+
+Code: `tools/build_product_manual.py, in extractor_returns`; `src/trading/scrumming_bot.py, in ScrummingBot.apply_extractor_tranche_return`
+
+The opening reading is the last reading at or before the first buy, else the first reading after it. Any part of it the first buy and its fee leave unspent, counted in whole cents, is money in. Where the opening reading comes before the first buy, HODL buys that part at the first buy's price. Where the first buy sits above the opening reading, the records cannot settle the money in, and the statement says so.
 
 Code: `tools/build_product_manual.py, in hodl_money_in`; `tools/build_product_manual.py, in unsettled_words`
 
@@ -724,9 +728,9 @@ Where the first reading comes after the first buy, the gate log cannot date that
 
 Code: `tools/build_product_manual.py, in hodl_sum`; `tools/build_product_manual.py, in window_extremes`
 
-The tracked deck and this manual give the label, whether HODL holds fewer or more units than the bot, and how many Target Balance changes the gate log cannot date. His own deck gives the asset, the money in with its dates, the units and the dollars.
+The tracked deck and this manual give the label, whether HODL holds fewer or more units than the bot, and how many Target Balance changes the gate log cannot date. His own deck gives the asset, the money in with its dates, the units and the dollars. It also gives the bot's buys, fees in, less its sales after fees, over the same dates.
 
-Code: `tools/build_product_manual.py, in hodl_statement`; `tools/build_product_manual.py, in write_evidence_deck`
+Code: `tools/build_product_manual.py, in hodl_statement`; `tools/build_product_manual.py, in net_buys_usd`
 
 After the base slides, one slide states the same for the whole portfolio, in value. The HODL section of [the TA report](20-ta-report.md) closes on that statement.
 

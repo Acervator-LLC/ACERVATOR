@@ -3139,7 +3139,7 @@ DECK_STATEMENT = Box(
     BODY_W,
     emu(SLIDE_H - Inches(0.58) - DECK_FRAME.top - DECK_FRAME.height),
 )
-DECK_STATEMENT_SIZES = (13, 12, 11, 10, 9)
+DECK_STATEMENT_SIZES = (13, 12, 11, 10, 9, 8)
 
 
 @dataclass(frozen=True)
@@ -3154,8 +3154,8 @@ class RecordEntry:
 
 @dataclass(frozen=True)
 class RecordOrder:
-    """One base order from ``BASELINE_DAY``: market, side, units, dollars, and first and
-    last fill second."""
+    """One base order from ``BASELINE_DAY``: market, side, units, dollars, first and last
+    fill second, and fee."""
 
     market: str
     side: str
@@ -3163,6 +3163,7 @@ class RecordOrder:
     dollars: float
     opened: float
     closed: float
+    fee: float = 0.0
 
     @property
     def price(self) -> float:
@@ -3183,21 +3184,33 @@ class GateReading:
     archived: bool = False
 
 
+MONEY_FIRST_BUY = "first buy"
+MONEY_RISE = "rise to the opening reading"
+MONEY_CHANGE = "Target Balance change"
+MONEY_RETURN = "Extractor Tranche return"
+
+
 @dataclass(frozen=True)
 class MoneyIn:
-    """``dollars`` HODL puts in from ``start`` to ``end`` seconds, and its units at the
-    span's highest and lowest price."""
+    """``dollars`` of one ``kind`` from ``start`` to ``end`` seconds, and HODL's units at
+    the span's highest and lowest price."""
 
     dollars: float
     start: float
     end: float
     units_low: float
     units_high: float
+    kind: str = MONEY_CHANGE
 
     @property
     def dated(self) -> bool:
         """True where one reading dates the sum."""
         return self.start == self.end
+
+    @property
+    def is_whole_cents(self) -> bool:
+        """True where ``dollars`` is a whole number of cents."""
+        return math.isclose(self.dollars * 100, whole_cents(self.dollars), abs_tol=1e-6)
 
 
 @dataclass(frozen=True)
@@ -3217,6 +3230,9 @@ class HodlRow:
     first_reading: GateReading | None = None
     last_reading: GateReading | None = None
     steady: float | None = None
+    bot_net_usd: float = 0.0
+    fee_rate: float = 0.0
+    returns: tuple[MoneyIn, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -3230,6 +3246,7 @@ class HodlComparison:
     hodl_high_usd: float
     bots_usd: float
     last_day: datetime = BASELINE_DAY
+    bots_net_usd: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -3679,7 +3696,13 @@ def record_orders(entries: Sequence[RecordEntry]) -> dict[str, list[RecordOrder]
             continue
         out.setdefault(fill.asset, []).append(
             RecordOrder(
-                entry.market, fill.side, fill.qty, fill.price * fill.qty, stamp, stamp
+                entry.market,
+                fill.side,
+                fill.qty,
+                fill.price * fill.qty,
+                stamp,
+                stamp,
+                fill.fee,
             )
         )
     for (market, _order_id), fills in grouped.items():
@@ -3691,6 +3714,7 @@ def record_orders(entries: Sequence[RecordEntry]) -> dict[str, list[RecordOrder]
                 math.fsum(one.price * one.qty for one in fills),
                 min(one.when.timestamp() for one in fills),
                 max(one.when.timestamp() for one in fills),
+                math.fsum(one.fee for one in fills),
             )
         )
     for orders in out.values():
@@ -3721,48 +3745,136 @@ def window_extremes(
 
 
 def hodl_sum(
-    dollars: float, start: float, end: float, rows: Sequence[Sequence[float]]
+    dollars: float,
+    start: float,
+    end: float,
+    rows: Sequence[Sequence[float]],
+    fee_rate: float = 0.0,
+    kind: str = MONEY_CHANGE,
 ) -> MoneyIn:
-    """Return ``dollars`` as a ``MoneyIn``, priced at the ``end`` close or the span's
-    highest and lowest price."""
+    """Return ``dollars`` as a ``MoneyIn`` net of ``fee_rate``, priced at the ``end`` close
+    or the span's extremes."""
+    cost = 1.0 + fee_rate
     if start == end:
-        price = close_at(rows, int(end * 1000))
+        price = close_at(rows, int(end * 1000)) * cost
         units = dollars / price if price > 0 else 0.0
-        return MoneyIn(dollars, start, end, units, units)
+        return MoneyIn(dollars, start, end, units, units, kind)
     high, low = window_extremes(rows, start, end)
-    at_high = dollars / high if high > 0 else 0.0
-    at_low = dollars / low if low > 0 else 0.0
-    return MoneyIn(dollars, start, end, min(at_high, at_low), max(at_high, at_low))
+    at_high = dollars / (high * cost) if high > 0 else 0.0
+    at_low = dollars / (low * cost) if low > 0 else 0.0
+    return MoneyIn(
+        dollars, start, end, min(at_high, at_low), max(at_high, at_low), kind
+    )
+
+
+def net_buys_usd(orders: Sequence[RecordOrder]) -> float:
+    """Return what ``orders`` bought with fees, less what they sold after fees, in
+    dollars."""
+    return math.fsum(
+        one.dollars + one.fee if one.side == "buy" else one.fee - one.dollars
+        for one in orders
+    )
+
+
+def buy_fee_rate(orders: Sequence[RecordOrder]) -> float:
+    """Return the fees the buys in ``orders`` paid over the dollars they bought, or 0.0."""
+    buys = [one for one in orders if one.side == "buy"]
+    bought = math.fsum(one.dollars for one in buys)
+    return math.fsum(one.fee for one in buys) / bought if bought > 0 else 0.0
+
+
+EXTRACTOR_RETURN_MARK = "EXTRACTOR TRANCHE CONTAINED: +$"
+EXTRACTOR_RETURN_LINE = re.compile(
+    r"^EXTRACTOR TRANCHE CONTAINED: \+\$(?P<usd>\d+(?:\.\d+)?) from "
+)
+RETURN_TOLERANCE_USD = 0.0001
+
+
+def extractor_returns(
+    trade_dir: Path, ends: datetime
+) -> dict[str, list[tuple[float, float]]]:
+    """Return each bot's Extractor Tranche returns before ``ends``, second and dollars,
+    from the diagnostics logs."""
+    from src.trading.scrumming.restart_restore import (
+        BOT_LOG_CATEGORY,
+        DIAGNOSTICS_FILES,
+    )
+
+    cutoff = ends.timestamp()
+    out: dict[str, list[tuple[float, float]]] = {}
+    for path in sorted(trade_dir.glob(DIAGNOSTICS_FILES)):
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if EXTRACTOR_RETURN_MARK not in line:
+                    continue
+                try:
+                    held = json.loads(line)
+                    at = parse_stamp(str(held["timestamp"])).timestamp()
+                    found = EXTRACTOR_RETURN_LINE.match(str(held["data"]["message"]))
+                except (ValueError, KeyError, TypeError):
+                    continue
+                if found is None or at >= cutoff:
+                    continue
+                if held.get("category") != BOT_LOG_CATEGORY:
+                    continue
+                out.setdefault(str(held.get("bot_id") or ""), []).append(
+                    (at, float(found["usd"]))
+                )
+    return out
 
 
 def hodl_money_in(
     first: RecordOrder,
     readings: Sequence[GateReading],
     rows: Sequence[Sequence[float]],
-) -> tuple[tuple[MoneyIn, ...], bool]:
-    """Return the ``first`` buy, its rise to the opening reading, each change in
-    ``readings``, and whether the first buy fits."""
+    fee_rate: float = 0.0,
+    returns: Mapping[str, Sequence[tuple[float, float]]] | None = None,
+) -> tuple[tuple[MoneyIn, ...], tuple[MoneyIn, ...], bool]:
+    """Return HODL's money in from ``first``, the Extractor Tranche returns left out of it,
+    and whether the first buy fits."""
+    paid = first.dollars + first.fee
     money = [
-        MoneyIn(first.dollars, first.closed, first.closed, first.units, first.units)
+        MoneyIn(
+            paid, first.closed, first.closed, first.units, first.units, MONEY_FIRST_BUY
+        )
     ]
     if not readings:
-        return tuple(money), True
+        return tuple(money), (), True
+    landed = returns or {}
+    left_out: list[MoneyIn] = []
     place = max(bisect_right([one.at for one in readings], first.closed) - 1, 0)
     opening = readings[place]
-    if whole_cents(first.dollars) < whole_cents(opening.anchor):
-        rise = opening.anchor - first.dollars
+    if whole_cents(paid) < whole_cents(opening.anchor):
+        rise = opening.anchor - paid
         if opening.at <= first.closed:
-            units = rise * first.units / first.dollars
-            money.append(MoneyIn(rise, first.closed, first.closed, units, units))
+            units = rise / (first.price * (1.0 + fee_rate))
+            money.append(
+                MoneyIn(rise, first.closed, first.closed, units, units, MONEY_RISE)
+            )
         else:
-            money.append(hodl_sum(rise, first.closed, opening.at, rows))
+            money.append(
+                hodl_sum(rise, first.closed, opening.at, rows, fee_rate, MONEY_RISE)
+            )
     for before, after in pairwise(readings[place:]):
         move = after.anchor - before.anchor
         if not move:
             continue
+        arrived = [
+            usd for at, usd in landed.get(after.bot, ()) if before.at < at <= after.at
+        ]
+        if arrived:
+            back = math.fsum(arrived)
+            left_out.append(MoneyIn(back, before.at, after.at, 0.0, 0.0, MONEY_RETURN))
+            move -= back
+            if abs(move) <= RETURN_TOLERANCE_USD * len(arrived):
+                continue
         start = before.at if before.archived and not after.archived else after.at
-        money.append(hodl_sum(move, start, after.at, rows))
-    return tuple(money), whole_cents(first.dollars) <= whole_cents(opening.anchor)
+        money.append(hodl_sum(move, start, after.at, rows, fee_rate))
+    return (
+        tuple(money),
+        tuple(left_out),
+        whole_cents(first.dollars) <= whole_cents(opening.anchor),
+    )
 
 
 def hodl_comparison(
@@ -3771,6 +3883,7 @@ def hodl_comparison(
     labels: Mapping[str, str],
     candles: Mapping[str, list[list[float]]],
     ends: datetime,
+    returns: Mapping[str, Sequence[tuple[float, float]]] | None = None,
 ) -> HodlComparison:
     """Return each labelled base's ``HodlRow`` and the dollars HODL and the bots hold at
     each base's close before ``ends``."""
@@ -3787,7 +3900,10 @@ def hodl_comparison(
             key=lambda one: one.at,
         )
         closes = candles.get(asset) or []
-        money, settled = hodl_money_in(buys[0], read, closes)
+        fee_rate = buy_fee_rate(held)
+        money, left_out, settled = hodl_money_in(
+            buys[0], read, closes, fee_rate, returns
+        )
         place = bisect_right([row[0] for row in closes], float(end_ms)) - 1
         anchors = {one.anchor for one in read}
         rows.append(
@@ -3806,6 +3922,9 @@ def hodl_comparison(
                 read[0] if read else None,
                 read[-1] if read else None,
                 anchors.pop() if len(anchors) == 1 else None,
+                net_buys_usd(held),
+                fee_rate,
+                left_out,
             )
         )
     priced = tuple(row for row in rows if row.last_price > 0)
@@ -3816,6 +3935,7 @@ def hodl_comparison(
         math.fsum(row.hodl_high * row.last_price for row in priced),
         math.fsum(row.bot_units * row.last_price for row in priced),
         ends - timedelta(days=1),
+        math.fsum(row.bot_net_usd for row in priced),
     )
 
 
@@ -3983,36 +4103,83 @@ def hodl_statement(
         f"{range_text(units_text(row.hodl_low), units_text(row.hodl_high))} {asset}"
         f" on {end}"
     )
-    bot = f"{units_text(row.bot_units)} {asset} on {end}"
+    bot = f"{units_text(row.bot_units)} {asset}"
     if row.last_price > 0:
         worth = range_text(
             amount_text(row.hodl_low * row.last_price),
             amount_text(row.hodl_high * row.last_price),
         )
         held += f", worth {worth} at the recorded candle close on {day_label(row.priced_at)}"
-        bot += (
-            f", worth {amount_text(row.bot_units * row.last_price)} at the same close"
-        )
+        bot += f", worth {amount_text(row.bot_units * row.last_price)}"
     said = (
         f"{asset} ({row.label}): from the first buy in your trade record,"
-        f" {amount_text(first.dollars)} on {when_day(first.end)}, HODL with the same"
-        f" money in on the same dates holds {held}. Your trade record shows the bot"
-        f" holding {bot}."
+        f" {amount_text(first.dollars)} with its fee on {when_day(first.end)}, HODL"
+        f" with the same money in on the same dates holds {held}; the bot holds"
+        f" {bot}.{net_words(row.bot_net_usd)}"
     )
     if changes:
         said += (
-            f" The money in is the {amount_text(first.dollars)} first buy, then"
-            f" {money_words(changes)}, from the gate log's Target Balance readings."
+            " The money in follows the gate log's Target Balance: the first buy, then"
+            f" {money_words(changes)}."
         )
     else:
         said += f" The money in is the {amount_text(first.dollars)} first buy alone."
     if undated:
         said += (
-            " The gate log holds no Target Balance reading inside those spans, so HODL"
-            " buys those dollars at the highest and at the lowest recorded price there."
+            " In a span with no reading, HODL buys at the highest and lowest recorded"
+            " price."
         )
+    if changes:
+        said += f" Each later buy pays the bot's buy fee rate, {row.fee_rate:.2%}."
+    said += return_words(row.returns, untied_changes(row), account_dollars=True)
     if not row.settled:
         said += f" {unsettled_words(row)}"
+    return said
+
+
+def untied_changes(row: HodlRow) -> list[MoneyIn]:
+    """Return ``row``'s money-in Target Balance changes not in whole cents."""
+    return [
+        one
+        for one in row.money_in
+        if one.kind == MONEY_CHANGE and not one.is_whole_cents
+    ]
+
+
+def net_words(net_usd: float, portfolio: bool = False) -> str:
+    """Return the sentence giving the bot's buys, fees in, less its sales over the same
+    dates."""
+    owner, pronoun = ("the bots'", "their") if portfolio else ("the bot's", "its")
+    if net_usd >= 0:
+        return (
+            f" Your trade record shows {owner} buys less {pronoun} sales at"
+            f" {amount_text(net_usd)} over the same dates."
+        )
+    return (
+        f" Your trade record shows {owner} sales above {pronoun} buys by"
+        f" {amount_text(-net_usd)} over the same dates."
+    )
+
+
+def return_words(
+    returns: Sequence[MoneyIn], untied: Sequence[MoneyIn], account_dollars: bool = False
+) -> str:
+    """Return the sentences on Extractor Tranche returns left out of the money in and
+    untied changes kept in it."""
+    said = ""
+    if returns:
+        count = counted(
+            len(returns), "Extractor Tranche return", "Extractor Tranche returns"
+        )
+        back = math.fsum(one.dollars for one in returns)
+        amount = f"{amount_text(back)} in " if account_dollars else ""
+        said += f" HODL's money in leaves out {amount}{count}, which are accumulation."
+    if untied:
+        stays = "it stays" if len(untied) == 1 else "they stay"
+        said += (
+            f" No log ties {counted(len(untied), 'change', 'changes')} not in whole cents"
+            f" to an Extractor Tranche return; {stays} in."
+        )
     return said
 
 
@@ -4026,6 +4193,8 @@ def hodl_portfolio_statement(
     changes = [one for row in rows for one in row.money_in[1:]]
     undated = [one for one in changes if not one.dated]
     unsettled = [row for row in rows if not row.settled]
+    returns = [one for row in rows for one in row.returns]
+    untied = [one for row in rows for one in untied_changes(row)]
     owner = "your" if account_dollars else "his"
     opening = (
         f"Across the {len(rows)} assets, from each first buy in {owner} trade record, HODL"
@@ -4055,9 +4224,10 @@ def hodl_portfolio_statement(
         said = (
             f"{opening} {worth} on {end}, at each asset's last recorded candle close up"
             f" to {end}. Your trade record shows the bots holding"
-            f" {amount_text(hodl.bots_usd)} at the same closes. The money in is"
-            f" {amount_text(firsts)} of first buys and {amount_text(dated)} of Target"
-            " Balance changes the gate log dates"
+            f" {amount_text(hodl.bots_usd)} at the same closes."
+            f"{net_words(hodl.bots_net_usd, portfolio=True)} The money in is"
+            f" {amount_text(firsts)} of first buys, fees included, and"
+            f" {amount_text(dated)} of Target Balance changes the gate log dates"
         )
         if undated:
             said += (
@@ -4065,7 +4235,11 @@ def hodl_portfolio_statement(
                 " cannot date, bought at the highest and at the lowest recorded price"
                 " where the log holds no Target Balance reading"
             )
-        said += "."
+        said += (
+            ". Each HODL buy after an asset's first pays that bot's own buy fee rate in"
+            " your trade record."
+        )
+    said += return_words(returns, untied, account_dollars)
     if unsettled:
         said += (
             " The records cannot settle the money in for"
@@ -5135,6 +5309,11 @@ def read_evidence(
         if history_dir is not None
         else {}
     )
+    returns = (
+        extractor_returns(history_dir.parent, window.ends)
+        if history_dir is not None
+        else {}
+    )
     labels = extend_labels(labels, fills)
     dated = {
         path: export_fills
@@ -5170,7 +5349,7 @@ def read_evidence(
         live_evidence_fills=tuple(indexed[newest_export(dated)]) if dated else (),
         backup=tuple(stretches),
         hodl=hodl_comparison(
-            record_orders(entries), readings, labels, filled, window.ends
+            record_orders(entries), readings, labels, filled, window.ends, returns
         ),
     )
 
@@ -5417,8 +5596,11 @@ def record_lines(evidence: Evidence | None, history_dir: Path | None) -> list[st
     tally = (
         f"HODL: {len(hodl.rows)} first buys and {len(changes)} Target Balance changes,"
         f" {sum(1 for one in changes if not one.dated)} without a date,"
-        f" {sum(1 for row in hodl.rows if not row.settled)} bases whose first buy is"
-        f" above the first reading; HODL holds {side}"
+        f" {sum(len(untied_changes(row)) for row in hodl.rows)} not in whole cents"
+        " and tied to no Extractor Tranche return,"
+        f" {sum(len(row.returns) for row in hodl.rows)} Extractor Tranche returns"
+        f" left out, {sum(1 for row in hodl.rows if not row.settled)} bases whose"
+        f" first buy is above the first reading; HODL holds {side}"
     )
     return [head, *(f"export fills {line}" for line in backup_lines(evidence)), tally]
 
@@ -5436,9 +5618,10 @@ def hodl_lines(hodl: HodlComparison) -> list[str]:
     section prints it."""
     out = [
         "",
-        "| Asset | Target Balance changes | Without a date | Money in settled | HODL's"
-        " units against the bot's |",
-        "| --- | ---: | ---: | --- | --- |",
+        "| Asset | Target Balance changes | Without a date | Not in whole cents, kept"
+        " | Extractor returns left out | Money in settled | HODL's units against the"
+        " bot's |",
+        "| --- | ---: | ---: | ---: | ---: | --- | --- |",
     ]
     for row in hodl.rows:
         changes = row.money_in[1:]
@@ -5446,6 +5629,7 @@ def hodl_lines(hodl: HodlComparison) -> list[str]:
         out.append(
             f"| {row.label} | {len(changes)}"
             f" | {sum(1 for one in changes if not one.dated)}"
+            f" | {len(untied_changes(row))} | {len(row.returns)}"
             f" | {'yes' if row.settled else 'no'} | {side} |"
         )
     return out
@@ -5826,12 +6010,14 @@ def _deck_hodl(prs: Presentation, source: DeckSource, dollars: bool = False) -> 
     in."""
     statement = hodl_portfolio_statement(source.evidence.hodl, dollars)
     body = (
-        f"{statement}\n\nHODL starts from each asset's first buy in the trade record. It"
-        " puts in the same money on the same dates as the bot's Target Balance readings"
-        " in the gate log. Where the log holds no Target Balance reading, from a first"
-        " buy to its first reading or across days the log is missing, HODL buys at the"
-        " highest and at the lowest recorded price in that span. Each asset's own slide"
-        " states the same reading for it."
+        f"{statement}\n\nHODL starts from each asset's first buy in the trade record, fee"
+        " included. It puts in the same money on the same dates as the bot's Target"
+        " Balance readings in the gate log, and each later buy pays the bot's own buy"
+        " fee rate. A return from an Extractor Tranche is accumulation, not money in."
+        " Where the log holds no Target Balance reading, from a first buy to its first"
+        " reading or across days the log is missing, HODL buys at the highest and at"
+        " the lowest recorded price in that span. Each asset's own slide states the"
+        " same reading for it."
     )
     slide = blank(prs)
     heading(slide, "HODL against the bots, across the portfolio")

@@ -663,8 +663,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   base's chart, on its slide in both decks and on its appendix page, one HODL
   statement sets HODL's units against the bot's
   (`tools/build_product_manual.py, in hodl_comparison`). HODL starts from the
-  base's first buy and puts in each Target Balance change the gate logs read, an
-  undated one as a range, `tools/build_product_manual.py, in hodl_money_in`. Row 204, the
+  base's first buy, fee included, and puts in each Target Balance change the gate
+  logs read, an undated one as a range, with an Extractor Tranche return left out
+  and each later buy at the bot's own buy fee rate,
+  `tools/build_product_manual.py, in hodl_money_in`. Row 204, the
   portfolio chart with the price lines, is next. The manual's last page is the
   Innovation Score,
   `docs/manual/19-innovation-score.md`, the last Contents row of Part 6: a
