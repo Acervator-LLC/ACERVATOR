@@ -101,23 +101,23 @@ Code: `src/trading/risk_manager.py, in RiskRule.exceeded_by`
         return reading > self.threshold
 ```
 
-Total P/L is the realised and unrealised profit of all bots together. The table gives each rule, its limit, what it reads and the level of its alert.
+Total P/L is the realised and unrealised profit of all bots together. The table gives each rule, its limit, what it reads and what it keeps one record for.
 
 Code: `src/trading/risk_manager.py, in RiskManager._build_snapshot`; `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES`
 
-| Rule | Limit | What it reads | Alert | Code |
+| Rule | Limit | What it reads | One record for | Code |
 | --- | --- | --- | --- | --- |
-| `max_drawdown` | 10 % | The fall of total P/L from its highest point | Warning | `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES` |
-| `critical_drawdown` | 25 % | The fall of total P/L from its highest point | Critical | `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES` |
-| `per_bot_loss` | $50 | One bot's realised loss | Warning | `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES` |
-| `asset_concentration` | 40 % | One asset's share of the Target Balance of the running bots | Warning | `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES` |
-| `exchange_concentration` | 60 % | One exchange's share of the Target Balance of the running bots | Warning | `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES` |
-| `correlated_exposure` | 50 % | The joint share of two assets that move together, at a correlation of 0.7 or more | Warning | `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES`; `src/trading/risk_manager.py, in CRYPTO_CORRELATIONS` |
-| `rapid_loss` | 5 % | The fall of total P/L within 300 seconds | Critical | `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES` |
+| `max_drawdown` | 10 % | The fall of total P/L from its highest point | The portfolio | `src/trading/risk_manager.py, in RiskManager._drawdown_readings` |
+| `critical_drawdown` | 25 % | The fall of total P/L from its highest point | The portfolio | `src/trading/risk_manager.py, in RiskManager._drawdown_readings` |
+| `per_bot_loss` | $50 | One bot's realised loss | Each bot | `src/trading/risk_manager.py, in RiskManager._bot_loss_readings` |
+| `asset_concentration` | 40 % | One asset's share of the Target Balance of the running bots | Each asset | `src/trading/risk_manager.py, in RiskManager._asset_readings` |
+| `exchange_concentration` | 60 % | One exchange's share of the Target Balance of the running bots | Each exchange | `src/trading/risk_manager.py, in RiskManager._exchange_readings` |
+| `correlated_exposure` | 50 % | The joint share of two assets that move together, at a correlation of 0.7 or more | Each pair of assets | `src/trading/risk_manager.py, in RiskManager._correlated_readings`; `src/trading/risk_manager.py, in CRYPTO_CORRELATIONS` |
+| `rapid_loss` | 5 % | The fall of total P/L within 300 seconds | The portfolio | `src/trading/risk_manager.py, in RiskManager._rapid_loss_readings` |
 
 The two drawdown rules read nothing until total P/L has once been above zero. The `rapid_loss` rule reads nothing while the oldest reading in its 300 seconds is zero or less.
 
-Code: `src/trading/risk_manager.py, in RiskManager.evaluate`
+Code: `src/trading/risk_manager.py, in RiskManager._drawdown_readings`; `src/trading/risk_manager.py, in RiskManager._rapid_loss_readings`
 
 The correlation rule reads a fixed table of 15 asset pairs. A pair that the table does not hold counts as not correlated.
 
@@ -125,19 +125,29 @@ Code: `src/trading/risk_manager.py, in CRYPTO_CORRELATIONS`; `src/trading/risk_m
 
 Six of the seven alert texts say that the reading exceeds the limit. The `rapid_loss` text names a possible flash crash instead. Every text ends with the action that the program takes, `(action=warn)`.
 
-Code: `src/trading/risk_manager.py, in RiskManager.evaluate`; `src/trading/risk_manager.py, in RiskAlert.message`
+Code: `src/trading/risk_manager.py, in RiskManager._readings`; `src/trading/risk_manager.py, in RiskAlert.message`
 
-After a rule raises its alert, it waits 300 seconds before it raises it again. The `rapid_loss` rule waits 600 seconds. In one sweep, a rule raises at most one alert. A reading on the limit raises nothing, and starts no wait.
+A reading above the limit starts a breach of that record. The rule raises one alert when the breach starts, and nothing more while the breach stands. The breach clears when the reading is back at or under the limit, or when its bot, asset, exchange or pair is gone. A breach that comes back raises a new alert.
 
-Code: `src/trading/risk_manager.py, in RiskManager._trigger_rule`
+Code: `src/trading/risk_manager.py, in RiskManager.evaluate`; `src/trading/risk_manager.py, in RiskManager._begin`; `src/trading/risk_manager.py, in RiskManager._clear`
 
-The `per_bot_loss` rule raises at most one alert for each bot, until the program restarts.
+```python
+        for key in [key for key in self._breaches if key not in readings]:
+            self._clear(key)
+        return [
+            self._begin(reading, now)
+            for key, reading in readings.items()
+            if key not in self._breaches
+        ]
+```
 
-Code: `src/trading/risk_manager.py, in RiskManager.evaluate`
+A launch starts with no records. So each breach that stands at the first sweep after a launch raises its alert once.
 
-Each alert writes one warning line to the program log. The line gives the rule's name and the alert text, so it names the action that the program takes.
+Code: `src/trading/risk_manager.py, in RiskManager.__init__`
 
-Code: `src/trading/risk_manager.py, in RiskManager._trigger_rule`
+When a breach starts, the program log gets one warning line. The line gives the rule's name and the alert text, so it names the action that the program takes. When a breach clears, the log gets one line that gives the rule's name and the bot, asset, exchange, pair or portfolio it cleared for.
+
+Code: `src/trading/risk_manager.py, in RiskManager._begin`; `src/trading/risk_manager.py, in RiskManager._clear`
 
 The program takes one action on every alert: it warns. No rule pauses or stops a bot. One value holds that action, and the alert text, the log line, each message the alert sends and the Risk screen all read it.
 
@@ -154,25 +164,25 @@ ACTION_TAKEN = RiskAction.WARN
         return f"{self.breach} (action={self.action_taken.value})"
 ```
 
-Each rule also declares an action, such as pause_bot or pause_all. The declared action sets only the level of the alert. A rule that declares pause_all or stop_bot raises a critical alert, and every other rule raises a warning.
+Every alert is a warning. No rule declares another action, and no alert is critical.
 
-Code: `src/trading/risk_manager.py, in RiskManager.DEFAULT_RULES`; `src/trading/risk_manager.py, in RiskManager._trigger_rule`
+Code: `src/trading/risk_manager.py, in ALERT_SEVERITY`; `src/trading/risk_manager.py, in RiskAlert.severity`
 
-When the surface of the Risk screen draws from the risk engine, the Action column of each alert row and each rule row shows warn. No window draws that screen today.
+When the surface of the Risk screen draws from the risk engine, the Action column of each alert row and each rule row shows warn. Its status line reads WARNING while any breach stands, and MONITORING while none does. No window draws that screen today.
 
-Code: `src/gui/main_tabs/risk_tab_surface.py, in RiskTabModel._alert_row`; `src/gui/main_tabs/risk_tab_surface.py, in RiskTabModel._rule_row`; `src/trading/risk_manager.py, in RiskManager.get_status`
+Code: `src/gui/main_tabs/risk_tab_surface.py, in RiskTabModel._alert_row`; `src/gui/main_tabs/risk_tab_surface.py, in RiskTabModel._rule_row`; `src/gui/main_tabs/risk_tab_surface.py, in status_state`; `src/trading/risk_manager.py, in RiskManager.get_status`
 
 The Console tab shows the program log, and the file system.log keeps it.
 
 Code: `src/gui/main_tabs/console_tab_surface.py, in HANDLER_LOGGERS`; `src/core/logging_engine.py, in LogManager.__init__`
 
-Each alert also goes to the notification manager: a warning one as a Drawdown Warning alert, and a critical one as a Drawdown Critical alert. The notification manager sends each to In-App, Sound, Telegram and SMS. After a Drawdown Warning it sends no other for 5 minutes, and after a Drawdown Critical, for 10 minutes.
+Each alert also goes to the notification manager. An alert of `max_drawdown` or `critical_drawdown` goes as a Drawdown Warning, to In-App, Sound, Telegram and SMS. An alert of any other rule goes as a Risk Warning, to In-App, Telegram and SMS, and plays no sound. Each title names the rule. Neither kind waits between two alerts, because each breach raises one alert.
 
-Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in NotificationManager.send_risk_alerts`; `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`
+Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/core/notifications.py, in risk_alert_event`; `src/core/notifications.py, in NotificationManager.DEFAULT_RULES`
 
-Telegram sends nothing while the window builds no Alerts screen, because only that screen sets a bot token. A text message goes only while two boxes on Settings > SMS are ticked: Enable SMS notifications and P/L threshold alerts.
+Telegram sends nothing while the window builds no Alerts screen, because only that screen sets a bot token. A text message goes only while Enable SMS notifications and the alert's own box on Settings > SMS are ticked. For a Drawdown Warning that box is P/L threshold alerts, and for a Risk Warning it is Risk warnings, which is off until you tick it.
 
-Code: `src/core/notifications.py, in NotificationManager._send_telegram`; `src/core/sms_engine.py, in SMSEngine.send`
+Code: `src/core/notifications.py, in NotificationManager._send_telegram`; `src/core/sms_engine.py, in EVENT_SWITCHES`; `src/core/sms_engine.py, in SMSEngine.send`
 
 ## How a screen reaches its renderer
 

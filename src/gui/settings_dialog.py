@@ -1744,6 +1744,8 @@ if _HAS_QT:
             ef.addRow(self._sms_consensus_flip)
             self._sms_spread = QCheckBox(sds.spec_for("sms_spread")["text"])
             ef.addRow(self._sms_spread)
+            self._sms_risk_warning = QCheckBox(sds.spec_for("sms_risk_warning")["text"])
+            ef.addRow(self._sms_risk_warning)
 
             layout.addWidget(events_group)
 

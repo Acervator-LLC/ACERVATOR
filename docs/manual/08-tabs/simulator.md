@@ -297,9 +297,17 @@ One line for each bot names the opening holding and the bot's last trade. It cou
 
 Code: `src/simulator/holding_replay.py, in replay_line`
 
-The same replay runs over a window from the command line, `python -m src.simulator.holding_replay`. It takes each bot's Target Balance from the gate log reading nearest the window's start. It takes the Scrumming Interval and the fee from the same gate log, and the trades from the trade log. A run with `--stood-down` adds a pass that reads each chain with the interval and the opposing distance passed. A run with `--changes` adds the TA report's seven changes, and one change that leaves the chains as they are, each over the same reads.
+The same replay runs over a window from the command line, `python -m src.simulator.holding_replay`. It takes each bot's Target Balance from the gate log reading nearest the window's start. It takes the Scrumming Interval and the fee from the same gate log, and the trades from the trade log. A run with `--stood-down` adds a pass that reads each chain with the interval and the opposing distance passed. A run with `--changes` adds the TA report's seven changes, two holds, and one change that leaves the chains as they are. Each runs over the same reads.
 
 Code: `src/simulator/holding_replay.py, in variants_for`
+
+The first hold keeps a Scrum waiting while three or more of the four trend indicators point up. It keeps a Fold waiting while three or more point down. The second does the same with the 15-minute trend, which the replay builds from the five-minute candles and weighs as Live weighs a Phantom Bot's. Neither the band zone nor the band touch releases either hold.
+
+Code: `src/simulator/holding_replay.py, in ReadingHold`; `src/simulator/holding_replay.py, in tape_reads`
+
+The command line run also reads the bots' own records at each real fill from 26 November. For each automatic Scrum and Fold, it counts whether the trend indicators and the 15-minute trend pointed against it or with it. It also counts the trades after which the price kept going one more Bollinger band width within the hour.
+
+Code: `src/simulator/holding_replay.py, in trade_readings`; `src/simulator/holding_replay.py, in readings_summary`
 
 A run with `--twins` also adds the `--stood-down` pass. It adds four changes to the gate chains, each replayed in every pass. For each change, it counts the reads whose decision moved on each side. It also counts the reads where another gate's holds moved. Last, it counts the bots that end the window holding fewer or more units.
 
