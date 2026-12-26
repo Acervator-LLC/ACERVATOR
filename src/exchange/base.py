@@ -251,6 +251,36 @@ class Balance:
     absent: bool = False
 
 
+#: The margin mode that keeps a contract position's collateral apart from every other position.
+MARGIN_ISOLATED = "isolated"
+
+#: The margin mode that shares one account's collateral across its contract positions.
+MARGIN_CROSS = "cross"
+
+#: The margin modes ``ContractMargin.mode`` holds.
+MARGIN_MODES: tuple[str, ...] = (MARGIN_ISOLATED, MARGIN_CROSS)
+
+#: The most conservative whole leverage, 1x, the lowest ``ContractMargin.leverage`` holds.
+CONSERVATIVE_LEVERAGE: int = 1
+
+
+@dataclass(frozen=True)
+class ContractMargin:
+    """The leverage and margin mode ``CCXTConnector.place_order`` sets on a contract market before its order."""
+
+    leverage: int
+    mode: str
+
+    def __post_init__(self) -> None:
+        """Raise ``ValueError`` unless ``leverage`` is a whole int from 1x and ``mode`` is in ``MARGIN_MODES``."""
+        if type(self.leverage) is not int or self.leverage < CONSERVATIVE_LEVERAGE:
+            raise ValueError(
+                f"a contract leverage is a whole 1x or more: {self.leverage!r}"
+            )
+        if self.mode not in MARGIN_MODES:
+            raise ValueError(f"a margin mode is one of {MARGIN_MODES}: {self.mode!r}")
+
+
 @dataclass(frozen=True)
 class MarketRules:
     """The order rules a venue publishes for one market.
@@ -274,6 +304,7 @@ class MarketRules:
     view_only: Optional[bool] = None  # the venue publishes it for reading alone
     expiry_ms: Optional[float] = None  # epoch ms the venue closes the contract on
     settlement_days: Optional[float] = None  # days the venue takes to settle a sale
+    leverage_max: Optional[float] = None  # the venue's published leverage ceiling
     read: bool = True
 
     @property
@@ -556,6 +587,7 @@ class ExchangeInterface(ABC):
         price: Optional[float] = None,
         client_order_id: Optional[str] = None,
         hold_reason: Callable[[], str] = no_order_hold,
+        margin: Optional[ContractMargin] = None,
     ) -> Order:
         """Run ``prepare_order``, read ``hold_reason``, then run ``place_order``, the one
         route ``BotContainer.guarded_place_order`` sends by; ``OrderHeld`` means nothing
@@ -563,7 +595,14 @@ class ExchangeInterface(ABC):
         ready_price = await self.prepare_order(symbol, side, order_type, amount, price)
         refuse_held_order(hold_reason)
         return await self.place_order(
-            symbol, side, order_type, amount, ready_price, client_order_id, hold_reason
+            symbol,
+            side,
+            order_type,
+            amount,
+            ready_price,
+            client_order_id,
+            hold_reason,
+            margin,
         )
 
     @abstractmethod
@@ -576,14 +615,17 @@ class ExchangeInterface(ABC):
         price: Optional[float] = None,
         client_order_id: Optional[str] = None,
         hold_reason: Callable[[], str] = no_order_hold,
+        margin: Optional[ContractMargin] = None,
     ) -> Order:
         """Submit an order and return the resulting ``Order``.
 
         ``price`` is required for ``OrderType.LIMIT`` and ``OrderType.IOC_LIMIT``;
-        an implementation may ignore ``client_order_id`` and ``hold_reason`` but must
-        accept them, and ``hold_reason`` serves a send that waits in a queue here.
+        an implementation may ignore ``client_order_id``, ``hold_reason`` and
+        ``margin`` but must accept them, and ``hold_reason`` serves a send that waits
+        in a queue here.
         """
         del symbol, side, order_type, amount, price, client_order_id, hold_reason
+        del margin
         raise NotImplementedError
 
     async def get_order_by_client_id(

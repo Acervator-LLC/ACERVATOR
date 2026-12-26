@@ -6445,13 +6445,13 @@ machine. No credential was used and no order was placed or previewed.
 | sector | endpoint | the size field | what it counts |
 | ------ | -------- | -------------- | -------------- |
 | crypto, stocks (spot), commodities (spot), forex | `POST api.kucoin.com/api/v1/hf/orders` | `size` | a unit count in the base currency |
-| futures and perpetuals, stocks (perp), commodities (perp) | `POST api-futures.kucoin.com/api/v1/orders` | `size` | a lot count, with `leverage` 1 |
+| futures and perpetuals, stocks (perp), commodities (perp) | `POST api-futures.kucoin.com/api/v1/orders` | `size` | a lot count, with the bot's `leverage` |
 
-A contract order now stops before the futures route. The futures Add Order page
-served no parameter table, so every KuCoin contract order is refused before it
-is sent, and the refusal names that page.
+A contract order takes the futures route with the bot's margin mode and
+leverage. The futures Add Order page's example body names both, and a cross
+order first sets its cross leverage through Modify Cross Margin Leverage.
 
-Code: `src/exchange/ccxt_connector.py, in KUCOIN_CONTRACT_REFUSAL`
+Code: `src/exchange/ccxt_connector.py, in kucoin_margin`
 
 `size` carries the same unit on the buy and on the sell, in every sector.
 `src/trading/scrumming/sizing.py, at CITED_CASH_MARKET_BUY` keeps its four
@@ -6548,8 +6548,8 @@ page that exists.
 | indices | 15 | 16 | 0 | 0 |
 | futures and perpetuals | 16 | 16 | 681 | 527 |
 
-Every KuCoin contract order is now refused before it is sent, so a contract
-market in these counts reads and charts and trades no order.
+A KuCoin contract order in these counts goes out with the bot's margin mode and
+leverage.
 
 Two offered counts move, because forex and indices gained the id. The Add form's
 set equals the screen's set in all six sectors, measured both ways with nothing
@@ -10859,11 +10859,12 @@ order as well.
 
 Code: `src/exchange/ccxt_connector.py, in EXCHANGE_OPTIONS`
 
-The futures Add Order page served no parameter table, so the fields of a KuCoin
-contract order are not established. Every KuCoin contract order, in every sector,
-is refused before it is sent, and the refusal names that page.
+The futures Add Order page names `POST https://api-futures.kucoin.com/api/v1/orders`,
+and its example body carries a margin mode and a leverage. Every KuCoin contract
+order, in every sector, takes that route with the bot's margin mode and leverage.
+A cross order first sets its cross leverage through Modify Cross Margin Leverage.
 
-Code: `src/exchange/ccxt_connector.py, in KUCOIN_CONTRACT_REFUSAL`; `src/exchange/ccxt_connector.py, in order_refusal`
+Code: `src/exchange/ccxt_connector.py, in kucoin_margin`; `src/exchange/ccxt_connector.py, in CCXTConnector.place_order`
 
 ### OKX and OKX US
 

@@ -14,9 +14,57 @@ from enum import Enum
 from typing import Any, Callable, Optional
 
 from ...core.settings import DEFAULT_ENABLE_PHANTOMS, DEFAULT_LOCK_CANDLE_COUNT
+from ...exchange.base import (
+    CONSERVATIVE_LEVERAGE,
+    MARGIN_ISOLATED,
+    MARGIN_MODES,
+    ContractMargin,
+)
 from ..stack_math import is_shadow
 
 logger = logging.getLogger("acervator.bot")
+
+
+def leverage_override_on(config) -> bool:
+    """True only while ``config.leverage_override`` is the boolean True, the Override box's ticked state."""
+    return getattr(config, "leverage_override", False) is True
+
+
+def stored_contract_leverage(config) -> int:
+    """``config.contract_leverage`` where ``as_whole_count`` admits it from ``CONSERVATIVE_LEVERAGE``, else ``CONSERVATIVE_LEVERAGE``."""
+    held = as_whole_count(getattr(config, "contract_leverage", CONSERVATIVE_LEVERAGE))
+    if held is None or held < CONSERVATIVE_LEVERAGE:
+        return CONSERVATIVE_LEVERAGE
+    return held
+
+
+def stored_margin_mode(config) -> str:
+    """``config.contract_margin_mode`` where ``MARGIN_MODES`` holds it, else ``MARGIN_ISOLATED``."""
+    held = getattr(config, "contract_margin_mode", MARGIN_ISOLATED)
+    return held if held in MARGIN_MODES else MARGIN_ISOLATED
+
+
+def leverage_held(config) -> bool:
+    """True while ``config.ta_timeframe`` is ``LEVERAGE_HOLD_TIMEFRAME`` or shorter, or unknown, and the Override box is off."""
+    from ...exchange.timeframes import ALL_TIMEFRAMES
+
+    if leverage_override_on(config):
+        return False
+    named = str(getattr(config, "ta_timeframe", "") or "")
+    if named not in ALL_TIMEFRAMES:
+        return True
+    return ALL_TIMEFRAMES.index(named) <= ALL_TIMEFRAMES.index(LEVERAGE_HOLD_TIMEFRAME)
+
+
+def contract_margin(config) -> ContractMargin:
+    """The ``ContractMargin`` every contract order of ``config``'s bot carries, at 1x while ``leverage_held``."""
+    leverage = (
+        CONSERVATIVE_LEVERAGE
+        if leverage_held(config)
+        else stored_contract_leverage(config)
+    )
+    return ContractMargin(leverage=leverage, mode=stored_margin_mode(config))
+
 
 # DOLLAR_PEGGED_CURRENCIES count as 1.00 USD; no market price is read for them.
 DOLLAR_PEGGED_CURRENCIES = frozenset(
@@ -177,13 +225,18 @@ CEILING_MULTIPLE_MAX: float = 10.0
 #: reads 0.0.
 HUNGER_PACE_NONE: int = 0
 
-#: The span every Hunger Pace box offers and ``hunger_pace`` admits; 2**31 - 1 is a
-#: spin box's top.
+#: The largest whole number a spin box holds.
+SPIN_BOX_MAX: int = 2**31 - 1
+
+#: The span every Hunger Pace box offers and ``hunger_pace`` admits, up to ``SPIN_BOX_MAX``.
 HUNGER_PACE_MIN_CANDLES: int = 1
-HUNGER_PACE_MAX_CANDLES: int = 2**31 - 1
+HUNGER_PACE_MAX_CANDLES: int = SPIN_BOX_MAX
 
 #: ``hunger_skew_max`` for a record that stores none.
 HUNGER_SKEW_MAX_DEFAULT: float = 0.20
+
+#: The longest TA Timeframe whose bot holds ``CONSERVATIVE_LEVERAGE`` until ``leverage_override`` is ticked.
+LEVERAGE_HOLD_TIMEFRAME: str = "5m"
 
 
 @dataclass
@@ -318,6 +371,12 @@ class BotConfig:
     # Read through whole_unit_opening_units() below, never raw. Whole units a
     # position on a market that places no fraction opens at; 0 is the engine's.
     whole_unit_opening_units: int = WHOLE_UNIT_OPENING_ENGINE
+
+    # Read through contract_margin() above, never raw; every contract order carries both.
+    contract_leverage: int = CONSERVATIVE_LEVERAGE
+    contract_margin_mode: str = MARGIN_ISOLATED
+    # Lifts the LEVERAGE_HOLD_TIMEFRAME hold, so a short-timeframe bot takes contract_leverage.
+    leverage_override: bool = False
 
     # BotMode.EXTRACTOR anchors to a base-asset pool and sends chunks into ALT
     # pairs; it spawns no child bots.
@@ -457,6 +516,10 @@ _BOT_CONFIG_SHARED_FIELDS: frozenset = frozenset(
         # Every order path is sized by the market's unit rule, so both modes
         # carry the opening size a whole-unit market takes.
         "whole_unit_opening_units",
+        # Every contract order carries the leverage and margin mode, so both modes carry them.
+        "contract_leverage",
+        "contract_margin_mode",
+        "leverage_override",
     }
 )
 

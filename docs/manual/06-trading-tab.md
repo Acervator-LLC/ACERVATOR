@@ -2052,6 +2052,51 @@ The order log starts a new file at 50 MB and keeps five old files, as the trade 
 
 Code: `src/core/logging_engine.py, in NDJSONWriter`; `src/core/logging_engine.py, in LogManager.log_order_step`; `src/trading/bot_container.py, in BotContainer.refusal_step`
 
+### A contract order's leverage and margin mode
+
+Before a contract order goes out, the bot sets its leverage and its margin mode on that market. It uses the venue's own call or order field, and then it sends the order. A spot order goes out with neither.
+
+Code: `src/trading/container/config.py, in contract_margin`; `src/exchange/ccxt_connector.py, in CCXTConnector._run_contract_margin`
+
+```python
+leverage = (
+    CONSERVATIVE_LEVERAGE
+    if leverage_held(config)
+    else stored_contract_leverage(config)
+)
+return ContractMargin(leverage=leverage, mode=stored_margin_mode(config))
+```
+
+The calls run on the first contract order of a market after the exchange connects, and again after either setting changes. An answer that the venue already holds the value counts as set.
+
+Nothing is sent, and the order log names the cause, when any of these holds:
+
+- The leverage is above the maximum the market publishes.
+- The market publishes no maximum, and the leverage is above 1x.
+- The venue has no call or order field for the leverage or the margin mode.
+- The venue does not take the call.
+
+When the venue refuses the order itself, the order log carries the venue's own words.
+
+Code: `src/exchange/ccxt_connector.py, in contract_margin_refusal`; `src/exchange/ccxt_connector.py, in CCXTConnector.place_order`
+
+| Venue | Margin mode | Leverage |
+| --- | --- | --- |
+| Coinbase | The order's margin_type. | The order's leverage. |
+| Binance | Its Change Margin Type call. | Its Change Initial Leverage call. |
+| Bybit | Its set-margin-mode call. | Its set-leverage call. |
+| OKX | Its set-leverage call, and the order's tdMode. | Its set-leverage call. |
+| Bitget | The marginMode on each order. | Its set-leverage call. |
+| Gate | Its update-position-leverage call. Cross sends a leverage of 0 and a cross_leverage_limit. | The same call. |
+| HTX | Its leverage call for the mode, and the order's margin mode. | The same call. A coin-margined order also names it as lever_rate. |
+| Poloniex | Its set-leverage call, and the order's mgnMode. | Its set-leverage call. |
+| Bitstamp | The order's margin_mode. | The order's leverage. |
+| Crypto.com | The order's ISOLATED_MARGIN instruction. A cross order is refused. | The order's leverage. |
+| KuCoin | The order's marginMode. | The order's leverage. A cross order sets its cross leverage by a call first. |
+| Gemini, Bitfinex, MEXC | Every contract order is refused, with the venue's reason. | Refused. |
+
+Code: `src/exchange/ccxt_connector.py, in VENUE_ORDER_FORMS`
+
 ### A market's hours
 
 Each market a bot trades carries a session, and the session sets the hours the market is open. One place answers for every session: whether the market is open at a moment, when it next opens, and when it next closes. The table names each session.
@@ -2962,6 +3007,18 @@ Code: `src/gui/bot_wizard.py, in TradingParamsPage.set_market`; `src/gui/bot_wiz
 | Lead Fraction (0 to 1, 0.20) | The lead time, as a share of the contract's life left when the bot starts. 0 turns it off. | `src/trading/container/config.py, in BotConfig.expiry_lead_fraction`; `src/trading/container/config.py, in expiry_lead_resolved_days` |
 | Lead Days (0 to 36,500, 11) | The lead time in days before expiry. It counts only in days mode. 0 turns it off. | `src/trading/container/config.py, in BotConfig.expiry_lead_days`; `src/trading/container/config.py, in expiry_lead_resolved_days` |
 | Expiry Horizon (0 to 36,500 days, 365) | A contract that expires later than this counts as one that does not expire. 0 turns the close off. | `src/trading/container/config.py, in BotConfig.expiry_horizon_days`; `src/trading/container/config.py, in expiry_close_decision` |
+
+### Contract Leverage rows
+
+A running bot whose market is a contract shows these rows under Risk Controls, in both builds. The wizard does not offer them, so a new contract bot starts at 1x and isolated. [A contract order's leverage and margin mode](#a-contract-orders-leverage-and-margin-mode) says how each order carries them.
+
+Code: `src/gui/main_tabs/live_settings_tab_surface.py, in bot_market_is_contract`; `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._add_contract_rows`
+
+| Row | What it does | Code |
+| --- | --- | --- |
+| Leverage (1x up to the market's published maximum, 1x) | Sets the leverage each contract order carries. Where the venue publishes no maximum for the market, the box stops at 1x. A bot whose TA Timeframe is 5m or shorter trades at 1x until Override is ticked. | `src/trading/container/config.py, in BotConfig.contract_leverage`; `src/gui/main_tabs/live_settings_tab_surface.py, in leverage_box_top` |
+| Margin Mode (Isolated or Cross, Isolated) | Isolated keeps the position's collateral apart from every other position. Cross shares the account's collateral across its positions. | `src/trading/container/config.py, in BotConfig.contract_margin_mode`; `src/trading/container/config.py, in stored_margin_mode` |
+| Override the 1x hold at 5m and shorter (off) | Lets a bot whose TA Timeframe is 5m or shorter take the Leverage above 1x. | `src/trading/container/config.py, in BotConfig.leverage_override`; `src/trading/container/config.py, in leverage_held` |
 
 ### Presets
 

@@ -538,6 +538,10 @@ A wizard opened by a topology Adopt press on the Market Inspector opens on the p
 
 Code: `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`
 
+This page holds no leverage and no margin mode. Each contract bot's own Settings tab sets both, as [Contract Leverage rows](../06-trading-tab.md#contract-leverage-rows) states.
+
+Code: `src/gui/main_tabs/live_settings_tab_surface.py, in CONTRACT_CONTROL_NAMES`
+
 [An order and the age of its price](../06-trading-tab.md#an-order-and-the-age-of-its-price) says how an order reads the price age.
 
 Code: `src/core/price_age.py, in price_age_limit_s`
