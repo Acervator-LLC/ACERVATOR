@@ -129,7 +129,7 @@ MODE_TOOLTIPS = {
     ),
     MODE_PORTFOLIO_BATTERY: (
         "Walks each portfolio over its Stone Tablets and sets the Harvest-Fold end "
-        "beside the hold-only end."
+        "beside the HODL end."
     ),
 }
 

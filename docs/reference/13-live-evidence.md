@@ -92,11 +92,11 @@ nothing.
 TRADE_COUNT_NO_READING = 0
 ```
 
-Driven against a stubbed venue, with no order placed, on a bot holding 4242
-trades against $999.00 scrummed and $888.00 folded. A whole walk that counted
-two venue orders wrote 2 trades, $20.00 and $10.00, so all five figures fell. A
-walk whose window returned a full page at one timestamp wrote 0 trades and
-$0.00 against both sums. The same instrument read 0 up to 2 on a bot that held
+Driven against a stubbed venue, with no order placed, on a bot whose trade count
+read 4242 against $999.00 scrummed and $888.00 folded. A whole walk that counted
+two venue orders wrote a trade count of 2, $20.00 and $10.00, so all five
+figures fell. A walk whose window returned a full page at one timestamp wrote a
+trade count of 0 and $0.00 against both sums. The same instrument read 0 up to 2 on a bot that held
 nothing, so it moves in both directions.
 
 The walk writes six fields: five figures and the freshness stamp.
@@ -589,7 +589,7 @@ one the guard drew, the sell path cancelled 2,000 of 2,000 runs, placed no
 order, and wrote the refusal line to the Console feed each time. Fed five
 percent and then one percent, it reported "adjusted" 2,000 times and placed
 the order. With the draw left live and the scale widened to 0.06, it cancelled
-341 of 2,000 sells and adjusted 659 more. Nothing in the guard's own branches
+the sale in 341 of 2,000 runs and adjusted it in 659 more. Nothing in the guard's own branches
 is broken.
 
 The repair is not to widen the draw or to narrow the tolerance. The limit
@@ -800,80 +800,73 @@ the pre-check   effective_available, inside a try in
                 src/trading/scrumming/execution.py
 ```
 
-## Accumulation against buy and hold
+## Accumulation against HODL
 
 The claim under test is that a completed Scrum and Fold cycle ends holding more
 of the asset. Units carry that claim and dollars do not. A position worth more
 dollars can hold fewer units, and a rising market lifts both sides at once, so
 units are reported first here.
 
-The account was funded on 2026-04-12. The newest export carries one fill on that
-day, on one base, so a baseline read as the position held that day is
-one base rather than a portfolio. The baseline is the money instead. For each
-charted base it is the net cash the platform committed to that base, placed at
-that base's own price on 2026-04-12 and left untouched from that day.
-`hodl_rows` in `tools/build_product_manual.py` builds it. Net cash is every
-buy's price times quantity less every sell's, taken from the Price at
-Transaction and Quantity Transacted columns that the charts of
-[the Appendix](../manual/10-live-trade-history.md) read, so both metrics run on the same rows.
+The two figures below set the units each bot holds against HODL, base by base.
+HODL starts from the base's first buy, fee included, and makes no Scrum or
+Fold. It puts in the same money on the same dates as the bot's Target Balance
+readings in the gate log, and each later buy pays the bot's own buy fee rate.
+A return from an Extractor Tranche is accumulation, not money in. Where the log
+cannot date a change, HODL is a range between the highest and the lowest
+recorded price around it. The bot's side is every unit the record bought less
+every unit it sold. The build values both sides at the base's last recorded
+candle close up to the record's last day.
+[The Appendix](../manual/10-live-trade-history.md#hodl-against-the-bots) sets
+out how the money in is read, and prints the same comparison under each base's
+chart.
 
-This section and the next read the export whose last fill is on 2026-09-27. A
-newer export holds more bases, so the build draws this page's three figures from
-that export and its bases alone (`tools/build_product_manual.py, in _write_live_evidence`).
+`tools/build_product_manual.py, in hodl_comparison`
 
-```python
-LIVE_EVIDENCE_EXPORT_DAY = datetime(2026, 9, 27, tzinfo=timezone.utc).date()
-```
-
-Four of the 38 bases took no net cash at all. On each of them the sales returned
-more dollars than the purchases spent, and units are still held. A05 is the
-furthest ahead of its own cost, then A11, A29 and A30. A buy-and-hold
-investor has no position to compare against a negative cost, so those four carry
-no ratio and sit in the right-hand panel of the first figure.
-
-Five bases have no 2026-04-12 price, because the venue listed them later. A02,
-A03, A11, A24 and A26 are baselined at their own first recorded candle instead,
-and their bars carry an outline.
-
-In units, across the 34 bases that took net cash:
+The figures read his trade record and the gate log from 12 April to
+25 December, in the build of 26 December:
 
 ```
-ahead of buy and hold     26 of 34
-behind buy and hold        8 of 34
-median ratio           1.1930
-widest ahead           5.7905
-widest behind          0.5060
+bases                                             45
+Target Balance changes the gate log shows         66
+  of them without a date                          45
+  not in whole cents, tied to no return           13
+Extractor Tranche returns left out                 0
+HODL holds fewer units than the bot           36 of 45
+HODL's range spans the bot's units             1 of 45
+the same units                                 1 of 45
+HODL holds more units than the bot             7 of 45
+bases whose first buy is above its first reading   2
+bot's buys less sales above HODL's money in   36 of 45
 ```
 
-In dollars, both sides valued at the same final recorded price, each written as
-a share of the baseline:
-
-```
-held now                                1.0720 of the baseline
-the same money held from the baseline   1.0000, the baseline
-difference                              0.0720 of the baseline
-ratio                                   1.0720
-```
+At each base's last recorded candle close up to 25 December, HODL holds less
+value than the bots, at both ends of its range. The bots' buys less their sales,
+in his trade record over the same dates, come to more than HODL's money in.
 
 Across all 38 bases the platform holds 1.0543 times the net cash it committed,
 valued at the final recorded price.
 
-Now: the tracked Stone Tablets reach the newest closed candle. All 38 bases take
-their final recorded price from 2026-12-02. Valued that way, held now reads
-1.1024 of the baseline, so the difference is 0.1024 and the ratio 1.1024. Across
-all 38 bases the platform holds 0.6120 times the net cash it committed
-(`tools/build_product_manual.py, in hodl_rows`). The unit figures above do not
-move, because they read each base's close on the baseline day and no recorded
-candle changed.
+Now: the build no longer reads net cash. It sets the bots' units against HODL,
+which buys each first buy and each Target Balance increase on its date. Across
+45 bases of his trade record from 12 April to 25 December, HODL holds less value
+than the bots, and the bots' buys less their sales come to more than HODL's
+money in (`tools/build_product_manual.py, in hodl_comparison`).
 
-Read the two together. The dollar figure is one number and it rides whatever the
-market did; the unit figure is 34 separate answers to the question the engine is
-built to answer. Eight of those answers go the other way, and they are in the
-figure with the rest.
+Read the two figures together. The unit figure gives 45 separate answers to the
+question the engine is built to answer: does the bot end with more units than
+HODL buying the first buy and each Target Balance increase? The value figure
+sets each bot and HODL's range against the bots' whole value.
 
-![Units held now against the units the same net cash buys and holds from the baseline day, by charted base.](../manual/figures/evidence_hodl_units.png)
+![Each base's HODL units against its bot's on the record's last day: fewer, a range that spans the bot, the same, or more.](../manual/figures/evidence_hodl_units.png)
 
-![Both positions valued at the same final recorded price, as shares of the baseline, by charted base.](../manual/figures/evidence_hodl_shares.png)
+![Each base's bot value and HODL's range at the recorded candle close on the record's last day, as shares of the bots' whole value.](../manual/figures/evidence_hodl_shares.png)
+
+The next section reads the export whose last fill is on 2026-09-27, and that
+export's bases alone (`tools/build_product_manual.py, in _write_live_evidence`).
+
+```python
+LIVE_EVIDENCE_EXPORT_DAY = datetime(2026, 9, 27, tzinfo=timezone.utc).date()
+```
 
 ## What the market did across the window
 

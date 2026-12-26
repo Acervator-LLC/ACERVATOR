@@ -26,6 +26,7 @@ from dataclasses import dataclass, fields
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 from io import BytesIO
+from itertools import pairwise
 from statistics import median
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -429,12 +430,14 @@ def heading_entry(level: int, text: str) -> TocEntry:
 
 @dataclass(frozen=True)
 class Manual:
-    """The parts, the cover row and the body rows ``paginate`` renders."""
+    """The parts, the cover row, the body rows ``paginate`` renders, and each figure
+    file's statement."""
 
     cover: ManifestRow
     rows: tuple[ManifestRow, ...]
     figures_dir: Path
     parts: tuple[Part, ...]
+    statements: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -800,8 +803,11 @@ def read_parts(readme: Path) -> tuple[Part, ...]:
     return tuple(sorted(parts, key=lambda part: part.number))
 
 
-def load_manual(docs_dir: Path, figures_dir: Path) -> Manual:
-    """Return the ``Manual`` that ``docs_dir`` describes, its first row the cover."""
+def load_manual(
+    docs_dir: Path, figures_dir: Path, statements: Sequence[tuple[str, str]] = ()
+) -> Manual:
+    """Return the ``Manual`` that ``docs_dir`` describes, its first row the cover, with
+    ``statements`` by figure file."""
     readme = docs_dir / MANIFEST_FILE
     rows = read_manifest(readme, docs_dir)
     if not rows:
@@ -812,6 +818,7 @@ def load_manual(docs_dir: Path, figures_dir: Path) -> Manual:
         rows=tuple(rows[1:]),
         figures_dir=figures_dir,
         parts=read_parts(readme),
+        statements=tuple(statements),
     )
 
 
@@ -2398,6 +2405,7 @@ def _figure_flowables(
     doc_path: Path,
     figures_dir: Path,
     styles: dict[str, ParagraphStyle],
+    statement: str = "",
 ) -> list[object]:
     image = Image(str(resolve_figure(block.src, figures_dir, doc_path)))
     scale = min(1.0, (PAGE_SIZE[0] - MARGIN * 2) / float(image.imageWidth))
@@ -2406,7 +2414,20 @@ def _figure_flowables(
     out: list[object] = [image]
     if block.text:
         image.keepWithNext = True
-        out.append(Paragraph(inline(block.text), styles["caption"]))
+        caption = Paragraph(inline(block.text), styles["caption"])
+        caption.keepWithNext = bool(statement)
+        out.append(caption)
+    if statement:
+        image.keepWithNext = True
+        said = Paragraph(escape(statement), styles["caption"])
+        room = STATEMENT_LINES * styles["caption"].leading
+        if said.wrap(FRAME_WIDTH, FRAME_HEIGHT)[1] > room:
+            message = (
+                f"the statement under {block.src} takes more than {STATEMENT_LINES}"
+                " lines"
+            )
+            raise ValueError(message)
+        out.append(said)
     return out
 
 
@@ -2441,7 +2462,8 @@ def _block_flowables(
     styles: dict[str, ParagraphStyle],
 ) -> list[object]:
     if block.kind == "image":
-        return _figure_flowables(block, row.path, manual.figures_dir, styles)
+        statement = dict(manual.statements).get(Path(block.src).name, "")
+        return _figure_flowables(block, row.path, manual.figures_dir, styles, statement)
     if block.kind == "table":
         return _table_flowables(block, styles)
     if block.kind == "code":
@@ -3056,15 +3078,19 @@ class CombinedLayout:
     note: tuple[float, float]
 
 
+STATEMENT_LINES = 4
+
+
 def page_text_room() -> float:
-    """Return the points the tallest heading and a two-line caption take beside a chart
-    on one page."""
+    """Return the points the tallest heading, a two-line caption and a ``STATEMENT_LINES``
+    statement take beside a chart."""
     styles = build_styles()
     heading_pt = max(
         styles[name].spaceBefore + styles[name].leading + styles[name].spaceAfter
         for name in set(HEADING_STYLES.values())
     )
-    return heading_pt + 2 * styles["caption"].leading
+    caption = styles["caption"]
+    return heading_pt + (2 + STATEMENT_LINES) * caption.leading + caption.spaceAfter
 
 
 PAGE_CHART = ChartFrame(
@@ -3072,7 +3098,7 @@ PAGE_CHART = ChartFrame(
     math.floor((FRAME_HEIGHT - page_text_room()) / inch * FIGURE_DPI),
 )
 PAGE_COMBINED = ChartFrame(PAGE_CHART.width_px, 5 * FIGURE_DPI)
-SLIDE_CHART = ChartFrame(12 * FIGURE_DPI, 5 * FIGURE_DPI)
+SLIDE_CHART = ChartFrame(12 * FIGURE_DPI, round(4.4 * FIGURE_DPI))
 PAGE_BASE = BaseLayout(
     PAGE_CHART,
     price=(0.15, 0.50, 0.80, 0.44),
@@ -3083,10 +3109,10 @@ PAGE_BASE = BaseLayout(
 )
 SLIDE_BASE = BaseLayout(
     SLIDE_CHART,
-    price=(0.09, 0.52, 0.60, 0.38),
-    pairs=(0.09, 0.27, 0.60, 0.13),
+    price=(0.09, 0.565, 0.60, 0.345),
+    pairs=(0.09, 0.29, 0.60, 0.12),
     units=(0.09, 0.09, 0.60, 0.10),
-    legend=LegendSpot(0.72, 0.90, "upper left", 1),
+    legend=LegendSpot(0.72, 0.91, "upper left", 1),
     pairs_legend=LegendSpot(0.72, 0.42, "upper left", 1),
 )
 PAGE_COMBINED_LAYOUT = CombinedLayout(
@@ -3107,19 +3133,120 @@ DECK_FRAME = Box(
     emu(SLIDE_CHART.width_px * EMU_PER_PIXEL),
     emu(SLIDE_CHART.height_px * EMU_PER_PIXEL),
 )
+DECK_STATEMENT = Box(
+    SLIDE_MARGIN,
+    emu(DECK_FRAME.top + DECK_FRAME.height + Inches(0.04)),
+    BODY_W,
+    emu(SLIDE_H - Inches(0.58) - DECK_FRAME.top - DECK_FRAME.height),
+)
+DECK_STATEMENT_SIZES = (13, 12, 11, 10, 9, 8, 7)
+
+
+@dataclass(frozen=True)
+class RecordEntry:
+    """One record ``fill``, the ``market`` it traded on, and its venue ``order_id``,
+    empty for an export fill."""
+
+    fill: Fill
+    market: str
+    order_id: str
+
+
+@dataclass(frozen=True)
+class RecordOrder:
+    """One base order from ``BASELINE_DAY``: market, side, units, dollars, first and last
+    fill second, and fee."""
+
+    market: str
+    side: str
+    units: float
+    dollars: float
+    opened: float
+    closed: float
+    fee: float = 0.0
+
+    @property
+    def price(self) -> float:
+        """Return the order's dollars over its units."""
+        return self.dollars / self.units
+
+
+@dataclass(frozen=True)
+class GateReading:
+    """One gate log decision: its second, bot, side, action, Target Balance anchor, and
+    whether an archive holds it."""
+
+    at: float
+    bot: str
+    side: str
+    action: str
+    anchor: float
+    archived: bool = False
+
+
+MONEY_FIRST_BUY = "first buy"
+MONEY_RISE = "rise to the opening reading"
+MONEY_CHANGE = "Target Balance change"
+MONEY_RETURN = "Extractor Tranche return"
+
+
+@dataclass(frozen=True)
+class MoneyIn:
+    """``dollars`` of one ``kind`` from ``start`` to ``end`` seconds, and HODL's units at
+    the span's highest and lowest price."""
+
+    dollars: float
+    start: float
+    end: float
+    units_low: float
+    units_high: float
+    kind: str = MONEY_CHANGE
+
+    @property
+    def dated(self) -> bool:
+        """True where one reading dates the sum."""
+        return self.start == self.end
+
+    @property
+    def is_whole_cents(self) -> bool:
+        """True where ``dollars`` is a whole number of cents."""
+        return math.isclose(self.dollars * 100, whole_cents(self.dollars), abs_tol=1e-6)
 
 
 @dataclass(frozen=True)
 class HodlRow:
-    """One base's accumulated units against the units the same money would hold."""
+    """One base's HODL money in, HODL's units at both ends, the bot's units, last close
+    and readings."""
 
     label: str
-    units_now: float
-    units_hodl: float
-    net_cash: float
-    baseline_ms: int
-    baseline_price: float
-    final_price: float
+    asset: str
+    money_in: tuple[MoneyIn, ...]
+    settled: bool
+    hodl_low: float
+    hodl_high: float
+    bot_units: float
+    last_price: float
+    priced_at: datetime = BASELINE_DAY
+    first_reading: GateReading | None = None
+    last_reading: GateReading | None = None
+    steady: float | None = None
+    bot_net_usd: float = 0.0
+    fee_rate: float = 0.0
+    returns: tuple[MoneyIn, ...] = ()
+
+
+@dataclass(frozen=True)
+class HodlComparison:
+    """Each base's ``HodlRow`` and, across the rows with a last price, HODL's dollars at
+    both ends and the bots' dollars."""
+
+    rows: tuple[HodlRow, ...]
+    priced: tuple[HodlRow, ...]
+    hodl_low_usd: float
+    hodl_high_usd: float
+    bots_usd: float
+    last_day: datetime = BASELINE_DAY
+    bots_net_usd: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -3148,13 +3275,24 @@ class RecordWindow:
 
 @dataclass(frozen=True)
 class StoreMarket:
-    """One History store market file's ``market`` name, ``base``, fills and whole
-    ``reads``."""
+    """One History store market file's ``market`` name, ``base``, fills, whole ``reads``,
+    venue, and each fill's order id."""
 
     market: str
     base: str
     fills: tuple[Fill, ...]
     reads: tuple[tuple[float, float], ...]
+    exchange: str = ""
+    order_ids: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        """Refuse ``order_ids`` that do not name one order per fill."""
+        if self.order_ids and len(self.order_ids) != len(self.fills):
+            message = (
+                f"{self.market} names {len(self.order_ids)} orders for"
+                f" {len(self.fills)} fills"
+            )
+            raise ValueError(message)
 
 
 @dataclass(frozen=True)
@@ -3199,8 +3337,9 @@ class RecordReading:
 
 @dataclass(frozen=True)
 class Evidence:
-    """The record's labels, fills, reading, export stretches and candle rows, read once
-    for ``write_evidence_figures`` and ``write_evidence_deck``."""
+    """The record's labels, fills, reading, export stretches, candle rows and
+    ``HodlComparison``, read once for ``write_evidence_figures`` and
+    ``write_evidence_deck``."""
 
     exports: int
     labels: dict[str, str]
@@ -3212,6 +3351,7 @@ class Evidence:
     market_cycles: tuple[tuple[str, int], ...] = ()
     live_evidence_fills: tuple[Fill, ...] = ()
     backup: tuple[BackupStretch, ...] = ()
+    hodl: HodlComparison = HodlComparison((), (), 0.0, 0.0, 0.0)
 
 
 @dataclass(frozen=True)
@@ -3471,41 +3611,679 @@ def close_at(rows: Sequence[Sequence[float]], ts_ms: int) -> float:
     return float(rows[index][4]) if index >= 0 else 0.0
 
 
-def hodl_rows(
-    fills: Sequence[Fill],
-    labels: Mapping[str, str],
-    candles: Mapping[str, list[list[float]]],
-) -> list[HodlRow]:
-    """Return each base's held units beside the units its net cash would hold from
-    the baseline day."""
-    units: Counter[str] = Counter()
-    cash: Counter[str] = Counter()
-    for fill in fills:
-        sign = 1.0 if fill.side == "buy" else -1.0
-        units[fill.asset] += sign * fill.qty
-        cash[fill.asset] += sign * fill.price * fill.qty
-    baseline_ms = int(BASELINE_DAY.timestamp() * 1000)
-    out: list[HodlRow] = []
-    for asset, label in sorted(labels.items(), key=lambda pair: pair[1]):
-        rows = candles.get(asset) or []
-        if not rows:
+GATE_ANCHOR_FIELD = '"anchor_target_balance"'
+
+
+def gate_readings(
+    trade_dir: Path, markets: Sequence[StoreMarket], ends: datetime
+) -> dict[str, list[GateReading]]:
+    """Return each store market's gate decisions before ``ends`` that read a Target
+    Balance, oldest first, from the ``gate_log_files`` under ``trade_dir``."""
+    from src.core.log_paths import GATE_ARCHIVE_DIR_NAME, gate_log_files
+
+    wanted = {
+        (one.exchange, one.market.replace("-", "/")): one.market for one in markets
+    }
+    cutoff = ends.timestamp()
+    out: dict[str, list[GateReading]] = {}
+    for path in gate_log_files(trade_dir):
+        archived = path.parent.name == GATE_ARCHIVE_DIR_NAME
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if GATE_ANCHOR_FIELD not in line:
+                    continue
+                reading = gate_reading(line, cutoff)
+                if reading is None:
+                    continue
+                market = wanted.get(reading[0])
+                if market is not None:
+                    found = reading[1]
+                    out.setdefault(market, []).append(
+                        GateReading(
+                            found.at,
+                            found.bot,
+                            found.side,
+                            found.action,
+                            found.anchor,
+                            archived,
+                        )
+                    )
+    for held in out.values():
+        held.sort(key=lambda one: one.at)
+    return out
+
+
+def gate_reading(
+    line: str, cutoff: float
+) -> tuple[tuple[str, str], GateReading] | None:
+    """Return the venue and symbol a gate log ``line`` names with its ``GateReading``, or
+    None without an anchor before ``cutoff``."""
+    try:
+        held = json.loads(line)
+        at = parse_stamp(str(held["timestamp"])).timestamp()
+    except (ValueError, KeyError, TypeError):
+        return None
+    data = held.get("data")
+    snapshot = data.get("compounding_snapshot") if isinstance(data, dict) else None
+    if not isinstance(snapshot, dict) or at >= cutoff:
+        return None
+    anchor = finite(snapshot.get("anchor_target_balance"))
+    if anchor is None:
+        return None
+    where = (str(held.get("exchange") or ""), str(data.get("symbol") or ""))
+    return where, GateReading(
+        at,
+        str(held.get("bot_id") or ""),
+        str(data.get("side") or "").upper(),
+        str(data.get("trade_action") or ""),
+        anchor,
+    )
+
+
+def record_orders(entries: Sequence[RecordEntry]) -> dict[str, list[RecordOrder]]:
+    """Return each base's record orders from ``BASELINE_DAY``: a store order joins its
+    fills, and an export fill stands alone."""
+    baseline = BASELINE_DAY.timestamp()
+    grouped: dict[tuple[str, str], list[Fill]] = {}
+    out: dict[str, list[RecordOrder]] = {}
+    for entry in entries:
+        fill = entry.fill
+        stamp = fill.when.timestamp()
+        if stamp < baseline:
             continue
-        moment = max(baseline_ms, int(rows[0][0]))
-        opening = close_at(rows, moment)
-        if opening <= 0.0:
+        if entry.order_id:
+            grouped.setdefault((entry.market, entry.order_id), []).append(fill)
             continue
-        out.append(
-            HodlRow(
-                label=label,
-                units_now=units[asset],
-                units_hodl=cash[asset] / opening,
-                net_cash=cash[asset],
-                baseline_ms=moment,
-                baseline_price=opening,
-                final_price=float(rows[-1][4]),
+        out.setdefault(fill.asset, []).append(
+            RecordOrder(
+                entry.market,
+                fill.side,
+                fill.qty,
+                fill.price * fill.qty,
+                stamp,
+                stamp,
+                fill.fee,
             )
         )
+    for (market, _order_id), fills in grouped.items():
+        out.setdefault(fills[0].asset, []).append(
+            RecordOrder(
+                market,
+                fills[0].side,
+                math.fsum(one.qty for one in fills),
+                math.fsum(one.price * one.qty for one in fills),
+                min(one.when.timestamp() for one in fills),
+                max(one.when.timestamp() for one in fills),
+                math.fsum(one.fee for one in fills),
+            )
+        )
+    for orders in out.values():
+        orders.sort(key=lambda one: (one.closed, one.opened, one.side))
     return out
+
+
+def whole_cents(dollars: float) -> int:
+    """Return ``dollars`` rounded to whole cents."""
+    return round(dollars * 100)
+
+
+def window_extremes(
+    rows: Sequence[Sequence[float]], start: float, end: float
+) -> tuple[float, float]:
+    """Return the highest high and lowest low of ``rows`` opening from ``start`` to
+    ``end``, else both ends' closes."""
+    opens = [row[0] for row in rows]
+    inside = rows[
+        bisect_left(opens, start * 1000.0) : bisect_right(opens, end * 1000.0)
+    ]
+    if inside:
+        return max(float(row[2]) for row in inside), min(
+            float(row[3]) for row in inside
+        )
+    closes = (close_at(rows, int(start * 1000)), close_at(rows, int(end * 1000)))
+    return max(closes), min(closes)
+
+
+def hodl_sum(
+    dollars: float,
+    start: float,
+    end: float,
+    rows: Sequence[Sequence[float]],
+    fee_rate: float = 0.0,
+    kind: str = MONEY_CHANGE,
+) -> MoneyIn:
+    """Return ``dollars`` as a ``MoneyIn`` net of ``fee_rate``, priced at the ``end`` close
+    or the span's extremes."""
+    cost = 1.0 + fee_rate
+    if start == end:
+        price = close_at(rows, int(end * 1000)) * cost
+        units = dollars / price if price > 0 else 0.0
+        return MoneyIn(dollars, start, end, units, units, kind)
+    high, low = window_extremes(rows, start, end)
+    at_high = dollars / (high * cost) if high > 0 else 0.0
+    at_low = dollars / (low * cost) if low > 0 else 0.0
+    return MoneyIn(
+        dollars, start, end, min(at_high, at_low), max(at_high, at_low), kind
+    )
+
+
+def net_buys_usd(orders: Sequence[RecordOrder]) -> float:
+    """Return what ``orders`` bought with fees, less what they sold after fees, in
+    dollars."""
+    return math.fsum(
+        one.dollars + one.fee if one.side == "buy" else one.fee - one.dollars
+        for one in orders
+    )
+
+
+def buy_fee_rate(orders: Sequence[RecordOrder]) -> float:
+    """Return the fees the buys in ``orders`` paid over the dollars they bought, or 0.0."""
+    buys = [one for one in orders if one.side == "buy"]
+    bought = math.fsum(one.dollars for one in buys)
+    return math.fsum(one.fee for one in buys) / bought if bought > 0 else 0.0
+
+
+EXTRACTOR_RETURN_MARK = "EXTRACTOR TRANCHE CONTAINED: +$"
+EXTRACTOR_RETURN_LINE = re.compile(
+    r"^EXTRACTOR TRANCHE CONTAINED: \+\$(?P<usd>\d+(?:\.\d+)?) from "
+)
+RETURN_TOLERANCE_USD = 0.0001
+
+
+def extractor_returns(
+    trade_dir: Path, ends: datetime
+) -> dict[str, list[tuple[float, float]]]:
+    """Return each bot's Extractor Tranche returns before ``ends``, second and dollars,
+    from the diagnostics logs."""
+    from src.trading.scrumming.restart_restore import (
+        BOT_LOG_CATEGORY,
+        DIAGNOSTICS_FILES,
+    )
+
+    cutoff = ends.timestamp()
+    out: dict[str, list[tuple[float, float]]] = {}
+    for path in sorted(trade_dir.glob(DIAGNOSTICS_FILES)):
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if EXTRACTOR_RETURN_MARK not in line:
+                    continue
+                try:
+                    held = json.loads(line)
+                    at = parse_stamp(str(held["timestamp"])).timestamp()
+                    found = EXTRACTOR_RETURN_LINE.match(str(held["data"]["message"]))
+                except (ValueError, KeyError, TypeError):
+                    continue
+                if found is None or at >= cutoff:
+                    continue
+                if held.get("category") != BOT_LOG_CATEGORY:
+                    continue
+                out.setdefault(str(held.get("bot_id") or ""), []).append(
+                    (at, float(found["usd"]))
+                )
+    return out
+
+
+def hodl_money_in(
+    first: RecordOrder,
+    readings: Sequence[GateReading],
+    rows: Sequence[Sequence[float]],
+    fee_rate: float = 0.0,
+    returns: Mapping[str, Sequence[tuple[float, float]]] | None = None,
+) -> tuple[tuple[MoneyIn, ...], tuple[MoneyIn, ...], bool]:
+    """Return HODL's money in from ``first``, the Extractor Tranche returns left out of it,
+    and whether the first buy fits."""
+    paid = first.dollars + first.fee
+    money = [
+        MoneyIn(
+            paid, first.closed, first.closed, first.units, first.units, MONEY_FIRST_BUY
+        )
+    ]
+    if not readings:
+        return tuple(money), (), True
+    landed = returns or {}
+    left_out: list[MoneyIn] = []
+    place = max(bisect_right([one.at for one in readings], first.closed) - 1, 0)
+    opening = readings[place]
+    if whole_cents(paid) < whole_cents(opening.anchor):
+        rise = opening.anchor - paid
+        if opening.at <= first.closed:
+            units = rise / (first.price * (1.0 + fee_rate))
+            money.append(
+                MoneyIn(rise, first.closed, first.closed, units, units, MONEY_RISE)
+            )
+        else:
+            money.append(
+                hodl_sum(rise, first.closed, opening.at, rows, fee_rate, MONEY_RISE)
+            )
+    for before, after in pairwise(readings[place:]):
+        move = after.anchor - before.anchor
+        if not move:
+            continue
+        arrived = [
+            usd for at, usd in landed.get(after.bot, ()) if before.at < at <= after.at
+        ]
+        if arrived:
+            back = math.fsum(arrived)
+            left_out.append(MoneyIn(back, before.at, after.at, 0.0, 0.0, MONEY_RETURN))
+            move -= back
+            if abs(move) <= RETURN_TOLERANCE_USD * len(arrived):
+                continue
+        start = before.at if before.archived and not after.archived else after.at
+        money.append(hodl_sum(move, start, after.at, rows, fee_rate))
+    return (
+        tuple(money),
+        tuple(left_out),
+        whole_cents(first.dollars) <= whole_cents(opening.anchor),
+    )
+
+
+def hodl_comparison(
+    orders: Mapping[str, Sequence[RecordOrder]],
+    readings: Mapping[str, Sequence[GateReading]],
+    labels: Mapping[str, str],
+    candles: Mapping[str, list[list[float]]],
+    ends: datetime,
+    returns: Mapping[str, Sequence[tuple[float, float]]] | None = None,
+) -> HodlComparison:
+    """Return each labelled base's ``HodlRow`` and the dollars HODL and the bots hold at
+    each base's close before ``ends``."""
+    end_ms = int(ends.timestamp() * 1000) - 1
+    rows: list[HodlRow] = []
+    for asset, label in sorted(labels.items(), key=lambda pair: pair[1]):
+        held = orders.get(asset) or []
+        buys = [one for one in held if one.side == "buy"]
+        if not buys:
+            continue
+        markets = {one.market for one in held}
+        read = sorted(
+            (one for market in markets for one in readings.get(market, ())),
+            key=lambda one: one.at,
+        )
+        closes = candles.get(asset) or []
+        fee_rate = buy_fee_rate(held)
+        money, left_out, settled = hodl_money_in(
+            buys[0], read, closes, fee_rate, returns
+        )
+        place = bisect_right([row[0] for row in closes], float(end_ms)) - 1
+        anchors = {one.anchor for one in read}
+        rows.append(
+            HodlRow(
+                label,
+                asset,
+                money,
+                settled,
+                max(0.0, math.fsum(one.units_low for one in money)),
+                max(0.0, math.fsum(one.units_high for one in money)),
+                math.fsum(
+                    one.units if one.side == "buy" else -one.units for one in held
+                ),
+                float(closes[place][4]) if place >= 0 else 0.0,
+                utc_ms(closes[place][0]) if place >= 0 else BASELINE_DAY,
+                read[0] if read else None,
+                read[-1] if read else None,
+                anchors.pop() if len(anchors) == 1 else None,
+                net_buys_usd(held),
+                fee_rate,
+                left_out,
+            )
+        )
+    priced = tuple(row for row in rows if row.last_price > 0)
+    return HodlComparison(
+        tuple(rows),
+        priced,
+        math.fsum(row.hodl_low * row.last_price for row in priced),
+        math.fsum(row.hodl_high * row.last_price for row in priced),
+        math.fsum(row.bot_units * row.last_price for row in priced),
+        ends - timedelta(days=1),
+        math.fsum(row.bot_net_usd for row in priced),
+    )
+
+
+def spoken_list(items: Sequence[str]) -> str:
+    """Return ``items`` joined with commas and a last ``and``."""
+    if len(items) < 2:
+        return "".join(items)
+    return f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def counted(count: int, one: str, many: str) -> str:
+    """Return ``count`` beside ``one`` where it is 1, else beside ``many``."""
+    return f"{count} {one if count == 1 else many}"
+
+
+def long_day(when: datetime) -> str:
+    """Return ``when`` as a day and a full month name, with no leading zero."""
+    return f"{when:%d %B}".lstrip("0")
+
+
+def units_text(value: float) -> str:
+    """Return ``value`` units whole with commas from 1,000, to two places from 1, else
+    to six figures."""
+    size = abs(value)
+    if size >= 1000:
+        return f"{value:,.0f}"
+    if size >= 1:
+        return f"{value:,.2f}".rstrip("0").rstrip(".")
+    return f"{value:.6g}"
+
+
+def when_day(seconds: float) -> str:
+    """Return the UTC day ``seconds`` fall on, as ``day_label`` writes it."""
+    return day_label(datetime.fromtimestamp(seconds, tz=timezone.utc))
+
+
+def amount_text(dollars: float) -> str:
+    """Return ``dollars`` with a dollar sign, commas and cents, after less where below
+    zero."""
+    text = f"${abs(dollars):,.2f}"
+    return f"less {text}" if dollars < 0 else text
+
+
+def range_text(low_text: str, high_text: str) -> str:
+    """Return ``low_text`` to ``high_text``, or one of them where both read the same."""
+    return low_text if low_text == high_text else f"{low_text} to {high_text}"
+
+
+def hodl_side(low: float, high: float, held: float) -> str:
+    """Return how HODL's ``low`` to ``high`` stands against ``held``: fewer, more, the same
+    or across."""
+    if math.isclose(low, held, rel_tol=1e-9) and math.isclose(high, held, rel_tol=1e-9):
+        return "the same"
+    if high < held:
+        return "fewer"
+    if low > held:
+        return "more"
+    return "across"
+
+
+UNIT_SIDES = {
+    "fewer": "fewer units than the bot",
+    "more": "more units than the bot",
+    "the same": "the same units as the bot",
+    "across": "from fewer to more units than the bot across its range",
+}
+VALUE_SIDES = {
+    "fewer": "less value than the bots",
+    "more": "more value than the bots",
+    "the same": "the same value as the bots",
+    "across": "from less to more value than the bots across its range",
+}
+
+
+MONEY_LISTED = 4
+
+
+def money_words(changes: Sequence[MoneyIn]) -> str:
+    """Return each Target Balance change in ``changes`` with its dollars and days, with
+    over ``MONEY_LISTED`` dated ones summed."""
+    dated = [one for one in changes if one.dated]
+    summed = len(dated) > MONEY_LISTED
+    parts: list[tuple[float, str]] = []
+    if summed:
+        parts.append(
+            (
+                dated[0].end,
+                f"{amount_text(math.fsum(one.dollars for one in dated))} in"
+                f" {len(dated)} changes from {when_day(dated[0].end)} to"
+                f" {when_day(dated[-1].end)}",
+            )
+        )
+    for one in changes:
+        if one.dated and summed:
+            continue
+        parts.append((one.end, f"{amount_text(one.dollars)} {span_words(one)}"))
+    return spoken_list([text for _, text in sorted(parts, key=lambda part: part[0])])
+
+
+def span_words(money: MoneyIn) -> str:
+    """Return the UTC day ``money`` is bought on, or the days or times it spans."""
+    if money.dated:
+        return f"on {when_day(money.end)}"
+    if when_day(money.start) != when_day(money.end):
+        return f"between {when_day(money.start)} and {when_day(money.end)}"
+    start = datetime.fromtimestamp(money.start, tz=timezone.utc)
+    end = datetime.fromtimestamp(money.end, tz=timezone.utc)
+    return f"between {start:%H:%M} and {end:%H:%M} UTC on {when_day(money.end)}"
+
+
+def unsettled_words(row: HodlRow) -> str:
+    """Return the sentence naming what the records show where the opening Target
+    Balance reading sits below the first buy."""
+    if row.first_reading is None or row.last_reading is None:
+        return ""
+    if row.steady is not None:
+        return (
+            "The records cannot settle the money in: every Target Balance reading from"
+            f" {when_day(row.first_reading.at)} to {when_day(row.last_reading.at)}"
+            f" reads {amount_text(row.steady)}, below the first buy."
+        )
+    return (
+        "The records cannot settle the money in: the Target Balance reading of"
+        f" {when_day(row.first_reading.at)} reads"
+        f" {amount_text(row.first_reading.anchor)}, below the first buy."
+    )
+
+
+def hodl_statement(
+    row: HodlRow, last_day: datetime, account_dollars: bool = False
+) -> str:
+    """Return ``row``'s HODL statement: label and comparison, or with ``account_dollars``
+    the asset, money in, units and dollars."""
+    end = long_day(last_day)
+    changes = row.money_in[1:]
+    undated = [one for one in changes if not one.dated]
+    if not account_dollars:
+        side = UNIT_SIDES[hodl_side(row.hodl_low, row.hodl_high, row.bot_units)]
+        said = (
+            f"{row.label}: from the first buy in his trade record, HODL, buying his first"
+            f" buy and each Target Balance increase on its date, holds {side} on {end}."
+        )
+        if changes:
+            count = counted(
+                len(changes), "Target Balance change", "Target Balance changes"
+            )
+            said += f" Its money in is the first buy and {count} the gate log shows"
+            if undated:
+                said += (
+                    f", {len(undated)} of them where the log holds no Target Balance"
+                    " reading, so HODL is a range"
+                )
+            said += "."
+        else:
+            said += " Its money in is the first buy alone."
+        said += spent_words(
+            row.bot_net_usd, math.fsum(one.dollars for one in row.money_in)
+        )
+        if not row.settled:
+            said += (
+                " The records cannot settle its money in, because its first buy is above"
+                " its first Target Balance reading."
+            )
+        return said
+    asset = row.asset
+    first = row.money_in[0]
+    held = (
+        f"{range_text(units_text(row.hodl_low), units_text(row.hodl_high))} {asset}"
+        f" on {end}"
+    )
+    bot = f"{units_text(row.bot_units)} {asset}"
+    if row.last_price > 0:
+        worth = range_text(
+            amount_text(row.hodl_low * row.last_price),
+            amount_text(row.hodl_high * row.last_price),
+        )
+        held += f", worth {worth} at the recorded candle close on {day_label(row.priced_at)}"
+        bot += f", worth {amount_text(row.bot_units * row.last_price)}"
+    said = (
+        f"{asset} ({row.label}): from the first buy in your trade record,"
+        f" {amount_text(first.dollars)} with its fee on {when_day(first.end)}, HODL,"
+        " buying your first buy and each Target Balance increase on its date, holds"
+        f" {held}; the bot holds {bot}.{net_words(row.bot_net_usd)}"
+    )
+    if changes:
+        said += (
+            " The money in follows the gate log's Target Balance: the first buy, then"
+            f" {money_words(changes)}."
+        )
+    else:
+        said += f" The money in is the {amount_text(first.dollars)} first buy alone."
+    if undated:
+        said += (
+            " In a span with no reading, HODL buys at the highest and lowest recorded"
+            " price."
+        )
+    if changes:
+        said += f" Each later buy pays the bot's buy fee rate, {row.fee_rate:.2%}."
+    said += return_words(row.returns, untied_changes(row), account_dollars=True)
+    if not row.settled:
+        said += f" {unsettled_words(row)}"
+    return said
+
+
+def untied_changes(row: HodlRow) -> list[MoneyIn]:
+    """Return ``row``'s money-in Target Balance changes not in whole cents."""
+    return [
+        one
+        for one in row.money_in
+        if one.kind == MONEY_CHANGE and not one.is_whole_cents
+    ]
+
+
+def net_words(net_usd: float, portfolio: bool = False) -> str:
+    """Return the sentence giving the bot's buys, fees in, less its sales over the same
+    dates."""
+    owner, pronoun = ("the bots'", "their") if portfolio else ("the bot's", "its")
+    if net_usd >= 0:
+        return (
+            f" Your trade record shows {owner} buys less {pronoun} sales at"
+            f" {amount_text(net_usd)} over the same dates."
+        )
+    return (
+        f" Your trade record shows {owner} sales above {pronoun} buys by"
+        f" {amount_text(-net_usd)} over the same dates."
+    )
+
+
+def spent_side(net_usd: float, money_usd: float) -> str:
+    """Return how ``net_usd`` stands against ``money_usd`` in whole cents: more, less or
+    the same."""
+    if whole_cents(net_usd) == whole_cents(money_usd):
+        return "the same"
+    return "more" if net_usd > money_usd else "less"
+
+
+SPENT_SIDES = {"more": "more than", "less": "less than", "the same": "the same as"}
+
+
+def spent_words(net_usd: float, money_usd: float, portfolio: bool = False) -> str:
+    """Return the sentence on whether the bot's buys less its sales come to more or less
+    than HODL's money in."""
+    owner = (
+        "The bots' buys less their sales"
+        if portfolio
+        else "The bot's buys less its sales"
+    )
+    side = SPENT_SIDES[spent_side(net_usd, money_usd)]
+    return (
+        f" {owner}, in his trade record over the same dates, come to {side} that money"
+        " in."
+    )
+
+
+def return_words(
+    returns: Sequence[MoneyIn], untied: Sequence[MoneyIn], account_dollars: bool = False
+) -> str:
+    """Return the sentences on Extractor Tranche returns left out of the money in and
+    untied changes kept in it."""
+    said = ""
+    if returns:
+        count = counted(
+            len(returns), "Extractor Tranche return", "Extractor Tranche returns"
+        )
+        back = math.fsum(one.dollars for one in returns)
+        amount = f"{amount_text(back)} in " if account_dollars else ""
+        said += f" HODL's money in leaves out {amount}{count}, which are accumulation."
+    if untied:
+        one = len(untied) == 1
+        said += (
+            f" {len(untied)} small Target Balance"
+            f" {'change carries' if one else 'changes carry'} fractions of a cent, the"
+            " shape an Extractor Tranche return leaves; no log reaches back far enough"
+            f" to tell, so {'it counts' if one else 'they count'} as money in."
+        )
+    return said
+
+
+def hodl_portfolio_statement(
+    hodl: HodlComparison, account_dollars: bool = False
+) -> str:
+    """Return the HODL statement across ``hodl.priced``: the value comparison, or with
+    ``account_dollars`` the dollars and money in."""
+    rows = hodl.priced
+    end = long_day(hodl.last_day)
+    changes = [one for row in rows for one in row.money_in[1:]]
+    undated = [one for one in changes if not one.dated]
+    unsettled = [row for row in rows if not row.settled]
+    returns = [one for row in rows for one in row.returns]
+    untied = [one for row in rows for one in untied_changes(row)]
+    owner = "your" if account_dollars else "his"
+    opening = (
+        f"Across the {len(rows)} assets, from each first buy in {owner} trade record,"
+        " HODL, buying each first buy and each Target Balance increase on its date,"
+        " holds"
+    )
+    if not account_dollars:
+        side = VALUE_SIDES[
+            hodl_side(hodl.hodl_low_usd, hodl.hodl_high_usd, hodl.bots_usd)
+        ]
+        count = counted(len(changes), "Target Balance change", "Target Balance changes")
+        said = (
+            f"{opening} {side} on {end}, at each asset's last recorded candle close."
+            f" Its money in is {len(rows)} first buys and {count} the gate log shows"
+        )
+        if undated:
+            said += (
+                f", {len(undated)} of them where the log holds no Target Balance"
+                " reading, so HODL is a range"
+            )
+        said += "."
+        said += spent_words(
+            hodl.bots_net_usd,
+            math.fsum(one.dollars for row in rows for one in row.money_in),
+            portfolio=True,
+        )
+    else:
+        worth = range_text(
+            amount_text(hodl.hodl_low_usd), amount_text(hodl.hodl_high_usd)
+        )
+        firsts = math.fsum(row.money_in[0].dollars for row in rows)
+        dated = math.fsum(one.dollars for one in changes if one.dated)
+        said = (
+            f"{opening} {worth} on {end}, at each asset's last recorded candle close up"
+            f" to {end}. Your trade record shows the bots holding"
+            f" {amount_text(hodl.bots_usd)} at the same closes."
+            f"{net_words(hodl.bots_net_usd, portfolio=True)} The money in is"
+            f" {amount_text(firsts)} of first buys, fees included, and"
+            f" {amount_text(dated)} of Target Balance changes the gate log dates"
+        )
+        if undated:
+            said += (
+                f", plus {amount_text(math.fsum(one.dollars for one in undated))} it"
+                " cannot date, bought at the highest and at the lowest recorded price"
+                " where the log holds no Target Balance reading"
+            )
+        said += (
+            ". Each HODL buy after an asset's first pays that bot's own buy fee rate in"
+            " your trade record."
+        )
+    said += return_words(returns, untied, account_dollars)
+    if unsettled:
+        said += (
+            " The records cannot settle the money in for"
+            f" {counted(len(unsettled), 'asset', 'assets')}, whose first buy is above the"
+            " first Target Balance reading."
+        )
+    return said
 
 
 def market_window(
@@ -4268,117 +5046,6 @@ def _write_asset_vwap(figures_dir: Path, evidence: Evidence) -> list[tuple[str, 
     return out
 
 
-def priced_rows(rows: Sequence[HodlRow]) -> list[HodlRow]:
-    """Return the ``rows`` that took positive net cash and carry a baseline price."""
-    return [r for r in rows if r.net_cash > 0 and r.units_hodl > 0]
-
-
-def baseline_value(rows: Sequence[HodlRow]) -> float:
-    """Return the ``priced_rows`` baseline positions valued at their final price, the
-    figure both holding charts divide by."""
-    return sum(r.units_hodl * r.final_price for r in priced_rows(rows))
-
-
-def _write_hodl_units(figures_dir: Path, rows: Sequence[HodlRow]) -> tuple[str, str]:
-    """Write the units held against the units the same money would hold from the
-    baseline day."""
-    name = "evidence_hodl_units.png"
-    priced = priced_rows(rows)
-    if not priced:
-        return (name, "absent - no base carries a baseline price and positive net cash")
-    baseline = baseline_value(rows)
-    if baseline <= 0.0:
-        return (name, "absent - the baseline positions carry no final-price value")
-    priced = sorted(priced, key=lambda r: r.units_now / r.units_hodl)
-    baseline_ms = int(BASELINE_DAY.timestamp() * 1000)
-    apply_rcparams()
-    figure = Figure(figsize=FIGURE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg"))
-    axes = figure.subplots(1, 2, width_ratios=[4, 1])
-    ratios = [r.units_now / r.units_hodl for r in priced]
-    axes[0].barh(
-        [r.label for r in priced],
-        ratios,
-        color=[ink("win") if value >= 1.0 else ink("loss") for value in ratios],
-        edgecolor=[
-            ink("accent") if r.baseline_ms > baseline_ms else "none" for r in priced
-        ],
-        linewidth=1.4,
-    )
-    axes[0].axvline(1.0, color=ink("ink_strong"), linewidth=1.0)
-    axes[0].set_xscale("log")
-    _label_plain_axis(axes[0].xaxis)
-    axes[0].set_xlabel(
-        "units held now, over the units the same net cash buys at the baseline"
-    )
-    axes[0].tick_params(labelsize=size("cap") * 0.8, colors=ink("ink_mute"))
-    free = [r for r in rows if r.net_cash <= 0]
-    axes[1].barh(
-        [r.label for r in free] or ["none"],
-        [-r.net_cash / baseline for r in free] or [0.0],
-        color=ink("accent"),
-    )
-    axes[1].set_xlabel("dollars out above dollars in,\nas a share of the baseline")
-    _label_plain_axis(axes[1].xaxis)
-    axes[1].tick_params(labelsize=size("cap") * 0.8, colors=ink("ink_mute"))
-    figure.suptitle(
-        "Accumulation against buy and hold, in units",
-        fontsize=size("h3"),
-        color=ink("ink_strong"),
-    )
-    return (name, _save(figure, figures_dir / name))
-
-
-def _write_hodl_shares(figures_dir: Path, rows: Sequence[HodlRow]) -> tuple[str, str]:
-    """Write both positions valued at the same final price, each as a share of
-    ``baseline_value``."""
-    name = "evidence_hodl_shares.png"
-    priced = priced_rows(rows)
-    if not priced:
-        return (name, "absent - no base carries a baseline price and positive net cash")
-    baseline = baseline_value(rows)
-    if baseline <= 0.0:
-        return (name, "absent - the baseline positions carry no final-price value")
-    priced = sorted(priced, key=lambda r: r.units_now * r.final_price)
-    apply_rcparams()
-    figure = Figure(figsize=FIGURE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg"))
-    axis = figure.subplots()
-    places = list(range(len(priced)))
-    held_now = [r.units_now * r.final_price / baseline for r in priced]
-    held_from_baseline = [r.units_hodl * r.final_price / baseline for r in priced]
-    axis.barh(
-        [p + 0.2 for p in places],
-        held_now,
-        height=0.4,
-        color=ink("win"),
-        label="held now",
-    )
-    axis.barh(
-        [p - 0.2 for p in places],
-        held_from_baseline,
-        height=0.4,
-        color=ink("ink_mute"),
-        label="same money held from 12 April",
-    )
-    axis.set_yticks(places)
-    axis.set_yticklabels([r.label for r in priced])
-    axis.set_xlabel("share of the baseline, both valued at the final recorded price")
-    _label_plain_axis(axis.xaxis)
-    axis.tick_params(labelsize=size("cap") * 0.8, colors=ink("ink_mute"))
-    axis.legend(
-        fontsize=size("cap"),
-        frameon=False,
-        loc="upper center",
-        bbox_to_anchor=AXIS_LEGEND_AT,
-        ncols=2,
-    )
-    figure.suptitle(
-        "Accumulation against buy and hold, as shares of the baseline at one price",
-        fontsize=size("h3"),
-        color=ink("ink_strong"),
-    )
-    return (name, _save(figure, figures_dir / name))
-
-
 def _write_market(
     figures_dir: Path,
     labels: Mapping[str, str],
@@ -4547,8 +5214,17 @@ def read_store(history_dir: Path) -> StoreReading:
         base, _, quote = symbol.upper().partition("/")
         if not base or quote not in QUOTE_ASSETS or base in QUOTE_ASSETS:
             continue
-        fills = tuple(store_fill(row, base) for row in record.fills.values())
-        markets.append(StoreMarket(f"{base}-{quote}", base, fills, whole_reads(path)))
+        rows = tuple(record.fills.values())
+        markets.append(
+            StoreMarket(
+                f"{base}-{quote}",
+                base,
+                tuple(store_fill(row, base) for row in rows),
+                whole_reads(path),
+                exchange=exchange,
+                order_ids=tuple(str(row["order_id"]) for row in rows),
+            )
+        )
     return StoreReading(len(paths), tuple(markets), unread)
 
 
@@ -4565,18 +5241,19 @@ def record_fills(
     store: StoreReading,
     exported: Sequence[tuple[Fill, str]],
     window: RecordWindow,
-) -> tuple[list[Fill], list[BackupStretch]]:
-    """Return the ``window`` fills, each taken once from ``store`` or ``exported``, and
-    the export stretches taken."""
+) -> tuple[list[RecordEntry], list[BackupStretch]]:
+    """Return the ``window`` fills as ``RecordEntry`` values, each taken once from
+    ``store`` or ``exported``, and the export stretches taken."""
     held = {market.market: market for market in store.markets}
     export_end = max((fill.when for fill, _ in exported), default=None)
-    fills: list[Fill] = []
+    entries: list[RecordEntry] = []
     for market in store.markets:
-        for fill in market.fills:
+        orders = market.order_ids or ("",) * len(market.fills)
+        for fill, order_id in zip(market.fills, orders, strict=True):
             whole = covering(market.reads, fill.when.timestamp()) is not None
             after_export = export_end is None or fill.when > export_end
             if window.opens <= fill.when < window.ends and (whole or after_export):
-                fills.append(fill)
+                entries.append(RecordEntry(fill, market.market, order_id))
     taken: dict[tuple[str, str], list[Fill]] = {}
     for fill, market_name in exported:
         if not window.opens <= fill.when < window.ends:
@@ -4588,7 +5265,7 @@ def record_fills(
             cause = EXPORT_SPAN
         else:
             continue
-        fills.append(fill)
+        entries.append(RecordEntry(fill, market_name, ""))
         taken.setdefault((fill.asset, cause), []).append(fill)
     stretches = [
         BackupStretch(
@@ -4600,8 +5277,16 @@ def record_fills(
         )
         for (asset, cause), group in sorted(taken.items())
     ]
-    fills.sort(key=lambda one: (one.when, one.asset, one.side, one.price, one.qty))
-    return fills, stretches
+    entries.sort(
+        key=lambda one: (
+            one.fill.when,
+            one.fill.asset,
+            one.fill.side,
+            one.fill.price,
+            one.fill.qty,
+        )
+    )
+    return entries, stretches
 
 
 def record_reading(
@@ -4652,9 +5337,20 @@ def read_evidence(
     if indexed:
         exported, drops = market_fills(newest_export(indexed))
     window = record_window(now or datetime.now(timezone.utc))
-    fills, stretches = record_fills(store, exported, window)
+    entries, stretches = record_fills(store, exported, window)
+    fills = [entry.fill for entry in entries]
     if not fills:
         return None
+    readings = (
+        gate_readings(history_dir.parent, store.markets, window.ends)
+        if history_dir is not None
+        else {}
+    )
+    returns = (
+        extractor_returns(history_dir.parent, window.ends)
+        if history_dir is not None
+        else {}
+    )
     labels = extend_labels(labels, fills)
     dated = {
         path: export_fills
@@ -4689,7 +5385,108 @@ def read_evidence(
         ),
         live_evidence_fills=tuple(indexed[newest_export(dated)]) if dated else (),
         backup=tuple(stretches),
+        hodl=hodl_comparison(
+            record_orders(entries), readings, labels, filled, window.ends, returns
+        ),
     )
+
+
+HODL_LANES = ("fewer", "across", "the same", "more")
+HODL_LANE_NAMES = (
+    "HODL holds fewer",
+    "HODL's range spans the bot",
+    "the same",
+    "HODL holds more",
+)
+
+
+def _write_hodl_units(figures_dir: Path, hodl: HodlComparison) -> tuple[str, str]:
+    """Write one dot per base in the ``HODL_LANES`` lane its HODL units take against its
+    bot's on the last day."""
+    name = "evidence_hodl_units.png"
+    if not hodl.rows:
+        return (name, "absent - no base has a first buy in the record")
+    rows = list(reversed(hodl.rows))
+    lanes = [
+        HODL_LANES.index(hodl_side(row.hodl_low, row.hodl_high, row.bot_units))
+        for row in rows
+    ]
+    tones = (ink("win"), ink("ink_mute"), ink("ink_mute"), ink("loss"))
+    apply_rcparams()
+    figure = Figure(figsize=FIGURE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg"))
+    axis = figure.subplots()
+    axis.scatter(lanes, range(len(rows)), color=[tones[lane] for lane in lanes], s=36)
+    axis.set_yticks(range(len(rows)))
+    axis.set_yticklabels([row.label for row in rows])
+    axis.set_xticks(range(len(HODL_LANES)))
+    axis.set_xticklabels(HODL_LANE_NAMES)
+    axis.set_xlim(-0.5, len(HODL_LANES) - 0.5)
+    axis.tick_params(labelsize=size("cap") * 0.8, colors=ink("ink_mute"))
+    figure.suptitle(
+        f"HODL against each bot, in units held on {long_day(hodl.last_day)}",
+        fontsize=size("h3"),
+        color=ink("ink_strong"),
+    )
+    return (name, _save(figure, figures_dir / name))
+
+
+def _write_hodl_shares(figures_dir: Path, hodl: HodlComparison) -> tuple[str, str]:
+    """Write each base's bot value and HODL's two ends at its last close, as shares of the
+    bots' whole value."""
+    name = "evidence_hodl_shares.png"
+    if hodl.bots_usd <= 0.0:
+        return (name, "absent - the bots hold no value at the last closes")
+    rows = sorted(hodl.priced, key=lambda row: row.bot_units * row.last_price)
+    places = list(range(len(rows)))
+    lows = [row.hodl_low * row.last_price / hodl.bots_usd for row in rows]
+    highs = [row.hodl_high * row.last_price / hodl.bots_usd for row in rows]
+    apply_rcparams()
+    figure = Figure(figsize=FIGURE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg"))
+    axis = figure.subplots()
+    axis.barh(
+        [place + 0.2 for place in places],
+        [row.bot_units * row.last_price / hodl.bots_usd for row in rows],
+        height=0.4,
+        color=ink("win"),
+        label="the bot holds",
+    )
+    axis.barh(
+        [place - 0.2 for place in places],
+        lows,
+        height=0.4,
+        color=ink("ink_mute"),
+        label="HODL at its low end",
+    )
+    axis.barh(
+        [place - 0.2 for place in places],
+        [high - low for low, high in zip(lows, highs, strict=True)],
+        left=lows,
+        height=0.4,
+        color=ink("ink_mute"),
+        alpha=0.45,
+        label="HODL's range",
+    )
+    axis.set_yticks(places)
+    axis.set_yticklabels([row.label for row in rows])
+    axis.set_xlabel(
+        "share of the bots' whole value, at each base's last recorded candle close up"
+        f" to {long_day(hodl.last_day)}"
+    )
+    _label_plain_axis(axis.xaxis)
+    axis.tick_params(labelsize=size("cap") * 0.8, colors=ink("ink_mute"))
+    axis.legend(
+        fontsize=size("cap"),
+        frameon=False,
+        loc="upper center",
+        bbox_to_anchor=AXIS_LEGEND_AT,
+        ncols=3,
+    )
+    figure.suptitle(
+        "Each bot and HODL, as shares of the bots' whole value",
+        fontsize=size("h3"),
+        color=ink("ink_strong"),
+    )
+    return (name, _save(figure, figures_dir / name))
 
 
 def write_evidence_figures(
@@ -4712,8 +5509,12 @@ def write_evidence_figures(
             for name in names
         ]
     out = _write_asset_vwap(figures_dir, evidence)
-    out += _write_live_evidence(
-        figures_dir, evidence.labels, evidence.candles, evidence.live_evidence_fills
+    out.append(_write_hodl_units(figures_dir, evidence.hodl))
+    out.append(_write_hodl_shares(figures_dir, evidence.hodl))
+    out.append(
+        _write_live_evidence(
+            figures_dir, evidence.labels, evidence.candles, evidence.live_evidence_fills
+        )
     )
     return out
 
@@ -4723,29 +5524,19 @@ def _write_live_evidence(
     labels: Mapping[str, str],
     candles: Mapping[str, list[list[float]]],
     fills: Sequence[Fill],
-) -> list[tuple[str, str]]:
-    """Write the live-evidence figures from ``fills``, limited to the bases it holds."""
-    names = (
-        "evidence_hodl_units.png",
-        "evidence_hodl_shares.png",
-        "evidence_market.png",
-    )
+) -> tuple[str, str]:
+    """Write the market figure from ``fills``, limited to the bases it holds."""
     if not fills:
-        return [
-            (name, f"absent - no export ends on or before {LIVE_EVIDENCE_EXPORT_DAY}")
-            for name in names
-        ]
+        return (
+            "evidence_market.png",
+            f"absent - no export ends on or before {LIVE_EVIDENCE_EXPORT_DAY}",
+        )
     page_assets = {fill.asset for fill in fills}
     page_labels = {
         asset: label for asset, label in labels.items() if asset in page_assets
     }
     page_candles = {asset: candles.get(asset) or [] for asset in page_labels}
-    rows = hodl_rows(fills, page_labels, page_candles)
-    return [
-        _write_hodl_units(figures_dir, rows),
-        _write_hodl_shares(figures_dir, rows),
-        _write_market(figures_dir, page_labels, page_candles),
-    ]
+    return _write_market(figures_dir, page_labels, page_candles)
 
 
 def day_label(when: datetime) -> str:
@@ -4817,8 +5608,8 @@ def backup_lines(evidence: Evidence) -> list[str]:
 
 
 def record_lines(evidence: Evidence | None, history_dir: Path | None) -> list[str]:
-    """Return the line naming what ``read_evidence`` read from the History store, then
-    each ``backup_lines`` entry."""
+    """Return the line naming what ``read_evidence`` read from the History store, each
+    ``backup_lines`` entry, and the HODL tally."""
     if history_dir is None:
         head = (
             "history store: no folder named, so the newest export is the whole record"
@@ -4836,7 +5627,52 @@ def record_lines(evidence: Evidence | None, history_dir: Path | None) -> list[st
         )
     if evidence is None:
         return [head]
-    return [head, *(f"export fills {line}" for line in backup_lines(evidence))]
+    hodl = evidence.hodl
+    changes = [one for row in hodl.rows for one in row.money_in[1:]]
+    side = VALUE_SIDES[hodl_side(hodl.hodl_low_usd, hodl.hodl_high_usd, hodl.bots_usd)]
+    tally = (
+        f"HODL: {len(hodl.rows)} first buys and {len(changes)} Target Balance changes,"
+        f" {sum(1 for one in changes if not one.dated)} without a date,"
+        f" {sum(len(untied_changes(row)) for row in hodl.rows)} not in whole cents"
+        " and tied to no Extractor Tranche return,"
+        f" {sum(len(row.returns) for row in hodl.rows)} Extractor Tranche returns"
+        f" left out, {sum(1 for row in hodl.rows if not row.settled)} bases whose"
+        f" first buy is above the first reading; HODL holds {side}"
+    )
+    return [head, *(f"export fills {line}" for line in backup_lines(evidence)), tally]
+
+
+HODL_TABLE_SIDES = {
+    "fewer": "fewer",
+    "more": "more",
+    "the same": "the same",
+    "across": "fewer to more",
+}
+
+
+def hodl_lines(hodl: HodlComparison) -> list[str]:
+    """Return one table row per ``hodl.rows`` entry, by label, as the TA report's HODL
+    section prints it."""
+    out = [
+        "",
+        "| Asset | Target Balance changes | Without a date | Not in whole cents, kept"
+        " | Extractor returns left out | Money in settled | HODL's units against the"
+        " bot's | Bot's buys less sales against HODL's money in |",
+        "| --- | ---: | ---: | ---: | ---: | --- | --- | --- |",
+    ]
+    for row in hodl.rows:
+        changes = row.money_in[1:]
+        side = HODL_TABLE_SIDES[hodl_side(row.hodl_low, row.hodl_high, row.bot_units)]
+        spent = spent_side(
+            row.bot_net_usd, math.fsum(one.dollars for one in row.money_in)
+        )
+        out.append(
+            f"| {row.label} | {len(changes)}"
+            f" | {sum(1 for one in changes if not one.dated)}"
+            f" | {len(untied_changes(row))} | {len(row.returns)}"
+            f" | {'yes' if row.settled else 'no'} | {side} | {spent} |"
+        )
+    return out
 
 
 def cause_text(unpaired: Sequence[tuple[str, int]]) -> str:
@@ -4916,7 +5752,7 @@ def measurement_lines(evidence: Evidence | None, evidence_dir: Path) -> list[str
             f"| {row.label} | {row.buys} | {row.sells} | {row.final_buy_vwap:g} "
             f"| {row.sell_vwap:g} | {ratio:.3f} |"
         )
-    return out + bound_lines(evidence)
+    return out + bound_lines(evidence) + hodl_lines(evidence.hodl)
 
 
 def band_tally(fills: Sequence[Fill], rows: Sequence[Sequence[float]]) -> BandTally:
@@ -5173,10 +6009,14 @@ def _deck_ratio(prs: Presentation, source: DeckSource) -> None:
 
 
 def _deck_base(
-    prs: Presentation, source: DeckSource, label: str, ledger: Ledger
+    prs: Presentation,
+    source: DeckSource,
+    label: str,
+    ledger: Ledger,
+    dollars: bool = False,
 ) -> None:
-    """Add one slide carrying ``label``'s chart as ``SLIDE_BASE`` draws it, and its two
-    lines' ends."""
+    """Add one slide carrying ``label``'s chart as ``SLIDE_BASE`` draws it, its two
+    lines' ends, and its HODL statement."""
     row = source.rows[label]
     ratio_text = sale_ratio_text(sell_over_buy(row))
     slide = blank(prs)
@@ -5188,7 +6028,46 @@ def _deck_base(
         f" {day_label(row.opened)} to {day_label(row.closed)}.",
     )
     _deck_picture(slide, source, asset_figure_name("vwap", label), ledger)
-    source_note(slide, "tools/build_product_manual.py, in _draw_vwap")
+    hodl = source.evidence.hodl
+    for hodl_row in hodl.rows:
+        if hodl_row.label != label:
+            continue
+        statement = hodl_statement(hodl_row, hodl.last_day, dollars)
+        size_pt = fitted_text_size(
+            statement,
+            DECK_STATEMENT,
+            f"{label}'s HODL statement",
+            DECK_STATEMENT_SIZES,
+        )
+        text_box(slide, DECK_STATEMENT, statement, size=size_pt)
+    source_note(
+        slide, "tools/build_product_manual.py, in _draw_vwap and hodl_statement"
+    )
+
+
+def _deck_hodl(prs: Presentation, source: DeckSource, dollars: bool = False) -> None:
+    """Add the slide carrying ``hodl_portfolio_statement`` and how HODL counts the money
+    in."""
+    statement = hodl_portfolio_statement(source.evidence.hodl, dollars)
+    body = (
+        f"{statement}\n\nHODL starts from each asset's first buy in the trade record, fee"
+        " included. It puts in the same money on the same dates as the bot's Target"
+        " Balance readings in the gate log, and each later buy pays the bot's own buy"
+        " fee rate. A return from an Extractor Tranche is accumulation, not money in."
+        " Where the log holds no Target Balance reading, from a first buy to its first"
+        " reading or across days the log is missing, HODL buys at the highest and at"
+        " the lowest recorded price in that span. Each asset's own slide states the"
+        " same reading for it."
+    )
+    slide = blank(prs)
+    heading(slide, "HODL against the bots, across the portfolio")
+    text_box(
+        slide,
+        TA_PROSE,
+        body,
+        size=fitted_text_size(body, TA_PROSE, "the portfolio slide"),
+    )
+    source_note(slide, "tools/build_product_manual.py, in hodl_comparison")
 
 
 def _share(tally: BandTally) -> str:
@@ -5578,13 +6457,15 @@ def table_fits(
     return share <= 1.0
 
 
-def fitted_text_size(text: str, box: Box, what: str) -> int:
-    """Return the largest of ``TA_TEXT_SIZES`` at which ``text`` fits ``box``,
-    refusing ``what`` where none does."""
-    for size_pt in TA_TEXT_SIZES:
+def fitted_text_size(
+    text: str, box: Box, what: str, sizes: Sequence[int] = TA_TEXT_SIZES
+) -> int:
+    """Return the largest of ``sizes`` at which ``text`` fits ``box``, refusing ``what``
+    where none does."""
+    for size_pt in sizes:
         if text_fits(text, size_pt, box):
             return size_pt
-    message = f"{what} fits its slide at none of the sizes {list(TA_TEXT_SIZES)}"
+    message = f"{what} fits its slide at none of the sizes {list(sizes)}"
     raise ValueError(message)
 
 
@@ -5682,14 +6563,21 @@ def lead_groups(
 ) -> list[list[list[str]]]:
     """Return ``leads`` in groups, each holding as many Leads as fit ``TA_TABLE`` at the
     largest table size."""
-    header = list(TA_LEADS_HEADER)
+    return row_groups(list(TA_LEADS_HEADER), leads, widths)
+
+
+def row_groups(
+    header: list[str], rows: Sequence[list[str]], widths: Sequence[int]
+) -> list[list[list[str]]]:
+    """Return ``rows`` in groups, each holding as many rows under ``header`` as fit
+    ``TA_TABLE`` at the largest table size."""
     groups: list[list[list[str]]] = []
-    for lead in leads:
-        trial = [*groups[-1], lead] if groups else []
+    for row in rows:
+        trial = [*groups[-1], row] if groups else []
         if trial and table_fits([header, *trial], TA_TABLE_SIZES[0], widths, TA_TABLE):
             groups[-1] = trial
         else:
-            groups.append([lead])
+            groups.append([row])
     return groups
 
 
@@ -5731,7 +6619,16 @@ def _deck_ta_report(prs: Presentation, page: Path) -> None:
         reading = lead_sentences(paragraphs[0]) if paragraphs else ""
         rows = [[plain(cell) for cell in row] for row in tables[0]]
         widths = slide_column_widths(rows, TA_TABLE.width)
-        _ta_table_slide(prs, section.heading, reading, rows, widths)
+        groups = [rows[1:]]
+        if not any(
+            table_fits(rows, size_pt, widths, TA_TABLE) for size_pt in TA_TABLE_SIZES
+        ):
+            groups = row_groups(rows[0], rows[1:], widths)
+        for group in groups:
+            title = section.heading
+            if len(groups) > 1:
+                title = f"{title}, {group[0][0]} to {group[-1][0]}"
+            _ta_table_slide(prs, title, reading, [rows[0], *group], widths)
 
 
 class DeckFrameError(RuntimeError):
@@ -5805,9 +6702,10 @@ def write_evidence_deck(
     _deck_two_readings(prs)
     _deck_ratio(prs, source)
     for label in sorted(groups):
-        _deck_base(prs, source, label, ledger)
+        _deck_base(prs, source, label, ledger, account_dollars)
         if account_dollars:
             _deck_pair_dollars(prs, source, label)
+    _deck_hodl(prs, source, account_dollars)
     _deck_band_bars(prs, source)
     _deck_band_edges(prs, source)
     _deck_grader(prs)
@@ -5827,9 +6725,15 @@ def write_evidence_deck(
     return f"{len(prs.slides)} slides, {ledger.embedded()} figures, absent {absent}"
 
 
-def build(docs_dir: Path, figures_dir: Path, output: Path) -> BuildResult:
-    """Render the manual under ``docs_dir`` to ``output`` and measure the written PDF."""
-    manual = load_manual(docs_dir, figures_dir)
+def build(
+    docs_dir: Path,
+    figures_dir: Path,
+    output: Path,
+    statements: Sequence[tuple[str, str]] = (),
+) -> BuildResult:
+    """Render the manual under ``docs_dir``, with each figure's ``statements``, to
+    ``output`` and measure the written PDF."""
+    manual = load_manual(docs_dir, figures_dir, statements)
     entries = paginate(manual, output)
     part_list = (docs_dir / PART_LIST_FILE).read_text(encoding="utf-8")
     checks = (
@@ -6090,9 +6994,21 @@ def fill_candle_cache(
     yield from venue.refusals
 
 
-def write_evidence(args: argparse.Namespace) -> bool:
-    """Write and print each figure and deck from one ``read_evidence`` pass, False where
-    ``DeckFrameError`` refuses a deck."""
+def page_statements(evidence: Evidence | None) -> list[tuple[str, str]]:
+    """Return each base page figure's file name with its ``hodl_statement`` in public
+    words."""
+    if evidence is None:
+        return []
+    hodl = evidence.hodl
+    return [
+        (asset_figure_name("vwap", row.label), hodl_statement(row, hodl.last_day))
+        for row in hodl.rows
+    ]
+
+
+def write_evidence(args: argparse.Namespace) -> list[tuple[str, str]] | None:
+    """Write and print each figure and deck from one ``read_evidence`` pass, returning
+    ``page_statements``, or None on a refusal."""
     evidence = read_evidence(args.evidence_dir, args.motd, args.history_dir)
     for line in record_lines(evidence, args.history_dir):
         print(console_safe(line))
@@ -6113,9 +7029,9 @@ def write_evidence(args: argparse.Namespace) -> bool:
         except DeckFrameError as refusal:
             for fault in refusal.faults:
                 print(console_safe(f"deck {deck.name}: refused - {fault}"))
-            return False
+            return None
         print(console_safe(f"deck {deck.name}: {outcome}"))
-    return True
+    return page_statements(evidence)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -6192,9 +7108,10 @@ def main(argv: list[str] | None = None) -> int:
 
     for line in fill_candle_cache(args.evidence_dir, args.history_dir):
         print(console_safe(line), flush=True)
-    if not write_evidence(args):
+    statements = write_evidence(args)
+    if statements is None:
         return 1
-    result = build(args.docs_dir, args.figures_dir, args.output)
+    result = build(args.docs_dir, args.figures_dir, args.output, statements)
     for entry in result.entries:
         print(console_safe(f"{'    ' * entry.level}{entry.label}  {entry.page}"))
     print(f"pdf: {result.output}")

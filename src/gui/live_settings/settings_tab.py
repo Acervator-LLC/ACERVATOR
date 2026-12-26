@@ -495,6 +495,61 @@ class SettingsTabMixin:
         )
         rf.addRow(spec["row_label"], self._whole_unit_open_units)
 
+    def _add_contract_rows(self, rf: Any, cfg: Any) -> None:
+        """Add the ``CONTRACT_CONTROL_NAMES`` rows ``spec_for`` declares to the Risk Controls form ``rf``, read from ``cfg``."""
+        from ...trading.container.config import (
+            leverage_override_on,
+            stored_contract_leverage,
+            stored_margin_mode,
+        )
+        from ..main_tabs.live_settings_tab_surface import (
+            CONTRACT_LEVERAGE_CONTROL,
+            LEVERAGE_OVERRIDE_CONTROL,
+            MARGIN_MODE_CONTROL,
+            TOOLTIPS,
+            combo_index,
+            leverage_box_top,
+            leverage_tooltip,
+            spec_for,
+        )
+
+        leverage = spec_for(CONTRACT_LEVERAGE_CONTROL)
+        self._contract_leverage = QSpinBox()
+        self._contract_leverage.setRange(
+            leverage["range"][0], leverage_box_top(self._bot)
+        )
+        self._contract_leverage.setSuffix(leverage["suffix"])
+        self._contract_leverage.setValue(stored_contract_leverage(cfg))
+        set_description(self._contract_leverage, leverage_tooltip(self._bot))
+        self._contract_leverage.valueChanged.connect(
+            lambda v: self._mark_changed(leverage["field"], int(v))
+        )
+        rf.addRow(leverage["row_label"], self._contract_leverage)
+
+        mode = spec_for(MARGIN_MODE_CONTROL)
+        self._contract_margin_mode = QComboBox()
+        for label, code in mode["items"]:
+            self._contract_margin_mode.addItem(label, code)
+        self._contract_margin_mode.setCurrentIndex(
+            combo_index(mode["items"], stored_margin_mode(cfg))
+        )
+        set_description(self._contract_margin_mode, TOOLTIPS[MARGIN_MODE_CONTROL])
+        self._contract_margin_mode.currentIndexChanged.connect(
+            lambda: self._mark_changed(
+                mode["field"], self._contract_margin_mode.currentData()
+            )
+        )
+        rf.addRow(mode["row_label"], self._contract_margin_mode)
+
+        override = spec_for(LEVERAGE_OVERRIDE_CONTROL)
+        self._leverage_override = QCheckBox(override["text"])
+        self._leverage_override.setChecked(leverage_override_on(cfg))
+        set_description(self._leverage_override, TOOLTIPS[LEVERAGE_OVERRIDE_CONTROL])
+        self._leverage_override.toggled.connect(
+            lambda v: self._mark_changed(override["field"], bool(v))
+        )
+        rf.addRow(self._leverage_override)
+
     def _add_hunger_rows(self, gf: Any, cfg: Any) -> None:
         """Add the Hunger tick box and the Hunger Pace box to the Strategy Gate
         Flags form ``gf``."""
@@ -1144,12 +1199,17 @@ class SettingsTabMixin:
         )
         rf.addRow("Min Confidence:", self._deto_conf)
 
-        from ..main_tabs.live_settings_tab_surface import bot_market_expires
+        from ..main_tabs.live_settings_tab_surface import (
+            bot_market_expires,
+            bot_market_is_contract,
+        )
 
         if owns(variant, OPEN_POSITION_AT):
             self._add_whole_unit_row(rf, cfg, variant)
         if bot_market_expires(self._bot):
             self._add_expiry_rows(rf, cfg)
+        if bot_market_is_contract(self._bot):
+            self._add_contract_rows(rf, cfg)
 
         layout.addWidget(risk_group)
 

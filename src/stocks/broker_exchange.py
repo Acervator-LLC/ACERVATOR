@@ -604,6 +604,7 @@ class BrokerExchange(ExchangeInterface):
         price: Optional[float] = None,
         client_order_id: Optional[str] = None,
         hold_reason: Callable[[], str] = no_order_hold,
+        margin: Any = None,
     ) -> Order:
         """Submit one order through ``BrokerBase.place_order``, shaped by
         ``BROKER_ORDER_TYPES``, carrying ``client_order_id``, and answer the
@@ -615,6 +616,7 @@ class BrokerExchange(ExchangeInterface):
         before the broker's order request goes out; ``hold_reason`` is read after
         ``BrokerBase.prepare_order`` and raises ``OrderHeld`` with nothing sent.
         """
+        del margin
         from ..exchange.base import OrderRefused
 
         platform_id = str(client_order_id or "")

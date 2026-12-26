@@ -35,6 +35,7 @@ RULE_FIELDS = (
     "quote_increment",
     "contract_size",
     "expiry_ms",
+    "leverage_max",
 )
 
 #: The text rules ``MarketRules`` carries, each recorded under its own name. A row
@@ -360,6 +361,7 @@ def recorded_rules(
         quote_increment=rule_value(row.get("quote_increment")),
         contract_size=rule_value(row.get("contract_size")),
         expiry_ms=rule_value(row.get("expiry_ms")),
+        leverage_max=rule_value(row.get("leverage_max")),
         order_types=rule_text(row.get("order_types")),
         session=rule_text(row.get("session")),
         clearing_venue=rule_text(row.get("clearing_venue")),
