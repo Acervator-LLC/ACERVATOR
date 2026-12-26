@@ -886,8 +886,9 @@ dev_harness/hooks/gate_workflow_script.py, in BRIEF_HOOKS             runs it on
 ```
 
 An issue body edit through gh holds the id of each directive comment of that
-issue. The hook reads these forms, and a cd earlier in the same command sets the
-folder it reads a body file from:
+issue. The hook reads the forms below. A cd earlier in the same command sets the
+folder it reads a body file from, and it fills in a variable that the command
+sets earlier or that the environment holds:
 
 ```
 gh issue edit N --body TEXT          the issue as a number or a URL, and --repo
