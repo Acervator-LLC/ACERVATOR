@@ -5278,7 +5278,7 @@ def _draw_portfolio(
     axis.set_ylim(float(height), 0.0)
     axis.set_axis_off()
     if axis.get_legend_handles_labels()[0]:
-        axis.legend(loc="upper left")
+        axis.legend(loc="upper left", labelcolor="linecolor", frameon=False)
     return figure
 
 
