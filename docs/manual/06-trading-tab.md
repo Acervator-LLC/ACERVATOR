@@ -2726,7 +2726,7 @@ if held.get(named) is None:
 read = ConnectorMarket(named, lambda: held, schedule).ticker_read(asked)
 ```
 
-A market quoted in a currency that is not a dollar also needs the dollar rate of that currency. With the price, the pick asks the same way for the price of the currency's dollar pair, such as EUR/USD for a market quoted in euros. The price pool answers with no call while it holds a fresh price for that pair. Otherwise the window's connection asks for one more ticker. A market quoted in a dollar reads no rate.
+A market quoted in a currency that is not a dollar also needs the dollar rate of that currency. With the price, the pick asks the same way for the price of the currency's dollar pair, such as the euro's dollar pair for a market quoted in euros. The price pool answers with no call while it holds a fresh price for that pair. Otherwise the window's connection asks for one more ticker. A market quoted in a dollar reads no rate.
 
 Code: `src/gui/main_tabs/bot_wizard_surface.py, in picked_reads`
 
@@ -2767,7 +2767,7 @@ return float(
 )
 ```
 
-The test sets the smallest order's cost against the interval share in dollars. The program prices the order in the market's quote currency, then turns that figure into dollars at the quote's dollar rate. Twelve quotes count as a dollar and turn at one: USD, USDC, USDT, USDS, USDP, USDD, DAI, BUSD, GUSD, TUSD, PYUSD and FDUSD. The bot reads no rate for these. Any other quote turns at the price of its dollar pair, the market the bot's own rate read asks for. The live bot reads that rate itself. The Simulator and the Paper Trader read the rate the saved bot carries, and the wizard reads it with the pick.
+The test sets the smallest order's cost against the interval share in dollars. The program prices the order in the market's quote currency, then turns that figure into dollars at the quote's dollar rate. Twelve quotes count as a dollar and turn at one: the dollar itself, USDC, USDT, USDS, USDP, USDD, DAI, BUSD, GUSD, TUSD, PYUSD and FDUSD. The bot reads no rate for these. Any other quote turns at the price of its dollar pair, the market the bot's own rate read asks for. The live bot reads that rate itself. The Simulator and the Paper Trader read the rate the saved bot carries, and the wizard reads it with the pick.
 
 Code: `src/trading/scrumming/sizing.py, in quote_rate`; `src/trading/scrumming/sizing.py, in quote_usd`
 
