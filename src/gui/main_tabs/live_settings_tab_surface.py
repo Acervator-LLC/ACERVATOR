@@ -94,6 +94,18 @@ LEVERAGE_UNPUBLISHED_TEXT = "No venue maximum is published, so 1x."
 #: The Leverage tooltip's sentence while ``leverage_held`` answers True.
 LEVERAGE_HELD_TEXT = "Held at 1x until Override."
 
+#: The row naming the venue's own leverage setting, drawn in place of the Leverage box.
+VENUE_LEVERAGE_ROW = "venue_leverage_lbl"
+
+#: The row naming the venue's own margin mode setting, drawn in place of the Margin Mode box.
+VENUE_MARGIN_ROW = "venue_margin_lbl"
+
+#: Each contract control a venue setting replaces, with its row and the payload field holding its words.
+VENUE_SETTING_ROWS = {
+    CONTRACT_LEVERAGE_CONTROL: (VENUE_LEVERAGE_ROW, "venue_leverage_row"),
+    MARGIN_MODE_CONTROL: (VENUE_MARGIN_ROW, "venue_margin_row"),
+}
+
 
 def bot_market_is_contract(bot: Any) -> bool:
     """True while ``bot`` answers ``market_leverage_max`` and its symbol is one ``market_rules_store.is_contract`` holds."""
@@ -102,6 +114,21 @@ def bot_market_is_contract(bot: Any) -> bool:
     if not callable(getattr(bot, "market_leverage_max", None)):
         return False
     return is_contract(getattr(getattr(bot, "config", None), "symbol", ""))
+
+
+def venue_setting_text(bot: Any, name: str) -> str:
+    """The ``VenueOrderForm`` setting of ``bot``'s venue that contract control ``name`` gives way to, else empty."""
+    if name not in CONTRACT_CONTROL_NAMES:
+        return ""
+    from ...exchange.ccxt_connector import venue_order_form
+
+    venue = str(getattr(getattr(bot, "config", None), "exchange_id", "") or "")
+    form = venue_order_form(venue)
+    if name in (CONTRACT_LEVERAGE_CONTROL, LEVERAGE_OVERRIDE_CONTROL):
+        return form.venue_leverage_setting
+    if name == MARGIN_MODE_CONTROL:
+        return form.venue_margin_setting
+    return ""
 
 
 def bot_leverage_max(bot: Any) -> Optional[float]:
@@ -391,6 +418,13 @@ TOOLTIPS[MARGIN_MODE_CONTROL] = (
 )
 TOOLTIPS[LEVERAGE_OVERRIDE_CONTROL] = (
     "Lets a bot whose TA Timeframe is 5m or shorter take the Leverage above 1x."
+)
+TOOLTIPS[VENUE_LEVERAGE_ROW] = (
+    "This venue's order names no leverage, so the venue's own setting applies. Each "
+    "order is sized from this bot's own money."
+)
+TOOLTIPS[VENUE_MARGIN_ROW] = (
+    "This venue's order names no margin mode, so the venue's own setting applies."
 )
 
 
@@ -1574,6 +1608,7 @@ BUILD_SURPLUS = "build.surplus"
 BUILD_BUDGET = "build.budget"
 BUILD_OVER_CAP = "build.over_cap"
 BUILD_DENOM_ROWS = "build.denom_rows"
+BUILD_VENUE_SETTING = "build.venue_setting"
 BUILD_TIMER = "build.timer"
 BUILD_RESET_BUTTON = "build.reset_button"
 BUILD_DANGER = "build.danger"
@@ -1615,6 +1650,7 @@ CALL_NAMES = (
     BUILD_BUDGET,
     BUILD_OVER_CAP,
     BUILD_DENOM_ROWS,
+    BUILD_VENUE_SETTING,
     BUILD_TIMER,
     BUILD_RESET_BUTTON,
     BUILD_DANGER,
@@ -1847,6 +1883,8 @@ class LiveSettingsTabModel:
         self.over_cap_row: list = []
         self.denom_rows: dict = {}
         self.denom_visible: dict = {}
+        #: The words of each ``VENUE_SETTING_ROWS`` row ``build`` drew, keyed by its payload field.
+        self.venue_rows: dict = {field: [] for _, field in VENUE_SETTING_ROWS.values()}
         self.timer_started = False
         self.built = False
         self.changed: list = []
@@ -1966,10 +2004,25 @@ class LiveSettingsTabModel:
         self.rows.append([group, label, name])
         self.calls.append([BUILD_ROW, group, label, name])
 
+    def _add_venue_setting(self, spec: dict, setting: str) -> None:
+        """Record the ``VENUE_SETTING_ROWS`` row naming ``setting`` in place of ``spec``'s control, and none for Override."""
+        row = VENUE_SETTING_ROWS.get(spec["name"])
+        if row is None:
+            return
+        name, field = row
+        self.venue_rows[field] = [setting]
+        self.tooltips_applied[name] = TOOLTIPS[name]
+        self.calls.append([BUILD_VENUE_SETTING, setting])
+        self._add_row(spec["group"], spec["row_label"], name)
+
     def _add_control(self, config: Any, spec: dict) -> None:
         from ...trading.bot_variants import variant_reaches
 
         if not variant_reaches(self.variant, spec["name"], control_owners(spec)):
+            return
+        setting = venue_setting_text(self.bot, spec["name"])
+        if setting:
+            self._add_venue_setting(spec, setting)
             return
         value = self._read_control(config, spec)
         name = spec["name"]
@@ -2392,6 +2445,8 @@ def build_view_model(
         "surplus_row": list(model.surplus_row),
         "budget_row": list(model.budget_row),
         "over_cap_row": list(model.over_cap_row),
+        "venue_leverage_row": list(model.venue_rows["venue_leverage_row"]),
+        "venue_margin_row": list(model.venue_rows["venue_margin_row"]),
         "denom_rows": {key: list(row) for key, row in model.denom_rows.items()},
         "denom_visible": dict(model.denom_visible),
         "denom_labels": {
