@@ -70,8 +70,9 @@ scrumming bot on that exchange to ``running``
 through ``SimBotManager.start``, fires ``fleet_changed``, writes the started
 line and runs ``_compute_run`` on a daemon thread: ``validation.run`` over
 ``TabletSource``, a ``YtdTradeSource`` and a ``GateLogSource`` in Validation,
-``back_test.run`` over ``TabletSource`` in Back Test, each bot Live's
-``ScrummingBot`` over its ``FleetSource.record_for`` record, each fill crossing on
+``back_test.run`` over ``TabletSource`` in Back Test, carrying the mode's
+``wire_manager`` so a fold routes its share to another sim bot as the tape
+walks, each fill crossing on
 ``run_trade`` to ``log_trade`` and the outcome on ``run_finished`` to
 ``_take_run``, which moves the run's bots to ``stopped``, writes the run's wire
 rows and ledgers back through ``_hold_run_wires`` and writes the run's
@@ -324,7 +325,7 @@ class SimTradingTab(QWidget):
     #: The ``ValidationRun`` or ``BackTestRun`` the worker thread finished
     #: with, or None when it raised.
     run_finished = Signal(object)
-    #: One ``BotStatsSnapshot`` a run emitted on the tab's bus under
+    #: One ``BotStatsSnapshot`` a walk emitted on the tab's bus under
     #: ``STATS_TOPIC``, re-emitted off the worker thread so the record is
     #: written on the GUI thread.
     bot_stats = Signal(object)
@@ -1111,7 +1112,7 @@ class SimTradingTab(QWidget):
         ``START_PRESSED_SIGNAL`` with its outcome and the venue's scrumming
         rows reading ``running`` after it, every run bot under a started
         Validation and the count before the press otherwise, a Back Test row
-        moving when its own run starts."""
+        moving when its own walk starts."""
         venue = self._current_venue_id()
         mode = self._mode
         run_bots = self._run_bots(venue)
@@ -1161,18 +1162,19 @@ class SimTradingTab(QWidget):
         under Validation each bot to ``running`` through
         ``SimBotManager.start`` and ``fleet_changed`` at the press, the rerun
         being one pass over the fleet; under Back Test nothing moves at the
-        press, each row reading ``running`` when its own run's opening
+        press, each row reading ``running`` when its own walk's opening
         snapshot reaches ``_take_bot_stats``; then the YTD root line when
         Validation's YTD directory is not ready, the started line (under Back
         Test carrying ``back_test.fleet_cost`` over the tab's tablets: the
-        candles, the files, the checks and the minutes) and
+        candles, the files, the evaluations and the minutes) and
         ``_compute_run`` on a daemon thread; a venue holding no scrumming bot
         writes one line and starts nothing. Answers ``START_OUTCOME_NO_BOT``
         or ``START_OUTCOME_STARTED``.
 
         A Back Test run is handed ``wire_manager``, the mode's saved wire
-        topology and ledgers, which carry no profit in a Back Test; Validation
-        is handed none."""
+        topology and ledgers, so a fold on one sim bot routes its share to
+        another while the tape walks; Validation is handed none, because a
+        wire belongs to the fleet of the mode it was pushed into."""
         bots = self._run_bots(exchange_id)
         if not bots:
             self._status_log.log(
@@ -1226,13 +1228,13 @@ class SimTradingTab(QWidget):
     ) -> None:
         """Run ``validation.run`` or ``back_test.run`` over ``bots`` and the
         tab's sources on the worker thread, each fill through ``run_trade``,
-        each Back Test bot's lines through ``run_line`` and the outcome
+        each Back Test walk's lines through ``run_line`` and the outcome
         through ``run_finished``, the thread routed to the sim signal sink by
         ``routed_run`` for the run's length; a run that raises writes the
         failed line and hands None to ``run_finished``.
 
-        ``wires`` is the mode's ``SimWireManager``, and ``FleetSource.record_for``
-        answers each Back Test bot's saved record."""
+        ``wires`` is the ``SimWireManager`` ``back_test.run`` routes each
+        fold's growth over; None walks the tape with no wire."""
         with routed_run(mode, lambda line: self.run_line.emit(line, "info")):
             try:
                 if mode == surface.MODE_VALIDATION:
@@ -1258,7 +1260,6 @@ class SimTradingTab(QWidget):
                         bus=self._bus,
                         progress=lambda line: self.run_line.emit(line, "info"),
                         wires=wires,
-                        records=self._fleet_source.record_for,
                     )
             except Exception as exc:
                 logger.exception("%s run failed: %s", mode, exc)
@@ -1338,7 +1339,7 @@ class SimTradingTab(QWidget):
         )
 
     def _on_bus_stats(self, event: Any) -> None:
-        """The bus subscriber for ``STATS_TOPIC``, called on the run's
+        """The bus subscriber for ``STATS_TOPIC``, called on the walk's
         thread: re-emit the event's ``snapshot`` through ``bot_stats`` so
         ``_take_bot_stats`` runs on the GUI thread."""
         snapshot = (getattr(event, "data", None) or {}).get("snapshot")
@@ -1351,7 +1352,7 @@ class SimTradingTab(QWidget):
         moves the bot through ``SimBotManager.start`` with Live's
         ``✓ Bot <id> RUNNING.`` line and redraws the rows at once, a
         ``stopped`` mark moves it through ``SimBotManager.stop`` with the
-        run's ended line, and every other snapshot arms
+        walk's ended line, and every other snapshot arms
         ``_stats_redraw_timer`` so the rows redraw once per
         ``STATS_REDRAW_MS``. A snapshot for a record no longer held is
         dropped. Its ``zone_count`` and ``zone_state`` are held in
@@ -1368,12 +1369,12 @@ class SimTradingTab(QWidget):
             if snapshot.state == back_test.RUNNING_STATE:
                 self._bot_manager.start(bot_id)
                 self._status_log.log(f"✓ Bot {bot_id} RUNNING.", "success")
-                self._status_log.log(tab_surface.bot_run_started_line(snapshot), "info")
+                self._status_log.log(tab_surface.walk_started_line(snapshot), "info")
                 self._redraw_stats()
                 return
             if snapshot.state == back_test.STOPPED_STATE:
                 self._bot_manager.stop(bot_id)
-                self._status_log.log(tab_surface.bot_run_ended_line(snapshot), "info")
+                self._status_log.log(tab_surface.walk_ended_line(snapshot), "info")
                 self._redraw_stats()
                 return
         except KeyError:

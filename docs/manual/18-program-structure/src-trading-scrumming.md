@@ -4,7 +4,7 @@ Reference. One chart for each of the 15 Python modules in `src/trading/scrumming
 
 ### src/trading/scrumming/__init__.py
 
-Imported by 48. Imports 10.
+Imported by 45. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -31,12 +31,10 @@ flowchart LR
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_scrumming___init___py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_trading_scrumming___init___py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_scrumming___init___py
-    n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_trading_scrumming___init___py
     n_src_simulator_portfolios_py["src/simulator/portfolios.py"] --> n_src_trading_scrumming___init___py
     n_src_simulator_sim_bot_view_py["src/simulator/sim_bot_view.py"] --> n_src_trading_scrumming___init___py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_trading_scrumming___init___py
     n_src_simulator_sim_wire_py["src/simulator/sim_wire.py"] --> n_src_trading_scrumming___init___py
-    n_src_simulator_tablet_venue_py["src/simulator/tablet_venue.py"] --> n_src_trading_scrumming___init___py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_scrumming___init___py
     n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_trading_scrumming___init___py
     n_src_stocks_etrade_connector_py["src/stocks/etrade_connector.py"] --> n_src_trading_scrumming___init___py
@@ -56,7 +54,6 @@ flowchart LR
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_trading_scrumming___init___py
     n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"] --> n_src_trading_scrumming___init___py
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_scrumming___init___py
-    n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_scrumming___init___py
     n_src_trading_scrumming___init___py --> n_src_trading_scrumming_capital_reservation_mixin_py["src/trading/scrumming/capital_reservation_mixin.py"]
     n_src_trading_scrumming___init___py --> n_src_trading_scrumming_circuit_breakers_py["src/trading/scrumming/circuit_breakers.py"]
     n_src_trading_scrumming___init___py --> n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"]
@@ -119,7 +116,7 @@ flowchart LR
 
 ### src/trading/scrumming/execution.py
 
-Imported by 5. Imports 26.
+Imported by 5. Imports 25.
 
 ```mermaid
 flowchart LR
@@ -132,7 +129,6 @@ flowchart LR
     n_src_trading_scrumming_execution_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_trading_scrumming_execution_py --> n_src_core_emit_contracts_py["src/core/emit_contracts.py"]
     n_src_trading_scrumming_execution_py --> n_src_core_execution_discipline_py["src/core/execution_discipline.py"]
-    n_src_trading_scrumming_execution_py --> n_src_core_notifications_py["src/core/notifications.py"]
     n_src_trading_scrumming_execution_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_trading_scrumming_execution_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_trading_scrumming_execution_py --> n_src_exchange_base_py["src/exchange/base.py"]
@@ -207,14 +203,13 @@ flowchart LR
 
 ### src/trading/scrumming/restart_restore.py
 
-Imported by 3. Imports 5.
+Imported by 2. Imports 5.
 
 ```mermaid
 flowchart LR
     n_src_trading_scrumming_restart_restore_py["src/trading/scrumming/restart_restore.py"]
     n_src_trading_scrumming_state_io_py["src/trading/scrumming/state_io.py"] --> n_src_trading_scrumming_restart_restore_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_scrumming_restart_restore_py
-    n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_scrumming_restart_restore_py
     n_src_trading_scrumming_restart_restore_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_trading_scrumming_restart_restore_py --> n_src_core_log_paths_py["src/core/log_paths.py"]
     n_src_trading_scrumming_restart_restore_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
@@ -248,7 +243,7 @@ flowchart LR
 
 ### src/trading/scrumming/sizing.py
 
-Imported by 55. Imports 10.
+Imported by 53. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -275,12 +270,10 @@ flowchart LR
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_scrumming_sizing_py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_trading_scrumming_sizing_py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_scrumming_sizing_py
-    n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_trading_scrumming_sizing_py
     n_src_simulator_portfolios_py["src/simulator/portfolios.py"] --> n_src_trading_scrumming_sizing_py
     n_src_simulator_sim_bot_view_py["src/simulator/sim_bot_view.py"] --> n_src_trading_scrumming_sizing_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_trading_scrumming_sizing_py
     n_src_simulator_sim_wire_py["src/simulator/sim_wire.py"] --> n_src_trading_scrumming_sizing_py
-    n_src_simulator_tablet_venue_py["src/simulator/tablet_venue.py"] --> n_src_trading_scrumming_sizing_py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_scrumming_sizing_py
     n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_trading_scrumming_sizing_py
     n_src_stocks_etrade_connector_py["src/stocks/etrade_connector.py"] --> n_src_trading_scrumming_sizing_py
@@ -382,7 +375,7 @@ flowchart LR
 
 ### src/trading/scrumming/tick_phases.py
 
-Imported by 2. Imports 31.
+Imported by 2. Imports 30.
 
 ```mermaid
 flowchart LR
@@ -392,7 +385,6 @@ flowchart LR
     n_src_trading_scrumming_tick_phases_py --> n_src___init___py["src/__init__.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_core_emit_contracts_py["src/core/emit_contracts.py"]
-    n_src_trading_scrumming_tick_phases_py --> n_src_core_notifications_py["src/core/notifications.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_exchange_base_py["src/exchange/base.py"]

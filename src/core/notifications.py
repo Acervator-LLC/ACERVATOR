@@ -768,11 +768,6 @@ def get_notification_manager() -> NotificationManager:
     ``attach_to_bus`` runs here, so no manager exists without the subscription
     that turns a fill into a message.
     """
-    from .sim_run import current_run
-
-    run = current_run()
-    if run is not None:
-        return run.notification_manager
     global _instance
     if _instance is None:
         _instance = NotificationManager()

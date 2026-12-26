@@ -1106,7 +1106,7 @@ flowchart LR
 
 ### src/gui/main_tabs/live_settings_tab_surface.py
 
-Imported by 11. Imports 16.
+Imported by 11. Imports 14.
 
 ```mermaid
 flowchart LR
@@ -1124,8 +1124,6 @@ flowchart LR
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_gui_main_tabs_live_settings_tab_surface_py
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
-    n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_exchange_base_py["src/exchange/base.py"]
-    n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]
@@ -1316,7 +1314,7 @@ flowchart LR
 
 ### src/gui/main_tabs/native_chart_surface.py
 
-Imported by 8. Imports 11.
+Imported by 8. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -1330,8 +1328,6 @@ flowchart LR
     n_src_gui_react_charts_tab_py["src/gui/react_charts_tab.py"] --> n_src_gui_main_tabs_native_chart_surface_py
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_gui_main_tabs_native_chart_surface_py
     n_src_gui_main_tabs_native_chart_surface_py --> n_src___init___py["src/__init__.py"]
-    n_src_gui_main_tabs_native_chart_surface_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
-    n_src_gui_main_tabs_native_chart_surface_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_gui_main_tabs_native_chart_surface_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_main_tabs_native_chart_surface_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_main_tabs_native_chart_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
