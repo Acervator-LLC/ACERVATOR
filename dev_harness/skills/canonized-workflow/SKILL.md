@@ -267,7 +267,9 @@ file:
 
 A count with no derivation is a defect. Three rounds, eight tasks and 48 runs
 each need the reading that sets them. A result is called a gain only beside its
-exact test and its p-value.
+exact test and its p-value. The test and its p-value stay in the iteration
+record; text the operator reads states the result in plain counts, by
+`simple-technical-english`, section "Figures in his text".
 
 After each round, the referee writes the round's critique before the next round
 starts. The critique reads the design, not the result. A design fault it finds is
