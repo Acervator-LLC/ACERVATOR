@@ -3078,7 +3078,7 @@ class CombinedLayout:
     note: tuple[float, float]
 
 
-STATEMENT_LINES = 3
+STATEMENT_LINES = 4
 
 
 def page_text_room() -> float:
@@ -4091,6 +4091,9 @@ def hodl_statement(
             said += "."
         else:
             said += " Its money in is the first buy alone."
+        said += spent_words(
+            row.bot_net_usd, math.fsum(one.dollars for one in row.money_in)
+        )
         if not row.settled:
             said += (
                 " The records cannot settle its money in, because its first buy is above"
@@ -4161,6 +4164,32 @@ def net_words(net_usd: float, portfolio: bool = False) -> str:
     )
 
 
+def spent_side(net_usd: float, money_usd: float) -> str:
+    """Return how ``net_usd`` stands against ``money_usd`` in whole cents: more, less or
+    the same."""
+    if whole_cents(net_usd) == whole_cents(money_usd):
+        return "the same"
+    return "more" if net_usd > money_usd else "less"
+
+
+SPENT_SIDES = {"more": "more than", "less": "less than", "the same": "the same as"}
+
+
+def spent_words(net_usd: float, money_usd: float, portfolio: bool = False) -> str:
+    """Return the sentence on whether the bot's buys less its sales come to more or less
+    than HODL's money in."""
+    owner = (
+        "The bots' buys less their sales"
+        if portfolio
+        else "The bot's buys less its sales"
+    )
+    side = SPENT_SIDES[spent_side(net_usd, money_usd)]
+    return (
+        f" {owner}, in his trade record over the same dates, come to {side} that money"
+        " in."
+    )
+
+
 def return_words(
     returns: Sequence[MoneyIn], untied: Sequence[MoneyIn], account_dollars: bool = False
 ) -> str:
@@ -4218,6 +4247,11 @@ def hodl_portfolio_statement(
                 " reading, so HODL is a range"
             )
         said += "."
+        said += spent_words(
+            hodl.bots_net_usd,
+            math.fsum(one.dollars for row in rows for one in row.money_in),
+            portfolio=True,
+        )
     else:
         worth = range_text(
             amount_text(hodl.hodl_low_usd), amount_text(hodl.hodl_high_usd)
@@ -5623,17 +5657,20 @@ def hodl_lines(hodl: HodlComparison) -> list[str]:
         "",
         "| Asset | Target Balance changes | Without a date | Not in whole cents, kept"
         " | Extractor returns left out | Money in settled | HODL's units against the"
-        " bot's |",
-        "| --- | ---: | ---: | ---: | ---: | --- | --- |",
+        " bot's | Bot's buys less sales against HODL's money in |",
+        "| --- | ---: | ---: | ---: | ---: | --- | --- | --- |",
     ]
     for row in hodl.rows:
         changes = row.money_in[1:]
         side = HODL_TABLE_SIDES[hodl_side(row.hodl_low, row.hodl_high, row.bot_units)]
+        spent = spent_side(
+            row.bot_net_usd, math.fsum(one.dollars for one in row.money_in)
+        )
         out.append(
             f"| {row.label} | {len(changes)}"
             f" | {sum(1 for one in changes if not one.dated)}"
             f" | {len(untied_changes(row))} | {len(row.returns)}"
-            f" | {'yes' if row.settled else 'no'} | {side} |"
+            f" | {'yes' if row.settled else 'no'} | {side} | {spent} |"
         )
     return out
 

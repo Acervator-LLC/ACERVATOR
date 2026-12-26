@@ -836,23 +836,26 @@ HODL's range spans the bot's units             1 of 45
 the same units                                 1 of 45
 HODL holds more units than the bot             7 of 45
 bases whose first buy is above its first reading   2
+bot's buys less sales above HODL's money in   36 of 45
 ```
 
 At each base's last recorded candle close up to 25 December, HODL holds less
-value than the bots, at both ends of its range.
+value than the bots, at both ends of its range. The bots' buys less their sales,
+in his trade record over the same dates, come to more than HODL's money in.
 
 Across all 38 bases the platform holds 1.0543 times the net cash it committed,
 valued at the final recorded price.
 
 Now: the build no longer reads net cash. It sets the bots' units against HODL,
-which puts in the same money on the same dates as each bot's Target Balance.
-Across 45 bases of his trade record from 12 April to 25 December, HODL holds
-less value than the bots (`tools/build_product_manual.py, in hodl_comparison`).
+which buys each first buy and each Target Balance increase on its date. Across
+45 bases of his trade record from 12 April to 25 December, HODL holds less value
+than the bots, and the bots' buys less their sales come to more than HODL's
+money in (`tools/build_product_manual.py, in hodl_comparison`).
 
 Read the two figures together. The unit figure gives 45 separate answers to the
 question the engine is built to answer: does the bot end with more units than
-HODL with the same money in? The value figure sets each bot and HODL's range
-against the bots' whole value.
+HODL buying the first buy and each Target Balance increase? The value figure
+sets each bot and HODL's range against the bots' whole value.
 
 ![Each base's HODL units against its bot's on the record's last day: fewer, a range that spans the bot, the same, or more.](../manual/figures/evidence_hodl_units.png)
 

@@ -251,11 +251,11 @@ Each labelled base in the record gets one upright page. Three panels share one t
 
 Code: `tools/build_product_manual.py, in _write_asset_vwap`; `tools/build_product_manual.py, in _draw_vwap`
 
-The chart is 7 inches wide, the width of the page's text, and 7.75 inches tall. Its height leaves room on the page for the tallest heading, a caption of two lines and a HODL statement of three lines. So the heading, the chart, the caption and the statement fit on one page.
+The chart is 7 inches wide, the width of the page's text, and 7.58 inches tall. Its height leaves room on the page for the tallest heading, a caption of two lines and a HODL statement of four lines. So the heading, the chart, the caption and the statement fit on one page.
 
 Code: `tools/build_product_manual.py, in PAGE_CHART`; `tools/build_product_manual.py, in page_text_room`; `tools/build_product_manual.py, in STATEMENT_LINES`
 
-A statement longer than three lines stops the build with an error.
+A statement longer than four lines stops the build with an error.
 
 Code: `tools/build_product_manual.py, in _figure_flowables`
 
@@ -728,9 +728,9 @@ Where the first reading comes after the first buy, the gate log cannot date that
 
 Code: `tools/build_product_manual.py, in hodl_sum`; `tools/build_product_manual.py, in window_extremes`
 
-The tracked deck and this manual give the label, whether HODL holds fewer or more units than the bot, and how many Target Balance changes the gate log cannot date. His own deck gives the asset, the money in with its dates, the units and the dollars. It also gives the bot's buys, fees in, less its sales after fees, over the same dates.
+The tracked deck and this manual give the label, whether HODL holds fewer or more units than the bot, and how many Target Balance changes the gate log cannot date. They also say whether the bot's buys less its sales come to more or less than HODL's money in. His own deck gives the asset, the money in with its dates, the units and the dollars. It also gives the bot's buys, fees in, less its sales after fees, over the same dates.
 
-Code: `tools/build_product_manual.py, in hodl_statement`; `tools/build_product_manual.py, in net_buys_usd`
+Code: `tools/build_product_manual.py, in spent_words`; `tools/build_product_manual.py, in net_buys_usd`
 
 After the base slides, one slide states the same for the whole portfolio, in value. The HODL section of [the TA report](20-ta-report.md) closes on that statement.
 
