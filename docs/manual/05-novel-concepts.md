@@ -451,11 +451,9 @@ Code: `src/trading/vote_floor.py, in position_boost`; `src/trading/vote_boost.py
 
 The band position is where price sits between the lower band, at 0, and the upper band, at 1. It reads under 0 below the lower band and over 1 above the upper band. After the indicators vote, each side of the market works out its own boost from that position and the votes. The sale's boost looks at the upper quarter of the band, a position over 0.75. The buy's boost is its mirror and looks at the lower quarter, under 0.25. Both also look at the middle of the band, from 0.35 to 0.65.
 
-For the sale, a bullish Vortex vote over 0.5 confidence adds 0.12 at the upper band. A bullish Vortex vote in the middle takes 0.05 away. A bullish MACD vote over 0.3 confidence adds 0.08 at the upper band, and a bullish MACD vote in the middle takes 0.03 away. A Stochastic RSI vote over 0.7 confidence adds 0.10 when bearish, and takes 0.08 away when bullish, wherever price sits. The swing counts once the bot holds 60 candles. It compares the newest 20 candles with the 20 before them. A higher high and a higher low add 0.05 at the upper band and take 0.08 away in the middle. A lower high and a lower low add 0.05 wherever price sits.
+For the sale, a bullish Vortex vote over 0.5 confidence adds 0.12 at the upper band. A bullish Vortex vote in the middle takes 0.05 away. A bullish MACD vote over 0.3 confidence adds 0.08 at the upper band, and a bullish MACD vote in the middle takes 0.03 away. A Stochastic RSI vote over 0.7 confidence adds 0.10 when bearish, and takes 0.08 away when bullish, wherever price sits. An Ichimoku vote adds 0.05 when bullish, and takes 0.05 away when bearish, wherever price sits. The swing counts once the bot holds 60 candles. It compares the newest 20 candles with the 20 before them. A higher high and a higher low add 0.05 at the upper band and take 0.08 away in the middle. A lower high and a lower low add 0.05 wherever price sits.
 
-For the buy, each term is the mirror. A bearish Vortex vote over 0.5 confidence adds 0.12 at the lower band, and a bearish Vortex vote in the middle takes 0.05 away. A bearish MACD vote over 0.3 confidence adds 0.08 at the lower band, and takes 0.03 away in the middle. A Stochastic RSI vote over 0.7 confidence adds 0.10 when bullish, and takes 0.08 away when bearish, wherever price sits. A lower high and a lower low add 0.05 at the lower band and take 0.08 away in the middle. A higher high and a higher low add 0.05 wherever price sits.
-
-Ichimoku adds 0.05 to both boosts when bullish, and takes 0.05 from both when bearish, wherever price sits.
+For the buy, each term is the mirror. A bearish Vortex vote over 0.5 confidence adds 0.12 at the lower band, and a bearish Vortex vote in the middle takes 0.05 away. A bearish MACD vote over 0.3 confidence adds 0.08 at the lower band, and takes 0.03 away in the middle. A Stochastic RSI vote over 0.7 confidence adds 0.10 when bullish, and takes 0.08 away when bearish, wherever price sits. An Ichimoku vote adds 0.05 when bearish, and takes 0.05 away when bullish, wherever price sits. A lower high and a lower low add 0.05 at the lower band and take 0.08 away in the middle. A higher high and a higher low add 0.05 wherever price sits.
 
 Code: `src/trading/indicators/bb_proximity.py, in detect_bb_proximity`; `src/trading/vote_floor.py, in position_boost`; `src/trading/vote_floor.py, in side_frame`; `src/trading/vote_floor.py, in VOTER_FAVOURS`; `src/trading/vote_floor.py, in swing_favour`
 
@@ -752,21 +750,35 @@ In development.
 
 The term tranche emerged in Acervator as the concept of placing soft boundaries around where an opposing trade 1) can initially happen in terms of price level, 2) denote the amount of the position expected to be transacted once the price thresholds are met or exceeded, 3) allows wire credits to be fed into Fold Tranches (Buys) and Extractor Tranche profits to be distributed across Stack Tranches (Scrums / Sells) for additional accumulation and profit optimization. For the sake of clarity, Fold Tranches spawn after a Scrum (Sell) occurs; Stack Tranches spawn after a Fold (Buy) occurs; and Extractor Tranches spawn when an Extractor Bot finds a favorable Alternate Currency entry on its chosen timeframe and these tranches remain until the acquired Alternate Currency stack is sold by either the Extractor Bot (Sibling) or its corresponding Scrumming Bot (Parent). All Tranches will persist under a bot’s Details > Tranches Tab.
 
-Now: a sale queues Fold Tranches at its own price, carrying its own dollars and the units it sold, less the units of a partially filled Fold Tranche's chunk it sells at or past the MOTD + BBEx transit, whose dollars go back to that Fold Tranche (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`). On a Stack Mode bot every filled buy, not a fold alone, opens Stack Tranches above its fill, each sized to the units above the Target at its own price, or writes one bot log line that names why it opens none (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`). Wire credits feed only the Fold Tranches whose Min rebuy $ sits below the position's venue VWAP, and never a Standing Tranche, as [Provenance](#provenance) states. On a Whole Unit Scrumming bot, a sale whose Fold Tranche cannot buy back its units and one more whole unit queues a Standing Tranche, as [Standing Tranches and Standing Profits](#standing-tranches-and-standing-profits) states.
+Now: each Scrum and each Manual Fire sale opens Fold Tranches. A distribution sale opens them while Profit Folding Active is on. A Fold Tranche carries the sale's price, the sale's dollars and the units the sale sold. No Fold Tranche or Stack Tranche sets when a Scrum or a Fold goes out, or how much it trades. Each Scrum and each Fold trades the Target Delta that the gates call for. A Fold pays the Fold Tranches its price reaches, as [How a fold pays Fold Tranches](#how-a-fold-pays-fold-tranches) states. On a Stack Mode bot, every filled buy can open Stack Tranches, not a Fold alone, as [Stack Tranches](#stack-tranches) states. Wire Credits feed only the Fold Tranches whose Min rebuy $ sits below the venue's average entry price for the position. They never feed a Standing Tranche, as [Provenance](#provenance) states. No part of the program spreads Extractor Tranche profits across Stack Tranches. On its exit, an Extractor hands the coin that comes back to its parent bot. The parent raises its Target Balance by that coin's dollar value, as [Extractor Tranches](#extractor-tranches) states. Only that exit closes an Extractor Tranche. The Details window draws Fold Tranches and Extractor Tranches on its Fold Tranches tab, and Stack Tranches on its Stack Tranches tab. On a Whole Unit Scrumming bot, a sale can open a Standing Tranche, as [Standing Tranches and Standing Profits](#standing-tranches-and-standing-profits) states.
+
+Code: `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_dist_fill`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`; `src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`; `src/trading/scrumming/sizing.py, in wire_landing_shares`; `src/trading/scrumming_bot.py, in ScrummingBot.apply_extractor_tranche_return`; `src/trading/extractor_bot.py, in ExtractorBot._book_exit`; `src/gui/live_settings/fold_tranches_tab.py, in FoldTranchesTabMixin._create_fold_tranches_tab`; `src/gui/live_settings/stack_tranches_tab.py, in StackTranchesTabMixin._create_stack_tranches_tab`
 
 #### What a tranche holds and decides
 
-A tranche holds, reserves and controls no money, and it decides no trade. Every buy a Scrumming Bot sends draws on the cash the venue reports free, net of the orders the venue has not answered and the sale cash the venue has not settled, whether a fold the gate chain fires, a tranche's Fire or the market rebalance. No Fold Tranche's dollars or wire credits, of this bot or another, count against that cash, and no queued Fold Tranche refuses or releases a fold (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._buy_exceeds_free_cash`).
+A tranche holds, reserves and controls no money. No Fold Tranche or Stack Tranche decides whether a Scrum or a Fold goes out.
 
-No function holds a dollar for a Fold Tranche, and no log line or screen says one does. A buy the free cash cannot cover writes one line that names only the venue's free cash, the orders in flight and the unsettled sale cash (`src/trading/scrumming/sizing.py, in free_cash_shortfall`).
+Each buy the bot sends must fit the cash the venue reports free. Before the check, the bot takes off the cash of orders sent and not yet answered. It also takes off the cash of sales the venue has not settled. A Fold from the gates, the first entry, a hedge top-up and a tranche's Fire all make this check. A Manual Fire buys only what that cash covers.
 
-Beside the Surplus a fold reads and the wire credits a Fold Tranche carries, the bot reads a tranche for the Tranches tabs, saving and loading, Shadow Tranches, despawn and clear, the logs, the Fire press and the Extractor's one position per pair (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._free_cash`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._buy_exceeds_free_cash`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`
+
+No Fold Tranche's dollars or Wire Credits count against that cash, for this bot or any other. No queued Fold Tranche holds a Fold back, or lets one go. No function sets dollars aside for a Fold Tranche, and no log line or screen says that one does. A buy that the free cash cannot cover writes one BUY REFUSED (free cash) line. That line names only the venue's free cash, the orders in flight and the sales the venue has not settled.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`; `src/trading/scrumming/sizing.py, in free_cash_shortfall`
+
+A Fold reads its Fold Tranches for two things: which of them it pays, and the Surplus their dollars leave after its cost. The bot also reads its tranches to draw the Tranches tabs, to write its logs, and to save and restore its state.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/sizing.py, in tranche_surplus_usd`; `src/trading/scrumming/state_io.py, in StateSerializerMixin.export_scrumming_state`
 
 #### How a fold pays Fold Tranches
 
-Every fold from the tick buys the whole Target Delta past the trade trigger, whatever Fold Tranches are queued, sized by the Position Ceiling taper (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`). It pays each unmarked queued Fold Tranche whose rebuy price its price reaches, highest sale price first, and leaves the others queued unchanged. A Fold Tranche whose dollars cannot restore its units at the fill is not paid. At the first read where price, or a wick of the forming candle, sits at or past the live lower band, the fold buys the same whole Target Delta whatever the vote reads, unless a continuing trend holds it (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`), as [the BB Tolerance rows on the Trading Tab page](06-trading-tab.md#trading-parameters) state. New Trading Rule 1 holds every fold while the forming candle is green.
+Each Fold from the tick buys the whole Target Delta once the shortfall passes the trade trigger, whatever Fold Tranches are queued. The trade trigger is the Scrumming Interval, or the Single Unit Tolerance where that is larger. The Position Ceiling taper can make the buy smaller, and the units in this bot's open buys come off it. While Hedge Rebalance Active is ticked and price sits under the average entry price, the buy spends no more than the hedge budget left.
 
-`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`
+
+Before the buy, the bot lists the queued Fold Tranches that the price reaches, highest sale price first. Price reaches a Fold Tranche at or under its Min rebuy $. A Fold Tranche stays off the list while its dollars cannot buy back its units at the ask. A Shadow Tranche stays off it too. The Fold leaves each Fold Tranche that is off the list queued as it was.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/sizing.py, in tranche_short_at_fill`
 
 ```python
 reached = [
@@ -780,22 +792,40 @@ reached = [
 ]
 ```
 
-A Fold Tranche counts as paid only where the fill's own price reaches its rebuy price as well. One the fill price sits above stays queued as it was, its Surplus and Wire Credits unused, and the bot log names it in one FOLD TRANCHE NOT REACHED line. A Fold Tranche's Fire is refused while price has not reached its rebuy price, and nothing is sent. Paper reads the same reach at its own fill price, the ask (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._fill_reaches`).
+A touch is the first read where price, or a wick of the forming candle, reaches the live lower band. At a touch, the Fold buys the same whole Target Delta, whatever the vote reads. A continuing trend holds it back. A band that moves faster than its normal pace holds it back as well. [New Trading Rule 1](07-indicators.md#new-trading-rule-1) holds every Fold while the forming candle is green. [The BB Tolerance rows on the Trading Tab page](06-trading-tab.md#trading-parameters) give the rules of the touch.
+
+Code: `src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`; `src/trading/gate_chain.py, in BandPaceGate.evaluate`; `src/trading/gate_chain.py, in CandleColourGate.evaluate`
+
+A Fold Tranche counts as paid only where the fill's own price reaches its Min rebuy $ as well. One that the fill price sits above stays queued as it was, and its Surplus and Wire Credits stay unused. The bot log names such Fold Tranches in one FOLD TRANCHE NOT REACHED line.
+
+Code: `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._fill_reaches`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._pay_reached_tranches`
 
 ```python
 threshold = self._fold_threshold(tranche)
 return threshold is not None and float(fill_price) <= threshold
 ```
 
+A Fold Tranche's Fire is refused while price has not reached its Min rebuy $, and nothing is sent. New Trading Rule 1 holds a Fire while the forming candle is green.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`
+
+Paper and a Portfolio Battery walk read the same reach at their own fill price, and each pays the Fold Tranches it reaches in full. Paper fills a Fold at the ask. A Back Test runs Live's own bot, so it pays Fold Tranches as Live does.
+
+Code: `src/simulator/back_test.py, in paid_fold_plan`; `src/paper/paper_run.py, in apply_fold`; `src/simulator/back_test.py, in run`
+
 #### Growth below the venue VWAP
 
-A fold grows the Target only by the Surplus of the Fold Tranches whose Min rebuy $ sits below the position's VWAP. The VWAP is the venue's Avg Entry for the position, read in this run from its position view or its whole fill walk (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.venue_vwap`). The Min rebuy $ is the Fold Tranche's MOTD + BBEx threshold, the price at which a fold reaches it (`src/trading/scrumming/sizing.py, in tranche_rebuy_price`).
+A Fold grows the Target Balance only by the Surplus of the Fold Tranches whose Min rebuy $ sits below the position's VWAP. The VWAP is the venue's average entry price for the position, its Avg Entry. The bot reads it again in each run, from the venue's position view, or else from the bot's whole fill history at the venue. A run has no VWAP until that read.
 
-Each Fold Tranche a fill pays holds a part of the fill's Surplus in proportion to the dollars the fill paid it. A Standing Tranche's part goes to Standing Profits and grows nothing, as [Standing Tranches and Standing Profits](#standing-tranches-and-standing-profits) states. The parts of the Fold Tranches below the VWAP, the lowest-priced of the set, grow the Target up to the Maximum Target Growth Per Cycle. Only beside them does the standing surplus drain. The other parts grow nothing, and the standing surplus does not take them. With no VWAP read, no fill grows the Target. The bot log names the split in one TARGET GROWTH BELOW VWAP or TARGET GROWTH HELD line (`src/trading/scrumming_bot.py, in vwap_growth_line`). A Manual Fire adds to its order only the growth this test leaves. Wire Credits land by the same test, as [Provenance](#provenance) states.
+Code: `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.venue_vwap`; `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.refresh_exchange_position_health`
 
-Paper and the Simulator open the VWAP at the opening fill. A buy moves it and a sale keeps it, as the venue's Avg Entry does (`src/simulator/back_test.py, in book_vwap_fill`). Each run writes it into its record, which that tab's Fold Tranches table reads (`src/simulator/back_test.py, in stats_snapshot`).
+The Min rebuy $ is the price at which a Fold reaches the Fold Tranche. It is the sale price less the Minimum Opposing Trade Distance, with the BB Extension at the band. Where the Fold Tranche's own dollars buy back its units only at a lower price, the Min rebuy $ is that lower price.
 
-`src/trading/scrumming/sizing.py, in surplus_share_below_vwap`
+Code: `src/trading/scrumming/sizing.py, in tranche_rebuy_price`
+
+Each Fold Tranche a fill pays takes a part of the fill's Surplus, by the dollars the fill paid it. A Standing Tranche's part goes to Standing Profits and grows nothing, as [Standing Tranches and Standing Profits](#standing-tranches-and-standing-profits) states. The parts of the Fold Tranches below the VWAP grow the Target Balance, up to the Maximum Target Growth Per Cycle. The standing surplus, the Surplus that waits past an earlier cap, drains only beside them. The other parts grow nothing, and they do not join the standing surplus. With no VWAP read, no fill grows the Target Balance.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_surplus_growth`; `src/trading/scrumming/sizing.py, in surplus_share_below_vwap`
 
 ```python
 total = math.fsum(max(0.0, as_finite_float(usd) or 0.0) for _t, usd in paid)
@@ -809,36 +839,62 @@ below = math.fsum(
 return min(1.0, below / total)
 ```
 
+The bot log names the split in one TARGET GROWTH BELOW VWAP or TARGET GROWTH HELD line. It writes that line where a paid Fold Tranche sits at or above the VWAP, or where no VWAP is read. A Manual Fire adds to its buy only the growth that this test leaves. Wire Credits go to Fold Tranches by the same test, as [Provenance](#provenance) states.
+
+Code: `src/trading/scrumming_bot.py, in vwap_growth_line`; `src/trading/scrumming_bot.py, in ScrummingBot._preview_fold_growth`
+
+Paper and a Portfolio Battery walk open the VWAP at the opening fill. A buy moves it, and a sale leaves it where it was, as the venue's Avg Entry does. Each run writes the VWAP into its record, and that tab's Fold Tranches table reads it there. A Back Test runs Live's own bot, which reads the VWAP as Live does.
+
+Code: `src/simulator/back_test.py, in book_vwap_fill`; `src/simulator/back_test.py, in stats_snapshot`; `src/simulator/back_test.py, in run`
+
 #### How a Fold Tranche is built
 
-One function builds every Fold Tranche. It takes the sale's own figures as its whole budget and hands them out across the lots the sale consumed, so a Fold Tranche carrying an amount the sale did not produce cannot be written. Each one carries its dollars, its units, the sale's fill price as its ref, the buy price of its lot, the identity of the sale and the two amounts the sale produced. A Fold Tranche a wired sale queues also carries the share the wire took. The scrum, the distribution sale and Manual Fire all call it, and the units a sale sold that no lot covered write a FOLD ALIGNMENT SHORT line.
+In Live, one function builds the Fold Tranches of each sale. It takes the units the sale sold from the bot's lots, highest buy price first. Each lot it takes from gives one Fold Tranche, and the sale's dollars are shared out by units. No Fold Tranche can then carry dollars that the sale did not produce. The Scrum, the distribution sale and a Manual Fire sale all call it.
 
-Two Fold Tranches within a tenth of a percent of each other in price combine, and one declaration holds that distance for both tranche types (`src/trading/stack_math.py, in within_merge_distance`). The one that remains keeps the lower sale price, the stricter fold threshold, sums the dollars and the units, takes the units-weighted original cost and names both sales (`src/trading/scrumming/sizing.py, in merge_fold_tranches_within_distance`). Each time a sale queues a Fold Tranche the bot runs the merge on the queue and lowers the opened counter by what it combined.
+Each Fold Tranche carries its dollars, its units, the sale's price, the buy price of its lot and the time of the sale. It also carries the sale's identity, and the units and dollars of the whole sale. Where the sale sent dollars down a wire, it carries the share the wires took as well. Units the lots do not cover write one FOLD ALIGNMENT SHORT line, and no Fold Tranche buys them back.
 
-The queue sorts the Fold Tranches by sale price, highest first, and drops one whose price or unit count is not a finite number. Wire credits ride on the Fold Tranche, which is the provenance the entry names.
+Code: `src/trading/scrumming/sizing.py, in fold_tranche_records`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_scrum_fill`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_dist_fill`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_manual_sale`
 
-`src/trading/scrumming/sizing.py, in fold_tranche_records`
+The bot then joins one sale's Fold Tranches into one. The joined Fold Tranche adds up their dollars and units, keeps the sale's price, and takes the buy price weighted by units. One FOLD TRANCHE BOUND line names it. In a strong trend, where more than 13 of the last 20 candles closed up, the sale keeps one Fold Tranche for each lot. Its line then reads FOLD TRANCHE BOUND LIFTED.
+
+Code: `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._bound_new_fold_tranches`
 
 ```python
-record = {
-    "usd": (take / units_budget) * usd_budget,
-    "units": take,
-    "ref": price,
-    "initial_buy_price": basis,
-    "created_ts": created_ts,
-    EVENT_ID_KEY: event_id,
-    EVENT_UNITS_KEY: units_budget,
-    EVENT_USD_KEY: usd_budget,
-}
+_ref = _refs.pop() if len(_refs) == 1 else (_usd / _at_sale)
+_merged = dict(_fresh[0])
+_merged["usd"] = _usd
+_merged["units"] = _units
+_merged["ref"] = _ref
+_merged["initial_buy_price"] = _cost / _units
 ```
+
+Two Fold Tranches within a tenth of a percent of each other in price then combine. One function holds that distance for Fold Tranches and Stack Tranches alike. The Fold Tranche that remains keeps the lower sale price. It adds up the dollars, the units and the cycle profit of both, and takes the buy price weighted by units. It also names both sales, and it keeps the Wire Credits of both. A Standing Tranche or a Shadow Tranche never combines. After each sale, the bot runs this on the whole queue. Where any combine, it writes one FOLD TRANCHE COMBINED line and lowers the opened count by that number.
+
+Code: `src/trading/stack_math.py, in within_merge_distance`; `src/trading/scrumming/sizing.py, in merge_fold_tranches_within_distance`; `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._combine_fold_tranches_within_distance`
+
+A Fold pays the queue in order of sale price, highest first. It leaves out a Fold Tranche whose price or units is not a finite number. The bot removes a Fold Tranche with no price above zero, writes one FOLD GUARD line, and counts it as discarded.
+
+Code: `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._fold_discharge_order`; `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._drop_malformed_fold_tranches`
+
+Each Wire Credit rides on the Fold Tranche it feeds, with the id of the bot that sent it. That record is the provenance in the entry's title.
+
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._spread_wire_usd_over_fold_queue`
+
+Paper and a Portfolio Battery walk build their own Fold Tranches at each Scrum, one for each lot the sale takes from. Each carries its dollars, its units, the sale's price, the buy price of its lot and the time. They join none and combine none.
+
+Code: `src/paper/paper_run.py, in apply_scrum`; `src/simulator/back_test.py, in apply_scrum`
 
 #### How a partially filled Fold Tranche grows
 
-A Fold Tranche that no fold has paid grows past its sale's dollars only by Wire Credits, or by the one whole unit Standing Profits funds on a Standing Tranche. A Live fold that pays part of a Fold Tranche and leaves it queued writes that chunk on it: the dollars the fold paid, the units they bought, the units the chunk restored, the fold's price and its MOTD + BBEx transit. The transit is the fold's price plus the Minimum Opposing Trade Distance, with its BB Extension at the band the bot last read (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._note_filled_part`). Paper and the Simulator pay each Fold Tranche they reach whole, so none there is partially filled.
+A Fold Tranche that no Fold has paid grows past its sale's dollars in two ways only. Wire Credits grow it, and so does the one whole unit that Standing Profits funds on a Standing Tranche.
 
-Each later sale sells the oldest chunks first. The units it sells of a chunk at or past that chunk's transit send their share of the sale's dollars, after the fee and the wires, back to the originating Fold Tranche with the units the chunk restored. The dollars above what the fold paid for those units count as that Fold Tranche's cycle profit (`src/trading/scrumming/sizing.py, in route_filled_parts`). A chunk sold under its transit sends nothing back, and the sale's own Fold Tranche keeps those units. The sale's own Fold Tranche carries the rest of its dollars and units, so a sale that sells only chunk units at or past their transit queues none of its own. The cycle profit sits apart from the Fold Tranche's own sale dollars, and a later fold that pays the Fold Tranche counts it in its Surplus, so Max Target Growth % caps the Surplus after that profit, as [the Trading Parameters rows](06-trading-tab.md#trading-parameters) state.
+A Live Fold whose order fills in part pays the same part of each Fold Tranche it reaches. Each such Fold Tranche stays queued, and the Fold writes that chunk on it. The chunk holds the dollars the Fold paid, the units they bought, the units the chunk restored, the Fold's price and its MOTD + BBEx transit. The transit is the Fold's price plus the Minimum Opposing Trade Distance, with the BB Extension at the band the bot last read.
 
-`src/trading/scrumming/sizing.py, in route_filled_parts`
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._pay_reached_tranches`; `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._note_filled_part`
+
+Each later sale sells the oldest chunks first. A sale can sell a chunk's units at a price at or past the chunk's transit. Then those units send their share of the sale's dollars back to that Fold Tranche. Those dollars are after the fee and any wires, and the units the chunk restored go back with them. The dollars above what the Fold paid for those units count as that Fold Tranche's cycle profit. A chunk sold under its transit sends nothing back, and the sale's own Fold Tranche keeps those units. Each chunk a sale sells writes one FILLED PART BACK TO ITS FOLD TRANCHE line, or one FILLED PART SOLD SHORT OF ITS TRANSIT line.
+
+Code: `src/trading/scrumming/sizing.py, in route_filled_parts`; `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`
 
 ```python
 reached = transit is not None and 0.0 < transit <= at and rate > 0.0
@@ -846,19 +902,25 @@ usd = take * rate if reached else 0.0
 profit = max(0.0, usd - part_usd)
 ```
 
+The sale's own Fold Tranche carries the rest of the sale's dollars and units. A sale that sells only chunk units at or past their transit then queues no Fold Tranche of its own. The cycle profit sits apart from the Fold Tranche's own sale dollars. A later Fold that pays the Fold Tranche counts the profit in its Surplus. Max Target Growth % then caps a Surplus with that profit in it, as [the Trading Parameters rows](06-trading-tab.md#trading-parameters) state.
+
+Paper and a Portfolio Battery walk pay each Fold Tranche they reach in full, so no Fold Tranche there is partially filled. A Back Test runs Live's own bot.
+
+Code: `src/paper/paper_run.py, in apply_fold`; `src/simulator/back_test.py, in apply_fold`
+
 #### Standing Tranches and Standing Profits
 
-On a Whole Unit Scrumming bot, a sale's Fold Tranche whose dollars cannot buy back its units and one more whole unit at its Min rebuy $, buy fee included, is a Standing Tranche (`src/trading/scrumming/sizing.py, in short_of_whole_unit`). The bot marks it when the sale books and writes one STANDING TRANCHE line that names its dollars and the cost of the one unit that funds it. A sale whose Fold Tranche can buy back one more whole unit queues a normal Fold Tranche (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._mark_standing_tranches`).
+On a Whole Unit Scrumming bot, some Fold Tranches are Standing Tranches. A sale's Fold Tranche is one when its dollars cannot buy back its units plus one whole unit. The test prices those units at the Fold Tranche's Min rebuy $, with the buy fee. The bot marks it when the sale books, and it writes one STANDING TRANCHE line. That line names its dollars, the cost of its units plus one, and the cost of the one unit that funds it. A sale whose Fold Tranche can buy back its units plus one whole unit queues a normal Fold Tranche.
 
-A fold pays a Standing Tranche as it pays any Fold Tranche. The Standing Tranche's part of the fill's Surplus goes to Standing Profits and grows no Target, and the bot log names it in one STANDING PROFITS line (`src/trading/scrumming_bot.py, in ScrummingBot._apply_surplus_growth`). Standing Profits is a bucket, as the Wire Credit bucket is, and no tranche holds its dollars.
+Code: `src/trading/scrumming/sizing.py, in short_of_whole_unit`; `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._mark_standing_tranches`
 
-Once Standing Profits can buy one whole unit at a Standing Tranche's Min rebuy $, buy fee included, the dollars of that unit move onto the Standing Tranche, which is then a normal Fold Tranche. The lowest Min rebuy $ is funded first, and Standing Profits keeps the rest, less than one whole unit's price. Each funding writes one STANDING TRANCHE FUNDED line (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._fund_standing_tranches`). A funded Fold Tranche grows the Target by the test of [Growth below the venue VWAP](#growth-below-the-venue-vwap).
+A Fold pays a Standing Tranche as it pays any Fold Tranche. The Standing Tranche's part of the fill's Surplus goes to Standing Profits and grows no Target Balance. The bot log names it in one STANDING PROFITS line. Standing Profits is a bucket, as the Wire Credit pool is, and no tranche holds its dollars.
 
-A Standing Tranche takes no Wire Credit and joins no merge, as [Provenance](#provenance) states. The save holds Standing Profits and the mark of each Standing Tranche, so both survive a restart (`src/trading/scrumming/state_io.py, in StateSerializerMixin.export_scrumming_state`). Paper and the Simulator mark, credit and fund Standing Tranches the same way (`src/simulator/back_test.py, in fund_standing_tranches`).
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_surplus_growth`; `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._credit_standing_profits`
 
-Each Fold Tranches tab shows a Standing Profits field with the bucket's dollars and the count of Standing Tranches. A Standing Tranche's Projected Accumulation reads zero, and its mouse-over says its Surplus goes to Standing Profits, as [the window's other tabs](06-trading-tab.md#the-windows-other-tabs) state.
+Standing Profits funds the Standing Tranches one whole unit each, lowest Min rebuy $ first. Once it holds the price of one whole unit at a Standing Tranche's Min rebuy $, buy fee included, those dollars move onto that Standing Tranche. It is then a normal Fold Tranche, and the dollars count as its cycle profit. Funding stops at the first Standing Tranche whose one unit costs more than Standing Profits holds, and Standing Profits keeps the rest. Each funding writes one STANDING TRANCHE FUNDED line. A funded Fold Tranche grows the Target Balance by the test of [Growth below the venue VWAP](#growth-below-the-venue-vwap).
 
-`src/trading/scrumming/sizing.py, in standing_funding`
+Code: `src/trading/scrumming/sizing.py, in standing_funding`; `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._fund_standing_tranches`
 
 ```python
 funded: list[tuple[dict, float]] = []
@@ -869,6 +931,18 @@ for record, unit_usd in priced:
     held -= unit_usd
 return funded, held
 ```
+
+The bot runs the funding after each sale queues its Fold Tranches, and after each fill adds to Standing Profits. It runs it again before each Fold lists the Fold Tranches it reaches. A Standing Tranche takes no Wire Credit and joins no merge, as [Provenance](#provenance) states. The save holds Standing Profits and the mark on each Standing Tranche, so both come back after a restart.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/state_io.py, in StateSerializerMixin.export_scrumming_state`
+
+Paper and a Portfolio Battery walk mark, credit and fund Standing Tranches the same way. A Back Test runs Live's own bot.
+
+Code: `src/simulator/back_test.py, in mark_standing_tranches`; `src/simulator/back_test.py, in grow_target`; `src/simulator/back_test.py, in fund_standing_tranches`
+
+Each Fold Tranches tab shows a Standing Profits field, with the bucket's dollars and the count of Standing Tranches. A Standing Tranche's Projected Accumulation reads zero. Its mouse-over says its Surplus goes to Standing Profits, as [the window's other tabs](06-trading-tab.md#the-windows-other-tabs) state.
+
+Code: `src/gui/main_tabs/fold_tranches_tab_surface.py, in standing_profits_text`; `src/gui/main_tabs/fold_tranches_tab_surface.py, in fold_projected_accumulation`
 
 #### Stack Tranches
 
