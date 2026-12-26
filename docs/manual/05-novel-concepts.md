@@ -179,9 +179,9 @@ A bot that holds less than 1% of its Target Balance makes its first entry after 
 
 Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initial_entry`
 
-Paper and the Simulator make no first buy. Each opens a bot that already holds its Target Balance.
+Paper and a Portfolio Battery walk make no first buy. Each opens a bot that already holds its Target Balance. A Back Test runs Live's own bot, on a venue that opens holding the Target Balance in the coin.
 
-Code: `src/paper/paper_run.py, in opening_balance`; `src/simulator/back_test.py, in opening_position`
+Code: `src/paper/paper_run.py, in opening_balance`; `src/simulator/back_test.py, in opening_position`; `src/simulator/live_run.py, in run_bot`
 
 The Fold and the first entry both refuse to buy while the venue holds more of the coin than the bot's book shows. The bot first takes off what other bots on that venue hold. A gap of 1% of the Target Balance or less refuses nothing. A venue reply that leaves the coin out also refuses the buy. The bot corrects the venue's count for its own fills that the venue has not counted yet. A sale the venue has not counted yet refuses no buy.
 
