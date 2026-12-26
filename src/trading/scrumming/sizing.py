@@ -4597,6 +4597,29 @@ def shadow_take_units(
     return max(0.0, min(take, extra))
 
 
+def fold_slices(reached: list, order_usd: float) -> list:
+    """One ``shadow_take_units`` slice per ``(tranche, entry)`` in ``reached``, and one for the ``order_usd`` no tranche paid."""
+    from ..stack_math import SHADOW_KIND, TRANCHE_KIND_KEY
+
+    slices = []
+    for tranche, entry in reached:
+        paid_usd = as_finite_float(entry.get("usd")) or 0.0
+        piece = {"usd": paid_usd, "units": units_at_scrum(entry)}
+        held_usd = as_finite_float(tranche.get("usd")) or 0.0
+        if is_shadow(tranche) and held_usd > 0.0:
+            piece[TRANCHE_KIND_KEY] = SHADOW_KIND
+            piece[SHADOW_SALE_USD_KEY] = (
+                paid_usd * max(0.0, tranche_sale_usd(tranche)) / held_usd
+            )
+        slices.append(piece)
+    rest_usd = (as_finite_float(order_usd) or 0.0) - math.fsum(
+        piece["usd"] for piece in slices
+    )
+    if rest_usd > 0.0:
+        slices.append({"usd": rest_usd, "units": 0.0})
+    return slices
+
+
 def settle_fold_plan(tranches: list, plan: list) -> tuple[list, int, int]:
     """Take from each source tranche in ``plan`` what it says, the same share of
     its wire credits and ``held_cycle_profit``, and answer the tranches left, how

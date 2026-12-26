@@ -398,7 +398,6 @@ class ExecutionEngineMixin:
     _settle_dist_set: Callable[..., None]
     _shadow_exit_plan: Callable[..., tuple]
     _shadow_held_units: Callable[..., float]
-    _shadow_take: Callable[..., float]
     _spawn_stack_from_fold: Callable[..., Any]
     _stack_tranches: list[dict]
     _standing_surplus_usd: float
@@ -716,13 +715,17 @@ class ExecutionEngineMixin:
         return fill_price
 
     async def _book_then_ladder(self, book: Callable[[], Any], ladder: dict) -> None:
-        """Run ``book`` between ``_hold_fill_sends`` and ``_send_held_fills``, opening the ``ladder`` rungs after it."""
+        """Run ``book`` between ``_hold_fill_sends`` and ``_send_held_fills``, then open ``ladder`` less the units ``book`` added to ``_shadow_held_units``."""
         outer = self._hold_fill_sends()
         try:
+            shadow_before = self._shadow_held_units()
             booked = book()
             if asyncio.iscoroutine(booked):
                 await booked
-            await self._spawn_stack_noting_events(**ladder)
+            await self._spawn_stack_noting_events(
+                **ladder,
+                shadow_units=max(0.0, self._shadow_held_units() - shadow_before),
+            )
         finally:
             self._settle_dist_set()
             self._send_held_fills(outer, self._take_opened_stack_events())
@@ -777,7 +780,6 @@ class ExecutionEngineMixin:
                     net_score=net_score, consensus_confidence=confidence
                 ),
                 "path": path,
-                "shadow_units": self._shadow_take(units, asked, path_context),
             },
         )
         return fill_price
@@ -3858,7 +3860,6 @@ class ExecutionEngineMixin:
                 "fold_size": filled_units,
                 "summary": summary,
                 "path": _path,
-                "shadow_units": self._shadow_take(filled_units, asked, booking),
             }
         except Exception as exc:
             _watch.refusal = _watch.refusal or (

@@ -71,7 +71,7 @@ SETTINGS_TAB_DESCRIPTIONS = {
     "hedge_balance": "The most this bot buys below its average entry price before its own folds stop. Each sale refills it. 0.00 stops every own fold.",
     "hunger_enabled": "ON: idle candles in the dead zone ease the scrum and fold TA floor. Hunger never lets two indicators trade.",
     "hunger_pace": "Idle candles until hunger reaches full strength. A dash means no pace is set, so hunger does nothing.",
-    "shadow_enabled": "ON: in a bearish regime each fold's extra units go to a Shadow Tranche, held until a bullish regime.",
+    "shadow_enabled": "ON: a scrum in a bearish regime marks its Fold Tranches. The units a fold gains on them, past those the scrum sold, go to a Shadow Tranche and wait for a bullish regime.",
     "landing": "Landing Strip: newest Heikin Ashi candles checked for Bollinger Band closeness, and the shortest tapering run the boost counts.",
     "landing_strip_boost": "In the zone, raises the bar for waiting this % for each tapering candle of the Landing Strip.",
     "live_lbl": "The target the bot trades against. The box above is your input and does not move when compounding grows it.",
