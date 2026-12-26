@@ -507,29 +507,67 @@ This addition was, like the Phantom Bot above, a move towards making Acervator �
 
 The Market Inspector is designed to analyze the broader market for groups of assets from which to build topologies and identify non-active assets that could be traded in opposition to active positions. Its findings can be pushed to the Simulator for historical back testing, to the Paper Trader for live market and real time validation, and, of course, Live Trading should the user choose to do so.
 
+Now: the Inspector pairs any long-signal market with any short-signal market, whether or not a bot trades either one. Live takes no push from the Inspector. Adopt on a topology makes its live bots and wires instead.
+
+Code: `src/trading/market_inspector.py, in MarketInspector._find_opposing_pairs`; `src/gui/main_tabs/market_inspector_surface.py, in candidate_push_actions`; `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`
+
 #### What the Inspector finds and where it sends it
 
-The Inspector walks daily, weekly and monthly candles, scores each market, and keeps the result. It pairs a long-signal market with a short-signal market: the return correlation raises a candidate, and a cointegration test decides it, as [Opposing Pairs](08-tabs/market-inspector.md#opposing-pairs) states (`src/trading/market_inspector.py, in MarketInspector._find_opposing_pairs`). Its findings go to the Simulator, the Paper Trader and Live through the presses [the Market Inspector page](08-tabs/market-inspector.md#push-to-the-simulator-the-paper-trader-and-live) describes. Refresh reads the exchange source fresh on each press, as [Fetching](08-tabs/market-inspector.md#fetching) states.
+Each Refresh reads the busiest markets on the venue the Exchange box names. It reads each market's daily candles, and its weekly candles too. Where the venue serves no weekly candles, the program builds them from the daily ones. [Fetching](08-tabs/market-inspector.md#fetching) describes the read.
+
+Code: `src/exchange/market_inspector_fetcher.py, in fetch_htf_universe`; `src/exchange/market_inspector_fetcher.py, in _fetch_one_symbol`; `src/exchange/market_inspector_fetcher.py, in weekly_from_daily`
+
+The Inspector scores each market on each timeframe it read. A market reads long or short only when two of its timeframes sit at the same extreme of the Bollinger Bands. A long-signal market and a short-signal market make a candidate pair when their 30-day returns move against each other. A test for a long-run balance between their two prices then decides the pair. [Opposing Pairs](08-tabs/market-inspector.md#opposing-pairs) describes both tests.
+
+Code: `src/trading/market_inspector.py, in MarketInspector._score_market`; `src/trading/market_inspector.py, in MarketInspector._find_opposing_pairs`
+
+The topology pane proposes small groups of bots joined by wires, from what the last Refresh read. [Right half: topology proposals](08-tabs/market-inspector.md#right-half-topology-proposals) describes them.
+
+Code: `src/trading/topology_proposals.py, in detect_all_topologies`
+
+Push to Sim and Push to Paper send an open pair or topology to the Simulator or the Paper Trader. Adopt opens the Bot Wizard for each new bot of a topology, then draws its wires on the live fleet. [Push to the Simulator, the Paper Trader and Live](08-tabs/market-inspector.md#push-to-the-simulator-the-paper-trader-and-live) and [Adopt](08-tabs/market-inspector.md#adopt) describe the presses.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in candidate_push_actions`; `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`
 
 ## 7 - Bot Swarm and Smart Wire Network w/ Provenance Tracking
 
 The Bot Swarm, which is how I presented the concept to Claude, is my version of a capital reinforcement network. At the Exchange level (swarms cannot be connected across multi-API boundaries) profit from individual bots can be routed to others with such outputs being termed Wire Credits since they are sent and received along Smart Wires which connect the bots. Each such wire can have its own flow rate. The network nodes are designed to protect a given bot from excessive outflows which would cripple its own growth capacity. The other piece of this is that Wire Credits are Provenance tracked which allows outflows to eventually start sending profits back to the originating bot with the over-arcing philosophy being long-term investment with accumulation and position strengthening rather than just sitting around waiting for a good outcome that might not arrive.
 
-Now: a sale's Profit is what its proceeds after the sale fee hold past re-buying every unit it sold at the Minimum Opposing Trade Distance with the buy fee, never below zero, and each wire carries its percentage of that Profit (`src/trading/scrumming/sizing.py, in sale_profit_usd`). Only a fold spends a credit: a fold from the tick spends the credits of each Fold Tranche it pays, in the same share as that Fold Tranche's dollars, so a credit counts in that fold's Surplus (`src/trading/scrumming/sizing.py, in settle_fold_plan`). A Fold Tranche whose own sale dollars are spent returns its credit to the pool (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._return_wire_credits_to_pool`). The pool lands on the next Fold Tranche whose Min rebuy $ sits below the position's venue VWAP, and never on a Standing Tranche.
+Now: a wire moves money only between bots on one exchange and in one currency. A wire to a bot on another exchange, or in another currency, can be drawn, and it carries nothing. A wire's money arrives as Wire Credit, and only a fold spends it. Each credit keeps the id of the bot that sent it. No part of the program sends Profit back to that bot.
+
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._shares_wallet`; `src/trading/scrumming/sizing.py, in settle_fold_plan`; `src/trading/smart_wire.py, in SmartWireManager.book_transfer`
 
 In combination with the Market Inspector, the Bot Swarm can receive and deploy groups of pre-configured and pre-connected bot clusters that immediately begin participating in the market. This layer, along with future portfolio-level algorithms, will enable the fully automated and persistent execution of complex trading strategies from a single terminal window.
 
+Now: Adopt in the Market Inspector makes the bots of a topology, one Bot Wizard at a time. It then draws the wires, as entry 6 describes.
+
+Code: `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`
+
 #### How a wire carries Profit
 
-The wire manager holds the topology and one ledger for each bot. A wire records a source, a target and a flow percentage. A sale moves each wire's share of its Profit along the wire, and a fold moves nothing (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires`). The wires together never take more than the whole Profit, and neither the room left under the growth cap nor the Scrum Fold Ratio comes out of it. A detonation and a Shadow Tranche's exit send each wire its percentage of the proceeds, because none of them can be folded back.
+The wire manager holds the wires and one ledger for each bot. A wire names a sending bot, a receiving bot and a percentage.
 
-The outflow is capped so a funder keeps its own growth capacity. A ten dollar scrum profit against a hundred dollar target releases ninety percent, and a zero profit releases nothing (`src/trading/smart_wire.py, in compute_safe_outflow_pct`).
+Code: `src/trading/smart_wire.py, in SmartWireManager`; `src/trading/smart_wire.py, in SmartWireManager.register_wire`
 
-A wire books whole cents and carries the rest. A share under one cent waits on its wire until the carried total reaches one cent, and every share writes one line to the Trading Gate Activity (`src/trading/smart_wire.py, in wire_booking`).
+A scrum and a Manual Fire sale send each wire its percentage of the sale's Profit. The Profit is what the sale's dollars hold past the cost of buying back the units it sold. That buy-back is priced at the Minimum Opposing Trade Distance below the sale, with the buy fee. The Profit is never below zero. The wires together never take more than the whole Profit.
 
-A bot's wires together carry at most 100% of its Profit, and no share is below zero. The drag box and Quick Routing refuse a save that breaks either rule and say why on the screen, and the engine refuses it again before it keeps the wire (`src/trading/smart_wire.py, in wire_set_refusal`). A saved set past 100% loads, and each sale scales every share by 100 over the total, so the wires carry the whole Profit and no more (`src/trading/smart_wire.py, in scaled_wire_pct`). Whether each wire carries money shows on the Settings window's Bot Swarm tab, as [the window's other tabs](06-trading-tab.md#the-windows-other-tabs) state.
+Code: `src/trading/scrumming/sizing.py, in sale_profit_usd`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires`
 
-`src/trading/smart_wire.py, in wire_set_refusal`
+A detonation and the exit of a Shadow Tranche queue no buy-back, so every dollar of their sale counts as Profit. The distribution sale and a fold send nothing along a wire.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._route_unfoldable_proceeds`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_dist_fill`
+
+An outflow cap can lower each wire's percentage, so the sending bot keeps what its own next fold and growth need. The cap holds back two amounts from the sale's dollars. The first is the cash a fold of one Scrumming Interval would lack, with a 10 percent margin. The second is the part of the Maximum Target Growth Per Cycle that the sale dollars the bot has kept do not yet cover. The part of the sale's dollars left after both, as a percentage, is the cap. Each wire's percentage stays at or under the cap divided by the number of wires. A cap under 1 percent sends nothing.
+
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._outflow_cap_pct`; `src/trading/smart_wire.py, in compute_safe_outflow_pct`; `src/trading/scrumming_bot.py, in ScrummingBot.get_swos_inputs`
+
+A wire books whole cents and carries the rest. A share under one cent waits on the wire until the carried total reaches one cent. Each wire writes one line in the bot log for each sale, and that line shows in the Trading Gate Activity pane.
+
+Code: `src/trading/smart_wire.py, in wire_booking`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_one_wire`
+
+A bot's wires together carry at most 100 percent of its Profit, and no share is below zero. The drag box and Quick Routing refuse a save that breaks either rule, and say why on the screen. The wire manager refuses it again before it keeps the wire.
+
+Code: `src/trading/smart_wire.py, in wire_set_refusal`; `src/gui/main_tabs/bot_visualizer_surface.py, in board_refusal`; `src/gui/main_tabs/bot_visualizer_surface.py, in routes_refusal`; `src/trading/smart_wire.py, in SmartWireManager.register_wire`
 
 ```python
 total = wire_total_pct(held)
@@ -538,15 +576,15 @@ if total > WHOLE_PCT:
 return None
 ```
 
+A saved set of wires past 100 percent still loads. Each sale then scales every share by 100 over the total, so the wires carry the whole Profit and no more. The Bot Swarm tab of a bot's settings window shows whether each wire carries money, as [the window's other tabs](06-trading-tab.md#the-windows-other-tabs) state.
+
+Code: `src/trading/smart_wire.py, in scaled_wire_pct`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin.wire_carry`
+
 #### Provenance
 
-An arriving credit lands only on the Fold Tranches whose Min rebuy $ sits below the position's venue VWAP, and no setting sizes it (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin.apply_wire_income`). Each open Fold Tranche but a Standing Tranche takes an even share. The share of one at or above the VWAP flows down to the highest-priced one below it. With none below, or no venue VWAP read in this run, the credit waits in the pool. The pool lands by the same rule after each sale that queues Fold Tranches and after each venue read of the VWAP. Each credit on a Fold Tranche keeps the id of the bot that supplied it, the provenance a later outflow can route back by. The detail list holds twenty entries per Fold Tranche, and older entries fold into a rolled total that keeps the sums exact (`src/trading/scrumming/wire_routing.py, in _roll_wire_credit_overflow`).
+An arriving Wire Credit lands only on Fold Tranches whose Min rebuy $ sits below the position's venue VWAP. No setting sizes it. Each open Fold Tranche except a Standing Tranche takes an even share. The share of one at or above the VWAP goes down to the highest-priced one below it.
 
-A Standing Tranche takes no credit, so a credit that finds only Standing Tranches open waits in the pool, and the bot log says so (`src/trading/scrumming/sizing.py, in wire_credit_tranches`).
-
-No mechanism funds a new bot out of a parent's mature profit. Deploying a pre-connected cluster from the Market Inspector is not built.
-
-`src/trading/scrumming/sizing.py, in wire_landing_shares`
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin.apply_wire_income`; `src/trading/scrumming/sizing.py, in wire_landing_shares`
 
 ```python
 below = [at for at, one in enumerate(thresholds) if below_vwap(one, vwap)]
@@ -558,35 +596,37 @@ for at in range(count):
     shares[at if at in below else top] += 1.0 / count
 ```
 
+Where no Fold Tranche sits below the VWAP, or no venue VWAP was read in this run, the credit waits in the pool. The pool lands by the same rule after each sale that queues Fold Tranches, and after each venue read of the VWAP. A Fold Tranche whose own sale dollars are spent gives its credits back to the pool.
+
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._park_wire_credits`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._land_pending_wire_credits`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._return_wire_credits_to_pool`
+
+A Standing Tranche takes no credit. A credit that finds only Standing Tranches open waits in the pool, and the bot log says why.
+
+Code: `src/trading/scrumming/sizing.py, in wire_credit_tranches`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._wire_wait_reason`
+
+Each credit on a Fold Tranche keeps the id of the bot that sent it. No part of the program sends Profit back by that id. A Fold Tranche keeps its 20 newest credit entries. Older ones fold into one running total, kept for each sender, so the sums stay exact.
+
+Code: `src/trading/scrumming/wire_routing.py, in _roll_wire_credit_overflow`
+
+No part of the program funds a new bot out of another bot's profit. Each new bot's ledger names only its own starting capital, as SEED.
+
+Code: `src/trading/smart_wire.py, in SmartWireManager.register_bot`; `src/trading/container/registry.py, in BotRegistryMixin.register`
+
 ## 8 - Hunger and Satiety Indices
 
 These elements were implemented as part of an effort to boost accumulation and scrumming performance in longer term bearish or bullish conditions that might not latch all logic gates to trigger a fold or scrum despite the Target Delta not being zero. This piece adds a factor to the bot that makes it more aggressively evaluate subsequent candles and will increase its likelihood of executing the re-zeroing action. This allows for trades to be executed in the hypothetical ‘dead zone’ between Minimum Opposing Trade Distance and the lower or upper Bollinger Band extent if the candle structure begins to float or cruise within it for too long.
 
 #### Hunger and satiety
 
-Hunger is built, and off on every bot until its Hunger box is ticked. Hunger counts the candles that pass in the dead zone while the position is off target and nothing fills. Satiety sets the count back to zero. The count becomes a skew on the TA confidence floor, so after a long idle stretch a weaker vote clears the floor.
+Hunger is off on every bot until its Hunger box is ticked. Hunger counts the candles that pass in the dead zone while the position is off target and nothing fills. Satiety sets the count back to zero. The higher the count, the lower the TA confidence floor, so after a long idle stretch a weaker vote clears it.
 
-Each Scrumming bot in Live, Paper and the Simulator has a Hunger tick box and a Hunger Pace box. The gain per idle candle is the 0.20 ceiling over the typed pace, so that many idle candles reach the ceiling, and the gain is zero until the box is ticked.
+Each Scrumming bot in Live, Paper and the Simulator has a Hunger tick box and a Hunger Pace box. The pace is the number of idle candles that takes hunger to its ceiling of 0.20. Each idle candle adds the ceiling divided by the pace. While the box is not ticked, or no pace is typed, a candle adds nothing.
 
 Code: `src/trading/container/config.py, in hunger_gain_per_candle`
 
-The tick adds one when the newest candle of the bot's TA timeframe carries a newer timestamp, and only in the dead zone: the Target Delta at the interval or past it, the opposing trade distance clear on its side, and price inside the band on that side. A candle inside the interval, short of the distance, or past the band adds nothing and does not end the count. A hard circuit-breaker trip stops the count. A fill sets it to zero, and so does a tick inside the at-target dust band. The count lives in memory, so a restart starts it at zero.
+Each time the bot checks the market, each new candle of its TA timeframe adds one to the count, but only in the dead zone. The first candle there only starts the count. The dead zone needs three things. The Target Delta is large enough to trade. The Minimum Opposing Trade Distance does not hold the trade. Price has not reached the band on that side: under the upper band for a Scrum, over the lower band for a Fold.
 
-Code: `src/trading/vote_floor.py, in count_hunger_candle`
-
-A Paper bot's check and each step of a Portfolio Battery walk count by the same rule. Each sets the count to zero at its own fill and inside the dust band. Paper and the walk keep no opposing trade distance, so for them the dead zone starts at the interval. A Back Test runs Live's bot, so it counts as Live counts.
-
-Code: `src/trading/vote_floor.py, in next_hunger`; `src/simulator/back_test.py, in tape_hunger`
-
-Each read of the replay's two runs that hold a position counts by the same rule, and reads the opposing trade distance as Live does. A recorded fill and a fill the replay makes each set the count to zero.
-
-Code: `src/simulator/holding_replay.py, in holding_read`
-
-The skew is the count times the gain, held at the ceiling. It joins the position boost on the floor, so the floor is 0.25 over one plus their sum, held just above the two-indicator line as entry 5 states. At the 0.20 ceiling alone the floor is 0.2083. Hunger reaches the scrum and fold chains only, and the distribution sale and the hedge top-up read the floor without it. Inside the BB Tolerance zone the TA gate passes and zone timing sets when the bot trades, against a line hunger does not move, so hunger acts on a trade the vote decides outside the zone.
-
-The bot log names hunger while it acts. A HUNGER line gives the count and the floor it sets alone, and a SATIETY line names the fill or the return to target that ended it.
-
-Code: `src/trading/vote_floor.py, in in_hunger_zone`
+Code: `src/trading/vote_floor.py, in count_hunger_candle`; `src/trading/vote_floor.py, in in_hunger_zone`; `src/trading/scrumming_bot.py, in ScrummingBot._count_hunger_candle`
 
 ```python
 if not distance_clear or band is None:
@@ -598,19 +638,51 @@ if delta < 0:
 return False
 ```
 
+A candle outside the dead zone adds nothing, and the count stays. While a hard circuit breaker holds the bot, the count does not grow. A fill sets the count to zero, and so does a return to the at-target band. The count lives in memory, so a restart starts it at zero.
+
+Code: `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._tick_breaker_holds`; `src/trading/scrumming_bot.py, in ScrummingBot._sate_hunger`
+
+A Paper bot and each step of a Portfolio Battery walk count by the same rule. Each sets the count to zero at its own fill and inside the at-target band. Paper and the walk keep no Minimum Opposing Trade Distance, so for them the dead zone starts at the interval. A Back Test runs Live's own bot, so it counts as Live does.
+
+Code: `src/trading/vote_floor.py, in next_hunger`; `src/simulator/back_test.py, in tape_hunger`
+
+The holding replay counts by the same rule in each run that holds a position. It reads the Minimum Opposing Trade Distance as Live does. A recorded fill and a fill the replay makes each set the count to zero.
+
+Code: `src/simulator/holding_replay.py, in holding_read`
+
+The hunger skew is the count times the gain, and it never goes above the ceiling. It adds to each side's position boost, so each side's floor is 0.25 divided by one plus their sum. A floor that would fall to the two-indicator line still sits just above it, as entry 5 describes. Hunger at its 0.20 ceiling, with no boost, puts the floor at 0.2083.
+
+Code: `src/trading/vote_floor.py, in hunger_skew`; `src/trading/vote_floor.py, in side_floors`; `src/trading/vote_floor.py, in confidence_floor`
+
+Hunger eases the floor of the Scrum chain and the Fold chain only. The distribution sale and the hedge top-up read the floor without it. Inside the BB Tolerance zone, zone timing decides when the bot trades, against a line hunger does not move. Hunger acts only on a trade the vote decides outside the zone.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`
+
+The bot log names hunger while it acts. A HUNGER line gives the count and the floor that hunger alone sets. A SATIETY line names the fill, or the return to target, that ended it.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._count_hunger_candle`; `src/trading/scrumming_bot.py, in ScrummingBot._sate_hunger`
+
 ## 9 - Accumulation Shadows
 
 The Accumulation Shadow was invented as a means of taking maximum advantage of long term and bearish conditions. It allows for a Scrumming to create a Shadow of itself that focuses on accumulating a smaller chunk of the target asset during a bearish regime. The shadow is allowed to accumulate downward but does not scrum. It was a bullish regime to be dedicated and then detonates thereby claiming all of its profits at once. Shadows operate in parallel with their parent bots and will be listed as Shadow Tranches once they are fully implemented.
 
-Now: built, and off on every bot until its Accumulation Shadow box is ticked. A sale in a bearish regime then marks its Fold Tranches, and a fold from the tick leaves a marked Fold Tranche queued, so it sends no units to a Shadow Tranche (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`). A bullish regime sends each Shadow Tranche at or over its floor through the detonation executor (`src/trading/scrumming/shadow.py, in ShadowTrancheMixin._tick_shadow`). Each Shadow Tranche is listed on the bot's Stack Tranches tab with SHADOW in its Mode column (`src/gui/main_tabs/stack_tranches_tab_surface.py, in compose_shadow_rows`).
+Now: off on every bot until its Accumulation Shadow box is ticked. A scrum in a bearish regime then marks the Fold Tranches it queues. The fold from the tick leaves a marked Fold Tranche queued. No fill moves units onto a Shadow Tranche. A bullish regime sells any Shadow Tranche that a saved state brought back, once price reaches its floor. The bot's Stack Tranches tab lists each Shadow Tranche, with SHADOW in its Mode column.
+
+Code: `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._mark_shadow_rows`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._tick_shadow`; `src/gui/main_tabs/stack_tranches_tab_surface.py, in compose_shadow_rows`
 
 #### The switch and the regime
 
-A shadow is a tranche kind, not a second bot. The switch is one tick box on a live Scrumming bot's Settings tab. Paper and the Simulator open no shadow, so their tabs do not draw the box (`src/gui/live_settings/settings_tab.py, in SettingsTabMixin._add_shadow_row`).
+A shadow is a kind of tranche, not a second bot. The switch is a tick box on the Settings tab of a Live Scrumming bot, and the Bot Wizard offers the same box. Paper and the Simulator open no shadow, so their Settings tabs do not draw it.
 
-The regime is a vote on 300 candles of the bot's Detonation Timeframe, read at most once an hour. Every voter but the Z-Score reads the newest 100. The Z-Score also reads the turns that timeframe's chart remembers, with those of the candles a stop left (`src/trading/scrumming_bot.py, in ScrummingBot._read_shadow_regime`). A vote that leans bearish reads bearish, because that reading only marks a Fold Tranche and places no order. A vote reads bullish only when three indicators agree, because that reading sells.
+Code: `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._add_shadow_row`; `src/gui/main_tabs/bot_wizard_surface.py, in DETAILS_CHECK_FIELDS`
 
-`src/trading/scrumming/shadow.py, in regime_of`
+The regime is a vote on the bot's Detonation Timeframe, read at most once an hour. The bot reads 300 candles of that timeframe. Every voter but the Z-Score reads the newest 100. The Z-Score also reads the turns that timeframe's chart remembers, with those of the candles a stop left.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._read_shadow_regime`
+
+A vote that leans bearish reads as a bearish regime, because that reading only marks a Fold Tranche and places no order. A vote reads as a bullish regime only when three indicators agree, because that reading sells.
+
+Code: `src/trading/scrumming/shadow.py, in regime_of`
 
 ```python
 def regime_of(summary: Any) -> str:
@@ -626,35 +698,53 @@ def regime_of(summary: Any) -> str:
 
 #### Marked Fold Tranches
 
-A sale in a bearish regime marks its Fold Tranches with a kind key (`src/trading/scrumming/shadow.py, in ShadowTrancheMixin._mark_shadow_rows`). A marked Fold Tranche is a Fold Tranche in every other way. A merge, a despawn and a clear all skip it, so it survives a long regime (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._despawn_aged_tranches`). A Fold Tranche with no kind key behaves as any other. On a Stack Mode bot a plain scrum sale is the sale that marks one.
+While the box is ticked, a scrum in a bearish regime marks each Fold Tranche it queues. A Manual Fire sale and the distribution sale mark none. A merge, a despawn and a clear all skip a marked Fold Tranche, so it stays through a long regime. In every other way it acts as a Fold Tranche.
 
-A fold from the tick leaves a marked Fold Tranche queued. A Manual Fire or rebalance press pays a marked one like any other, and the units it buys stay with the parent (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`). The units a fill takes past those a marked Fold Tranche's sale sold, out of that Fold Tranche's own sale dollars, move to a Shadow Tranche, off the parent's lots and holdings. No scrum, distribution sale or Stack Tranche sale can sell them, and they grow no target. A Shadow Tranche holds no wire credit, and a credit on a marked Fold Tranche stays inside it.
-
-`src/trading/scrumming/sizing.py, in shadow_take_units`
+Code: `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._mark_shadow_rows`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_scrum_fill`; `src/trading/scrumming/sizing.py, in merge_fold_tranches_within_distance`; `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._despawn_aged_tranches`; `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin.clear_fold_tranches`
 
 ```python
-take = math.fsum(
-    bought * float(one.get(SHADOW_SALE_USD_KEY, 0.0) or 0.0) / spent
-    - units_at_scrum(one) * share
-    for one in marked
-)
-extra = bought - math.fsum(units_at_scrum(one) for one in eligible) * share
-return max(0.0, min(take, extra))
+if not shadow_switched_on(self.config):
+    return 0
+if self._shadow_regime != REGIME_BEARISH:
+    return 0
+fresh = self._fold_tranches[first_new_index:]
+for row in fresh:
+    row[TRANCHE_KIND_KEY] = SHADOW_KIND
 ```
+
+The fold from the tick pays no marked Fold Tranche, so a marked one stays queued. A Manual Fire press pays a marked one like any other, and the units it buys stay with the parent. A Shadow Tranche takes no Wire Credit.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`
+
+The one booking that moves units onto a Shadow Tranche runs only from a fold booking that no code calls. No fill moves units onto a Shadow Tranche.
+
+Code: `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._book_shadow_take`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_fold_fill`
 
 #### The exit
 
-A bullish regime sends every Shadow Tranche at or over its floor through the detonation executor, in one order. The floor is the Shadow Tranche's buy price plus the Minimum Opposing Trade Distance, and one under it waits. The sale takes only what a Shadow Tranche holds above its cost. The units left are worth what it paid, and they join the lots at the fill price under the cycle growth cap (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_detonation`).
+A bullish regime sends every Shadow Tranche at or over its floor through the detonation sale, in one order. The floor is the Shadow Tranche's buy price plus the Minimum Opposing Trade Distance. One under its floor waits. The sale sells only the part of each Shadow Tranche worth more than it cost.
 
-The exit sends each wire its percentage of the sale, as a detonation does, because none of it can be folded back (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._route_unfoldable_proceeds`). New Trading Rule 1 holds that order while the candle is red, and the regime keeps its reading, so the next read can send it. A self-destruct or an expiry close returns every Shadow Tranche to the lots first, so that exit sells them (`src/trading/scrumming/shadow.py, in ShadowTrancheMixin._return_shadows_to_lots`).
+Code: `src/trading/scrumming/shadow.py, in shadow_rows_clearing`; `src/trading/scrumming/shadow.py, in shadow_sale_units`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_detonation`
 
-The bot log names each step: SHADOW REGIME, SHADOW OPENED, SHADOW ACCUMULATED, SHADOW HELD, SHADOW DETONATION and SHADOW DETONATED. The fill reads SHADOW_DETONATION (`src/trading/scrumming/shadow.py, in ShadowTrancheMixin._book_shadow_detonation`).
+The units left are worth what the Shadow Tranche paid. They join the lots at the fill price. While Profit Folding Active is on, their value grows the Target Balance under the cycle growth cap.
+
+Code: `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._book_shadow_detonation`; `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`
+
+The exit sends each wire its percentage of the whole sale, as a detonation does, because the exit queues no buy-back. New Trading Rule 1 holds the order while the candle is red. The regime then keeps its reading, so a later read can send it. A self-destruct or an expiry close first returns every Shadow Tranche to the lots, so that exit sells them too.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._route_unfoldable_proceeds`; `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._tick_shadow`; `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._return_shadows_to_lots`
+
+The bot log names each step: SHADOW REGIME, SHADOW OPENED, SHADOW HELD, SHADOW DETONATION, SHADOW DETONATED and SHADOW RETURNED. A fill from the exit reads SHADOW_DETONATION.
+
+Code: `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._book_shadow_detonation`
 
 ## 10 - Charge Up Permission Gate
 
 This is client-side trade batching. It operates in conjunction with the Fold and Stack Tranches (explained later) to allow these individual positions to be combined into a single trade action in response to a given market trend.
 
-**Not built.** Nothing combines Fold or Stack Tranches into one batched order. The fold chain holds no gate that reads a tranche, its context counts none, and its row holds eighteen lights (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
+Now: not built. No part of the program batches Fold or Stack Tranches into one order. Neither the Scrum chain nor the Fold chain holds a gate that reads a tranche, and the facts the gates read count none. Each fold from the tick buys the whole Target Delta, whatever Fold Tranches are queued, as entry 11 describes.
+
+Code: `src/trading/gate_chain.py, in build_scrumming_scrum_chain`; `src/trading/gate_chain.py, in build_scrumming_fold_chain`; `src/trading/gate_chain.py, in GateContext`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`
 
 In development.
 
