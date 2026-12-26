@@ -708,7 +708,7 @@ Under each base's chart, on its slide in both decks and on its page below, the b
 
 Code: `tools/build_product_manual.py, in holding_statement`; `tools/build_product_manual.py, in page_statements`
 
-Holding only starts on 12 April and never trades. It buys each of his additions at its own price on its own day. It sells each of his removals the same way. Both sides are valued at the base's last recorded candle close up to the record's last day, and his deck names that day.
+Holding only starts on 12 April and makes no Scrum or Fold. It buys each of his additions at its own price on its own day. It sells each of his removals the same way. The build values both sides at the base's last recorded candle close up to the record's last day, and his deck names that day.
 
 Code: `tools/build_product_manual.py, in holding_comparison`; `tools/build_product_manual.py, in HoldingRow`
 
@@ -736,9 +736,9 @@ After the base slides, one slide states the same for the whole portfolio, in val
 
 Code: `tools/build_product_manual.py, in _deck_holding`; `tools/build_product_manual.py, in portfolio_statement`
 
-The gate log keeps five backups of each active file, so a later build reads fewer of the older readings in it. Its archive keeps every reading.
+The gate log keeps five backups of each active file, so a later build reads fewer of the older readings in it. Its archive holds the readings that the platform carried over when it split the log by venue and sector, and it takes no new ones.
 
-Code: `src/core/logging_engine.py, in NDJSONWriter`; `src/core/log_paths.py, in gate_log_files`
+Code: `src/core/logging_engine.py, in NDJSONWriter`; `src/core/logging_engine.py, in migrate_legacy_gate_logs`; `src/core/log_paths.py, in gate_log_files`
 
 ## The pages, one per base
 

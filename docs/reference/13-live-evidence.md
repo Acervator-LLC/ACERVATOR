@@ -808,11 +808,11 @@ dollars can hold fewer units, and a rising market lifts both sides at once, so
 units are reported first here.
 
 The two figures below set the units the bots hold against holding only, base by
-base. Holding only starts on 12 April and never trades. It buys each of his
-additions at its own price on its own day. It sells each of his removals the same
+base. Holding only starts on 12 April and makes no Scrum or Fold. It buys each
+of his additions at its own price on its own day. It sells each of his removals the same
 way. The bots' side is every unit the record bought less every unit it sold.
-Both sides are valued at the base's last recorded candle close up to the record's
-last day.
+The build values both sides at the base's last recorded candle close up to the
+record's last day.
 [The Appendix](../manual/10-live-trade-history.md#holding-only-against-the-bots)
 sets out which trades count as his additions, and prints the same comparison
 under each base's chart.
@@ -839,15 +839,15 @@ Across all 38 bases the platform holds 1.0543 times the net cash it committed,
 valued at the final recorded price.
 
 Now: the build no longer reads net cash. It sets the bots' units against holding
-only, which buys each of his additions on its own day. In the build of 26
-December, across 45 bases, the bots hold 4.00 times the value of holding only
-(`tools/build_product_manual.py, in holding_comparison`).
+only, which buys each of his additions on its own day. Across 45 bases of his
+trade record from 12 April to 25 December, the bots hold 4.00 times the value
+of holding only (`tools/build_product_manual.py, in holding_comparison`).
 
 Read the two figures together. The unit figure is 45 separate answers to the
 question the engine is built to answer. One goes the other way and three are
 level. An outline marks each base where the record cannot say whether some
-trades were his or the bots'. Each raise of his among those trades would add
-units to holding only and lower that base's ratio.
+trades were his or the bots'. Any of those trades that was his own buy would
+add units to holding only and lower that base's ratio.
 
 ![Each base's units the bots hold over the units holding only holds with his additions, on a log scale.](../manual/figures/evidence_hodl_units.png)
 
