@@ -607,6 +607,9 @@ BYBIT_LEVERAGE_UNCHANGED = "110043"
 #: Poloniex's posSide for a one-way position, named on its order and its set-leverage call.
 POLONIEX_ONE_WAY_SIDE = "BOTH"
 
+#: The library's uta option off: KuCoin's classic futures route, whose Add Order page names marginMode and leverage.
+KUCOIN_CLASSIC_ROUTE = ("uta", False)
+
 #: Crypto.com's create-order instruction that opens an isolated-margin position.
 CRYPTOCOM_ISOLATED_INSTRUCTION = "ISOLATED_MARGIN"
 
@@ -708,6 +711,24 @@ def bitstamp_margin(margin: ContractMargin) -> MarginRequests:
             ("leverage", str(margin.leverage)),
         )
     )
+
+
+def coinbase_margin(margin: ContractMargin) -> MarginRequests:
+    """Coinbase's Create Order leverage and margin_type, which the library fills from leverage and marginMode."""
+    return MarginRequests(
+        fields=(("marginMode", margin.mode), ("leverage", str(margin.leverage)))
+    )
+
+
+def kucoin_margin(margin: ContractMargin) -> MarginRequests:
+    """KuCoin's classic futures order marginMode and leverage, after its cross-leverage call for a cross order."""
+    named = (("marginMode", margin.mode), KUCOIN_CLASSIC_ROUTE)
+    calls = (
+        (MarginCall(SET_LEVERAGE, margin.leverage, named),)
+        if margin.mode == MARGIN_CROSS
+        else ()
+    )
+    return MarginRequests(calls=calls, fields=(*named, ("leverage", margin.leverage)))
 
 
 def cryptocom_margin(margin: ContractMargin) -> MarginRequests:
@@ -1382,28 +1403,17 @@ MEXC_CONTRACT_REFUSAL = (
     "builds carries side 3 for a sale, type 6 for a market order and no leverage"
 )
 
-#: Why every KuCoin contract order is refused before it is sent.
-KUCOIN_CONTRACT_REFUSAL = (
-    "KuCoin's futures Add Order page served no parameter table, so the fields of "
-    "a contract order are not established"
-)
-
-#: Why every Coinbase contract order is refused before it is sent.
-COINBASE_CONTRACT_REFUSAL = (
-    "Coinbase's futures product records name no leverage field and no leverage "
-    'call, and "risk_managed_by":"MANAGED_BY_FCM" sets each contract\'s margin rate'
-)
-
 #: Why every Gemini contract order is refused before it is sent.
 GEMINI_CONTRACT_REFUSAL = (
-    "Gemini's perpetuals take no leverage on the order and have no leverage call; "
-    "a sub-account's maximum is set in Gemini's web interface"
+    'Gemini\'s leverage "is set at the account level", in its web Account '
+    "Settings, and its New Order request names no leverage and no margin mode"
 )
 
 #: Why every Bitfinex contract order is refused before it is sent.
 BITFINEX_CONTRACT_REFUSAL = (
-    "Bitfinex's order takes a lev field, and no call picks its isolated Derivative "
-    "Wallet or its Derivative Cross-Margining Wallet"
+    'Bitfinex fixes the margin mode by wallet: "a Derivative Account may have '
+    'either a Derivative Wallet or Derivative Cross-Margining Wallet", and no '
+    "order field or call picks one"
 )
 
 
@@ -1452,7 +1462,7 @@ VENUE_ORDER_FORMS: dict[str, VenueOrderForm] = {
     "coinbase": VenueOrderForm(
         id_field="client_order_id",
         equity_orders=COINBASE_EQUITY_ORDERS,
-        contract_refusal=COINBASE_CONTRACT_REFUSAL,
+        margin=coinbase_margin,
     ),
     "binance": VenueOrderForm(
         id_field="newClientOrderId",
@@ -1486,7 +1496,7 @@ VENUE_ORDER_FORMS: dict[str, VenueOrderForm] = {
         id_form=free_text_id,
         stock=StockOrderForm(params=(("asset_class", "tokenized_asset"),)),
     ),
-    "kucoin": VenueOrderForm(contract_refusal=KUCOIN_CONTRACT_REFUSAL),
+    "kucoin": VenueOrderForm(margin=kucoin_margin),
     "mexc": VenueOrderForm(contract_refusal=MEXC_CONTRACT_REFUSAL),
     "bitfinex": VenueOrderForm(
         id_form=integer_id, contract_refusal=BITFINEX_CONTRACT_REFUSAL
@@ -2191,7 +2201,7 @@ class MarketRecordKeys:
     order_types: str = ""
     market_orders: str = ""
     stock_category: tuple[str, ...] = ()
-    leverage_max: str = ""
+    leverage_max: tuple[str, ...] = ()
 
 
 #: The ``instCategory`` field and the number OKX's instruments page gives stocks: "3: Stocks".
@@ -2209,6 +2219,7 @@ MARKET_RECORD_KEYS: dict[str, MarketRecordKeys] = {
         trading_status="status",
         trading_value="online",
         trading_disabled="trading_disabled",
+        leverage_max=("future_product_details", "perpetual_details", "max_leverage"),
     ),
     "kraken": MarketRecordKeys(
         quote_step=QuoteStepKey(("cost_decimals",), places=True),
@@ -2220,7 +2231,7 @@ MARKET_RECORD_KEYS: dict[str, MarketRecordKeys] = {
     ),
     "mexc": MarketRecordKeys(order_types="orderTypes"),
     "bitstamp": MarketRecordKeys(
-        market_orders="instant_and_market_orders", leverage_max="max_leverage"
+        market_orders="instant_and_market_orders", leverage_max=("max_leverage",)
     ),
     "bybit": MarketRecordKeys(
         quote_step=QuoteStepKey(("lotSizeFilter", "quotePrecision")),
@@ -2530,16 +2541,13 @@ def contract_units(market: Any) -> Optional[float]:
 
 
 def market_leverage_max(market: Any, keys: MarketRecordKeys) -> Optional[float]:
-    """The highest leverage one record publishes: ccxt's ``limits`` first, else its raw ``keys.leverage_max``."""
+    """The highest leverage one record publishes: ccxt's ``limits`` first, else the raw value at ``keys.leverage_max``."""
     held = market or {}
     limits = held.get("limits") or {}
     published = limit_to_float((limits.get("leverage") or {}).get("max"))
-    if published is not None:
+    if published is not None or not keys.leverage_max:
         return published
-    raw = held.get("info") or {}
-    if not keys.leverage_max or not isinstance(raw, dict):
-        return None
-    return limit_to_float(raw.get(keys.leverage_max))
+    return limit_to_float(record_value(held.get("info"), keys.leverage_max))
 
 
 def equity_trades_outside_regular(market: Any, keys: MarketRecordKeys) -> bool:

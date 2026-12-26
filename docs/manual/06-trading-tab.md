@@ -2076,10 +2076,13 @@ Nothing is sent, and the order log names the cause, when any of these holds:
 - The venue has no call or order field for the leverage or the margin mode.
 - The venue does not take the call.
 
+When the venue refuses the order itself, the order log carries the venue's own words.
+
 Code: `src/exchange/ccxt_connector.py, in contract_margin_refusal`; `src/exchange/ccxt_connector.py, in CCXTConnector.place_order`
 
 | Venue | Margin mode | Leverage |
 | --- | --- | --- |
+| Coinbase | The order's margin_type. | The order's leverage. |
 | Binance | Its Change Margin Type call. | Its Change Initial Leverage call. |
 | Bybit | Its set-margin-mode call. | Its set-leverage call. |
 | OKX | Its set-leverage call, and the order's tdMode. | Its set-leverage call. |
@@ -2089,7 +2092,8 @@ Code: `src/exchange/ccxt_connector.py, in contract_margin_refusal`; `src/exchang
 | Poloniex | Its set-leverage call, and the order's mgnMode. | Its set-leverage call. |
 | Bitstamp | The order's margin_mode. | The order's leverage. |
 | Crypto.com | The order's ISOLATED_MARGIN instruction. A cross order is refused. | The order's leverage. |
-| Coinbase, Gemini, Bitfinex, KuCoin, MEXC | Every contract order is refused, with the venue's reason. | Refused. |
+| KuCoin | The order's marginMode. | The order's leverage. A cross order sets its cross leverage by a call first. |
+| Gemini, Bitfinex, MEXC | Every contract order is refused, with the venue's reason. | Refused. |
 
 Code: `src/exchange/ccxt_connector.py, in VENUE_ORDER_FORMS`
 
