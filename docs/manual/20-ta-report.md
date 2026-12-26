@@ -1,6 +1,6 @@
 # TA Report
 
-This page holds the newest TA report. It reads each of the twelve voters against its published formula and through the TA Archetype. It reads where the bots' automatic Scrums and Folds filled against the Bollinger bands, and which holds stopped a trade inside the band zone. The ten Department Leads, the TA Archetype's simulated reviewers, then read it in their own voices. It reads the venue export from 12 April to 17 December 2026, the bots' own gate and voting records, and the five-minute candles. Its HODL section reads his trade record and the gate log from 12 April to 25 December. Every asset carries a label and is named nowhere. Each new report replaces this page and the TA Report PDF beside the manual PDF.
+This page holds the newest TA report. It reads each of the twelve voters against its published formula and through the TA Archetype. It reads where the bots' automatic Scrums and Folds filled against the Bollinger bands, and which holds stopped a trade inside the band zone. The ten Department Leads, the TA Archetype's simulated reviewers, then read it in their own voices. It reads the venue export from 12 April to 17 December 2026, the bots' own gate and voting records, and the five-minute candles. Its HODL section reads his trade record and the gate log from 12 April to 25 December. Two more sections read his trade record, the gate log and the five-minute candles over the same days. They give each asset's deepest fall of held value, and the cause on each asset where the bot holds fewer units than HODL. Every asset carries a label and is named nowhere. Each new report replaces this page and the TA Report PDF beside the manual PDF.
 
 No figure on this page measures what a change to the indicators, their weights or the gate settings would do. Only a back test he runs in the Simulator measures how such a change moves the units each bot holds. The Simulator's own logs carry that reading.
 
@@ -192,6 +192,90 @@ Code: `tools/build_product_manual.py, in extractor_returns`; `src/trading/scrumm
 
 Across the 45 assets, from each first buy in his trade record, HODL, buying each first buy and each Target Balance increase on its date, holds less value than the bots on 25 December, at each asset's last recorded candle close. Its money in is 45 first buys and 66 Target Balance changes the gate log shows, 45 of them where the log holds no Target Balance reading, so HODL is a range. The bots' buys less their sales, in his trade record over the same dates, come to more than that money in. 13 small Target Balance changes carry fractions of a cent, the shape an Extractor Tranche return leaves; no log reaches back far enough to tell, so they count as money in. The records cannot settle the money in for 2 assets, whose first buy is above the first Target Balance reading.
 
+## The deepest fall of held value
+
+Each row reads his trade record and the recorded five-minute candles from 12 April to 25 December, in the build of 26 December. Units held are the buys less the sales in his trade record, in order, from the asset's first trade from 12 April. Held value is units held times a candle close. The running peak is the highest held value up to a close. Each row reads every recorded close from the asset's first trade to its last recorded close up to 25 December. It gives the first and the last day. It gives the deepest fall below a running peak: the day of the peak and the day of the low. It also gives how far the held value, the close and the units held moved from that peak to that low.
+
+Code: `tools/build_product_manual.py, in deepest_fall`; `tools/build_product_manual.py, in fall_lines`
+
+| Asset | Closes read | From | To | Peak | Low | Held value, low against peak | Close, low against peak | Units held, low against peak |
+| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: |
+| A01 | 69,647 | 21 Apr | 22 Dec | 23 Apr | 27 Jun | 100.0% lower | 79.5% lower | 100.0% fewer |
+| A02 | 68,085 | 22 Apr | 25 Dec | 22 Apr | 23 Apr | 100.0% lower | 3.9% higher | 100.0% fewer |
+| A03 | 62,970 | 9 May | 22 Dec | 14 Jul | 17 Jul | 30.2% lower | 54.6% lower | 53.9% more |
+| A04 | 52,923 | 29 May | 24 Dec | 1 Dec | 4 Dec | 25.4% lower | 23.3% lower | 2.8% fewer |
+| A05 | 70,291 | 24 Apr | 25 Dec | 5 Jun | 16 Jul | 96.0% lower | 52.8% higher | 97.4% fewer |
+| A06 | 68,634 | 24 Apr | 22 Dec | 9 Dec | 9 Dec | 47.8% lower | 17.0% lower | 37.1% fewer |
+| A07 | 59,489 | 3 May | 23 Dec | 7 May | 7 May | 19.7% lower | 11.2% lower | 9.5% fewer |
+| A08 | 68,904 | 23 Apr | 20 Dec | 23 Apr | 24 Apr | 55.8% lower | 7.8% lower | 52.1% fewer |
+| A09 | 67,834 | 27 Apr | 22 Dec | 23 May | 29 Jun | 84.0% lower | 12.7% lower | 81.6% fewer |
+| A10 | 70,375 | 12 Apr | 21 Dec | 22 Apr | 29 Apr | 92.9% lower | 5.4% lower | 92.5% fewer |
+| A11 | 47,028 | 13 Jul | 25 Dec | 14 Sep | 28 Oct | 45.4% lower | 3.5% higher | 47.3% fewer |
+| A12 | 68,973 | 27 Apr | 24 Dec | 15 Oct | 14 Nov | 24.7% lower | 38.0% lower | 21.4% more |
+| A13 | 65,784 | 9 May | 24 Dec | 15 Nov | 3 Dec | 22.5% lower | 15.9% higher | 33.1% fewer |
+| A14 | 70,743 | 23 Apr | 25 Dec | 26 Apr | 28 Apr | 53.7% lower | 3.3% lower | 52.2% fewer |
+| A15 | 70,020 | 23 Apr | 22 Dec | 26 Nov | 3 Dec | 16.5% lower | 16.3% lower | 0.2% fewer |
+| A16 | 68,073 | 2 May | 24 Dec | 4 Jun | 25 Jun | 20.1% lower | 4.6% lower | 16.3% fewer |
+| A17 | 66,162 | 7 May | 23 Dec | 8 May | 12 May | 22.5% lower | 1.0% lower | 21.7% fewer |
+| A18 | 65,562 | 23 Apr | 7 Dec | 24 Apr | 7 May | 76.1% lower | 2.6% lower | 75.5% fewer |
+| A19 | 35,492 | 9 Aug | 25 Dec | 2 Dec | 3 Dec | 44.3% lower | 18.5% lower | 31.6% fewer |
+| A20 | 30,496 | 9 Aug | 20 Dec | 9 Aug | 9 Aug | 47.8% lower | 47.8% lower | the same |
+| A21 | 68,764 | 24 Apr | 19 Dec | 30 Oct | 15 Nov | 18.2% lower | 22.2% lower | 5.2% more |
+| A22 | 69,843 | 25 Apr | 23 Dec | 22 Aug | 15 Nov | 16.7% lower | 41.0% lower | 41.1% more |
+| A23 | 70,741 | 23 Apr | 25 Dec | 24 Apr | 14 May | 52.9% lower | 4.9% higher | 55.1% fewer |
+| A24 | 48,064 | 8 Jul | 25 Dec | 27 Oct | 28 Oct | 39.5% lower | 30.3% higher | 53.5% fewer |
+| A25 | 65,374 | 9 May | 22 Dec | 31 Oct | 14 Nov | 24.7% lower | 25.0% lower | 0.5% more |
+| A26 | 44,917 | 13 Jul | 24 Dec | 30 Nov | 30 Nov | 44.4% lower | 21.4% lower | 29.3% fewer |
+| A27 | 60,180 | 29 May | 24 Dec | 29 May | 30 May | 17.5% lower | 13.1% higher | 27.0% fewer |
+| A28 | 60,227 | 29 May | 25 Dec | 4 Dec | 11 Dec | 17.2% lower | 7.2% lower | 10.8% fewer |
+| A29 | 48,774 | 7 Jul | 24 Dec | 23 Nov | 3 Dec | 28.2% lower | 10.0% lower | 20.2% fewer |
+| A30 | 59,585 | 29 May | 22 Dec | 5 Jun | 5 Jun | 17.8% lower | 14.4% lower | 3.9% fewer |
+| A31 | 60,073 | 29 May | 24 Dec | 1 Dec | 5 Dec | 20.5% lower | 21.2% lower | 1.0% more |
+| A32 | 44,429 | 23 Jul | 25 Dec | 7 Nov | 12 Nov | 19.3% lower | 19.8% lower | 0.7% more |
+| A33 | 36,008 | 22 Aug | 25 Dec | 5 Dec | 9 Dec | 18.5% lower | 16.3% higher | 30.0% fewer |
+| A34 | 44,552 | 23 Jul | 25 Dec | 22 Aug | 30 Aug | 18.3% lower | 18.3% lower | the same |
+| A35 | 35,498 | 13 Jul | 24 Dec | 4 Dec | 4 Dec | 20.4% lower | 20.4% lower | the same |
+| A36 | 42,734 | 23 Jul | 19 Dec | 21 Aug | 30 Aug | 15.6% lower | 10.2% lower | 6.0% fewer |
+| A37 | 43,861 | 23 Jul | 23 Dec | 28 Nov | 30 Nov | 37.9% lower | 51.6% lower | 28.3% more |
+| A38 | 38,627 | 23 Jul | 21 Dec | 17 Dec | 20 Dec | 23.0% lower | 4.5% higher | 26.3% fewer |
+| A39 | 22,509 | 4 Oct | 21 Dec | 5 Nov | 12 Nov | 18.1% lower | 11.3% lower | 7.7% fewer |
+| A40 | 16,637 | 27 Oct | 25 Dec | 29 Nov | 29 Nov | 76.3% lower | 1.5% higher | 76.6% fewer |
+| A41 | 1 | 19 Dec | 19 Dec | none | none | no fall | no fall | no fall |
+| A42 | 1 | 20 Dec | 20 Dec | none | none | no fall | no fall | no fall |
+| A43 | 1 | 20 Dec | 20 Dec | none | none | no fall | no fall | no fall |
+| A44 | 1,321 | 20 Dec | 24 Dec | 22 Dec | 24 Dec | 25.3% lower | 7.2% lower | 19.5% fewer |
+| A45 | 765 | 20 Dec | 22 Dec | 20 Dec | 22 Dec | 62.9% lower | 62.9% lower | the same |
+
+A Scrum sells the held value above the Target Balance, so a sale lowers the held value as a falling price does. A Fold raises it. The held value moves as the close and the units held move together. Fewer units held at the low show that the bot's sales made part of the fall. More units held show that its buys added units as the price fell.
+
+In his trade record and candles of 12 April to 25 December, the held value falls below a running peak on 42 of 45 assets. The other 3 hold one recorded close each in the same records, so no fall shows. In those records, at the low, the units held read fewer than at the peak on 30 assets, more on 8, the same on 4. On A01 and A02, the sales in his trade record sold every unit, so the held value falls to nothing. In the same candles, the close falls most from a peak to its low on A01.
+
+## Where the bot holds fewer units than HODL
+
+Each row reads an asset where HODL holds more units than the bot in the section "HODL against the bots". HODL leads at both ends of its range, or at one end. It reads his trade record, the gate log and the recorded candles from 12 April to 25 December. HODL's units over the bot's units are two parts multiplied. The first part is the last close over the mean price HODL paid a unit, fee included. The second part is HODL's money in over the bot's held value at that close. A part above 1 puts HODL ahead. The last close is the asset's last recorded candle close up to 25 December. HODL's money in follows the first buy in his trade record and the Target Balance readings in the gate log. The row gives its first and last day. The bot's last buy, and the sales after it, come from his trade record.
+
+Code: `tools/build_product_manual.py, in fewer_causes`; `tools/build_product_manual.py, in cause_lines`
+
+| Asset | HODL's units against the bot's | HODL's money in | Last close against HODL's mean buy price | Bot's held value against HODL's money in | Bot's last buy | Sales after it | Cause |
+| --- | --- | --- | ---: | ---: | --- | ---: | --- |
+| A05 | more | 24 Apr to 4 Aug | 54.1% higher to 191.3% higher | 23.7% higher | 23 Dec | 3, to 25 Dec | the price rose |
+| A11 | more | 13 Jul to 3 Aug | 159.9% higher to 564.6% higher | 26.9% higher | 24 Dec | 3, to 25 Dec | the price rose |
+| A13 | more | 9 May to 5 Aug | 74.4% higher to 197.7% higher | 25.6% higher | 21 Dec | 3, to 24 Dec | the price rose |
+| A28 | fewer to more | 29 May to 4 Aug | 0.2% lower to 22.9% higher | 9.0% higher | 11 Dec | 3, to 25 Dec | undated money in; the price rose |
+| A29 | more | 7 Jul to 3 Aug | 63.0% higher to 108.7% higher | 26.3% higher | 23 Dec | 4, to 24 Dec | the price rose |
+| A42 | more | 20 Dec | 0.9% lower | 1.7% lower | 20 Dec | 0 | one buy, below the opening Target Balance |
+| A43 | more | 20 Dec | 0.7% lower | 0.9% lower | 20 Dec | 0 | one buy, below the opening Target Balance |
+| A44 | more | 20 Dec | 50.5% higher | 0.1% lower | 20 Dec | 3, to 24 Dec | the price rose; one buy, below the opening Target Balance |
+
+Each cause names a part that puts HODL ahead at every end of its range where it leads.
+
+- **The price rose.** The last close stands above the mean price HODL paid a unit. A Scrum sells the held value above the Target Balance, so after a rise the bot holds its Target Balance in fewer units. HODL keeps the units it bought lower.
+- **One buy, below the opening Target Balance.** The bot made one buy, which with its fee came to less than the opening reading. HODL buys that reading in full.
+- **Less held value than the money in.** The bot's held value at the last close stands below HODL's money in.
+- **Undated money in.** The gate log cannot date part of HODL's money in. HODL then holds more units only at the end of its range that buys that part at the lowest recorded price.
+
+In his trade record, gate log and candles of 12 April to 25 December, the price rose on 6 of these 8 assets. On 5 of them, it rose at both ends of HODL's range. On A28, it rose only at the end that buys the undated money in at the lowest recorded price. On A42 and A43, the bot made one buy, on 20 December, below the opening Target Balance in the gate log. On both, the last close in the candles stands below the mean price HODL paid. A44 carries both causes. No change to a setting, a gate or a voter follows from these readings. A back test he runs in the Simulator measures any such change.
+
 ## The Department Leads' reading
 
 The ten Department Leads are aspects of the TA Archetype. Each is a fictional reviewer with one domain of the published trading canon. Each reads this report and the current code in its own simulated voice. The voice and the verdict are simulated. The figures and the code citations are not. Each last reading quotes Part 6, the legacy manual's Department Leads Review, with its status. Each figure names its source in parentheses: a reading of this report, or of the full report. The full report names markets and stays private. A push-back that no record measures reads not measured, and names a back test he runs in the Simulator as the reading that measures it.
@@ -259,8 +343,10 @@ Fat-tail discipline, anti-fragility, asymmetric payoff design.
 - **Last reading, Part 6.** Pushed back: “one-year windows cannot show multi-year tails”. Status: “CLOSED”. It closed with “a rolling three-year report across three markets”.
 - **Satisfied now.** HODL buys each first buy and each Target Balance increase on its date, from his trade record and gate log of 12 April to 25 December. At each asset's last recorded candle close, HODL holds less value than the bots at both ends of its range, and the bots' buys less their sales come to more than HODL's money in (this report: HODL against the bots). It holds fewer units than the bot on 36 of the 45 assets, and on each of those the bot's buys less its sales come to more than HODL's money in. The circuit breaker stands in both chains, `src/trading/gate_chain.py, in CircuitBreakerGate`.
 - **Improved since.** The HODL comparison reads 45 assets, not three markets, from his trade record and gate log of 12 April to 25 December. It counts every Target Balance change as money in except a return from an Extractor Tranche, and each later HODL buy pays the bot's own buy fee rate (this report: HODL against the bots).
+- **Improved since.** The deepest fall of each asset's held value below its running peak is now measured (this report: the deepest fall of held value). It reads his trade record and the five-minute candles of 12 April to 25 December. In those records, the held value falls below a running peak on 42 of the 45 assets. At the low, the units held read fewer than at the peak on 30 of them. On those 30, the bot's sales made part of the fall.
+- **Improved since.** Each asset where HODL holds more units than the bot now carries its cause (this report: fewer units than HODL). The cause reads his trade record, gate log and candles of 12 April to 25 December. In those records the price rose on 6 of the 8. On A42 and A43, the bot's one buy came to less than the opening Target Balance.
 - **Pushes back.** The gate log cannot date 45 of the 66 Target Balance changes from 12 April to 25 December (this report: HODL against the bots). For each, HODL is a range between the highest and the lowest recorded price where the log is silent. The diagnostics logs of 13 to 25 December hold no Extractor Tranche return line, so 13 changes not in whole cents stay in the money in. On 2 assets, the first buy sits above the first Target Balance reading, so the records cannot settle their money in. On 7 assets, HODL holds more units than the bot at both ends of its range, and on each of them the bot's buys less its sales come to less than HODL's money in.
-- **Pushes back.** The export runs from 12 April to 17 December. Eight months is shorter than the one-year window Part 6 objected to. The deepest fall of each asset's held value below its running peak is not measured. The reading is that fall, from the export and the five-minute candles.
+- **Pushes back.** The export runs from 12 April to 17 December. Eight months is shorter than the one-year window Part 6 objected to. The deepest falls read the same eight months of his trade record and candles. A fall that comes once in several years is not in them. A Scrum's sale lowers the held value as a falling price does, so a deepest fall is not a loss.
 
 ### L6, Systematic Discipline Lead
 
@@ -322,9 +408,9 @@ The line of least resistance, pyramiding with conviction.
 - **The band decides.** L2, L3, L4 and L9 meet one fact: six gates never decided a trade (this report: what held a trade). In the gate records of 6 to 17 December, the vote alone held 16 scrum and 206 fold reads inside the zone. No lever has a measured gain, and a back test he runs in the Simulator measures each one.
 - **Built and not reached.** The spring (L1), the W-bottom and the M-top (L2) the code held are kept outside the program, and no chain reads them. The Keltner band position voter Part 6 printed (L4) was never built. No chain holds a wait on the four trend indicators (L6, L10). The defer on the 15-minute trend holds nothing while the Phantom Bots are off (L9). Whether any of them would leave the bots holding more units is not measured.
 - **Mirrors.** One reading has no twin on the other side of the market. Band pace stands on the fold side only, by the operator's ruling (L2). The volume score now scores each term's twin (L1), and ADX and the Efficiency Ratio stand on both sides (L3).
-- **Measurement.** Every figure on this page reads his records, his logs, the venue export or the candles (L8). A gain from any change is measured only by a back test he runs in the Simulator, read from the Simulator's own logs (L7, L8). The window is eight months (L5).
-- **The outcome.** HODL buys each first buy and each Target Balance increase on its date, from his trade record and gate log of 12 April to 25 December. At each asset's last recorded candle close, HODL holds less value than the bots at both ends of its range, and the bots' buys less their sales come to more than HODL's money in (this report: HODL against the bots). In the same records, HODL holds fewer units than the bot on 36 of 45 assets and more on 7. It holds the same units on 1, and its range spans the bot on 1. The bot's buys less its sales come to more than HODL's money in on each of the 36, less on the 7 and on the 1 it spans, and the same on the 1 it matches. The gate log cannot date 45 of its 66 Target Balance changes.
+- **Measurement.** Every figure on this page reads his records, his logs, the venue export or the candles (L8). A gain from any change is measured only by a back test he runs in the Simulator, read from the Simulator's own logs (L7, L8). The window is eight months, and the deepest fall of held value reads the same eight months (L5).
+- **The outcome.** HODL buys each first buy and each Target Balance increase on its date, from his trade record and gate log of 12 April to 25 December. At each asset's last recorded candle close, HODL holds less value than the bots at both ends of its range, and the bots' buys less their sales come to more than HODL's money in (this report: HODL against the bots). In the same records, HODL holds fewer units than the bot on 36 of 45 assets and more on 7. It holds the same units on 1, and its range spans the bot on 1. The bot's buys less its sales come to more than HODL's money in on each of the 36, less on the 7 and on the 1 it spans, and the same on the 1 it matches. The gate log cannot date 45 of its 66 Target Balance changes. The same records name the cause on each of the 8 assets where HODL holds more units at one end or both. The price rose on 6, and on 3 the bot made one buy below the opening Target Balance (this report: fewer units than HODL).
 
 ## What this page does not claim
 
-This page claims no gain for any change to the indicators, their weights or the gate settings. A back test he runs in the Simulator, read from the Simulator's own logs, measures each one. Each reading of the candles takes one price per five-minute candle. The fills of 26 November to 17 December read the band each bot recorded when it fired. The monthly rows read the five-minute band the VWAP charts draw. HODL's figures read units at one price per asset and are not profit. HODL's first buy is the bot's own, fee included, and each later HODL buy pays the bot's own buy fee rate. A Lead's voice and verdict are simulated; its figures and code citations are not.
+This page claims no gain for any change to the indicators, their weights or the gate settings. A back test he runs in the Simulator, read from the Simulator's own logs, measures each one. Each reading of the candles takes one price per five-minute candle. The fills of 26 November to 17 December read the band each bot recorded when it fired. The monthly rows read the five-minute band the VWAP charts draw. HODL's figures read units at one price per asset and are not profit. HODL's first buy is the bot's own, fee included, and each later HODL buy pays the bot's own buy fee rate. A deepest fall reads held value, units held times each close. A Scrum's sale lowers it as a falling price does, so a deepest fall is not a loss. A cause names what his records show, and it measures no change. A Lead's voice and verdict are simulated; its figures and code citations are not.

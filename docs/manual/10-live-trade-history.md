@@ -710,6 +710,10 @@ The build prints the day on which each month name on the picture falls. It also 
 
 Code: `tools/build_product_manual.py, in portfolio_lines`; `tools/build_product_manual.py, in main`
 
+After the slide of the four bases you named, that deck gives each base's deepest fall of held value below its running peak. For the peak and for the low, it gives the time, the units held, the close and the held value. Then it gives each base where the bot holds fewer units than HODL. For each, it gives both sides' units, HODL's money in and the mean price HODL paid a unit. It also gives the last close, the bot's held value and the cause. The TA report gives the same readings by label, in shares.
+
+Code: `tools/build_product_manual.py, in _deck_fall_dollars`; `tools/build_product_manual.py, in _deck_cause_dollars`
+
 The same pass draws the three figures of [the live evidence reference](../reference/13-live-evidence.md). Its two HODL figures read the same HODL comparison as the statements below. Its market figure reads the newest export that ends on or before a day the build holds for it.
 
 Code: `tools/build_product_manual.py, in _write_hodl_units`; `tools/build_product_manual.py, in _write_hodl_shares`; `tools/build_product_manual.py, in _write_live_evidence`; `tools/build_product_manual.py, in LIVE_EVIDENCE_EXPORT_DAY`
