@@ -2,7 +2,7 @@
 
 Active development on Acervator began in early April of 2026. It began after realizing that the AI-assisted software development tools had achieved an inflection point with their capabilities. Prior to this, efforts were being made to learn traditional coding with little success that was mainly due to an inability to get into a grinding effort for whatever reasons. This has been particularly frustrating since other subjects seem to grab and others deflect. With the advent of Claude Code however, it feels like some of us have been given a decently priced door man and well-informed guide through this and other labyrinths.
 
-Each entry below carries an anchor: the code that runs the concept, quoted from the module that holds it and cited by path and symbol. Where a concept has no code, the entry says so.
+Each entry below opens with the concept in the author's own words. The text under it says what the program does now and names the code that does it. A line that begins Now: says what the program does where it differs from the author's words. Where a concept has no code, the entry says so.
 
 ## 1 - Harvest-Fold / Scrumming
 
@@ -10,7 +10,9 @@ At the core of Acervator is what might not first appear as a multi-faceted conce
 
 Acervator addresses ‘fundamental market unpredictability’ by allowing volatility to “orbit” around a set point we call the Target Balance. This element is what performs the first mental trick. It forces the trader to say and establish that “my position is worth X and I will support X with an equal amount of liquidity” i.e. a Target Balance of $50 is set and a total mental position of $100 is established. Trades will be executed to maintain the truth of the Target Balance always being X. After the initial entry is executed and filled, which Acervator will only do in the lower extent of the Bollinger Band on the chosen timeframe, the Scrumming Bot will persistently shave off and “Fold” back in Y% of profits through repeating Harvest-Fold operations that continue until the bot is deactivated or the market suffers a catastrophic collapse which can and do happen so don’t not leave it unmonitored. It should also be noted that the term ‘harvest’ came to replace ‘scrum’ for the sake of clarity but they may be used interchangeably throughout this text. Essentially a Scrum or Harvest is a sale of a position’s increased value over the Target Balance. The amount that the Scrumming Bot harvests or folds is pinned to the Target Delta or the amount of variation (%delta) from the most recent trade event. Much of the finer details of trade execution can be tuned by the user as expected for any professional application but the primary point here is that the amount of profit folded back is capped by the Maximum Target Growth Per Cycle setting while the ability of Acervator to prevent inverted (profit losing: buying higher than sold / selling lower than bought) trades we also have the Minimum Opposing Trade Distance rule which dictates the next trade must be Z distance from the most recent trade event. In addition, sells are not allowed to occur or be pushed below the Bollinger Band midline while buys are not allowed to occur or be pushed above the midline. As a result of just these few component features, we already have multiple soft, non-TA or non-traditional rules protecting the investor before we even start optimizing the trades themselves (pushing them as close to volatility extents as possible) via Technical Analysis and other inventions.
 
-Now: only Surplus grows the Target Balance. Surplus is what the dollars of the Fold Tranches a fold pays hold past the cost of that fold, fee included (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`). Only the share that the Fold Tranches whose Min rebuy $ sits below the position's venue VWAP pay grows it (`src/trading/scrumming/sizing.py, in surplus_share_below_vwap`). The Maximum Target Growth Per Cycle caps that growth. The midline rule is retired: the midline gate holds a scrum or a fold only while a phantom lock is set (`src/trading/gate_chain.py, in MidlineGate.evaluate`).
+Now: a fold grows the Target Balance only by its Surplus, and only while Profit Folding Active is on for the bot. The Surplus is what the dollars of the Fold Tranches a fold pays have left after that fold's cost, buy fee included. Only the part that pays Fold Tranches with a Min rebuy $ below the venue's average entry price for the position grows the Target Balance. The Maximum Target Growth Per Cycle caps that growth, and Surplus over the cap waits for the next fold that grows the Target Balance. The midline rule no longer holds a trade. The midline gate holds a Scrum or a Fold only while a phantom lock is on. No part of the program turns one on.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_surplus_growth`; `src/trading/scrumming/sizing.py, in target_growth_applied`; `src/trading/gate_chain.py, in MidlineGate.evaluate`
 
 The harvest-fold method itself was manually executed and tested on a multiple cryptocurrency pairs throughout 2023~2026 but it has always been the aspiration to automate it and have it executed at a high rate of frequency with the operating theory that this approach to investment, being a hybrid a HODL and active trading, creates frontline area of support for whatever markets in which it participates long term. It does this by maintaining and, utilizing as directed, all earned profits. It turns any user into an active participant and liquidity provider.
 
@@ -18,11 +20,15 @@ After entering the space full time in 2017, I immediately began to parse and bre
 
 #### The target and the two sides
 
-The bot holds one number, the Target Balance: the dollar value you told it the position is worth. On every tick it compares the position against that number. Above it by more than a dust band, the bot has surplus to sell. Below it by more than the band, it has a deficit to buy. Inside the band the tick does nothing. The dust band is a tenth of a percent of the target, with a floor of one cent. At a target of $50 the band is $0.05, so a position at $60 reads scrum and a position at $40 reads fold.
+The bot keeps one number, the Target Balance: the dollar value you set for the position. The Target Balance is one of the bot's settings. Each trade moves the position's value back toward it.
 
-The Target Balance is declared in the bot's config (`src/trading/container/config.py, in BotConfig`), and the tick re-zeroes to it.
+Code: `src/trading/container/config.py, in BotConfig`
 
-`src/trading/target_bands.py, in target_territory`
+Each time the bot checks the market, it compares the position's value with the Target Balance. A value above the Target Balance by more than the at-target band is a surplus to sell, a Scrum. A value below it by more than that band is a shortfall to buy, a Fold. Inside the band the bot does nothing.
+
+The at-target band is one tenth of one percent of the Target Balance, and never less than one cent. At a Target Balance of $50 the band is $0.05. A position worth $60 then calls for a Scrum, and a position worth $40 calls for a Fold.
+
+Code: `src/trading/target_bands.py, in target_territory`; `src/trading/target_bands.py, in at_target_dust_band`
 
 ```python
 delta = target_delta(position_value, target_balance)
@@ -36,13 +42,9 @@ return TERRITORY_AT_TARGET
 
 #### The distance rule
 
-An opposing trade must travel far enough to clear both legs of the round trip. The Minimum Opposing Trade Distance is the scrumming interval plus the trading fee. Where the interval sits under one fee, the distance is two fees, the round trip a scrum and its fold pay between them. A one percent interval with a six tenths fee gives 1.60 percent. The fee is the larger of the Trading Fee setting and the highest fee the venue reports on this bot's fills. The distance is held between 0 and 50 percent.
+After a Scrum, the next Fold must buy far enough below the Scrum's fill price to pay the fees of both trades. After a Fold, the next Scrum must sell far enough above the Fold's fill price. That distance is the Minimum Opposing Trade Distance: the Scrumming Interval plus the trading fee. A one percent interval with a 0.6 percent fee gives 1.60 percent. Where the interval is smaller than one fee, the distance is two fees, the fees a Scrum and its Fold pay together. The fee is the Trading Fee setting, or the highest fee the venue has charged this bot if that is higher. The distance never goes below 0 or above 50 percent.
 
-A Fold Tranche's rebuy price adds the band extension at the tick's band, and the two-fee floor then reads the interval and the extension together. Entry 4 states the extension.
-
-Without this rule the bot can sell low and buy higher, the one outcome the method exists to prevent. The hysteresis gate refuses an opposing trade until price travels the distance from the fill price of the previous Scrum or Fold, and its refusal names the price it needs (`src/trading/gate_chain.py, in HysteresisGate.evaluate`). A bot restored from a save that holds no such price takes the fill price of the last Scrum or Fold its save names. Where its save names none, the gate measures from the price at the read that arms it until the next Scrum or Fold, and the bot's log says so (`src/trading/scrumming/state_io.py, in restored_opposing_fill`).
-
-`src/trading/otd_math.py, in minimum_opposing_trade_distance_pct`
+Code: `src/trading/otd_math.py, in minimum_opposing_trade_distance_pct`; `src/trading/otd_math.py, in trading_fee_pct_from_config`
 
 ```python
 interval, fee, extension = terms
@@ -51,17 +53,27 @@ if interval + extension < fee:
 return clamped_otd_pct(interval + fee + extension)
 ```
 
+A Fold Tranche's rebuy price also adds the band extension, read from the Bollinger Band at the time. The two-fee floor then compares the fee with the interval and the extension together. Entry 4 describes the band extension.
+
+Code: `src/trading/otd_math.py, in DistanceSettings.distance_at_band`
+
+Without this rule the bot could sell low and buy back higher, the one outcome the method exists to prevent. After a Scrum, the distance check starts once the position falls below the Target Balance. After a Fold, it starts once the position rises above it. The check measures from the fill price of the last Scrum or Fold, without the band extension. It refuses the opposite trade until price has moved the whole distance, and the refusal names the price it needs.
+
+Code: `src/trading/gate_chain.py, in HysteresisGate.evaluate`; `src/trading/scrumming_bot.py, in ScrummingBot._update_opposing_hysteresis_state`
+
+A bot started again from its save measures from the fill price of the last Scrum or Fold that the save names. Where the save names none, the check measures from the price at the moment it starts, until the next Scrum or Fold. The bot's log says so in a RESTORED DISTANCE line.
+
+Code: `src/trading/scrumming/state_io.py, in restored_opposing_fill`; `src/trading/scrumming/state_io.py, in StateSerializerMixin._restore_opposing_fill`
+
 #### Whole Unit Scrumming and its Single Unit Tolerance
 
-On a Whole Unit Scrumming bot, a Scrum or a Fold waits until the position's value sits at least one unit's price from the Target Balance. That distance is the Single Unit Tolerance: one unit at the price the tick reads, so it moves with the price, and where the Scrumming Interval is wider than one unit the tick waits for the interval (`src/trading/scrumming/sizing.py, in trade_trigger_usd`). The trade takes the whole units the Target Delta holds, rounded down, so the value lands within one unit's price of the Target and never past it. At 100 units and a $1,000 Target, a price of $10.05 trades nothing, a price of $10.30 sells 2 units to $1,009.40, and a price of $9.70 buys 3 units to $999.10 (`src/trading/scrumming/sizing.py, in tolerance_units`).
+A bot is a Whole Unit Scrumming bot while two things hold. Its market trades in steps of one whole unit or more. The smallest order on that market also costs more than the bot's Scrumming Interval share of its Target Balance. The Trading tab's [Select Asset Pair page](06-trading-tab.md#select-asset-pair-page) describes the same test.
 
-A bot is a Whole Unit Scrumming bot while its market's own step is one unit or more and the smallest order in whole units costs more than its interval share, as the Trading tab's [Select Asset Pair page](06-trading-tab.md#select-asset-pair-page) states. No other bot runs the rules on this page that name Whole Unit Scrumming, and an item that reaches one is refused with a line naming both variants (`src/trading/bot_variants.py, in variant_reaches`).
+Code: `src/trading/scrumming/sizing.py, in sector_variant`
 
-The Minimum Opposing Trade Distance and every other gate hold as on any market. The bot wizard's Whole-Unit Market notes show the tolerance in dollars at the current price, in both builds (`src/gui/main_tabs/bot_wizard_surface.py, in tolerance_note`).
+A Whole Unit Scrumming bot waits to Scrum or Fold until the position's value is at least one unit's price away from the Target Balance. That distance is the Single Unit Tolerance. The tolerance equals one unit at the current price, so it moves with the price. Where the Scrumming Interval is wider than one unit, the bot waits for the interval.
 
-On a Whole Unit Scrumming bot, a sale whose Fold Tranche cannot buy back its units and one more whole unit queues a Standing Tranche, and each Stack Tranche a buy opens holds whole units at a price that sells them, as [Standing Tranches and Standing Profits](#standing-tranches-and-standing-profits) and [Stack Tranches](#stack-tranches) state.
-
-`src/trading/scrumming/sizing.py, in single_unit_tolerance_usd`
+Code: `src/trading/scrumming/sizing.py, in single_unit_tolerance_usd`; `src/trading/scrumming/sizing.py, in trade_trigger_usd`
 
 ```python
 def single_unit_tolerance_usd(rule: Any, price: Any, quote_to_usd: Any = 1.0) -> float:
@@ -77,13 +89,27 @@ def single_unit_tolerance_usd(rule: Any, price: Any, quote_to_usd: Any = 1.0) ->
     return unit_usd if math.isfinite(unit_usd) else 0.0
 ```
 
+Each trade takes the whole units the Target Delta holds, rounded down. The position's value then lands within one unit's price of the Target Balance, and never past it. Take a bot holding 100 units with a Target Balance of $1,000. At a price of $10.05 it trades nothing. At $10.30 it sells 2 units, which leaves $1,009.40. At $9.70 it buys 3 units, which makes $999.10.
+
+Code: `src/trading/scrumming/sizing.py, in tolerance_units`
+
+No other bot runs the rules on this page that name Whole Unit Scrumming. The bot refuses a Whole Unit Scrumming rule that reaches a bot of another kind, and the log line names both kinds of bot. The Minimum Opposing Trade Distance and every other gate hold as on any market.
+
+Code: `src/trading/bot_variants.py, in variant_reaches`
+
+In both builds, the bot wizard's Whole-Unit Market notes show the Single Unit Tolerance in dollars at the current price.
+
+Code: `src/gui/main_tabs/bot_wizard_surface.py, in tolerance_note`
+
+On a Whole Unit Scrumming bot, a sale whose Fold Tranche cannot buy back its units plus one whole unit queues a Standing Tranche. Each Stack Tranche a buy opens holds whole units, at a price that sells them. [Standing Tranches and Standing Profits](#standing-tranches-and-standing-profits) and [Stack Tranches](#stack-tranches) describe both.
+
+Code: `src/trading/scrumming/sizing.py, in short_of_whole_unit`; `src/trading/scrumming/sizing.py, in whole_unit_rungs`
+
 #### The growth cap
 
-Growth added to the Target Balance is capped for one market cycle, so one violent move cannot raise the set point past what the next cycle can support. The cap is the Maximum Target Growth Per Cycle share of the target, less the growth the cycle has already added, so it cannot grow as the cycle consumes it (`src/trading/scrumming_bot.py, in ScrummingBot.cycle_growth_cap_usd`).
+The Maximum Target Growth Per Cycle caps how much the Target Balance can grow in one cycle. The cap is that percentage of the Target Balance less the growth this cycle has already added. Growth inside the cycle never raises the cap.
 
-One reader answers the setting (`src/trading/container/config.py, in target_growth_pct`). An object with no such field reads the field's own declared default, 1 percent.
-
-`src/trading/scrumming/sizing.py, in cycle_growth_cap_usd`
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.cycle_growth_cap_usd`; `src/trading/scrumming/sizing.py, in cycle_growth_cap_usd`
 
 ```python
 def cycle_growth_cap_usd(
@@ -95,11 +121,19 @@ def cycle_growth_cap_usd(
     return base * (growth_pct / 100.0)
 ```
 
+A cycle ends at each Scrum. Once the cycle has added growth, it also ends when price moves from one outer quarter of the Bollinger Band to the other. The cap then starts again.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_scrum_fill`; `src/trading/scrumming_bot.py, in ScrummingBot.tick`
+
+The setting starts at 1 percent. A bot record that carries no such setting reads 1 percent as well.
+
+Code: `src/trading/container/config.py, in target_growth_pct`
+
 #### The gate lights
 
-The bot writes ten scrum labels and eight fold labels, eighteen lights per bot. The fold bank has no light for a tranche gate (`src/trading/gate_vocabulary.py, in _GATE_ORDER_FOLD`). Which gates each band rule passes is on the gate table in [the Indicator Voting Panel page](07-indicators.md#trading-gate-logic-chain).
+Each bot's row shows eighteen gate lights: ten on the Scrum side and eight on the Fold side. No light on the Fold side reads a tranche. The gate table on [the Indicator Voting Panel page](07-indicators.md#trading-gate-logic-chain) shows which gates each band rule lets through.
 
-`src/trading/gate_vocabulary.py, in _GATE_ORDER_SCRUM`
+Code: `src/trading/gate_vocabulary.py, in _GATE_ORDER_SCRUM`; `src/trading/gate_vocabulary.py, in _GATE_ORDER_FOLD`
 
 ```python
 _GATE_ORDER_SCRUM: tuple[str, ...] = (
@@ -118,23 +152,17 @@ _GATE_ORDER_SCRUM: tuple[str, ...] = (
 
 #### The first buy
 
-A bot has made its first buy once a tick reads its own lots at target, each lot at the ticker the bot adopted it at, the decision price of its buy, or else its cost. The read allows the largest of the dust band, one size step and the trading fee's share of target, so the price after the fill cannot matter, and a whole buy reads made on any market. It needs a weight above zero (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_reaches_target`).
+A bot has made its first buy once its own lots add up to its Target Balance. Each lot counts at the price the bot read when the lot joined its book, or else at its cost. The test allows a small gap: the largest of the at-target band, one size step and the trading fee's share of the Target Balance. A whole buy reads as made on any market, whatever the price does after the fill. The bot also needs at least one TA weight above zero.
 
-The bot saves this fact, and no fill sets it, so it holds however the coins reached the book. A bot that made its first buy and lost the position does not owe another. A saved bot with no such field reads as made when it shows a fill of its own, a tranche, or, with a weight above zero, a holding of 1% of target or more. When the app starts, each restored bot writes FIRST BUY MADE or FIRST BUY OWED in its log and names what decided it (`src/trading/scrumming/state_io.py, in StateSerializerMixin.restore_first_buy_made`).
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_reaches_target`
 
-While a bot owes a first buy, its fold and its hedge top-up wait for one read. Price must sit inside BB Tolerance of the lower band, and there the first buy waits only while zone timing reads price going deeper. At the first read where price, or a wick of the forming candle, sits at or past the live lower band, the first buy clears whatever the vote reads, unless a continuing trend holds it. A band that moved past 4.58 times its normal pace since the last read holds it, as it holds every fold (`src/trading/band_touch.py, in touch_read`). New Trading Rule 1 holds it while the forming candle is green ([07-indicators.md](07-indicators.md#new-trading-rule-1)).
+The bot saves the fact that it made its first buy. No fill sets that fact, so it holds whatever way the coins reached the book. A bot that made its first buy and then lost the position does not owe another. A saved bot with no such record reads as made when it shows a fill or a tranche of its own. It also reads as made when it holds 1% of its Target Balance or more and has a weight above zero. At each start, every restored bot writes FIRST BUY MADE or FIRST BUY OWED in its log, with the reason.
 
-A new bot holds twelve zero weights, so it has no vote. It makes no first buy until you press Save on the TA Indicators page, and its line in the log says so. Twelve zeros never read as made, whatever the bot holds. After Save, a bot that finds its whole target at the venue reads as made at its next worked tick. One that finds less waits, and then a fold buys the rest. A bot saved as made keeps that reading. Once the read clears, the fold goes out as entry 11 states under How a fold pays Fold Tranches.
+Code: `src/trading/scrumming/state_io.py, in StateSerializerMixin.restore_first_buy_made`
 
-Under 1% of target, a bot takes the first entry with the same read and buys its Target Delta, the target less what it holds. Its wallet must hold that buy and the trading fee on it after what the other bots claim (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initial_entry`). Paper and the Simulator make no first buy: each opens a bot at its target (`src/simulator/back_test.py, in opening_position`).
+While a bot owes its first buy, its Fold and its hedge top-up wait for the first-buy check. Price must sit within BB Tolerance of the lower Bollinger Band. There, the first buy waits only while zone timing reads price still going deeper. When price, or the low of the forming candle, reaches the lower band, the first buy goes ahead whatever the vote reads. Two things can still hold it. A band that moved more than 4.58 times its normal pace since the last check holds it, as it holds every Fold. [New Trading Rule 1](07-indicators.md#new-trading-rule-1) holds it while the forming candle is green.
 
-The fold and the first entry both refuse a buy while the venue holds more of the coin than the book shows, past other bots on that venue and by more than 1% of target, or leaves the coin out of its balance reply. The venue's figure is read with every fill of the bot's own it does not count yet applied, so a sale the venue has not counted yet refuses no buy (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._held_units`). The holdings audit books those coins on its own count. Each compare writes one line in the bot's log, once a stretch: VENUE COMPARE CLEAR, or the refusal. Both name what the venue holds past other bots, what the book shows, and the gap in dollars against the band (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._unbooked_coin_refusal`).
-
-Each read writes one line in the bot's log. The line ends with the Max Cartridge Size the tick ran under, and a line the vote decided names each weight above zero the vote ran at (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_terms`). A read that clears writes FIRST BUY READ CLEARED in front of the fold or the hedge top-up, and INITIAL ENTRY on the first entry. Each names why it cleared: price sits at or past the lower band whatever the vote reads, or zone timing reads price slipping (`src/trading/scrumming/tick_phases.py, in FirstBuyRead.cleared_by`). A read that a racing band holds writes how many times its normal pace the band moved, and that the buy waits for a read where the band steadies.
-
-While a hold is in force, the bot's row names it as well as the log. Each of the 17 holds has one exit and one line of words, in one table, and the bot's status carries the words for the hold in force (`src/trading/gate_vocabulary.py, in FIRST_BUY_HOLD_WORDS`).
-
-`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`; `src/trading/band_touch.py, in touch_read`
 
 ```python
 touched = touch.side == FOLD_SIDE
@@ -142,6 +170,38 @@ racing = touched and touch.racing
 lower = zone.lower or touched
 waits = zone.fold_deeper and not touched
 ```
+
+A new bot starts with all twelve TA weights at zero, so it has no vote. It makes no first buy until you press Save on the TA Indicators page, and its log says so. With twelve zero weights, no holding makes a bot read as made. After Save, a bot that finds its whole Target Balance at the venue reads as made at its next check. A bot that finds less waits, and then a Fold buys the rest. A bot saved as made keeps that reading. Once the first-buy check clears, the Fold goes out as entry 11 describes under How a fold pays Fold Tranches.
+
+Code: `src/trading/ta_engine.py, in new_bot_weights`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_standing`
+
+A bot that holds less than 1% of its Target Balance makes its first entry after the same check. It buys its Target Delta, the Target Balance less what it holds. Its wallet must hold that buy and its trading fee, after what the other bots on the exchange claim.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initial_entry`
+
+Paper and the Simulator make no first buy. Each opens a bot that already holds its Target Balance.
+
+Code: `src/paper/paper_run.py, in opening_balance`; `src/simulator/back_test.py, in opening_position`
+
+The Fold and the first entry both refuse to buy while the venue holds more of the coin than the bot's book shows. The bot first takes off what other bots on that venue hold. A gap of 1% of the Target Balance or less refuses nothing. A venue reply that leaves the coin out also refuses the buy. The bot corrects the venue's count for its own fills that the venue has not counted yet. A sale the venue has not counted yet refuses no buy.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._verify_buy_safe_or_refuse`; `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._held_units`
+
+Each venue check writes one line in the bot's log, once in a stretch: VENUE COMPARE CLEAR, or the refusal. Both lines name what the venue holds past other bots, what the book shows, and the gap in dollars against the band. The refusal also says that the next holdings audit counts the extra coins first.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._unbooked_coin_refusal`
+
+Each first-buy check writes one line in the bot's log. The line ends with the Max Cartridge Size the check ran under. When the check ran the vote, the line also names each weight above zero that the vote used.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_terms`
+
+A check that clears writes FIRST BUY READ CLEARED before the Fold or the hedge top-up, and INITIAL ENTRY before the first entry. Each line names why the check cleared. Either price sits at or past the lower band, whatever the vote reads, or zone timing reads price slipping. A check that a fast-moving band holds writes how many times its normal pace the band moved. That line also says the buy waits for a check where the band steadies.
+
+Code: `src/trading/scrumming/tick_phases.py, in FirstBuyRead.cleared_by`
+
+While a hold is in force, the bot's row names it, as the log does. One table gives each of the 17 holds its own line of words. The bot's status carries the words for the hold in force.
+
+Code: `src/trading/gate_vocabulary.py, in FIRST_BUY_HOLD_WORDS`
 
 ## 2 - The Phantom Bot
 
