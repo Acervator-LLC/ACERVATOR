@@ -60,17 +60,17 @@ Every one read as evidence. None was.
 
 | section | the question it answers | rows |
 |---|---|---|
-| **Counting and searching** | the number is wrong, or the search never looked where it claimed | C8, C15, C25, C26, C30, C33, C45, C56, C82, C83, C87, C89, C103, C107, C116, C123, C129, C139, C142, C153, C158, C159 |
-| **A check that cannot fail** | the green means nothing because the instrument was never able to report | C1, C2, C3, C4, C5, C6, C7, C9, C10, C17, C18, C22, C23, C29, C38, C47, C51, C52, C57, C84, C85, C96, C100, C106, C108, C110, C114, C115, C124, C126, C128, C131, C136, C137, C141, C144, C145, C159, C160, C164 |
-| **The machine you are on** | the reading is a fact about this host, not about the product | C11, C27, C35, C37, C50, C65, C66, C69, C71, C84, C98, C104, C127, C134, C140 |
+| **Counting and searching** | the number is wrong, or the search never looked where it claimed | C8, C15, C25, C26, C30, C33, C45, C56, C82, C83, C87, C89, C103, C107, C116, C123, C129, C139, C142, C153, C158, C159, C173, C180 |
+| **A check that cannot fail** | the green means nothing because the instrument was never able to report | C1, C2, C3, C4, C5, C6, C7, C9, C10, C17, C18, C22, C23, C29, C38, C47, C51, C52, C57, C84, C85, C96, C100, C106, C108, C110, C114, C115, C124, C126, C128, C131, C136, C137, C141, C144, C145, C159, C160, C164, C166, C167 |
+| **The machine you are on** | the reading is a fact about this host, not about the product | C11, C27, C35, C37, C50, C65, C66, C69, C71, C84, C98, C104, C127, C134, C140, C176 |
 | **Order, identity and position** | every value matches and the arrangement is still wrong | C3, C19, C24, C43, C46, C60, C128, C143, C162 |
 | **Objects, threads and windows that outlive their owner** | the thing read was freed, replaced, or still running | C12, C20, C21, C42, C44, C68, C70, C133 |
-| **Absence read as a value** | nothing found, nothing ran, or nothing declared, reported as a result | C13, C30, C40, C41, C57, C59, C92, C99, C120, C121, C138, C160 |
-| **A number from recall instead of measurement** | written from memory of a library or a neighbour, never taken here | C48, C67, C86, C88, C119, C125, C129, C130 |
-| **The referee's own conduct** | rules I invented, counts I reported, briefs that lose to a default, and context spent on my own output | C25, C82, C83, C86, C88, C89, C90, C91, C93, C94, C95, C97, C101, C102, C103, C104, C105, C109, C112, C113, C124, C125, C126, C131, C147, C148, C149, C150, C151, C152, C154, C162, C163, C164 |
-| **Shells, files and other runs** | the command, the file, or a neighbouring worker changed the answer | C16, C62, C63, C64, C73, C76, C79, C80, C111, C117, C118, C122, C126, C127, C131, C132, C135, C155, C156, C157, C161 |
-| **Comparing values and types** | the two sides agree on paper and not in the machine | C14, C31, C32, C36, C77, C122, C130 |
-| **Names, markers and registries** | a name, a suppression or a registry entry drifted from what it points at | C28, C34, C39, C49, C53, C54, C55, C58, C61, C72, C74, C75, C78, C81, C123, C146 |
+| **Absence read as a value** | nothing found, nothing ran, or nothing declared, reported as a result | C13, C30, C40, C41, C57, C59, C92, C99, C120, C121, C138, C160, C165, C177 |
+| **A number from recall instead of measurement** | written from memory of a library or a neighbour, never taken here | C48, C67, C86, C88, C119, C125, C129, C130, C171 |
+| **The referee's own conduct** | rules I invented, counts I reported, briefs that lose to a default, and context spent on my own output | C25, C82, C83, C86, C88, C89, C90, C91, C93, C94, C95, C97, C101, C102, C103, C104, C105, C109, C112, C113, C124, C125, C126, C131, C147, C148, C149, C150, C151, C152, C154, C162, C163, C164, C170, C172, C174, C179, C180 |
+| **Shells, files and other runs** | the command, the file, or a neighbouring worker changed the answer | C16, C62, C63, C64, C73, C76, C79, C80, C111, C117, C118, C122, C126, C127, C131, C132, C135, C155, C156, C157, C161, C169, C178 |
+| **Comparing values and types** | the two sides agree on paper and not in the machine | C14, C31, C32, C36, C77, C122, C130, C165 |
+| **Names, markers and registries** | a name, a suppression or a registry entry drifted from what it points at | C28, C34, C39, C49, C53, C54, C55, C58, C61, C72, C74, C75, C78, C81, C123, C146, C168, C175 |
 
 A row can appear in two sections; the same shape is reached by two different questions. **When a shape is not on the list, write the new row and name its section.**
 
@@ -273,6 +273,7 @@ on 2026-11-21. Their text is in the gitignored folder
 | **C162** **a cause named from a log line's wording, with no timeline beside it** | Measured 2026-12-17: a referee reply named the Charts tab's 1-hour candle reads of one market as the cause that stalled the 5-minute candle reads of all 40 markets the fleet holds, because the refusal lines' wording matched one module, `src/exchange/chart_data.py, in ChartDataFetcher.fetch`. The same log refuted it: the first 5-minute failure is at **14:45:01**, the first 1-hour refusal at **15:00:01**, and all **281** failed candle reads carry the venue's own error, `INTERNAL: Something went wrong`, after a call the venue answered. The cause was the venue. The claim reached a unit brief and two issue comments before any timeline was read. A log line's wording names the module that printed it, never what asked it to run and never why a call failed. **Ask: does the cause I name start before its effect in the same log, and did each failed call reach the venue?** Take the effect's first failure and the cause's first line from the same log and set the two timestamps side by side; count the failures by market and by size; read each failed call's outcome field, where an error beside a venue time means the venue answered. **Measured again 2026-12-25, on a name in the code:** the referee told the SMS unit that `AlertEvent.BOT_PAUSED_BY_RISK` names a pause nothing performs, from the event's name and the risk manager, which pauses no bot. `git grep -n BOT_PAUSED_BY_RISK -- src/` finds one raise, in `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._send_hold_alert`, called by `_trip_hard_breaker`, which sets `BotState.PAUSED`; the unit refused the note with that search. **Also ask: did a search show where this name is raised or called before I said what it does?** Run `git grep -n <name> -- src/` and read each raise or call site. See C13, C55, C119 |
 | **C163** **a feature row gated on a private replay nobody asked for** | Measured 2026-12-25 on #571 row 29: a referee brief sent a research unit before the futures variant was designed, and the unit wrote its own programs, `leverage_episodes.py`, `leverage_positions_check.py`, `leverage_tables.py`, `venue_records_read.py` and `venue_tier_samples.py`, to replay a simplified cycle on recorded candles: **814,891** tokens, **289** tool uses, **122** minutes, comment 8063925654. The model left out the TA-IVP vote, MOTD + BBEx, every early close and every margin top-up, and its six recommendations would have stopped orders the venues' APIs accept. Comment 8071036951 holds the answer: the results were not complete or clear enough to decide on, and the variant is designed, coded, debugged and pushed, with the Simulator testing it later. A private replay is the non-canonized test that `canonized-code-testing` bans under any name (C154). **Measured again 2026-12-26 UTC on #1440 row 98:** the referee's brief named `python -m src.simulator.holding_replay --changes` as the measure of a voter-weight gain, read from comment 7822624039, whose words of his are "only where it provides a demonstrable gain or its contribution can be explicitly identified"; the unit drove it with its own script for 27 of 44 bots. He answered "If you are going to need replay then you have to construct them in the Simulator and you read its resulting logs.  I do not want any non-canonized opaque testing.", and that any such test falls under the Simulator's Back Test mode, which he runs in the platform (#117 comment 8085841996). **Ask: do his words ask for a measurement before this build, and is it a Back Test he runs in the Simulator, read from the Simulator's own logs?** Build the feature and leave replays to the Simulator. A command-line run of a replay module and a unit's own script are both out; where a gain is needed and the Simulator cannot yet run the comparison, the row waits on the #117 row that builds it. See C154, C86, C120 |
 | **C164** **a figure in text he reads that names no data and uses statistics words** | Measured 2026-12-25 on a line the pull request for #1440 row 99 added to `docs/manual/20-ta-report.md`: "A hold on their majority, on both sides, left 23 bots with more units and 17 with fewer out of sample, p 0.43." `python -m dev_harness.harness.truth_archetype <file> --item 1440` reads `passed=True`, its one finding T000, undecided: "1 count claim(s) read, 0 recomputed against the tree". `python -m dev_harness.harness.docs_archetype <file>` reads `passed=True` with two structure findings. The figures came from `src/simulator/holding_replay.py` replaying the gate chains over the recorded candles of 3 to 17 December; the sentence names neither the replay nor its dates, and "out of sample" and "p" are statistics words. The referee quoted the line to him as a finding, and he answered on #2040, comment 8079520866. **Ask: does each figure in this sentence name its data in the same sentence, his bots' records with their dates or a replay of the gate code over recorded candles called a replay, and does the sentence use no statistics word and speak in Scrum, Fold and units?** Read each sentence a unit writes for him before quoting it, and send back any figure with no named data or any statistics word; the Truth Archetype rule is #1911 row 55. See C102, C103, C163 |
+| **C165** **a JavaScript array or object read back through `runJavaScript`** | Measured 2026-12-26 on PySide6 6.12.1, with `QWebEngineView.page().runJavaScript(expression, 0, callback)` after `loadFinished` on a page set with `setHtml`: `[1, 2, 3]` came back as `str ''` and `({a: 1})` as `str ''`, the value an empty answer gives, while `JSON.stringify([1, 2, 3])` came back as `str '[1,2,3]'` and `1 + 1` as `float 2.0`. A list of rows read off a page this way reads as no rows. The #1440 row 35 unit met it reading the wire rows on 2026-12-26 and read them through `JSON.stringify`. **Ask: does this read take an array or an object off the page?** Wrap the expression in `JSON.stringify(...)` and parse the text with `json.loads`; read a count as the array's `.length`, which comes back as a number, and compare a whole number as a float. See C31, C40, C108 |
 
 ---
 
@@ -288,6 +289,7 @@ hook; a row needing judgement about the code stays prose.
 | **C96** stdin through a pipe | `~/dev_harness/hooks/block_heredoc.py` | `\| python <script>.py`, which exits 0 without ever reading a payload |
 | heredocs and `python -` | `~/dev_harness/hooks/block_heredoc.py` | the call, before it hangs on stdin |
 | unanchored docstrings | `~/dev_harness/hooks/block_unanchored_docstring.py` | a NEW docstring with a justification clause, a banner heading, over the sentence cap, or a sentence naming no identifier from the file |
+| **C180** a count read off a cut listing | `dev_harness/hooks/flag_truncated_listing.py` | nothing: after a Bash or PowerShell call whose output holds as many lines as a `head`, `tail` or `Select-Object` limit in the command, it adds a note that the listing may be cut and is not a count |
 
 `block_heavy_run.py` denies with exit 2 and a reason on stderr, the same shape
 `block_heredoc.py` uses:
@@ -641,7 +643,7 @@ because the rule was prose and prose did not bind. Where a check is possible it
 is written; where it is not, the count is kept, and a row cited three times is a
 rule that needs a different shape.
 
-## C90 — a style rule stays prose, so it comes back
+## C166 — a style rule stays prose, so it comes back
 
 The density rule was written, catalogued, put in a skill and read aloud to
 three units. It was cited three separate times by the operator, each time as a
@@ -680,7 +682,7 @@ turn the form is specified, and give it a control that fails.
 A rule cited three times is not an attention failure. It is a rule in the wrong
 shape.
 
-## C91 — a control token published into the thing it measures
+## C167 — a control token published into the thing it measures
 
 The crumb check proves no sentence of the operator has been lost. Its control
 plants a token that cannot be in the manual and asks whether the check reports
@@ -716,7 +718,7 @@ manual that held many, so the deficit stayed put and the wording claimed
 success. **A control must cut something at parity** — where one fewer is
 immediately one short. A control that cannot change the answer is decoration.
 
-## C92 — a suppression dead to one linter and alive to another
+## C168 — a suppression dead to one linter and alive to another
 
 A brief told units that `# noqa: E402` is the known-inert case, on the evidence
 that the project flake8 config ignores E402 globally. The reasoning was sound
@@ -752,7 +754,7 @@ rule at all: it manufactures confident, uniform, wrong work. When a unit
 contradicts the brief with a measurement, the brief is what gets corrected, in
 the same turn, before the next dispatch.
 
-## C93 — a guard pattern that reads the whole command line
+## C169 — a guard pattern that reads the whole command line
 
 Two hooks refused correct work this session, and both had the same shape: a
 regex written to spot one thing, applied to a string that carries many things.
@@ -785,7 +787,7 @@ pattern edited into uselessness fails the same table that catches a pattern
 edited into over-reach. Narrowing without that table is indistinguishable from
 deleting the guard.
 
-## C94 — a file list read as a boundary on responsibility
+## C170 — a file list read as a boundary on responsibility
 
 Units are given a file list so two of them do not edit one file at once. Four
 separate units met the same failing test, and each wrote a careful paragraph
@@ -814,7 +816,7 @@ the same thing named twice                ->  the miss is already mine
 
 And the tell to watch for in a report is the heading "things I did not fix". It
 reads as diligence. It is a queue nobody owns.
-## C95 — a saved file read as a reading of the code
+## C171 — a saved file read as a reading of the code
 
 A field was reported absent from the platform because his saved market
 recording carried it on zero of 2,147 rows. The field was not absent. It had
@@ -839,7 +841,7 @@ command.
 The tell is a sentence of the form "his data holds zero of these, so the
 platform does not do it". Stored data can only ever falsify the past.
 
-## C96 — an issue body quoted to him as a current reading
+## C172 — an issue body quoted to him as a current reading
 
 Four issues in one session had rows already built when a unit re-measured them:
 one had two of three rows done, one had both of its faults gone, one had all
@@ -858,7 +860,7 @@ body.
 This one is the referee's, not the unit's. Every one of those four units caught
 it and said so plainly. The miss was quoting the body in the meantime.
 
-## C97 — a size priced by the name instead of the closure
+## C173 — a size priced by the name instead of the closure
 
 A decision was put to him as costing 56 MB. The real figure was **166 MB**,
 because the package he was being asked about requires a second one, and that
@@ -879,7 +881,7 @@ directory size answers only for that package.
 The tell is a question to him carrying one figure for something that installs by
 name. One name almost never means one package.
 
-## C98 — a unit's prose read as its measurement
+## C174 — a unit's prose read as its measurement
 
 A unit's report narrated a width budget "from seven entries leading with 3 to
 eight leading with 6". That sentence became a correction sent to him naming a
@@ -897,7 +899,7 @@ reading. Where it shows a sentence describing the change, ask for the table.
 
 The tell is a figure appearing in a report's prose and in none of its tables.
 
-## C99 — an alert read as naming the exposure
+## C175 — an alert read as naming the exposure
 
 Ten advisories arrived, every one of them naming the same file. That file was a
 lock nobody installed from: a prior reading found zero readers for it, and no
@@ -926,7 +928,7 @@ The tell is an alert naming a file that nothing imports, nothing installs from,
 or that a branch is already removing. The relief of a closing alert is the
 feeling to distrust.
 
-## C100 — an installed version read as a declared one
+## C176 — an installed version read as a declared one
 
 The same ten advisories were checked by asking what this machine has installed.
 One package answered with the published fix, which read as safe. The other
@@ -953,7 +955,7 @@ past index state, and that is one sample of what the declaration permits.
 The tell is a version figure that came from an import or from `pip list` rather
 than from the file that declares the dependency.
 
-## C101 — a frozen build read by listing its folder
+## C177 — a frozen build read by listing its folder
 
 Two issues each claimed a package is missing from the downloaded application. A
 folder listing of the build agreed with both, and it was about to agree with a
@@ -990,7 +992,7 @@ control that caught it was a package known to be declared and known to be
 needed; it read zero, and that is what voided the other two readings rather than
 confirming them.
 
-## C102 — a draft gated from outside the repository
+## C178 — a draft gated from outside the repository
 
 Every draft this session was written to a scratch directory and gated there. One
 of them cited a real file and the rule reported it absent.
@@ -1014,7 +1016,7 @@ re-ran it anyway.
 
 The tell is a hallucination finding naming a path that `ls` can see.
 
-## C103 — a mechanism read from the source and published as a finding
+## C179 — a mechanism read from the source and published as a finding
 
 The operator reported three figures disagreeing on a row and a strip
 disappearing. Both were diagnosed by reading the code, written into issue
@@ -1052,7 +1054,7 @@ unit's: the two-sided-control discipline already says a predicted failure
 mechanism tests the prediction, and these three predictions were never put to
 the code at all.
 
-## C104 — a count read off a truncated listing
+## C180 — a count read off a truncated listing
 
 The second row above has its own cause, separable from the first. A caller count
 was taken from a listing ending in `head -8`, which held more than eight lines.
@@ -1078,3 +1080,17 @@ measurement.
 
 The tell is a number quoted in the same breath as a listing that ends exactly at
 a round limit.
+
+**Measured twice more.** On 2026-12-25 a referee script, `trading_part2_checks.py`, printed 20 lines of a
+rule's faults and stopped without saying so; the unit counted 39 table rows breaking the rule where the
+brief said 20, and the script now prints "listing shows 20 of N fault lines". On 2026-12-26 the referee
+told the #1440 row 35 unit that nothing in Live reads `profit_folding_active`, from
+`git grep -n profit_folding_active -- src/ | head -8`. The whole listing holds **54** lines in **18**
+files. The 8 shown are all under `src/gui/`, and the reads in `src/trading/scrumming/tick_phases.py` and
+`src/trading/scrumming_bot.py`, `ScrummingBot._apply_fold_target_growth` among them, sit at lines 47 to
+54. The unit's own search found them, and its Profit Folding warning was restored.
+
+**ENFORCED IN PYTHON** since then: `dev_harness/hooks/flag_truncated_listing.py` runs after every Bash and
+PowerShell call. When the output holds as many lines as a `head`, `tail` or `Select-Object` limit in the
+command, it adds a note that the listing may be cut and is not a count. Driven with 12 payloads, the 5 cut
+listings got the note, the real one above among them, and the 7 others got none.
