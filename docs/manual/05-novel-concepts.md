@@ -784,9 +784,9 @@ Each Fold from the tick buys the whole Target Delta once the shortfall passes th
 
 Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`
 
-Before the buy, the bot lists the queued Fold Tranches that the price reaches, highest sale price first. Price reaches a Fold Tranche at or under its Min rebuy $. A Fold Tranche stays off the list while its dollars cannot buy back its units at the ask. A Shadow Tranche stays off it too. The Fold leaves each Fold Tranche that is off the list queued as it was.
+Before the buy, the bot lists the queued Fold Tranches that the price reaches, highest sale price first. Price reaches a Fold Tranche at or under its Min rebuy $. A Fold Tranche stays off the list while its dollars cannot buy back its units at the ask. While the Accumulation Shadow box is unticked, a Shadow Tranche stays off it too. While the box is ticked, the list takes each marked Fold Tranche the price reaches, and the Fold moves that tranche's units onto a Shadow Tranche. The Fold leaves each Fold Tranche that is off the list queued as it was.
 
-Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/sizing.py, in tranche_short_at_fill`
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/sizing.py, in tranche_short_at_fill`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_then_ladder`
 
 ```python
 reached = [
