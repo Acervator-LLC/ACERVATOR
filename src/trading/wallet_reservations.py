@@ -105,4 +105,9 @@ _RESERVATIONS = WalletReservations()
 
 def get_wallet_reservations() -> WalletReservations:
     """The process-wide ledger. One wallet, one ledger."""
+    from ..core.sim_run import current_run
+
+    run = current_run()
+    if run is not None:
+        return run.wallet_reservations
     return _RESERVATIONS

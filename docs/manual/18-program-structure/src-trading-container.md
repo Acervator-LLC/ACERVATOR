@@ -4,7 +4,7 @@ Reference. One chart for each of the 8 Python modules in `src/trading/container/
 
 ### src/trading/container/__init__.py
 
-Imported by 76. Imports 3.
+Imported by 77. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -57,6 +57,7 @@ flowchart LR
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_container___init___py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_container___init___py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_trading_container___init___py
+    n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_trading_container___init___py
     n_src_simulator_sim_bot_manager_py["src/simulator/sim_bot_manager.py"] --> n_src_trading_container___init___py
     n_src_simulator_sim_bot_view_py["src/simulator/sim_bot_view.py"] --> n_src_trading_container___init___py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_container___init___py
@@ -125,7 +126,7 @@ flowchart LR
 
 ### src/trading/container/config.py
 
-Imported by 75. Imports 5.
+Imported by 76. Imports 6.
 
 ```mermaid
 flowchart LR
@@ -174,6 +175,7 @@ flowchart LR
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_container_config_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_container_config_py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_trading_container_config_py
+    n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_trading_container_config_py
     n_src_simulator_sim_bot_manager_py["src/simulator/sim_bot_manager.py"] --> n_src_trading_container_config_py
     n_src_simulator_sim_bot_view_py["src/simulator/sim_bot_view.py"] --> n_src_trading_container_config_py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_container_config_py
@@ -208,6 +210,7 @@ flowchart LR
     n_src_trading_container_config_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_trading_container_config_py --> n_src_core_settings_py["src/core/settings.py"]
     n_src_trading_container_config_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_trading_container_config_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_trading_container_config_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_trading_container_config_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
 ```
@@ -283,11 +286,12 @@ flowchart LR
 
 ### src/trading/container/restore.py
 
-Imported by 2. Imports 9.
+Imported by 3. Imports 9.
 
 ```mermaid
 flowchart LR
     n_src_trading_container_restore_py["src/trading/container/restore.py"]
+    n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_trading_container_restore_py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_trading_container_restore_py
     n_src_trading_container___init___py["src/trading/container/__init__.py"] --> n_src_trading_container_restore_py
     n_src_trading_container_restore_py --> n_src___init___py["src/__init__.py"]
