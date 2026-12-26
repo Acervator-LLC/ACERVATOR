@@ -661,7 +661,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   follow the body's Build order; verify each against the current tree before
   any fix.
 - **#1823, SPENDABLE reads the exchange's cash.** SPENDABLE now adds the cash each
-  exchange's own balance answer reports, available plus held, in USD and USDC,
+  exchange's own balance answer reports, available plus held, in US dollars and a dollar stablecoin,
   from the shared balance cache, and its mouse-over names each exchange's figure
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
@@ -793,7 +793,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   with it on (`src/trading/container/config.py, in bot_config_kwargs`).
   Row 39 is done as well: each tranche row's dollars and each budget come from
   one function per side (`src/trading/tranche_budget.py, in stack_tranche_usd`),
-  the Stack Tranche window shows a USD column, TOTAL TRANCHE BUDGET adds the two
+  the Stack Tranche window shows a dollar column, TOTAL TRANCHE BUDGET adds the two
   shown figures to the cent, and a tranche whose dollars cannot be read is left
   out of the sums and named in the hovers and the system log.
   Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
