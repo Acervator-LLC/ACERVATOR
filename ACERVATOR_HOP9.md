@@ -1036,16 +1036,18 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   three modules moved to `unreached/trading/indicators/` and the indicator
   package and the TA engine import them no more (`unreached/README.md`). The
   Keltner band position voter Part 6 printed was never built.
-  Row 99 is verified. A Scrum sells into a rise and a Fold buys into a fall,
-  so the trend indicators point the other way at nearly every trade. The bots'
-  records at each real fill, 26 November to 17 December, show it at 398 of 409
-  automatic Scrums and 445 of 468 Folds
-  (`src/simulator/holding_replay.py, in trade_readings`). Replays of the bots'
-  own gate code over the recorded five-minute candles held Scrums and Folds on
-  those indicators, or on a 15-minute trend. Neither hold gave a gain, so
-  neither reaches a chain (`src/simulator/holding_replay.py, in ReadingHold`).
-  Every Live bot runs with its Phantom Bot off, so the higher-timeframe defer
-  holds nothing; row 107 waits on his decision.
+  Row 99 is verified. The bots' records at real fills, 26 November to
+  17 December, show three or more trend indicators pointing against 398 of
+  409 automatic Scrums. The same records show it at 445 of 468 Folds
+  (`src/simulator/holding_replay.py, in trade_readings`). A Scrum sells into
+  a rise and a Fold buys into a fall, so these indicators point the other way
+  at nearly every trade. Replays of the bots' own gate code over the recorded
+  five-minute candles held Scrums and Folds on those indicators, or on a
+  15-minute trend. Neither hold gave a gain, so neither reaches a gate chain
+  (`src/simulator/holding_replay.py, in ReadingHold`). The console logs of 23
+  and 24 December show each of the 45 bots starting with its Phantom Bot off.
+  The higher-timeframe defer therefore holds nothing, and row 107 waits on
+  his decision.
   Row 101 is built: a tie a published formula states reads on the decimals
   the venue quoted, at every price scale. ADX gives a tied up and down move to
   neither side, the Money Flow Index credits neither flow on an unchanged

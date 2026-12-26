@@ -130,7 +130,7 @@ Code: `unreached/trading/indicators/spring.py, in detect_volume_confirmed_spring
 
 ## Trades against the trend
 
-A Scrum sells into a rise and a Fold buys into a fall, so the trend indicators point the other way at nearly every trade. The bots' own records at each real fill, 26 November to 17 December, show it. At 398 of 409 automatic Scrums, three or more of Vortex, Ichimoku, ADX and Supertrend still pointed up. At 445 of 468 automatic Folds, three or more still pointed down. Each indicator reads the trend by its own published rule.
+The four trend indicators are Vortex, Ichimoku, ADX and Supertrend, each read by its own published rule. The bots' records at real fills, 26 November to 17 December, show three or more trend indicators pointing up at 398 of 409 automatic Scrums. The same records show three or more pointing down at 445 of 468 automatic Folds. A Scrum sells into a rise and a Fold buys into a fall, so the trend indicators point the other way at nearly every trade.
 
 | The bots' records at each real fill, 26 November to 17 December | Scrums | Folds |
 | --- | ---: | ---: |
@@ -140,19 +140,19 @@ A Scrum sells into a rise and a Fold buys into a fall, so the trend indicators p
 | Three or more trend indicators already turned the other way | 3 | 7 |
 | Of those, the price kept going one more band width within the hour | none | none |
 
-Within the hour after the fill, the price kept going one more Bollinger band width after about 1 Scrum in 8. It did so after about 1 Fold in 10. A few trades have no full hour of candles or no recorded band, so the counts leave them out. Only 3 Scrums and 7 Folds went with the trend, too few to compare.
+In the same records, the price rose one more Bollinger band width within the hour after about 1 in 8 of those Scrums. The same records show the price falling one more band width within the hour after about 1 in 10 of those Folds. A few trades have no full hour of candles or no recorded band, so the counts leave them out. Only 3 Scrums and 7 Folds in the same records went with the trend, too few to compare.
 
 Code: `src/simulator/holding_replay.py, in trade_readings`; `src/simulator/holding_replay.py, in readings_summary`
 
-Live's higher-timeframe defer holds a Scrum while the 15-minute trend points up, and a Fold while it points down. The bots' own gate records hold no 15-minute trend at any of their 163 fills from 12 to 17 December. The defer reads that trend from the bot's Phantom Bot, and every bot runs with its Phantom Bot off, so the defer has held nothing.
+Live's higher-timeframe defer holds a Scrum while the 15-minute trend points up, and a Fold while it points down. The bots' own gate records hold no 15-minute trend at any of their 163 fills from 12 to 17 December. The defer reads that trend from each bot's Phantom Bot. The console logs of 23 and 24 December show each of the 45 bots starting with its Phantom Bot off, so the defer holds nothing.
 
 Code: `src/trading/gate_chain.py, in HTFDeferGate`; `src/trading/phantom_balance.py, in TimeframeCoordinator.get_higher_tf_bias`
 
-A replay of the bots' own gate code built that trend from the recorded five-minute candles, weighed the way Live weighs a Phantom Bot's. From 26 November to 17 December it was flat at 871 of the bots' 876 fills.
+A replay of the bots' own gate code built that trend from the recorded five-minute candles, weighed the way Live weighs a Phantom Bot's. In that replay, the 15-minute trend was flat at 871 of the bots' 876 fills from 26 November to 17 December.
 
 Code: `src/simulator/holding_replay.py, in tape_reads`; `src/trading/phantom_balance.py, in weigh_higher_tf_bias`
 
-The same replay then made every Scrum wait while a reading pointed up, and every Fold wait while it pointed down. Each cell gives the bots that ended with more units and with fewer than the bots' own gate code leaves them. A replay trade within one five-minute candle of a real trade counts as near it.
+The same replay then tried two waits. The trend-indicator wait held a Scrum while three or more of the four pointed up, and a Fold while three or more pointed down. The 15-minute wait did the same with the 15-minute trend. Each cell gives the bots that ended with more units and with fewer than the bots' own gate code leaves them. A replay trade within one five-minute candle of a real trade counts as near it.
 
 | Replay of the bots' own gate code over the recorded five-minute candles | 18 November to 2 December | 3 to 17 December | Real Scrums and Folds it traded near, 3 to 17 December |
 | --- | --- | --- | --- |
@@ -160,7 +160,7 @@ The same replay then made every Scrum wait while a reading pointed up, and every
 | Waiting while the trend indicators point into the move | 20 more, 19 fewer | 23 more, 17 fewer | 0 and 1 |
 | Waiting while the 15-minute trend points into the move | none changed | none changed | 90 and 64 |
 
-With the trend-indicator wait, about as many bots ended with more units as with fewer, so it gives no gain. It would also have traded near only 1 of the bots' 699 real trades. With the 15-minute wait, every bot ended with the same units. Neither wait reaches the gate chains. The replay read the five-minute candles as they stood on 25 December, so its own-code counts differ slightly from the earlier replays on this page.
+In the replay of 18 November to 2 December, the trend-indicator wait left 20 bots with more units and 19 with fewer. In the replay of 3 to 17 December, the same wait left 23 bots with more units and 17 with fewer. About as many bots gained units as lost them, so the wait gives no gain. With the wait, the replay of 3 to 17 December traded near only 1 of the bots' 699 real Scrums and Folds. In both replays, the 15-minute wait left every bot with the same units. Neither wait reaches the gate chains. The replay read the five-minute candles as they stood on 25 December. For 3 to 17 December, the replay's reference row traded near 93 real Scrums and 61 real Folds, not the 90 and 58 above.
 
 Code: `src/simulator/holding_replay.py, in ReadingHold`; `src/simulator/holding_replay.py, in CHANGES`
 
@@ -365,7 +365,7 @@ Trend following, mechanical rules, trader-psychology regulation.
 - **Last reading, Part 6.** Pushed back: “no classical trend-following primitives (MA crossover, Donchian channels, channel breakout)”. Status: “deliberately not built; it would be a second trading system inside the same engine”.
 - **Satisfied now.** Inside the zone, the interval alone held 1,152 scrum and 2,770 fold reads (this report: what held a trade). New Trading Rule 1 alone held 35 and 1,635. The vote alone held 16 and 206.
 - **Improved since.** Two rules are fixed tests of the candles: `src/trading/gate_chain.py, in CandleColourGate`, added on 3 December, and `ContinuingTrendGate`, added on 9 December.
-- **Pushes back.** The decision not to build trend following stands, and so does the objection. The four trend readers vote and hold nothing. At fired trades, Vortex, Ichimoku, ADX and Supertrend pointed further into the move at 82% to 90% (this report: the twelve voters). A replay of the bots' own gate code ran over the recorded five-minute candles from 3 to 17 December. Each Scrum waited while three or more of them pointed up, and each Fold while three or more pointed down. It left 23 bots with more units and 17 with fewer, so the wait gives no gain (this report: trades against the trend). It would also have traded near only 1 of the bots' 699 real trades. It stays out of the gate chains.
+- **Pushes back.** The decision not to build trend following stands, and so does the objection. The four trend readers vote and hold nothing. At fired trades, Vortex, Ichimoku, ADX and Supertrend pointed further into the move at 82% to 90% (this report: the twelve voters). A replay of the bots' own gate code over the recorded candles made each Scrum wait while three or more of these four pointed up. It made each Fold wait while three or more pointed down. In the replay of 3 to 17 December, the wait left 23 bots with more units and 17 with fewer. With the wait, the same replay traded near only 1 of the bots' 699 real Scrums and Folds. The wait gives no gain and stays out of the gate chains (this report: trades against the trend).
 
 ### L7, Capital Allocation Lead
 
@@ -399,7 +399,7 @@ Multi-scale gating, alignment, trader discipline.
 - **Last reading, Part 6.** Pushed back: “two phantom timeframes, not three”. Status: “closed”, by “a 30m phantom and a 2-of-3 agreement rule”.
 - **Satisfied now.** The higher-timeframe defer stands in both gate chains. It holds a Scrum while the 15-minute trend points up, and a Fold while it points down (this report: trades against the trend).
 - **Improved since.** No code this report can date after the last reading.
-- **Pushes back.** The replay and the fill readings use five-minute candles only (this report: the opening). The higher-timeframe gate is not among the holds that stood alone inside the zone, 6 to 17 December (this report: what held a trade). The bots' own gate records hold no 15-minute trend at any of their 163 fills from 12 to 17 December. Every bot runs with its Phantom Bot off, so the defer has held nothing. A replay of the bots' own gate code built a 15-minute trend from the five-minute candles, 18 November to 17 December. Waiting on it left every bot with the same units (this report: trades against the trend).
+- **Pushes back.** The replay and the fill readings use five-minute candles only (this report: the opening). The higher-timeframe gate is not among the holds that stood alone inside the zone, 6 to 17 December (this report: what held a trade). The bots' own gate records hold no 15-minute trend at any of their 163 fills from 12 to 17 December. The console logs of 23 and 24 December show each of the 45 bots starting with its Phantom Bot off, so the defer holds nothing. A replay of the bots' own gate code built a 15-minute trend from the recorded five-minute candles of 18 November to 17 December. In that replay, waiting on the 15-minute trend left every bot with the same units (this report: trades against the trend).
 
 ### L10, Grand Advisor
 
@@ -410,7 +410,7 @@ The line of least resistance, pyramiding with conviction.
 - **Last reading, Part 6.** Pushed back: “the line is best read from tape and order-book depth, and Acervator reads candles and band positions”. Status: “deliberately not built at retail scale”.
 - **Satisfied now.** The portfolio holds 1.39 times the units the same money would hold (this report: holding against just holding).
 - **Improved since.** A buy that touches the lower band now waits while the band walks, `src/trading/gate_chain.py, in ContinuingTrendGate`. It was added on 9 December.
-- **Pushes back.** The decision not to read tape or order-book depth stands, and so does the objection. At fired trades, the trend readers pointed further into the move most of the time (this report: the twelve voters). ADX did so at 90% of sales and 86% of buys, Vortex at 86% and 82%. The bots' records at each real fill, 26 November to 17 December, hold 445 Folds bought while three or more trend indicators still pointed down. Within the hour, the price fell one more band width after about 1 in 10 of them (this report: trades against the trend). Only 7 Folds went with the trend, too few to compare.
+- **Pushes back.** The decision not to read tape or order-book depth stands, and so does the objection. At fired trades, the trend readers pointed further into the move most of the time (this report: the twelve voters). ADX did so at 90% of sales and 86% of buys, Vortex at 86% and 82%. The bots' records at real fills, 26 November to 17 December, hold 445 Folds bought while three or more trend indicators still pointed down. In the same records, the price fell one more band width within the hour after about 1 in 10 of those Folds. Only 7 Folds in the same records went with the trend, too few to compare (this report: trades against the trend).
 
 ### Across the ten
 
@@ -422,4 +422,4 @@ The line of least resistance, pyramiding with conviction.
 
 ## What this page does not claim
 
-Both replays read one price per five-minute candle. The first stands down the holds that need a holding. Its distances compare one change with the same baseline, not the distances the bots filled at. It ran outside the product and fired within one candle of 195 of 214 recorded automatic sales and 196 of 283 recorded automatic buys. Its trade-by-trade output is not kept, so the one trade a side that the product's stood-down pass reads differently is not named. The replay with a holding takes one Target Balance per bot, from the gate logs of 6 to 18 December. It runs today's gate chains, which hold gates the older trades ran without. The band readings for 2 to 17 December come from the bands the bots recorded, and the charts now carry the fetched candles for those dates. A holding ratio reads units at one price per asset; it is not profit and reads no fee. The replay's 15-minute trend is built from the recorded five-minute candles, not read from the venue's own 15-minute candles. A Lead's voice and verdict are simulated; its figures and code citations are not.
+Both replays read one price per five-minute candle. The first stands down the holds that need a holding. Its distances compare one change with the same baseline, not the distances the bots filled at. It ran outside the product and fired within one candle of 195 of 214 recorded automatic sales and 196 of 283 recorded automatic buys. Its trade-by-trade output is not kept, so the one trade a side that the product's stood-down pass reads differently is not named. The replay with a holding takes one Target Balance per bot, from the gate logs of 6 to 18 December. It runs today's gate chains, which hold gates the older trades ran without. The band readings for 2 to 17 December come from the bands the bots recorded. The charts now carry the fetched candles for those dates. A holding ratio reads units at one price per asset; it is not profit and reads no fee. The replay builds its 15-minute trend from the recorded five-minute candles, not from the venue's own 15-minute candles. A Lead's voice and verdict are simulated; its figures and code citations are not.
