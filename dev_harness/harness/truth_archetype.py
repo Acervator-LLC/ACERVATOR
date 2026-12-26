@@ -8,6 +8,8 @@ undecided claim is never silent.
 `T008` reports a machine path or an asset name in public text, and `T009`
 reports each hollow part of a `test-statement` block and a `record_*.md` that
 plans runs without one.
+`T010` reports a statistics word, a figure naming no data, or a replay's figure
+not called a replay.
 """
 
 from __future__ import annotations
@@ -1590,10 +1592,200 @@ def statement_findings(path: Path, text: str, root: Path) -> list[Finding]:
     return findings
 
 
+_GROUNDING_RULE = "T010"
+_STATISTICS_WORD = re.compile(
+    r"(?<![\w'\u2019.-])p(?:[- ]?values?\b|\s*=\s*[\d.,]*"
+    r"|\s*[<>\u2264\u2265]\s*\d[\d.,]*|\s+\d[\d.,]*(?!\w))"
+    r"|\bsamples?\b|\bsign[- ]tests?\b|\btwo[- ]sided\b|\bsignifican(?:t|ce)\b",
+    re.IGNORECASE,
+)
+_MONTH = (
+    "January|February|March|April|May|June|July|August|September|October"
+    "|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec"
+)
+_DATE = re.compile(
+    r"\b\d{4}-\d{2}-\d{2}\b"
+    rf"|\b\d{{1,2}}(?:\s*(?:to|and|-|\u2013)\s*\d{{1,2}})?\s+(?:{_MONTH})\b"
+    rf"|\b(?:{_MONTH})\s+(?:\d{{4}}|\d{{1,2}})\b"
+    r"|\bYTD\b|\byear to date\b"
+)
+_DATA_SOURCE = re.compile(
+    r"\b(?:trade record|records?|logs?|exports?|statements?|History store"
+    r"|candle cache|candles|prices|Stone Tablets?|tablets?)\b",
+    re.IGNORECASE,
+)
+_REPLAY_WORD = re.compile(r"\breplay(?:s|ed|ing)?\b", re.IGNORECASE)
+_REPLAY_MODULE = re.compile(r"\bsrc[/.]simulator[/.](?:holding_replay|back_test)\b")
+_COUNTED_NOUN = "bots?|trades?|folds?|scrums?|sales?|buys?|sells?|cycles?"
+_SHARED_NOUN = f"{_COUNTED_NOUN}|orders?|fills?|units?|markets?"
+_MODIFIERS = (
+    r"(?:(?:automatic|manual|recorded|fired|missed|anchored|failed|filled|held"
+    r"|refused|open|closed|active|running|extra|more|fewer|other|new|same|whole"
+    r"|real)\s+){0,2}"
+)
+_INTEGER = r"(?<![\w.#/:$-])(?:\d{1,3}(?:,\d{3})+|\d+)(?!\.\d|,\d|[\w%])"
+_DECIMAL = r"(?<![\w.#/:$-])\d+(?:\.\d+)?"
+_GROUP = r"(?:(?:the|his|its|their|all|those|these)\s+)?"
+_MEASURED_FIGURE = re.compile(
+    rf"{_INTEGER}\s+{_MODIFIERS}(?:{_COUNTED_NOUN})\b"
+    rf"|{_DECIMAL}%\s+of\s+{_GROUP}{_MODIFIERS}(?:{_SHARED_NOUN})\b"
+    rf"|{_INTEGER}\s+of\s+{_GROUP}{_INTEGER}\s+{_MODIFIERS}(?:{_SHARED_NOUN})\b"
+    rf"|{_DECIMAL}\s+times\s+(?:the\s+|as\s+many\s+)?{_MODIFIERS}(?:{_SHARED_NOUN})\b",
+    re.IGNORECASE,
+)
+_NOT_MEASURED_BEFORE = re.compile(
+    r"(?:\b(?:up to|at most|at least|no more than|such as|every|each|per|rule"
+    r"|section|figure|table|chapter|layer|line|lead|step|round|level|version"
+    r"|part|row|phase|stage|item|page)|[/*+=])\s*$",
+    re.IGNORECASE,
+)
+_NOT_MEASURED_AFTER = re.compile(
+    r"^\s*(?:at most|at a time|or fewer|or more|to a page|a page|per|in one)\b",
+    re.IGNORECASE,
+)
+_GROUNDING_BREAK = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'`(\[\u201c\u2018])")
+_TABLE_RULE = re.compile(r"^\|[\s|:]*-[\s|:-]*$")
+_LINK_TARGET = re.compile(r"(?<=\])\([^)]*\)")
+_MASKED_SPANS = (_INLINE_CODE_RE, _QUOTED_SPAN, _LINK_TARGET)
+
+
+@dataclass
+class _GroundingUnit:
+    """One sentence, heading or table row that `grounding_findings` reads."""
+
+    line: int
+    text: str
+    cites_replay: bool
+    reads_figures: bool
+
+
+def _masked(text: str) -> str:
+    """Blank each `_MASKED_SPANS` match in `text` after its first character."""
+    for pattern in _MASKED_SPANS:
+        text = pattern.sub(
+            lambda span: span.group(0)[0].ljust(len(span.group(0))), text
+        )
+    return text.replace("*", " ")
+
+
+def _paragraph_units(
+    block: list[tuple[int, str]], reads_figures: bool = True
+) -> list[_GroundingUnit]:
+    """Return a `_GroundingUnit` per sentence of one `block` of line and text pairs."""
+    joined = ""
+    offsets: list[int] = []
+    for _, body in block:
+        offsets.append(len(joined))
+        joined += body + " "
+    cites = bool(_REPLAY_MODULE.search(joined))
+    masked = _masked(joined)
+    breaks = list(_GROUNDING_BREAK.finditer(masked))
+    starts = [0] + [found.end() for found in breaks]
+    ends = [found.start() for found in breaks] + [len(masked)]
+    units: list[_GroundingUnit] = []
+    for start, end in zip(starts, ends, strict=True):
+        text = " ".join(masked[start:end].split())
+        if text:
+            line = block[bisect.bisect_right(offsets, start) - 1][0]
+            units.append(_GroundingUnit(line, text, cites, reads_figures))
+    return units
+
+
+def grounding_units(text: str) -> list[_GroundingUnit]:
+    """Return the `_GroundingUnit` list of `text`, skipping fences and block quotes."""
+    fenced = _fenced_lines(text)
+    units: list[_GroundingUnit] = []
+    block: list[tuple[int, str]] = []
+    for lineno, raw in enumerate([*text.split("\n"), ""], start=1):
+        stripped = raw.strip()
+        marker = _LIST_MARKER.match(stripped)
+        skipped = lineno in fenced or not stripped or stripped.startswith(">")
+        heading = _MANUAL_HEADING.match(stripped)
+        single = heading is not None or stripped.startswith("|")
+        if block and (skipped or single or marker):
+            units.extend(_paragraph_units(block))
+            block = []
+        if skipped or _TABLE_RULE.match(stripped):
+            continue
+        if single:
+            body = heading.group(1) if heading else stripped
+            units.extend(_paragraph_units([(lineno, body)], heading is None))
+            continue
+        block.append((lineno, stripped[marker.end() :] if marker else stripped))
+    return units
+
+
+def _names_data(text: str) -> bool:
+    """True when `text` holds `_REPLAY_WORD`, or a `_DATA_SOURCE` beside a `_DATE`."""
+    return bool(
+        _REPLAY_WORD.search(text) or (_DATA_SOURCE.search(text) and _DATE.search(text))
+    )
+
+
+def _measured_figure(text: str) -> str | None:
+    """Return the first `_MEASURED_FIGURE` in `text` with no limit phrase beside it."""
+    plain = _DATE.sub(" ", text)
+    for found in _MEASURED_FIGURE.finditer(plain):
+        if _NOT_MEASURED_BEFORE.search(plain[: found.start()]):
+            continue
+        if _NOT_MEASURED_AFTER.match(plain[found.end() :]):
+            continue
+        return found.group(0)
+    return None
+
+
+def _grounding_reasons(
+    unit: _GroundingUnit, previous: _GroundingUnit | None, statistics: bool
+) -> list[str]:
+    """Return why `unit` breaks each `T010` test, reading `previous` for named data."""
+    reasons: list[str] = []
+    found = _STATISTICS_WORD.finditer(unit.text) if statistics else iter(())
+    words = list(dict.fromkeys(word.group(0).rstrip(".,") for word in found))
+    if words:
+        reasons.append(f"the statistics word {', '.join(map(repr, words))}")
+    figure = _measured_figure(unit.text) if unit.reads_figures else None
+    if figure is None:
+        return reasons
+    before = previous.text if previous is not None else ""
+    if not (_names_data(unit.text) or _names_data(before)):
+        reasons.append(
+            f"the figure {figure!r} with no data named in it or the sentence before"
+        )
+    if unit.cites_replay and not _REPLAY_WORD.search(f"{unit.text} {before}"):
+        reasons.append(
+            f"the figure {figure!r} in a replay paragraph without the word replay"
+        )
+    return reasons
+
+
+def grounding_findings(path: Path, text: str) -> list[Finding]:
+    """Return a high `T010` finding per unit `_grounding_reasons` finds fault with."""
+    statistics = not (
+        path.name.startswith(_RECORD_PREFIX) and path.suffix.lower() == ".md"
+    )
+    findings: list[Finding] = []
+    previous: _GroundingUnit | None = None
+    for unit in grounding_units(text):
+        reasons = _grounding_reasons(unit, previous, statistics)
+        if reasons:
+            findings.append(
+                Finding(
+                    tool="truth",
+                    severity="high",
+                    file=str(path),
+                    line=unit.line,
+                    rule_id=_GROUNDING_RULE,
+                    message=f"{'; '.join(reasons)}. Sentence: {unit.text[:160]!r}",
+                )
+            )
+        previous = unit
+    return findings
+
+
 class TruthArchetype:
     """Resolves a text's claims against the tree, and names the undecidable.
 
-    `review` runs the nine analyzers named in `tools` over one Markdown or text
+    `review` runs the ten analyzers named in `tools` over one Markdown or text
     target.
     """
 
@@ -1609,6 +1801,7 @@ class TruthArchetype:
         "scope",
         "public_text",
         "test_statements",
+        "grounding",
     )
 
     def __init__(self, root: Path | None = None, item: int | None = None) -> None:
@@ -1671,6 +1864,7 @@ class TruthArchetype:
             ("scope", self._run_scope),
             ("public_text", self._run_public_text),
             ("test_statements", self._run_test_statements),
+            ("grounding", self._run_grounding),
         ):
             try:
                 findings, status = runner(files)
@@ -1732,6 +1926,13 @@ class TruthArchetype:
         findings: list[Finding] = []
         for path in files:
             findings.extend(statement_findings(path, self._read(path), self.root))
+        return findings, "ok"
+
+    def _run_grounding(self, files: list[Path]) -> tuple[list[Finding], str]:
+        """Report `T010` from `grounding_findings` for each file in `files`."""
+        findings: list[Finding] = []
+        for path in files:
+            findings.extend(grounding_findings(path, self._read(path)))
         return findings, "ok"
 
     def _enumerate(self, target: Path) -> list[Path]:
@@ -2277,6 +2478,24 @@ class TruthArchetype:
             "step or round, outside fences, block quotes and quoted spans."
         )
 
+    @staticmethod
+    def _falsification_of_grounding() -> str:
+        return (
+            "(k) T010 read each sentence, heading and table row by word lists "
+            "alone. It reports a statistics word; a whole number of bots, trades, "
+            "folds, scrums, sales, buys, sells or cycles, or a share, ratio or "
+            "multiple of those or of orders, fills, units or markets, with no "
+            "replay and no record, log, export, statement, History store, candle, "
+            "price or tablet beside a date in it or the sentence before it; and "
+            "such a count in a paragraph citing src/simulator/holding_replay.py "
+            "or src/simulator/back_test.py with no word replay. It never reads "
+            "whether the named data holds the figure. A count in a heading, a "
+            "number beside a limit phrase such as up to or at most, a figure in "
+            "words, a count of any other noun, and text in code spans, fences, "
+            "double quotes and block quotes are not read, and a record_*.md keeps "
+            "its statistics words."
+        )
+
     def _gh_issue_view(self, number: int) -> tuple[dict[str, str], str]:
         """Return the `gh issue view` row for `number`, or why there is none."""
         if number in self._views:
@@ -2486,6 +2705,7 @@ class TruthArchetype:
             "an instrument this archetype could carry;",
             self._falsification_of_scope(),
             self._falsification_of_statements(),
+            self._falsification_of_grounding(),
         ]
         if index is not None:
             parts.append(
