@@ -1960,6 +1960,18 @@ Each order takes its own id, so the venue cannot hand back an order it has alrea
 
 Code: `src/exchange/idempotency.py, in IdempotencyLayer.derive_coid`; `src/exchange/idempotency.py, in IdempotencyLayer.withdraw_send`
 
+A Manual Fire buy and a Fold buy re-zero the same Target Delta, so the two share one decision. While a send of either has no answer, the next buy of either goes out under the id of that send. The venue then answers with the earlier order and opens no second one. The earlier order books by its units.
+
+Code: `src/trading/scrumming/sizing.py, in rezero_buy_decision`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_earlier_order`
+
+The holdings audit books a lost Fold buy from the venue's own record of it, as it books a lost Manual Fire buy. That ends the id, so the next decision takes a new one.
+
+Code: `src/trading/scrumming/sizing.py, in booked_at_audit`; `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._settle_lost_order`
+
+When the venue answers a buy and its fill is not read yet, the buy stays an open buy of this bot. The next Fold buys only the Target Delta past that open buy. With hedging on, an open buy below the average entry price also holds its dollars of the hedging budget. The next Fold then spends only the budget left.
+
+Code: `src/trading/scrumming/sizing.py, in hedge_held_usd`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`
+
 A send counts as refused only where nothing can have reached the venue's book. That covers the venue's own no, a rate limit and a refused nonce. It also covers a send that the exchange library stops before the request, and a closed connection. A timeout, an unreachable venue, an unreadable answer and a plain venue error keep the id, because the order may be open at the venue.
 
 Code: `src/exchange/ccxt_connector.py, in order_stayed_home`
