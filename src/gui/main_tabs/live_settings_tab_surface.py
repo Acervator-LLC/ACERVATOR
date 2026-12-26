@@ -403,7 +403,7 @@ WHOLE_UNIT_CONTROL = "whole_unit_open_units"
 HUNGER_SWITCH_TEXT = "Hunger (idle candles ease the TA floor)"
 HUNGER_PACE_LABEL = "Hunger Pace:"
 #: The Accumulation Shadow row's words, which the Qt tab and the React page both draw.
-SHADOW_SWITCH_TEXT = "Accumulation Shadow (holds a bearish fold's extra units)"
+SHADOW_SWITCH_TEXT = "Accumulation Shadow (holds a bearish scrum's buy-back gains)"
 HUNGER_PACE_SUFFIX = " candles"
 #: What the Hunger Pace box draws while ``hunger_pace`` reads ``HUNGER_PACE_NONE``.
 HUNGER_PACE_NONE_TEXT: str = ABSENT_CELL_TEXT
