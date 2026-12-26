@@ -62,7 +62,7 @@ parts = [
 | [FIGURES.md](FIGURES.md) | 4 | 15 to 44 | The figure inventory |
 | [08-tabs/alerts.md](08-tabs/alerts.md) | 5 | — | Notifications and Alerts: the Event Routing table, which events reach the message channels, and the engine that runs without the screen |
 | [10-live-trade-history.md](10-live-trade-history.md) | 6 | — | The evidence the build draws from the History store and the venue export: the charts per base, the pairs and the market cycles |
-| [20-ta-report.md](20-ta-report.md) | 6 | — | The TA Report: where the automatic trades filled against the Bollinger bands, what held them, the twelve voters, each asset against HODL, and the ten Department Leads' reading |
+| [20-ta-report.md](20-ta-report.md) | 6 | — | The TA Report: where the automatic trades filled against the Bollinger bands, what held them, the twelve voters, each asset against HODL, each asset's deepest fall of held value, the cause where a bot holds fewer units than HODL, and the ten Department Leads' reading |
 | [19-innovation-score.md](19-innovation-score.md) | 6 | — | The Innovation Score: the numbered feature table, each criterion with its weight and source, and the progress since the first assessment |
 
 The Part column tells the build which part a file belongs to. A row with no
