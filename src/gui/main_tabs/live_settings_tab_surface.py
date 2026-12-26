@@ -46,15 +46,92 @@ from ...trading.container.config import (
     HUNGER_PACE_NONE,
     POSITION_CEILING_MULTIPLE_DEFAULT,
     PRESS_AGAIN,
+    SPIN_BOX_MAX,
     as_box_figure,
     as_whole_count,
     hunger_pace,
     hunger_switched_on,
+    leverage_held,
     shadow_switched_on,
+    stored_contract_leverage,
 )
+from ...exchange.base import CONSERVATIVE_LEVERAGE, MARGIN_CROSS, MARGIN_ISOLATED
 from .. import design_system as ds
 from ..descriptions import SETTINGS_TAB_DESCRIPTIONS
 from .indicator_panel_surface import ABSENT_CELL_TEXT
+
+#: The Leverage row, which writes ``BotConfig.contract_leverage``.
+CONTRACT_LEVERAGE_CONTROL = "contract_leverage"
+
+#: The Margin Mode row, which writes ``BotConfig.contract_margin_mode``.
+MARGIN_MODE_CONTROL = "contract_margin_mode"
+
+#: The Override row, which writes ``BotConfig.leverage_override``.
+LEVERAGE_OVERRIDE_CONTROL = "leverage_override"
+
+#: The Risk Controls rows both builds draw only while ``bot_market_is_contract`` answers True.
+CONTRACT_CONTROL_NAMES = (
+    CONTRACT_LEVERAGE_CONTROL,
+    MARGIN_MODE_CONTROL,
+    LEVERAGE_OVERRIDE_CONTROL,
+)
+
+#: The Margin Mode row's words and the ``BotConfig.contract_margin_mode`` code each stores.
+MARGIN_MODE_ITEMS = (("Isolated", MARGIN_ISOLATED), ("Cross", MARGIN_CROSS))
+
+#: The span the Leverage spec declares; each bot's box tops out at ``leverage_box_top``.
+LEVERAGE_SPAN = (CONSERVATIVE_LEVERAGE, SPIN_BOX_MAX)
+
+#: The Override row's words, which the Qt tab and the React page both draw.
+LEVERAGE_OVERRIDE_TEXT = "Override the 1x hold at 5m and shorter"
+
+#: The Leverage tooltip's sentence for a market whose venue publishes a maximum.
+LEVERAGE_PUBLISHED_FORMAT = "Venue maximum: {top:g}x."
+
+#: The Leverage tooltip's sentence for a market whose venue publishes no maximum.
+LEVERAGE_UNPUBLISHED_TEXT = "No venue maximum is published, so 1x."
+
+#: The Leverage tooltip's sentence while ``leverage_held`` answers True.
+LEVERAGE_HELD_TEXT = "Held at 1x until Override."
+
+
+def bot_market_is_contract(bot: Any) -> bool:
+    """True while ``bot`` answers ``market_leverage_max`` and its symbol is one ``market_rules_store.is_contract`` holds."""
+    from ...exchange.market_rules_store import is_contract
+
+    if not callable(getattr(bot, "market_leverage_max", None)):
+        return False
+    return is_contract(getattr(getattr(bot, "config", None), "symbol", ""))
+
+
+def bot_leverage_max(bot: Any) -> Optional[float]:
+    """The leverage maximum ``bot.market_leverage_max`` answers, None where unpublished or unread."""
+    asked = getattr(bot, "market_leverage_max", None)
+    return as_finite_float(asked()) if callable(asked) else None
+
+
+def leverage_box_top(bot: Any) -> int:
+    """The Leverage box's top: the market's published maximum, floored, never under the stored leverage."""
+    published = bot_leverage_max(bot)
+    top = CONSERVATIVE_LEVERAGE
+    if published is not None and published >= CONSERVATIVE_LEVERAGE:
+        top = min(int(published), SPIN_BOX_MAX)
+    return max(top, stored_contract_leverage(getattr(bot, "config", None)))
+
+
+def leverage_tooltip(bot: Any) -> str:
+    """The Leverage row's tooltip, naming the market's published maximum and any 1x hold."""
+    published = bot_leverage_max(bot)
+    said = [TOOLTIPS[CONTRACT_LEVERAGE_CONTROL]]
+    said.append(
+        LEVERAGE_UNPUBLISHED_TEXT
+        if published is None
+        else LEVERAGE_PUBLISHED_FORMAT.format(top=published)
+    )
+    if leverage_held(getattr(bot, "config", None)):
+        said.append(LEVERAGE_HELD_TEXT)
+    return " ".join(said)
+
 
 METHOD = "live_settings_tab.state"
 
@@ -307,6 +384,14 @@ HUNGER_PACE_NONE_TEXT: str = ABSENT_CELL_TEXT
 #: The row tooltips, read from ``SETTINGS_TAB_DESCRIPTIONS``, the dict the Qt tabs read.
 TOOLTIPS = dict(SETTINGS_TAB_DESCRIPTIONS)
 TOOLTIPS["cb_reset_all_btn"] += " Hold SHIFT to clear every bot."
+TOOLTIPS[CONTRACT_LEVERAGE_CONTROL] = "Set on the venue before each contract order."
+TOOLTIPS[MARGIN_MODE_CONTROL] = (
+    "Isolated keeps this position's collateral apart. Cross shares the account's "
+    "collateral across positions."
+)
+TOOLTIPS[LEVERAGE_OVERRIDE_CONTROL] = (
+    "Lets a bot whose TA Timeframe is 5m or shorter take the Leverage above 1x."
+)
 
 
 def as_finite_float(value: Any) -> Optional[float]:
@@ -502,6 +587,9 @@ HUNGER_SWITCH_READING = "hunger_switch"
 HUNGER_PACE_READING = "hunger_pace"
 SHADOW_SWITCH_READING = "shadow_switch"
 WHOLE_UNIT_READING = "whole_unit_opening"
+CONTRACT_LEVERAGE_READING = "contract_leverage"
+CONTRACT_MARGIN_READING = "contract_margin_mode"
+LEVERAGE_OVERRIDE_READING = "leverage_override"
 
 #: What a dollar box draws in place of a stored figure `as_box_figure`
 #: refuses. The dash the indicator panel's absent cells draw, so one
@@ -533,6 +621,25 @@ def refused_spec(spec: dict, refused: Any) -> dict:
     if str(spec.get("name")) in (refused or {}):
         copied[SPECIAL_VALUE_KEY] = REFUSED_FIGURE_TEXT
     return copied
+
+
+def drawn_spec(spec: dict, model: Any) -> dict:
+    """``spec`` as one bot's page receives it, with its read sizes or its ``leverage_top`` put in."""
+    if spec["reading"] == READ_TIMEFRAME_READING:
+        return {**spec, "items": list(model.read_timeframe_items)}
+    if spec["name"] == CONTRACT_LEVERAGE_CONTROL:
+        return {**spec, "range": (spec["range"][0], model.leverage_top)}
+    return spec
+
+
+def drawn_range_spec(spec: dict, drawn: Any) -> dict:
+    """``spec`` with the range the ``drawn`` payload gave its name, else ``spec`` as declared."""
+    held = drawn.get("control_specs") if isinstance(drawn, dict) else None
+    for one in held or ():
+        if isinstance(one, dict) and one.get("name") == spec["name"]:
+            low, high = one.get("range") or spec["range"]
+            return {**spec, "range": (low, high)}
+    return spec
 
 
 def refused_figure_tooltip(spec: dict) -> str:
@@ -583,6 +690,8 @@ def read_number(
         from ...trading.container.config import whole_unit_opening_units
 
         return whole_unit_opening_units(config)
+    if kind == CONTRACT_LEVERAGE_READING:
+        return stored_contract_leverage(config)
     raw = read_config_field(config, field, default, no_default)
     if kind == BARE_READING:
         return raw
@@ -1102,6 +1211,37 @@ CONTROL_SPECS = (
         "suffix": " days",
     },
     {
+        "name": CONTRACT_LEVERAGE_CONTROL,
+        "kind": SPIN,
+        "group": RISK_GROUP,
+        "row_label": "Leverage:",
+        "field": "contract_leverage",
+        "reading": CONTRACT_LEVERAGE_READING,
+        "default": CONSERVATIVE_LEVERAGE,
+        "range": LEVERAGE_SPAN,
+        "suffix": "x",
+    },
+    {
+        "name": MARGIN_MODE_CONTROL,
+        "kind": COMBO_DATA,
+        "group": RISK_GROUP,
+        "row_label": "Margin Mode:",
+        "field": "contract_margin_mode",
+        "reading": CONTRACT_MARGIN_READING,
+        "default": MARGIN_ISOLATED,
+        "items": MARGIN_MODE_ITEMS,
+    },
+    {
+        "name": LEVERAGE_OVERRIDE_CONTROL,
+        "kind": CHECK,
+        "group": RISK_GROUP,
+        "row_label": NO_ROW_LABEL,
+        "text": LEVERAGE_OVERRIDE_TEXT,
+        "field": "leverage_override",
+        "reading": LEVERAGE_OVERRIDE_READING,
+        "default": False,
+    },
+    {
         "name": "gate_scrum_ta",
         "kind": CHECK,
         "group": GATES_GROUP,
@@ -1396,7 +1536,7 @@ def admitted_edit(name: str, raw: Any, drawn: Any = None) -> tuple:
         )
         return _admitted_choice(spec, raw, bag.get(listed))
     if kind in (SPIN, DOUBLE_SPIN):
-        return _admitted_number(spec, raw)
+        return _admitted_number(drawn_range_spec(spec, drawn), raw)
     if kind == LINE and isinstance(raw, str):
         return (True, raw)
     return (False, None)
@@ -1691,6 +1831,8 @@ class LiveSettingsTabModel:
         #: draws `REFUSED_FIGURE_TEXT` and `mark_changed` is the only thing
         #: that can put a figure of its own back into it.
         self.refused: dict = {}
+        #: The Leverage box's top ``build`` read through ``leverage_box_top``.
+        self.leverage_top = CONSERVATIVE_LEVERAGE
         #: The variant ``build`` read off the bot, and the settings group title naming it.
         self.variant = ""
         self.settings_title = SCRUM_GROUP_TITLE
@@ -1723,13 +1865,15 @@ class LiveSettingsTabModel:
     def _config(self) -> Any:
         return getattr(self.bot, "config", None)
 
-    def _variant_shows(self, spec: dict, expires: bool) -> bool:
+    def _variant_shows(self, spec: dict, expires: bool, contract: bool) -> bool:
         """True while ``variant`` owns ``spec`` by ``control_owners`` and the engine and market it needs are present."""
         from ...trading.bot_variants import owns
 
         if not owns(self.variant, spec["name"], control_owners(spec)):
             return False
         if spec.get("shadow_only") and not self.runs_shadow:
+            return False
+        if spec["name"] in CONTRACT_CONTROL_NAMES and not contract:
             return False
         return spec["name"] not in EXPIRY_CONTROL_NAMES or expires
 
@@ -1761,6 +1905,14 @@ class LiveSettingsTabModel:
             return hunger_switched_on(config)
         if reading == SHADOW_SWITCH_READING:
             return shadow_switched_on(config)
+        if reading == CONTRACT_MARGIN_READING:
+            from ...trading.container.config import stored_margin_mode
+
+            return stored_margin_mode(config)
+        if reading == LEVERAGE_OVERRIDE_READING:
+            from ...trading.container.config import leverage_override_on
+
+            return leverage_override_on(config)
         if reading == READ_TIMEFRAME_READING:
             from ...trading.container.config import bot_read_timeframe
 
@@ -1835,6 +1987,8 @@ class LiveSettingsTabModel:
             self.combo_index[name] = at if at >= FIRST_INDEX else FIRST_INDEX
         if name in TOOLTIPS:
             self.tooltips_applied[name] = TOOLTIPS[name]
+        if name == CONTRACT_LEVERAGE_CONTROL:
+            self.tooltips_applied[name] = leverage_tooltip(self.bot)
         if name in self.refused:
             self.tooltips_applied[name] = refused_figure_tooltip(spec)
         self.calls.append([BUILD_CONTROL, name, value])
@@ -1850,11 +2004,14 @@ class LiveSettingsTabModel:
         self.settings_title = SETTINGS_GROUP_TITLE_FORMAT.format(variant=self.variant)
         scrumming = owns(self.variant, SCRUMMING_CONTROLS)
         expires = bot_market_expires(self.bot)
+        contract = bot_market_is_contract(self.bot)
+        self.leverage_top = leverage_box_top(self.bot)
         owned = {
             group: [
                 spec
                 for spec in CONTROL_SPECS
-                if spec["group"] == group and self._variant_shows(spec, expires)
+                if spec["group"] == group
+                and self._variant_shows(spec, expires, contract)
             ]
             for group in GROUP_ORDER
         }
@@ -2207,14 +2364,7 @@ def build_view_model(
         "row_count": len(model.rows),
         "control_names": list(CONTROL_NAMES),
         "control_specs": [
-            refused_spec(
-                (
-                    {**spec, "items": list(model.read_timeframe_items)}
-                    if spec["reading"] == READ_TIMEFRAME_READING
-                    else spec
-                ),
-                model.refused,
-            )
+            refused_spec(drawn_spec(spec, model), model.refused)
             for spec in CONTROL_SPECS
         ],
         "refused": dict(model.refused),

@@ -1506,6 +1506,10 @@ class BotContainer:
         ``_held_market_rules`` answers."""
         return bool(getattr(self._held_market_rules(), "expires", False))
 
+    def market_leverage_max(self) -> Optional[float]:
+        """``MarketRules.leverage_max`` of the rules ``_held_market_rules`` answers, None where unpublished."""
+        return getattr(self._held_market_rules(), "leverage_max", None)
+
     def quote_rate(self) -> QuoteRate:
         """``sizing.quote_rate`` of ``config.symbol`` at ``_quote_to_usd``, unread until ``_quote_rate_read_at`` names this run's read."""
         from .scrumming.sizing import quote_rate
@@ -2269,6 +2273,7 @@ class BotContainer:
         _coid = _idem.derive_coid(_intent, _price_read, _amt)
 
         from ..exchange.api_logger import asked_because
+        from .container.config import contract_margin
         from .container.order_path import (
             STEP_ANSWERED,
             STEP_SENT,
@@ -2314,6 +2319,7 @@ class BotContainer:
                         price,
                         client_order_id=_coid,
                         hold_reason=partial(self.order_refusal, _watch),
+                        margin=contract_margin(self.config),
                     )
         except OrderHeld as _held:
             _idem.withdraw_send(_intent, _price_read, _amt)
