@@ -495,6 +495,20 @@ class SettingsTabMixin:
         )
         rf.addRow(spec["row_label"], self._whole_unit_open_units)
 
+    def _add_venue_setting_row(self, rf: Any, spec: dict, setting: str) -> None:
+        """Add a label naming the venue's own ``setting`` under ``spec``'s row label to the form ``rf``."""
+        from ..main_tabs.live_settings_tab_surface import (
+            TOOLTIPS,
+            VENUE_SETTING_ROWS,
+        )
+
+        name = VENUE_SETTING_ROWS[spec["name"]][0]
+        label = QLabel(setting)
+        label.setObjectName(name)
+        label.setWordWrap(True)
+        set_description(label, TOOLTIPS[name])
+        rf.addRow(spec["row_label"], label)
+
     def _add_contract_rows(self, rf: Any, cfg: Any) -> None:
         """Add the ``CONTRACT_CONTROL_NAMES`` rows ``spec_for`` declares to the Risk Controls form ``rf``, read from ``cfg``."""
         from ...trading.container.config import (
@@ -511,36 +525,47 @@ class SettingsTabMixin:
             leverage_box_top,
             leverage_tooltip,
             spec_for,
+            venue_setting_text,
         )
 
         leverage = spec_for(CONTRACT_LEVERAGE_CONTROL)
-        self._contract_leverage = QSpinBox()
-        self._contract_leverage.setRange(
-            leverage["range"][0], leverage_box_top(self._bot)
-        )
-        self._contract_leverage.setSuffix(leverage["suffix"])
-        self._contract_leverage.setValue(stored_contract_leverage(cfg))
-        set_description(self._contract_leverage, leverage_tooltip(self._bot))
-        self._contract_leverage.valueChanged.connect(
-            lambda v: self._mark_changed(leverage["field"], int(v))
-        )
-        rf.addRow(leverage["row_label"], self._contract_leverage)
+        venue_leverage = venue_setting_text(self._bot, CONTRACT_LEVERAGE_CONTROL)
+        if venue_leverage:
+            self._add_venue_setting_row(rf, leverage, venue_leverage)
+        else:
+            self._contract_leverage = QSpinBox()
+            self._contract_leverage.setRange(
+                leverage["range"][0], leverage_box_top(self._bot)
+            )
+            self._contract_leverage.setSuffix(leverage["suffix"])
+            self._contract_leverage.setValue(stored_contract_leverage(cfg))
+            set_description(self._contract_leverage, leverage_tooltip(self._bot))
+            self._contract_leverage.valueChanged.connect(
+                lambda v: self._mark_changed(leverage["field"], int(v))
+            )
+            rf.addRow(leverage["row_label"], self._contract_leverage)
 
         mode = spec_for(MARGIN_MODE_CONTROL)
-        self._contract_margin_mode = QComboBox()
-        for label, code in mode["items"]:
-            self._contract_margin_mode.addItem(label, code)
-        self._contract_margin_mode.setCurrentIndex(
-            combo_index(mode["items"], stored_margin_mode(cfg))
-        )
-        set_description(self._contract_margin_mode, TOOLTIPS[MARGIN_MODE_CONTROL])
-        self._contract_margin_mode.currentIndexChanged.connect(
-            lambda: self._mark_changed(
-                mode["field"], self._contract_margin_mode.currentData()
+        venue_margin = venue_setting_text(self._bot, MARGIN_MODE_CONTROL)
+        if venue_margin:
+            self._add_venue_setting_row(rf, mode, venue_margin)
+        else:
+            self._contract_margin_mode = QComboBox()
+            for label, code in mode["items"]:
+                self._contract_margin_mode.addItem(label, code)
+            self._contract_margin_mode.setCurrentIndex(
+                combo_index(mode["items"], stored_margin_mode(cfg))
             )
-        )
-        rf.addRow(mode["row_label"], self._contract_margin_mode)
+            set_description(self._contract_margin_mode, TOOLTIPS[MARGIN_MODE_CONTROL])
+            self._contract_margin_mode.currentIndexChanged.connect(
+                lambda: self._mark_changed(
+                    mode["field"], self._contract_margin_mode.currentData()
+                )
+            )
+            rf.addRow(mode["row_label"], self._contract_margin_mode)
 
+        if venue_leverage:
+            return
         override = spec_for(LEVERAGE_OVERRIDE_CONTROL)
         self._leverage_override = QCheckBox(override["text"])
         self._leverage_override.setChecked(leverage_override_on(cfg))

@@ -209,11 +209,17 @@ While the Harvest-Fold method housed with the Scrumming Bot addresses several pe
 
 #### What a phantom reads
 
-A phantom reads the position on a slower chart. It computes technical analysis on its own timeframe, keeps the result, and places no order on any path. It reads its candles through its bot's own read, from the shared store, so a set its bot or another phantom already holds is not asked for again. The store keeps each set for one candle of its timeframe, as [the candles a phantom reads](08-tabs/history.md#the-candles-a-phantom-reads) states.
+A phantom watches the bot's market on a slower chart, its phantom timeframe. Each time it reads, it runs the same twelve indicators as its bot, at the bot's weights, and keeps their vote. It places no order and holds no coins. It reads once when it starts, and then once a minute, on the minute.
 
-On each pass the phantom also runs the bot's two gate chains over its candles, at the bot's own settings, and keeps the gate states. Its band gate, its FIRE gate and its zone timing read the bot's own zone, ramp and timing functions and judge the band by BB Tolerance alone, each chain on its own side of the Target Delta (`src/trading/ata_gate_scan.py, in side_zone`). The six gates that read the position do not run there, no timeframe above the phantom's is weighed, and the reading decides no trade. The Market Inspector draws both readings in [the Phantom Bot HTF Signals zone](08-tabs/market-inspector.md#phantom-bot-htf-signals).
+Code: `src/trading/phantom_balance.py, in PhantomBot._tick`; `src/trading/phantom_balance.py, in PhantomBot._run_loop`
 
-`src/trading/ata_gate_scan.py, in timeframe_gates`
+A phantom asks for its candles the same way its bot does, through the shared candle store. The store answers from the set it holds until a new candle of that timeframe opens. A set that the bot or another reader already asked for is not asked for again. [The candles a phantom reads](08-tabs/history.md#the-candles-a-phantom-reads) describes the store.
+
+Code: `src/trading/bot_container.py, in BotContainer._get_ohlcv`; `src/exchange/data_pool.py, in MarketDataPool.get_or_fetch_ohlcv`
+
+Each read, the phantom also runs the bot's Scrum and Fold gate checks over its own candles, at the bot's own settings. It keeps what each gate says. Its band, FIRE and zone timing gates judge the band by the bot's BB Tolerance setting. The Scrum check reads the market as if the position stood above the Target Balance, and the Fold check as if it stood below. Five gates read the position, so they do not run there. The two Minimum Opposing Trade Distance gates among them show only the price a trade from the current price would need. No timeframe above the phantom's own counts, and the reading decides no trade. The Market Inspector shows the phantom's vote and gate readings in [the Phantom Bot HTF Signals zone](08-tabs/market-inspector.md#phantom-bot-htf-signals).
+
+Code: `src/trading/ata_gate_scan.py, in timeframe_gates`; `src/trading/ata_gate_scan.py, in side_zone`; `src/trading/ata_gate_scan.py, in read_chain`; `src/trading/ata_gate_scan.py, in POSITION_BOUND_GATES`
 
 ```python
 held = settings if settings is not None else scan_settings(symbol)
@@ -224,9 +230,11 @@ return scan_gates(
 
 #### The higher-timeframe hold
 
-A bullish higher timeframe holds the scrum and a bearish one holds the fold. Each writes its own label into the blocker list, HTF-bullish or HTF-bearish, so the operator can see which timeframe held the trade. The coordinator weights the phantom summaries by their rank before the gate reads them (`src/trading/phantom_balance.py, in TimeframeCoordinator.get_higher_tf_bias`). Replacing multi-screen monitoring is not built.
+Each time the bot checks the market, it asks its phantom set for the higher-timeframe reading. A phantom counts only when its timeframe is above the bot's own TA Timeframe and its vote has a confidence of 0.30 or more. Each phantom that counts weighs its confidence times the rank of its timeframe, and the heavier side gives the reading. A bot with no phantom running, or whose phantom has not read yet, gets no reading and no hold.
 
-`src/trading/gate_chain.py, in HTFDeferGate.evaluate`
+A bullish reading holds the Scrum, and a bearish reading holds the Fold. The settings SCRUM defers to higher-TF bullish and FOLD defers to higher-TF bearish turn each hold on or off, and both start on. The hold writes its cause where the bot lists what holds it: HTF-bullish on the Scrum side, HTF-bearish on the Fold side. The HTF gate light shows the hold.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`; `src/trading/phantom_balance.py, in TimeframeCoordinator.get_higher_tf_bias`; `src/trading/gate_chain.py, in effective_gate_flags`; `src/trading/gate_chain.py, in HTFDeferGate.evaluate`
 
 ```python
 blocks = (
@@ -240,11 +248,19 @@ label = "HTF-bullish" if self.side == "scrum" else "HTF-bearish"
 return GateResult(passed=False, blocker_message=label)
 ```
 
+When price, or the forming candle's high or low, reaches the band on the trade's side, the touch lets the trade past this hold. On the Fold side, the touch does so only while the band moves no faster than 4.58 times its normal pace.
+
+Code: `src/trading/gate_chain.py, in GateChain.releases`; `src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`
+
+[The Indicator Voting Panel](07-indicators.md) shows the phantom's vote on its own row, beside the bot's own timeframe. Its Comp column blends the two votes.
+
+Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`
+
 #### The phantom lock
 
-The midline gate on each chain reads the phantom lock, so a lock holds both the scrum and the fold, inside the BB Tolerance zone and out. On every tick the bot takes the lock from the coordinator's own active lock list, above both flags, and clears it where phantom bots are switched off (`src/trading/scrumming_bot.py, in ScrummingBot._refresh_phantom_lock`). No method creates a lock, so the list is empty and the flag reads clear on every running bot. The full reading is on [the Indicator Voting Panel page](07-indicators.md).
+A phantom lock would hold both the Scrum and the Fold, inside the BB Tolerance zone and out, even at a touch of the band. The midline gate on each side holds while a lock is on. Each time the bot checks the market, it reads the locks of its own phantom set. It reads no lock while its phantom bots are off. No part of the program makes a lock, so no bot is ever locked. [The Indicator Voting Panel page](07-indicators.md) says where the lock shows.
 
-`src/trading/scrumming_bot.py, in ScrummingBot.tick`
+Code: `src/trading/gate_chain.py, in MidlineGate.evaluate`; `src/trading/scrumming_bot.py, in ScrummingBot._refresh_phantom_lock`; `src/trading/phantom_balance.py, in TradeLock`; `src/trading/scrumming_bot.py, in ScrummingBot.tick`
 
 ```python
 self._refresh_phantom_lock()
@@ -254,15 +270,9 @@ fold_ok_midline = not self._phantom_locked
 
 #### One phantom timeframe per bot
 
-One phantom timeframe is active per bot. The active name is the highest-ranked one the bot holds, and the rest are set aside. Each bot builds its own coordinator, so the limit at the bot is the limit at the Target Asset that bot holds, and two bots on one asset each run their own one. A name the limit holds back is drawn on its own status row, and the bot writes the same sentence to its Trading Gate Activity on the tick that starts its phantom. The save writes the active name and the set-aside names back, so a save loses no name the operator chose (`src/trading/bot_container.py, in BotContainer.get_full_state`).
+A bot runs one phantom timeframe at a time: the highest of the timeframes it holds. It sets the rest aside. Each bot has its own phantom set, so two bots on one asset each run their own phantom. The Phantom Bots tab names the set-aside timeframes on their own row, and the bot's log names them when its phantom starts. The save keeps the running timeframe and the set-aside ones, so no timeframe you chose is lost.
 
-| step | where |
-| --- | --- |
-| keep it on a live change | `src/trading/scrumming_bot.py, in ScrummingBot.update_phantom_config` |
-| name it on the page | `src/gui/main_tabs/phantom_bots_tab_surface.py, in configured_timeframes` |
-| name it in the Simulator | `src/simulator/back_test.py, in phantom_timeframes_for` |
-
-`src/trading/phantom_balance.py, in one_active_phantom_timeframe`
+Code: `src/trading/phantom_balance.py, in one_active_phantom_timeframe`; `src/trading/phantom_balance.py, in PhantomBalanceManager.create_phantom_set`; `src/trading/scrumming_bot.py, in ScrummingBot.__init__`; `src/trading/bot_container.py, in BotContainer.get_full_state`
 
 ```python
 active = max(ranked, key=tf_rank)
@@ -273,22 +283,15 @@ set_aside = sorted(
 return [active], set_aside
 ```
 
+A timeframe you change while the bot runs takes effect the next time the bot starts its phantom. A running phantom keeps its timeframe until then. The Phantom Bots tab and the Simulator pick the running timeframe by the same rule.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.update_phantom_config`; `src/gui/main_tabs/phantom_bots_tab_surface.py, in chosen_timeframe`; `src/simulator/back_test.py, in phantom_timeframes_for`
+
 #### The saved phantom settings
 
-A bot whose saved settings name no timeframe takes one: the lowest timeframe above the bot's own TA Timeframe that the venue serves (`src/trading/phantom_balance.py, in default_phantom_timeframes`). The bot writes every name it holds under one plural key, and the fleet load reads it back. Where that key is absent, the fleet load reads the singular key. The bot drops any saved timeframe its exchange does not serve and writes the dropped name to its log, so a saved bot naming one such timeframe restores with no phantom.
+A bot whose save names no phantom timeframe takes the next timeframe above its own TA Timeframe that its venue serves. A bot drops any saved timeframe its venue does not serve. Its log names the dropped timeframes when its phantom starts. A bot whose only saved timeframe is dropped runs no phantom.
 
-A saved bot carries three phantom keys: the enable flag, the lock candle count, and the timeframes where the bot holds a name its venue serves. The Paper and Simulator bots the wizard writes carry the same three (`src/paper/fleet_source.py, in wizard_record`). No route writes the retired phantom_config key. A saved bot that carries it builds on the live, Paper and Simulator load paths with its Target Balance intact, because all three read the declaration through one filter that keeps only the names the declaration holds (`src/trading/container/config.py, in bot_config_kwargs`). Handed to the declaration directly, the name raises.
-
-The eleven timeframe names are declared once (`src/exchange/timeframes.py, in ALL_TIMEFRAMES`). The rank order, the wizard page, the Settings page, the Phantom Bots tab and the Comp column read that tuple.
-
-| step | where |
-| --- | --- |
-| read the key | `src/trading/container/restore.py, in StateRestoreMixin.restore_bots_from_state` |
-| hold the list | `src/trading/scrumming_bot.py, in ScrummingBot.__init__` |
-| build the set | `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initialise` |
-| run one timeframe | `src/trading/phantom_balance.py, in PhantomBalanceManager.create_phantom_set` |
-
-`src/trading/phantom_balance.py, in default_phantom_timeframes`
+Code: `src/trading/phantom_balance.py, in default_phantom_timeframes`; `src/trading/scrumming_bot.py, in ScrummingBot.__init__`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._start_phantom_set`
 
 ```python
 above = [
@@ -299,21 +302,23 @@ above = [
 return above[:1]
 ```
 
+A saved bot keeps three phantom settings: whether its phantom bots are on, the lock candle count, and its phantom timeframes. The save writes the timeframes only while the bot holds one. Paper and Simulator bots made in the bot wizard keep the same three. A save with no list of phantom timeframes is read for a single phantom timeframe instead.
+
+Code: `src/trading/bot_container.py, in BotContainer.get_full_state`; `src/trading/container/config.py, in _restored_phantom_timeframes`; `src/paper/fleet_source.py, in wizard_record`; `src/simulator/fleet_source.py, in wizard_record`
+
+An older save may carry a retired phantom setting that nothing writes now. Live, Paper and the Simulator still load that bot with its Target Balance intact. Each load keeps only the settings a bot still has.
+
+Code: `src/trading/container/restore.py, in StateRestoreMixin.restore_bots_from_state`; `src/trading/container/config.py, in bot_config_kwargs`
+
+The eleven timeframe names, from 1m to 1w, are written once in the program. The phantom's timeframe order, the bot wizard, the Settings window, the Phantom Bots tab and the Comp column all read that one list.
+
+Code: `src/exchange/timeframes.py, in ALL_TIMEFRAMES`; `src/trading/phantom_balance.py, in TIMEFRAME_ORDER`; `src/gui/main_tabs/bot_wizard_surface.py, in PHANTOM_TIMEFRAMES`; `src/gui/main_tabs/settings_dialog_surface.py, in PHANTOM_TIMEFRAMES`; `src/gui/main_tabs/phantom_bots_tab_surface.py, in TIMEFRAMES`; `src/gui/main_tabs/indicator_panel_surface.py, in TIMEFRAME_ORDER`
+
 #### The Phantom Bots tab
 
-The tab carries seven status rows. One declaration names each status reading, its bot attribute and the value an absent attribute gets, so no row reaches the page alone, and the seventh row names the timeframes the one-phantom limit sets aside. The Bot Settings window publishes one bot reading that each of its tabs reads (`src/gui/main_tabs/bot_live_settings_surface.py, in tab_bot`). Paper and the Simulator build their window payloads by calling the live builder, so all three draw the same rows.
+The tab's status box shows seven rows. The first two say whether phantom bots are on and whether they have started. The third lists the timeframes the bot holds. The fourth and fifth list the timeframes the venue dropped and the timeframes set aside. The sixth lists the timeframes at or below the bot's own TA Timeframe. The seventh shows the lock state. Paper and the Simulator build the tab with Live's own builder, so their bots show the same rows.
 
-Two rows name the timeframes no phantom runs on: the timeframes the venue dropped, and the timeframes at or below the bot's own TA Timeframe (`src/gui/main_tabs/phantom_bots_tab_surface.py, in below_parent_timeframes`). The Comp column's cell carries that second list in its tool tip (`src/gui/main_tabs/indicator_panel_surface.py, in comp_skipped_tooltip`).
-
-A line under the timeframe picker names a saved timeframe the venue does not offer, and a saved timeframe the tab does not list beside the one the picker shows instead. Both builds draw that line (`src/gui/main_tabs/phantom_bots_tab_surface.py, in stored_timeframe_notice`). In the React build a second line at the top of the tab names a change the tab would not take and the setting it came from, and the same change arriving again replaces that line rather than repeating it (`src/gui/main_tabs/phantom_bots_tab_surface.py, in step_refusal_text`). The Qt build moves its own controls and carries no second line. A change the tab takes shows neither line.
-
-The note above the timeframe picker states the one-phantom rule, then the sizes the bot's own venue offers, in both builds (`src/gui/main_tabs/phantom_bots_tab_surface.py, in timeframe_hint`).
-
-The P&L column draws a dash. A phantom runs no order, holds no position and counts no cost, so its answer to the tab carries no profit figure (`src/trading/phantom_balance.py, in PhantomBot.get_status`). The cell draws the dash the Comp column draws for a reading it cannot make. A profit figure that does arrive prints, a profit of exactly zero as $+0.0000, and a figure the money admission refuses draws the dash (`src/gui/main_tabs/phantom_bots_tab_surface.py, in phantom_pnl_text`).
-
-The per-phantom table reads each phantom through one guarded call. A phantom that raises, and a phantom that answers nothing, both reach the table as an empty reading, and the row draws its absent marks (`src/gui/main_tabs/phantom_bots_tab_surface.py, in phantom_status`). The timeframe row reads the same on a running bot and on a saved bot: a running bot holds the names it set aside in its own attribute, a Paper or Simulator bot holds the whole list, and one read derives the same answer from either (`src/gui/main_tabs/phantom_bots_tab_surface.py, in configured_timeframes`).
-
-`src/gui/main_tabs/phantom_bots_tab_surface.py, in BOT_REQUEST_ROW`
+Code: `src/gui/main_tabs/phantom_bots_tab_surface.py, in PhantomBotsTabModel.build`; `src/gui/main_tabs/bot_live_settings_surface.py, in tab_bot`; `src/gui/paper/paper_phantom_bots_tab_surface.py, in build_view_model`; `src/gui/main_tabs/phantom_bots_tab_surface.py, in BOT_REQUEST_ROW`
 
 ```python
 BOT_REQUEST_ROW: tuple = (
@@ -327,21 +332,51 @@ BOT_REQUEST_ROW: tuple = (
 )
 ```
 
+Two rows list timeframes left out of the higher-timeframe reading: the ones the venue dropped, and the ones at or below the bot's TA Timeframe. The Comp column's tool tip lists that second group too.
+
+Code: `src/gui/main_tabs/phantom_bots_tab_surface.py, in below_parent_timeframes`; `src/gui/main_tabs/indicator_panel_surface.py, in comp_skipped_tooltip`
+
+Above the timeframe picker, a note in both builds gives the one-phantom rule and lists the candle sizes the bot's venue offers. The tab refuses a pick at or below the bot's TA Timeframe, and a pick the venue does not offer. A line under the picker then says why. The same line names a saved timeframe the venue does not offer. It also names a saved timeframe the tab does not list, with the timeframe the picker shows in its place. Both builds draw that line.
+
+Code: `src/gui/main_tabs/phantom_bots_tab_surface.py, in timeframe_hint`; `src/gui/main_tabs/phantom_bots_tab_surface.py, in timeframe_refusal`; `src/gui/main_tabs/phantom_bots_tab_surface.py, in stored_timeframe_notice`
+
+In the React build, a change the tab cannot take shows a line at the top of the tab. The line names the setting and says nothing moved. The same refused change, sent again, replaces that line instead of adding a second one. The Qt build has no such line. A change the tab takes shows neither line.
+
+Code: `src/gui/main_tabs/phantom_bots_tab_surface.py, in step_refusal_text`; `src/gui/main_tabs/phantom_bots_tab_surface.py, in PhantomBotsTabModel.note_steps`
+
+The P&L column shows a dash. A phantom places no order and holds no coins, so it reports no profit. The dash is the same mark the Comp column shows for a reading it cannot make. A profit figure that did arrive would print, a profit of exactly zero as $+0.0000. A figure that is not a usable number shows the dash.
+
+Code: `src/trading/phantom_balance.py, in PhantomBot.get_status`; `src/gui/main_tabs/phantom_bots_tab_surface.py, in phantom_pnl_text`
+
+The per-phantom table shows one row for each phantom. A phantom that fails to answer, or answers nothing, still gets a row, with a question mark for its timeframe and its state. The Configured timeframes row reads the same for a running Live bot as for a Paper or Simulator bot.
+
+Code: `src/gui/main_tabs/phantom_bots_tab_surface.py, in phantom_status`; `src/gui/main_tabs/phantom_bots_tab_surface.py, in phantom_row`; `src/gui/main_tabs/phantom_bots_tab_surface.py, in configured_timeframes`
+
 ## 3 - The Landing Strip
 
 Perhaps the earliest assumption that hit me the most and really presented the catalyzing challenge to creating all of my alternate trading methods, is that you cannot predict what the market will do and after only a short while of actively trading I asked the questions: “But what if I don’t have to?” “What if I decide that I do not have to speculate at all?” I do not remember exactly when I first used the term but I think it was when I was trading A34 and A27 some years ago while participating in a Telegram group with some psytrance friends and associations called the Better Bitcoin Bureau. The name changed a few times but this is the one I recall.
 
 The concept emerged from my persistent use of Heikin-Aishii candles. I had decided on this candle style early just by intuition. I could say it was because I “felt it looked nicer” but that does not quite capture the magnetism. To me, they just structurally make more sense and are less sloppy than traditional candles. What I began to observe over and over was the propensity for crypto markets to form long, tapering structures from these candles and that the likelihood of market reversal could be pinned to 1) the landing strip length and 2) its proximity to the Bollinger Band. Further, I found that those markets that formed these on 1D or higher timeframes would often have explosive breakouts like a volcano that had charged up to blow out. These findings can be historically verified and back tested. I manually performed this observation all the way down to 1 minute trading and found that it was only at this lowest TF that it started to exhibit sub-50% reliability. Given this, the concept has been transposed into Acervator as a core component and trading logic gate with the number of candle strip candles being a user configurable setting.
 
+Now: the Landing Strip holds no trade, and its LS gate light never names a hold. Inside the BB Tolerance zone, a longer strip makes the bot trade sooner. The Landing Strip Candles setting sets the shortest strip that counts.
+
+Code: `src/trading/vote_boost.py, in landing_strip_steps`; `src/trading/vote_boost.py, in read_zone`; `src/trading/gate_vocabulary.py, in gate_light_row`
+
 This is also where I should mention that I am not at all a quant or mathematical trader. I consider myself a visual or tactical trader that focuses on market reversals. I have taught myself to visually interpret price chart structure using a given set of indicators used by countless other technical analysts. When looking at some of the labeling within Acervator, however, one will readily see military references and hints at how I view asset accumulation as something akin to progressive territory capture on a perpetual gameboard. The less skilled traders are surrendering it with every cycle of the market.
 
 #### How the platform reads a Landing Strip
 
-The tick's band reading places price inside the Bollinger channel. It marks a Landing Strip when price sits within BB Tolerance of exactly one band and at least the Landing Strip Candles count of trailing Heikin Ashi bodies sit under a tightness threshold. The bot log then writes a LANDING STRIP line naming the band and the count (`src/trading/indicators/bb_proximity.py, in bb_tolerance_reading`).
+Each time the bot checks the market, it places price inside the Bollinger Band. It marks a Landing Strip when price sits within BB Tolerance of one band or past it, but not of both bands at once. The newest Heikin Ashi candles must also be tight. A candle is tight when its body is at most 3 percent of its own high-to-low range. The strip needs at least the Landing Strip Candles count of tight candles in a row, newest first. The bot's log then writes a LANDING STRIP line that names the band and the count.
 
-Inside the BB Tolerance zone the strip reaches the vote as Landing Strip Boost. The zone read counts the newest run of shrinking Heikin Ashi bodies. Once that run reaches the Landing Strip Candles count, each tapering candle in it raises the bar the vote must top to wait by Landing Strip Boost, so a longer strip makes the bot trade sooner. A strip sets no side of the vote: the tick and the Market Inspector scan hand the vote no band, and neither adds a strip favour to the confidence floor. The gate lights carry the strip as LS, an override light that never appears in a blocker list. The Market Inspector reads its own tightening detector on higher timeframes (`src/trading/market_inspector.py, in MarketInspector._analyze_tf`).
+Code: `src/trading/indicators/bb_proximity.py, in bb_tolerance_reading`; `src/trading/indicators/bb_proximity.py, in detect_bb_proximity`; `src/trading/indicators/bb_proximity.py, in CONSOLIDATION_THRESHOLD_PCT`; `src/trading/scrumming_bot.py, in ScrummingBot.tick`
 
-`src/trading/vote_boost.py, in landing_strip_steps`
+Inside the BB Tolerance zone, the bot waits while the vote says price is still going deeper. Near the upper band that vote is bullish, and near the lower band it is bearish. It waits only while the vote's confidence reaches a bar. When the vote turns, or its confidence falls under the bar, the zone timing lets the trade go. The bar starts at the line entry 5 describes, just above what the two heaviest indicators reach alone.
+
+Code: `src/trading/vote_boost.py, in read_zone`; `src/trading/vote_boost.py, in zone_timing`
+
+The Landing Strip raises that bar. The bot counts the newest run of shrinking Heikin Ashi bodies, each under 90 percent of the one before it. Once the run reaches the Landing Strip Candles count, each candle in it raises the bar by the Landing Strip Boost setting. That setting starts at 0.13 percent. So a longer strip makes the bot trade sooner.
+
+Code: `src/trading/vote_boost.py, in landing_strip_steps`; `src/trading/indicators/landing_strip.py, in tapering_run`; `src/trading/container/config.py, in LANDING_STRIP_BOOST_PCT_DEFAULT`
 
 ```python
 def landing_strip_steps(run: int, minimum: int) -> int:
@@ -349,11 +384,17 @@ def landing_strip_steps(run: int, minimum: int) -> int:
     return int(run) if int(run) >= max(1, int(minimum)) else 0
 ```
 
-Two or more successive candles that close inside the zone or reach the band, each with a smaller open-close body in the move's direction than the one before it, raise the bar the vote must top to wait by 500% at the second close and by 500% more at each close after it (`src/trading/band_touch.py, in successive_closes`). At 500% the bar sits above any confidence the vote can read, because the vote's line never falls under what two of the twelve voters reach, so from the second such close the re-zero goes unless a safety hold holds it (`src/trading/vote_boost.py, in close_step_share`).
+A strip does not make the vote bullish or bearish, and it adds nothing to the confidence floor. The LS gate light lights in the Scrum row for a strip at the upper band. It lights in the Fold row for a strip at the lower band. It stays dark while that row's TA light shows a hold or an override. It never holds a trade. The Market Inspector finds strips with its own detector, on the charts it scans.
 
-A newer body as large as the one before it ends the run, so a continuing trend adds no step, and the lower band reads the same way for a buy (`src/trading/band_touch.py, in move_body`).
+Code: `src/trading/ta_engine.py, in vote_sides`; `src/trading/gate_vocabulary.py, in gate_light_row`; `src/trading/market_inspector.py, in MarketInspector._analyze_tf`
 
-`src/trading/band_touch.py, in successive_closes`
+Closed candles near the band raise the bar too. A candle counts when it closes within BB Tolerance of the band or past it, or its wick reaches the band. Each must have a smaller body in the move's direction than the one before it. From the second such candle in a row, the bar rises by 500 percent, and by 500 percent more for each candle after that. At 500 percent the bar sits above any confidence a vote can reach. For a bot with any weight above zero, the line it starts from is never under what two of the twelve indicators reach. So from the second such close, the bot trades at once, unless another hold such as the Minimum Opposing Trade Distance stops it.
+
+Code: `src/trading/band_touch.py, in zone_close`; `src/trading/vote_boost.py, in close_steps`; `src/trading/vote_boost.py, in close_step_share`; `src/trading/container/config.py, in BOOST_PCT_MAX`
+
+A body as large as the one before it ends the run, so a trend that keeps going adds no step. Near the lower band, the same count reads falling candles for a Fold.
+
+Code: `src/trading/band_touch.py, in move_body`; `src/trading/band_touch.py, in successive_closes`
 
 ```python
 for candle, band in zip(reversed(closed), reversed(bands)):
@@ -371,13 +412,23 @@ return run
 
 Allowing a strategy to “see” where it is in relation to local width of the Bollinger Band is another aspect of treating the immediate market as a region on a map through which a stack of tokens is traveling. Along the route, we are able to offload surplus at the peaks and pick up additional supplies in the next valley. This is used in combination with Minimum Opposing Trade Distance. The complete question then becomes “Has the market traveled 70% (default), is current price X% distant from the most recent trade event, and is Target Delta not zero? When combining these gates with the (Technical Analysis) Indicator Voting Panel and Landing Strip Detection, you have a full market structure detection suite that is able to incrementally adjust a position’s size and generate recurring profits or growth with each market cycle.
 
+Now: band travel counts only while the Target Delta is above zero, a surplus to sell. There it lifts the trend hold, so a Scrum can go out. The Fold side reads no band travel. There, the Band Travel setting instead widens the distance a Fold Tranche's rebuy price sits below the Scrum that opened it.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`; `src/trading/otd_math.py, in band_extension_pct`
+
 #### Band travel
 
-The tick measures how far price has moved since the last trade and divides that by the current band width. When the fraction reaches the Band Travel setting and the Target Delta is positive, the travel flag sets. The default is seventy percent and the wizard offers zero to a hundred. The flag clears a trend hold, as a Target Delta of twice the interval does, and lets the scrum through (`src/trading/scrumming_bot.py, in ScrummingBot.tick`). Travel has no light of its own among the gate lights.
+Each time the bot checks the market, it measures how far price has moved since the bot's last trade. It compares that move with the distance between the lower and upper bands. When the move reaches the Band Travel share of that distance, and the Target Delta is above zero, the bot marks band travel. Band Travel starts at 70 percent, and the bot wizard offers 0 to 100.
 
-Travel is also a term inside the Minimum Opposing Trade Distance a Fold Tranche's rebuy price reads, which is the combination the entry above names. The band extension is Band Travel's share of the band span, as a percentage of the band midline, added to the interval and the fee, and zero keeps the term absent. Where the interval and the extension together sit under one fee, the distance is two fees, so a narrow band cannot pull it under the round trip (`src/trading/otd_math.py, in DistanceSettings.distance_at_band`).
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`; `src/trading/container/config.py, in BotConfig`; `src/gui/main_tabs/bot_wizard_surface.py, in NUMBER_FIELDS`
 
-`src/trading/otd_math.py, in band_extension_pct`
+Band travel lifts the trend hold. That hold stops a Scrum while more than 13 of the last 20 candles closed up. The setting SCRUM holds in sustained uptrend turns it on or off, and it starts on. A surplus of twice the Scrumming Interval lifts the hold too. Inside the BB Tolerance zone the trend hold does not hold at all, so band travel matters outside the zone. Band travel has no gate light of its own.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`; `src/trading/gate_chain.py, in effective_gate_flags`; `src/trading/gate_chain.py, in ZONE_RELEASED_GATES`; `src/trading/gate_vocabulary.py, in _GATE_ORDER_SCRUM`
+
+Band Travel also widens the distance a Fold Tranche waits for. A Fold Tranche buys back at or below a rebuy price under the price of the Scrum that opened it. That gap is the Minimum Opposing Trade Distance with the band extension added. The band extension is the Band Travel share of the distance between the bands, as a percentage of the middle band. With bands 4 percent of the middle band apart, a Band Travel of 70 percent adds 2.8 percent. A Band Travel of 0 adds nothing. Where the interval and the extension together are less than one fee, the distance is two fees. So a narrow band never brings the distance under the fees of a sale and its buy-back.
+
+Code: `src/trading/scrumming/sizing.py, in tranche_rebuy_price`; `src/trading/otd_math.py, in DistanceSettings.distance_at_band`; `src/trading/otd_math.py, in band_extension_pct`
 
 ```python
 span = float(upper) - float(lower)
@@ -392,17 +443,21 @@ return span * (travel / 100.0) / price * 100.0
 
 Traditional TA treats a signal (e.g., RSI > 70) as context-independent. Position-Aware TA encodes the current Bollinger Band position as context: RSI > 70 near the upper band confirms overbought (sell bias), but RSI > 70 near the lower band is a failed oversold — a trap for mean-reversion buyers. The system applies this inversion systematically across all oscillator signals. In other words, it attempts to strengthen the price to Bollinger Band relationship by reading additional indicators with relation to it. If you have the landing strip, band travel, opposing trade distance, and a bullish or bearish confidence score from the Indicator Voting Panel, it is likely a trading event will occur. In the end, many of these functions were layered in one after the other until I saw the platform take most trades that I would myself manually execute most of the time.
 
+Now: the band position does not turn every oscillator signal around, and the program never reads RSI against the band. After the vote, where price sits in the band eases or tightens the confidence each side's trade needs. That reading uses the Vortex, MACD, Stochastic RSI and Ichimoku votes and the recent swing. Inside the BB Tolerance zone, four indicators' own reversal readings count as votes for the turn.
+
+Code: `src/trading/vote_floor.py, in position_boost`; `src/trading/vote_boost.py, in radar_signals`
+
 #### The band position on the vote
 
-The band context enters after the vote, not inside the voters. Each side of the market reads its own position boost from the votes that arrive. The sale's boost reads the upper quarter of the band, a band position over 0.75, and the bullish votes. The buy's boost reads the reflection: the lower quarter, under 0.25, and the bearish votes. Both read the middle band, from 0.35 to 0.65.
+The band position is where price sits between the lower band, at 0, and the upper band, at 1. It reads under 0 below the lower band and over 1 above the upper band. After the indicators vote, each side of the market works out its own boost from that position and the votes. The sale's boost looks at the upper quarter of the band, a position over 0.75. The buy's boost is its mirror and looks at the lower quarter, under 0.25. Both also look at the middle of the band, from 0.35 to 0.65.
 
-For the sale, a bullish Vortex over 0.5 confidence adds 0.12 at the upper band, and a bullish Vortex takes 0.05 back in the middle. A bullish MACD over 0.3 confidence adds 0.08 and takes 0.03 on the same test. A Stochastic RSI over 0.7 confidence adds 0.10 when bearish and takes 0.08 when bullish, at any band position. The swing adds the last term once 60 candles are held. When the newest 20 candles reach a higher high and a higher low than the 20 before them, it adds 0.05 at the upper band and takes 0.08 in the middle. A lower high and a lower low add 0.05 at any band position.
+For the sale, a bullish Vortex vote over 0.5 confidence adds 0.12 at the upper band. A bullish Vortex vote in the middle takes 0.05 away. A bullish MACD vote over 0.3 confidence adds 0.08 at the upper band, and a bullish MACD vote in the middle takes 0.03 away. A Stochastic RSI vote over 0.7 confidence adds 0.10 when bearish, and takes 0.08 away when bullish, wherever price sits. The swing counts once the bot holds 60 candles. It compares the newest 20 candles with the 20 before them. A higher high and a higher low add 0.05 at the upper band and take 0.08 away in the middle. A lower high and a lower low add 0.05 wherever price sits.
 
-For the buy, each term is the mirror. A bearish Vortex over 0.5 confidence adds 0.12 at the lower band and takes 0.05 in the middle. A bearish MACD over 0.3 confidence adds 0.08 and takes 0.03 on the same test. A Stochastic RSI over 0.7 confidence adds 0.10 when bullish and takes 0.08 when bearish, at any band position. A lower high and a lower low add 0.05 at the lower band and take 0.08 in the middle, and a higher high and a higher low add 0.05 at any band position.
+For the buy, each term is the mirror. A bearish Vortex vote over 0.5 confidence adds 0.12 at the lower band, and a bearish Vortex vote in the middle takes 0.05 away. A bearish MACD vote over 0.3 confidence adds 0.08 at the lower band, and takes 0.03 away in the middle. A Stochastic RSI vote over 0.7 confidence adds 0.10 when bullish, and takes 0.08 away when bearish, wherever price sits. A lower high and a lower low add 0.05 at the lower band and take 0.08 away in the middle. A higher high and a higher low add 0.05 wherever price sits.
 
-Ichimoku adds 0.05 to both boosts when bullish and takes 0.05 when bearish, at any band position.
+Ichimoku adds 0.05 to both boosts when bullish, and takes 0.05 from both when bearish, wherever price sits.
 
-Code: `src/trading/vote_floor.py, in position_boost`; `src/trading/vote_floor.py, in side_frame`
+Code: `src/trading/indicators/bb_proximity.py, in detect_bb_proximity`; `src/trading/vote_floor.py, in position_boost`; `src/trading/vote_floor.py, in side_frame`; `src/trading/vote_floor.py, in VOTER_FAVOURS`; `src/trading/vote_floor.py, in swing_favour`
 
 ```python
 deeper, turn = DEEPER_WAY[side], TURN_WAY[side]
@@ -414,19 +469,13 @@ else:
 in_middle = MIDDLE_ZONE[0] <= position <= MIDDLE_ZONE[1]
 ```
 
-A Live bot's tick and the Market Inspector scan read this one function, and a Back Test reads it through Live's tick. A Paper bot's check, a Portfolio Battery walk and the Validation replay read it through the walk's vote. Each caller therefore eases each side's floor by that side's boost on the same votes.
+A Live bot and the Market Inspector scan both work out the boost this way, and a Back Test does so through Live's own bot. A Paper bot, a Portfolio Battery walk and a Validation run do so through the Simulator's vote reader. So every one of them moves each side's floor by that side's boost, on the same votes.
 
-Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`; `src/trading/ata_gate_scan.py, in build_context`
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`; `src/trading/ata_gate_scan.py, in build_context`; `src/simulator/back_test.py, in ta_direction`
 
-Code: `src/simulator/back_test.py, in ta_direction`
+Each side's boost eases or tightens the confidence that side's trade needs, its confidence floor. The floor is 0.25 divided by one plus the boost. A sale needs a bullish or neutral vote at or above the sale's floor. A buy needs a bearish or neutral vote at or above the buy's floor. A boost of plus 0.12 gives a floor of 0.2232, and a boost of minus 0.05 gives 0.2632. Without the hunger skew that entry 8 describes, the terms above keep each boost between minus 0.29 and plus 0.40. The terms alone then put the floor between 0.1786 and 0.3521.
 
-Each side's boost eases or tightens that side's confidence floor: the floor is 0.25 over one plus the boost. A bullish or neutral vote has to clear the sale's floor for a sale, and a bearish or neutral vote the buy's floor for a buy. A boost of plus 0.12 gives 0.2232 and a boost of minus 0.05 gives 0.2632. A boost of minus one gives infinity, which no confidence can clear, so a fully contradicted reading is refused outright.
-
-The floor sits just above the vote's two-indicator line at every boost, no boost included. The line is the confidence the two heaviest voters reach at full confidence, with every other voter at none, at the bot's weights on that tick (`src/trading/ta_engine.py, in two_indicator_ceiling`). At equal weights the line is 0.1667, and at the published weights it is 0.1966. Where two indicators reach 0.25 or more, through voters that abstain or weights that lean on two, the floor rises just above what they reach. At equal weights that starts when four of the twelve abstain, and at the published weights when the three lightest abstain. A bot with every weight at zero reads a line of 0.0, so its floor does not move.
-
-Each indicator computes from candles alone. The band position appears in three indicator modules only: Bollinger, band proximity and landing strip. Neither the RSI module nor the Stochastic RSI module takes a band argument, so outside the BB Tolerance zone the band context re-weights the vote after the fact. Inside the zone the zone timing re-reads four oscillator readings at the band as votes for the turn, as [the BB Tolerance rows on the Trading Tab page](06-trading-tab.md#trading-parameters) state (`src/trading/vote_boost.py, in radar_signals`). On the first bar of a new MACD histogram colour, every reading takes the MACD as a turn, at the larger of its own reading that way and how near price sits to the band on that side (`src/trading/vote_boost.py, in colour_turn_signals`).
-
-Code: `src/trading/vote_floor.py, in confidence_floor`
+Code: `src/trading/vote_floor.py, in confidence_floor`; `src/trading/ta_engine.py, in vote_sides`
 
 ```python
 denominator = 1.0 + (boost + hunger)
@@ -439,6 +488,18 @@ eased = (
 )
 return three_indicator_floor(eased, signals)
 ```
+
+The floor never falls to the line, the confidence the two heaviest indicators reach when they agree fully and every other indicator reads nothing. The line uses the bot's own weights, and it leaves out any indicator that sits the vote out. At equal weights the line is 0.1667, and at the default weights it is 0.1966. A floor that would fall to the line or under it sits just above the line instead. So no two indicators can clear a floor alone. At equal weights the line reaches 0.25 once four of the twelve indicators sit the vote out. At the default weights it does so once the three lightest sit out. A bot whose weights are all zero has a line of zero, so the line never moves its floor.
+
+Code: `src/trading/ta_engine.py, in two_indicator_ceiling`; `src/trading/ta_engine.py, in three_indicator_floor`; `src/trading/ta_engine.py, in DEFAULT_WEIGHTS`
+
+Each indicator votes from its own candles. Of the indicators, only the Bollinger Band, band proximity and Landing Strip readings work out where price sits in the band. RSI and Stochastic RSI never read the band. Inside the BB Tolerance zone, the zone timing reads four indicators again: Vortex, MACD, Stochastic RSI and ADX. One that votes for price going deeper counts as a vote for the turn when its own reversal reading shows the turn starting. [The BB Tolerance rows on the Trading Tab page](06-trading-tab.md#trading-parameters) describe the zone timing.
+
+Code: `src/trading/vote_boost.py, in radar_signals`; `src/trading/vote_boost.py, in REVERSAL_READINGS`
+
+On the first bar after the MACD histogram changes colour, every vote reads the MACD the way the new colour points. Rising bars read bullish, and falling bars read bearish. Its confidence is its own reading that way, or how near price sits to the band that turn moves away from, whichever is larger.
+
+Code: `src/trading/vote_boost.py, in colour_turn_signals`; `src/trading/vote_boost.py, in turn_proximity`; `src/trading/indicators/macd.py, in colour_turn`
 
 ## 6 - Market Inspector
 

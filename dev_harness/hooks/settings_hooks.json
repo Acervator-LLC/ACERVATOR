@@ -234,6 +234,16 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -X utf8 __HOOK_DIR__/flag_truncated_listing.py",
+            "timeout": 15
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [

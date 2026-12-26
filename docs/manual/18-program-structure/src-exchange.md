@@ -136,7 +136,7 @@ flowchart LR
 
 ### src/exchange/api_access.py
 
-Imported by 5. Imports 9.
+Imported by 6. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -145,6 +145,7 @@ flowchart LR
     n_src_gui_main_tabs_exchange_tab_surface_py["src/gui/main_tabs/exchange_tab_surface.py"] --> n_src_exchange_api_access_py
     n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"] --> n_src_exchange_api_access_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_api_access_py
+    n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_exchange_api_access_py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_exchange_api_access_py
     n_src_exchange_api_access_py --> n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"]
     n_src_exchange_api_access_py --> n_src_stocks___init___py["src/stocks/__init__.py"]
@@ -295,7 +296,7 @@ flowchart LR
 
 ### src/exchange/ccxt_connector.py
 
-Imported by 32. Imports 30.
+Imported by 33. Imports 30.
 
 ```mermaid
 flowchart LR
@@ -313,6 +314,7 @@ flowchart LR
     n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_tabs_init_wizard_surface_py["src/gui/main_tabs/init_wizard_surface.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_tabs_live_bot_window_surface_py["src/gui/main_tabs/live_bot_window_surface.py"] --> n_src_exchange_ccxt_connector_py
+    n_src_gui_main_tabs_live_settings_tab_surface_py["src/gui/main_tabs/live_settings_tab_surface.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_tabs_preflight_check_surface_py["src/gui/main_tabs/preflight_check_surface.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_ccxt_connector_py
@@ -532,7 +534,7 @@ flowchart LR
 
 ### src/exchange/fleet_clock.py
 
-Imported by 9. Imports 2.
+Imported by 10. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -543,6 +545,7 @@ flowchart LR
     n_src_gui_main_tabs_bot_live_settings_surface_py["src/gui/main_tabs/bot_live_settings_surface.py"] --> n_src_exchange_fleet_clock_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_fleet_clock_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_exchange_fleet_clock_py
+    n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_exchange_fleet_clock_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_exchange_fleet_clock_py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_exchange_fleet_clock_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange_fleet_clock_py
@@ -729,7 +732,7 @@ flowchart LR
 
 ### src/exchange/market_pairs_scout.py
 
-Imported by 10. Imports 5.
+Imported by 11. Imports 7.
 
 ```mermaid
 flowchart LR
@@ -742,8 +745,11 @@ flowchart LR
     n_src_gui_main_tabs_table_cells_surface_py["src/gui/main_tabs/table_cells_surface.py"] --> n_src_exchange_market_pairs_scout_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_market_pairs_scout_py
     n_src_gui_table_cells_py["src/gui/table_cells.py"] --> n_src_exchange_market_pairs_scout_py
+    n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_exchange_market_pairs_scout_py
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_exchange_market_pairs_scout_py
     n_src_trading_container_registry_py["src/trading/container/registry.py"] --> n_src_exchange_market_pairs_scout_py
+    n_src_exchange_market_pairs_scout_py --> n_src_core___init___py["src/core/__init__.py"]
+    n_src_exchange_market_pairs_scout_py --> n_src_core_sim_run_py["src/core/sim_run.py"]
     n_src_exchange_market_pairs_scout_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_exchange_market_pairs_scout_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_exchange_market_pairs_scout_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]

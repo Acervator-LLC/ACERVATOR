@@ -4,7 +4,7 @@ Reference. One chart for each of the 29 Python modules in `src/core/`, read as [
 
 ### src/core/__init__.py
 
-Imported by 157. Imports 0.
+Imported by 158. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -27,6 +27,7 @@ flowchart LR
     n_src_exchange_history_start_py["src/exchange/history_start.py"] --> n_src_core___init___py
     n_src_exchange_history_store_py["src/exchange/history_store.py"] --> n_src_core___init___py
     n_src_exchange_idempotency_py["src/exchange/idempotency.py"] --> n_src_core___init___py
+    n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"] --> n_src_core___init___py
     n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"] --> n_src_core___init___py
     n_src_exchange_public_market_py["src/exchange/public_market.py"] --> n_src_core___init___py
     n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"] --> n_src_core___init___py
@@ -740,7 +741,7 @@ flowchart LR
 
 ### src/core/sim_run.py
 
-Imported by 10. Imports 0.
+Imported by 11. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -751,6 +752,7 @@ flowchart LR
     n_src_exchange_fleet_clock_py["src/exchange/fleet_clock.py"] --> n_src_core_sim_run_py
     n_src_exchange_history_store_py["src/exchange/history_store.py"] --> n_src_core_sim_run_py
     n_src_exchange_idempotency_py["src/exchange/idempotency.py"] --> n_src_core_sim_run_py
+    n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"] --> n_src_core_sim_run_py
     n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_core_sim_run_py
     n_src_trading_capital_reservation_py["src/trading/capital_reservation.py"] --> n_src_core_sim_run_py
     n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"] --> n_src_core_sim_run_py
