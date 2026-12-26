@@ -3139,7 +3139,7 @@ DECK_STATEMENT = Box(
     BODY_W,
     emu(SLIDE_H - Inches(0.58) - DECK_FRAME.top - DECK_FRAME.height),
 )
-DECK_STATEMENT_SIZES = (13, 12, 11, 10, 9, 8)
+DECK_STATEMENT_SIZES = (13, 12, 11, 10, 9, 8, 7)
 
 
 @dataclass(frozen=True)
@@ -4075,8 +4075,8 @@ def hodl_statement(
     if not account_dollars:
         side = UNIT_SIDES[hodl_side(row.hodl_low, row.hodl_high, row.bot_units)]
         said = (
-            f"{row.label}: from the first buy in his trade record, HODL with the same"
-            f" money in on the same dates holds {side} on {end}."
+            f"{row.label}: from the first buy in his trade record, HODL, buying his first"
+            f" buy and each Target Balance increase on its date, holds {side} on {end}."
         )
         if changes:
             count = counted(
@@ -4113,9 +4113,9 @@ def hodl_statement(
         bot += f", worth {amount_text(row.bot_units * row.last_price)}"
     said = (
         f"{asset} ({row.label}): from the first buy in your trade record,"
-        f" {amount_text(first.dollars)} with its fee on {when_day(first.end)}, HODL"
-        f" with the same money in on the same dates holds {held}; the bot holds"
-        f" {bot}.{net_words(row.bot_net_usd)}"
+        f" {amount_text(first.dollars)} with its fee on {when_day(first.end)}, HODL,"
+        " buying your first buy and each Target Balance increase on its date, holds"
+        f" {held}; the bot holds {bot}.{net_words(row.bot_net_usd)}"
     )
     if changes:
         said += (
@@ -4175,10 +4175,12 @@ def return_words(
         amount = f"{amount_text(back)} in " if account_dollars else ""
         said += f" HODL's money in leaves out {amount}{count}, which are accumulation."
     if untied:
-        stays = "it stays" if len(untied) == 1 else "they stay"
+        one = len(untied) == 1
         said += (
-            f" No log ties {counted(len(untied), 'change', 'changes')} not in whole cents"
-            f" to an Extractor Tranche return; {stays} in."
+            f" {len(untied)} small Target Balance"
+            f" {'change carries' if one else 'changes carry'} fractions of a cent, the"
+            " shape an Extractor Tranche return leaves; no log reaches back far enough"
+            f" to tell, so {'it counts' if one else 'they count'} as money in."
         )
     return said
 
@@ -4197,8 +4199,9 @@ def hodl_portfolio_statement(
     untied = [one for row in rows for one in untied_changes(row)]
     owner = "your" if account_dollars else "his"
     opening = (
-        f"Across the {len(rows)} assets, from each first buy in {owner} trade record, HODL"
-        " with the same money in on the same dates holds"
+        f"Across the {len(rows)} assets, from each first buy in {owner} trade record,"
+        " HODL, buying each first buy and each Target Balance increase on its date,"
+        " holds"
     )
     if not account_dollars:
         side = VALUE_SIDES[

@@ -672,7 +672,7 @@ One chart generator draws each chart twice: once at the size of the manual page,
 
 Code: `tools/build_product_manual.py, in chart_pictures`; `tools/build_product_manual.py, in SLIDE_CHART`
 
-Under a base's slide picture sits its HODL statement. It takes the largest type size from 13 to 8 points at which it fits its box. A statement that fits at none of them stops that deck with an error.
+Under a base's slide picture sits its HODL statement. It takes the largest type size from 13 to 7 points at which it fits its box. A statement that fits at none of them stops that deck with an error.
 
 Code: `tools/build_product_manual.py, in DECK_STATEMENT`; `tools/build_product_manual.py, in DECK_STATEMENT_SIZES`; `tools/build_product_manual.py, in fitted_text_size`
 

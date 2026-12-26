@@ -326,7 +326,7 @@ Code: `tools/build_product_manual.py, in extractor_returns`; `src/trading/scrumm
 | A44 | 1 | 1 | 0 | 0 | yes | more |
 | A45 | 1 | 1 | 0 | 0 | yes | fewer |
 
-Across the 45 assets, from each first buy in his trade record, HODL with the same money in on the same dates holds less value than the bots on 25 December, at each asset's last recorded candle close. Its money in is 45 first buys and 66 Target Balance changes the gate log shows, 45 of them where the log holds no Target Balance reading, so HODL is a range. No log ties 13 changes not in whole cents to an Extractor Tranche return; they stay in. The records cannot settle the money in for 2 assets, whose first buy is above the first Target Balance reading.
+Across the 45 assets, from each first buy in his trade record, HODL, buying each first buy and each Target Balance increase on its date, holds less value than the bots on 25 December, at each asset's last recorded candle close. Its money in is 45 first buys and 66 Target Balance changes the gate log shows, 45 of them where the log holds no Target Balance reading, so HODL is a range. 13 small Target Balance changes carry fractions of a cent, the shape an Extractor Tranche return leaves; no log reaches back far enough to tell, so they count as money in. The records cannot settle the money in for 2 assets, whose first buy is above the first Target Balance reading.
 
 ## The Department Leads' reading
 
