@@ -91,7 +91,7 @@ flowchart LR
 
 ### src/simulator/fleet_source.py
 
-Imported by 13. Imports 20.
+Imported by 14. Imports 20.
 
 ```mermaid
 flowchart LR
@@ -103,6 +103,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"] --> n_src_simulator_fleet_source_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_fleet_source_py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_simulator_fleet_source_py
+    n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_simulator_fleet_source_py
     n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_fleet_source_py
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_fleet_source_py
     n_src_simulator_sim_bot_manager_py["src/simulator/sim_bot_manager.py"] --> n_src_simulator_fleet_source_py
@@ -185,7 +186,7 @@ flowchart LR
 
 ### src/simulator/live_run.py
 
-Imported by 1. Imports 28.
+Imported by 1. Imports 30.
 
 ```mermaid
 flowchart LR
@@ -204,6 +205,7 @@ flowchart LR
     n_src_simulator_live_run_py --> n_src_exchange_idempotency_py["src/exchange/idempotency.py"]
     n_src_simulator_live_run_py --> n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"]
     n_src_simulator_live_run_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_simulator_live_run_py --> n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"]
     n_src_simulator_live_run_py --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
     n_src_simulator_live_run_py --> n_src_simulator_tablet_venue_py["src/simulator/tablet_venue.py"]
     n_src_simulator_live_run_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
@@ -215,6 +217,7 @@ flowchart LR
     n_src_simulator_live_run_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_simulator_live_run_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_simulator_live_run_py --> n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"]
+    n_src_simulator_live_run_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
     n_src_simulator_live_run_py --> n_src_trading_stone_tablets___init___py["src/trading/stone_tablets/__init__.py"]
     n_src_simulator_live_run_py --> n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"]
     n_src_simulator_live_run_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
