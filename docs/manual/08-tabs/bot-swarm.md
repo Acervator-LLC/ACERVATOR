@@ -310,9 +310,13 @@ def _on_external_wire_created(self, event) -> None:
     """
 ```
 
-The main window hears the same message, in both builds. For each new wire whose sending bot is in the fleet, it writes one line on the Live tab's Trading Gate Activity pane. The line names the sending bot, the receiving bot and the wire's share, such as "at 50% of each sale's Profit". A sale sends each wire its share of that sale's Profit. A fold sends nothing along a wire.
+The main window hears the same message, in both builds. For each new wire whose sending bot is in the fleet, it writes one line on the Live tab's Trading Gate Activity pane. The line names the sending bot, the receiving bot and the wire's share, such as "at 50% of each sale's Profit". While the sending bot's Profit Folding is off, the line adds a warning. It says that the bot's sales still send the wire its share, and that its folds grow no Target Balance.
 
-Code: `src/gui/main_window.py, in MainWindow._on_wire_created`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires`
+Code: `src/gui/main_window.py, in MainWindow._on_wire_created`; `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`
+
+A sale sends each wire its share of that sale's Profit. A fold sends nothing along a wire.
+
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires`
 
 ### A wire hangs as a catenary
 

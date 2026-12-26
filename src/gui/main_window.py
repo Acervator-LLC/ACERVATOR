@@ -2997,15 +2997,26 @@ if _HAS_QT:
             )
 
         def _on_wire_created(self, event) -> None:
-            """Log ``source_id``'s new wire and its share of each sale's Profit."""
+            """Log the new wire; warn while ``profit_folding_active`` is off."""
             source_id = event.data.get("source_id", "")
-            if not self._bot_manager or not self._bot_manager.get_bot(source_id):
+            if not self._bot_manager:
+                return
+            bot = self._bot_manager.get_bot(source_id)
+            if not bot:
                 return
             target_id = str(event.data.get("target_id", ""))
-            self._status_log.log(
+            line = (
                 f"Wire active: {source_id[:8]} → {target_id[:8]} at "
-                f"{event.data.get('pct')}% of each sale's Profit.",
-                "success",
+                f"{event.data.get('pct')}% of each sale's Profit."
+            )
+            if getattr(bot.config, "profit_folding_active", True):
+                self._status_log.log(line, "success")
+                return
+            self._status_log.log(
+                f"{line} Profit Folding is off for {source_id[:8]}: its sales still "
+                f"send this wire its share of each sale's Profit, and its folds grow "
+                f"no Target Balance.",
+                "warning",
             )
 
         def _draw_ai_monitor_pill(self, enabled: bool) -> None:
