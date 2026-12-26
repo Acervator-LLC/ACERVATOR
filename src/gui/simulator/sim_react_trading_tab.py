@@ -1804,8 +1804,9 @@ if _HAS_WEBENGINE:
             holding no scrumming bot writes one line and starts nothing.
             Answers ``START_OUTCOME_NO_BOT`` or ``START_OUTCOME_STARTED``.
 
-            A Back Test run is handed ``wire_manager``, whose wires the run's
-            ``BotManager`` restores carrying nothing; Validation is handed none."""
+            A Back Test run is handed ``wire_manager``, the mode's saved wire
+            topology and ledgers, which carry no profit in a Back Test;
+            Validation is handed none."""
             bots = self._run_bots(exchange_id)
             if not bots:
                 self.log(tab_surface.run_no_bot_line(mode, exchange_id), "warning")
@@ -1913,8 +1914,9 @@ if _HAS_WEBENGINE:
             Stop was pressed on, the finished run's ``lines`` and its report
             line through ``log_report`` on the GUI thread.
 
-            ``_hold_run_wires`` saves the sim fleet file first, with the wire
-            rows the run started from."""
+            ``_hold_run_wires`` writes the run's wire rows and ledgers back to
+            the sim fleet file first, so what a wire carried is on disk whether
+            the pass finished or raised."""
             for bot_id in self._run.get("bot_ids", []):
                 try:
                     self._bot_manager.stop(bot_id)
@@ -1937,8 +1939,9 @@ if _HAS_WEBENGINE:
             self._refresh_replay(follow_run=True)
 
         def _hold_run_wires(self) -> dict:
-            """Take the run's unchanged wire manager onto the fleet through
-            ``hold_wire_manager``, ``save`` it, and answer the row counts held.
+            """Take the finished run's wire manager onto the fleet through
+            ``hold_wire_manager`` and ``save`` it, so a simulated wire and what
+            it carried survive the next launch; answers the row counts held.
 
             A Validation run holds no manager and nothing is written."""
             manager = self._run.get("wires")

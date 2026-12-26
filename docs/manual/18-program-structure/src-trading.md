@@ -385,7 +385,7 @@ flowchart LR
 
 ### src/trading/bot_container.py
 
-Imported by 28. Imports 35.
+Imported by 27. Imports 35.
 
 ```mermaid
 flowchart LR
@@ -402,7 +402,6 @@ flowchart LR
     n_src_gui_main_tabs_bot_swarm_tab_surface_py["src/gui/main_tabs/bot_swarm_tab_surface.py"] --> n_src_trading_bot_container_py
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_bot_container_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_bot_container_py
-    n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_trading_bot_container_py
     n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_trading_bot_container_py
     n_src_trading_container_registry_py["src/trading/container/registry.py"] --> n_src_trading_bot_container_py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_bot_container_py
@@ -968,7 +967,7 @@ flowchart LR
 
 ### src/trading/smart_wire.py
 
-Imported by 14. Imports 6.
+Imported by 13. Imports 6.
 
 ```mermaid
 flowchart LR
@@ -980,7 +979,6 @@ flowchart LR
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_trading_smart_wire_py
     n_src_paper_paper_wire_py["src/paper/paper_wire.py"] --> n_src_trading_smart_wire_py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_trading_smart_wire_py
-    n_src_simulator_live_run_py["src/simulator/live_run.py"] --> n_src_trading_smart_wire_py
     n_src_simulator_sim_wire_py["src/simulator/sim_wire.py"] --> n_src_trading_smart_wire_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_smart_wire_py
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_smart_wire_py
