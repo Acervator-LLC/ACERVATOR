@@ -88,6 +88,7 @@ class FakeBalance:
     vwap_units: float = 0.0
     vwap: float = 0.0
     fold_distance: Optional[DistanceSettings] = None
+    retained_this_cycle_usd: float = 0.0
 
     @property
     def tranches(self) -> int:

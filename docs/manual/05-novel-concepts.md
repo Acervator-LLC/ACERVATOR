@@ -555,9 +555,9 @@ A detonation and the exit of a Shadow Tranche queue no buy-back, so every dollar
 
 Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._route_unfoldable_proceeds`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_dist_fill`
 
-An outflow cap can lower each wire's percentage, so the sending bot keeps what its own next fold and growth need. The cap holds back two amounts from the sale's dollars. The first is the cash a fold of one Scrumming Interval would lack, with a 10 percent margin. The second is the part of the Maximum Target Growth Per Cycle that the sale dollars the bot has kept do not yet cover. The part of the sale's dollars left after both, as a percentage, is the cap. Each wire's percentage stays at or under the cap divided by the number of wires. A cap under 1 percent sends nothing.
+An outflow cap can lower each wire's percentage, so the sending bot keeps what its own next fold and growth need. The cap holds back two amounts from the sale's Profit. The first is the cash a fold of one Scrumming Interval would lack, times a factor. The factor is 0.2 when the sale price is at the top of the bot's Bollinger band, and it rises in a straight line to 2.0 at the bottom. It is also 2.0 while the bot has read no band. The cash is the venue's free dollar balance on Live and the bot's own cash in Paper. The second is the part of the Maximum Target Growth Per Cycle that the bot's sale dollars do not yet cover. That count holds the dollars of its scrums and Manual Fire sales since its last fold. A fold from the tick and a Manual Fire buy each start that count again at zero. Paper keeps the same count for its own sales, and each of its folds starts it again. The part of the Profit left after both, as a percentage, is the cap. Each wire's percentage stays at or under the cap divided by the number of wires. A cap under 1 percent sends nothing. Live and Paper read the cap through one function, each from its own bot's figures.
 
-Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._outflow_cap_pct`; `src/trading/smart_wire.py, in compute_safe_outflow_pct`; `src/trading/scrumming_bot.py, in ScrummingBot.get_swos_inputs`
+Code: `src/trading/smart_wire.py, in wire_outflow_cap_pct`; `src/trading/smart_wire.py, in compute_safe_outflow_pct`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._outflow_cap_pct`; `src/paper/paper_wire.py, in PaperWireManager.distribute_sale_profit`; `src/trading/scrumming_bot.py, in ScrummingBot.reset_swos_cycle`
 
 A wire books whole cents and carries the rest. A share under one cent waits on the wire until the carried total reaches one cent. Each wire writes one line in the bot log for each sale, and that line shows in the Trading Gate Activity pane.
 
@@ -664,9 +664,9 @@ Code: `src/trading/scrumming_bot.py, in ScrummingBot._count_hunger_candle`; `src
 
 The Accumulation Shadow was invented as a means of taking maximum advantage of long term and bearish conditions. It allows for a Scrumming to create a Shadow of itself that focuses on accumulating a smaller chunk of the target asset during a bearish regime. The shadow is allowed to accumulate downward but does not scrum. It was a bullish regime to be dedicated and then detonates thereby claiming all of its profits at once. Shadows operate in parallel with their parent bots and will be listed as Shadow Tranches once they are fully implemented.
 
-Now: off on every bot until its Accumulation Shadow box is ticked. A scrum in a bearish regime then marks the Fold Tranches it queues. The fold from the tick leaves a marked Fold Tranche queued. No fill moves units onto a Shadow Tranche. A bullish regime sells any Shadow Tranche that a saved state brought back, once price reaches its floor. The bot's Stack Tranches tab lists each Shadow Tranche, with SHADOW in its Mode column.
+Now: off on every bot until its Accumulation Shadow box is ticked. A scrum in a bearish regime then marks the Fold Tranches it queues. A fold from the tick pays a marked Fold Tranche that its price reaches. The units that the Fold Tranche's own sale dollars buy, past the units its scrum sold, go to a Shadow Tranche. A bullish regime sells each Shadow Tranche once price reaches its floor. The bot's Stack Tranches tab lists each Shadow Tranche, with SHADOW in its Mode column.
 
-Code: `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._mark_shadow_rows`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._tick_shadow`; `src/gui/main_tabs/stack_tranches_tab_surface.py, in compose_shadow_rows`
+Code: `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._mark_shadow_rows`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_calibrating_fill`; `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._tick_shadow`; `src/gui/main_tabs/stack_tranches_tab_surface.py, in compose_shadow_rows`
 
 #### The switch and the regime
 
@@ -710,13 +710,21 @@ for row in fresh:
     row[TRANCHE_KIND_KEY] = SHADOW_KIND
 ```
 
-The fold from the tick pays no marked Fold Tranche, so a marked one stays queued. A Manual Fire press pays a marked one like any other, and the units it buys stay with the parent. A Shadow Tranche takes no Wire Credit.
+While the box is ticked, a fold from the tick pays a marked Fold Tranche that its price reaches, as it pays any other. While the box is not ticked, the fold from the tick leaves a marked one queued. A Manual Fire press pays a marked one like any other, and the units it buys stay with the parent. A Shadow Tranche takes no Wire Credit.
 
-Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`
 
-The one booking that moves units onto a Shadow Tranche runs only from a fold booking that no code calls. No fill moves units onto a Shadow Tranche.
+At each settled piece of that fold, some units move onto a Shadow Tranche. They are the units that a paid marked Fold Tranche's own sale dollars bought, past the units its scrum sold. Units that its Wire Credits bought stay with the parent. The rest of the fill joins the parent's lots. The Stack Tranches the fill opens take their size from that rest. The bot log names the move in a SHADOW ACCUMULATED line.
 
-Code: `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._book_shadow_take`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_fold_fill`
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_calibrating_fill`; `src/trading/scrumming/sizing.py, in shadow_take_units`; `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._book_shadow_take`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_then_ladder`
+
+```python
+shadow_units = self._shadow_take(
+    bought_units, asked, fold_slices(reached, float(buy_cost))
+)
+self._book_shadow_take(shadow_units, fill_price)
+kept_units = bought_units - shadow_units
+```
 
 #### The exit
 
@@ -732,7 +740,7 @@ The exit sends each wire its percentage of the whole sale, as a detonation does,
 
 Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._route_unfoldable_proceeds`; `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._tick_shadow`; `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._return_shadows_to_lots`
 
-The bot log names each step: SHADOW REGIME, SHADOW OPENED, SHADOW HELD, SHADOW DETONATION, SHADOW DETONATED and SHADOW RETURNED. A fill from the exit reads SHADOW_DETONATION.
+The bot log names each step: SHADOW REGIME, SHADOW OPENED, SHADOW ACCUMULATED, SHADOW HELD, SHADOW DETONATION, SHADOW DETONATED and SHADOW RETURNED. A fill from the exit reads SHADOW_DETONATION.
 
 Code: `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._book_shadow_detonation`
 
@@ -776,9 +784,9 @@ Each Fold from the tick buys the whole Target Delta once the shortfall passes th
 
 Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`
 
-Before the buy, the bot lists the queued Fold Tranches that the price reaches, highest sale price first. Price reaches a Fold Tranche at or under its Min rebuy $. A Fold Tranche stays off the list while its dollars cannot buy back its units at the ask. A Shadow Tranche stays off it too. The Fold leaves each Fold Tranche that is off the list queued as it was.
+Before the buy, the bot lists the queued Fold Tranches that the price reaches, highest sale price first. Price reaches a Fold Tranche at or under its Min rebuy $. A Fold Tranche stays off the list while its dollars cannot buy back its units at the ask. While the Accumulation Shadow box is unticked, a Shadow Tranche stays off it too. While the box is ticked, the list takes each marked Fold Tranche the price reaches, and the Fold moves that tranche's units onto a Shadow Tranche. The Fold leaves each Fold Tranche that is off the list queued as it was.
 
-Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/sizing.py, in tranche_short_at_fill`
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/sizing.py, in tranche_short_at_fill`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_then_ladder`
 
 ```python
 reached = [
@@ -1239,9 +1247,6 @@ The entry covers two mechanisms on opposite sides of the cycle, and both start o
 
 ```python
 def fold_size_taper(ratio: float) -> float:
-    """The multiplier on a fold's USD size for ``ratio``: full under
-    ``TAPER_START_RATIO``, then linear by ``TAPER_DROP`` to 1.0, and nothing
-    from 1.0 up."""
     if ratio >= 1.0:
         return 0.0
     if ratio < TAPER_START_RATIO:

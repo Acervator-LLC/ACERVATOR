@@ -183,16 +183,12 @@ class ShadowTrancheMixin:
             )
         return len(fresh)
 
-    def _shadow_take(
-        self, units: float, asked: float, booking: Optional[dict]
-    ) -> float:
-        """The units of one fold fill a Shadow Tranche takes under ``booking``'s
-        ``eligible`` slices, 0.0 where none is marked or the take is dust."""
-        eligible = (booking or {}).get("eligible")
-        if not eligible:
+    def _shadow_take(self, units: float, asked: float, slices: list) -> float:
+        """A fold fill's ``shadow_take_units`` of ``slices``, 0.0 while ``shadow_switched_on`` reads off or the take is dust."""
+        if not slices or not shadow_switched_on(self.config):
             return 0.0
         share = min(1.0, float(units) / asked) if asked > 0 else 1.0
-        take = shadow_take_units(eligible, units, share)
+        take = shadow_take_units(slices, units, share)
         return take if take > UNITS_DUST else 0.0
 
     def _book_shadow_take(self, units: float, price: float) -> None:

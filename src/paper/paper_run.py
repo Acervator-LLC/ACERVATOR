@@ -432,6 +432,7 @@ def route_sale_profit(
     proceeds_usd: float,
     units: float,
     price: float,
+    figures: dict,
 ) -> float:
     """Hand one sale's Profit to ``wires.distribute_sale_profit``, as a live sale routes it, and answer the USD that left the sale, booked and carried.
 
@@ -450,6 +451,7 @@ def route_sale_profit(
             source_id=str(bot.bot_id),
             profit_usd=profit,
             ref=f"scrum@{float(price):.8f}",
+            figures=figures,
         )
     except (AttributeError, KeyError, TypeError, ValueError) as exc:
         logger.warning(
@@ -502,6 +504,7 @@ def apply_scrum(
     rules: Optional[MarketRules] = None,
     on_refusal: Optional[Callable[[str], None]] = None,
     wires: Any = None,
+    band: Any = None,
 ) -> Optional[PaperTrade]:
     """Sell ``scrum_units`` at ``price``, queue Fold Tranches, mark and fund Standing ones, then ``land_wire_credits``."""
     from ..simulator.back_test import book_vwap_fill
@@ -558,7 +561,18 @@ def apply_scrum(
     fee = estimated_fee_usd(notional, taker_fee_pct(bot))
     proceeds = sale_proceeds_usd(notional, fee)
     if wires is not None:
-        proceeds -= route_sale_profit(wires, bot, proceeds, units, float(price))
+        figures = {
+            "settings": bot,
+            "target_usd": balance.target_usd,
+            "sale_price": float(price),
+            "band": band,
+            "cash_usd": balance.cash_usd,
+            "retained_usd": balance.retained_this_cycle_usd,
+        }
+        proceeds -= route_sale_profit(
+            wires, bot, proceeds, units, float(price), figures
+        )
+    balance.retained_this_cycle_usd += proceeds * (_rate.usd or 1.0)
     balance.units -= units
     book_vwap_fill(balance, units, float(price), bought=False)
     balance.cash_usd += proceeds
@@ -725,6 +739,7 @@ def apply_fold(
     fee = estimated_fee_usd(spend, fee_pct)
     balance.units += units
     balance.cash_usd -= spend + fee
+    balance.retained_this_cycle_usd = 0.0
     balance.last_trade_price = float(price)
     balance.last_trade_side = FOLD_SIDE_WORD
     balance.main_lots.append({"units": units, "initial_buy_price": float(price)})
@@ -939,6 +954,7 @@ def tick(
             rules,
             refused.append,
             wires,
+            band=reading,
         )
     elif armed["fold_armed"]:
         filled = apply_fold(

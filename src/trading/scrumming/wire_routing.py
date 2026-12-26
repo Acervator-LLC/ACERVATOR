@@ -224,35 +224,22 @@ class WireRoutingMixin(_Host):
             "bot.log", bot_id=self.bot_id, message=message, kind=LINE_KIND_WIRE_FLOW
         )
 
-    def _outflow_cap_pct(self, scrum_usd: float, wire_count: int) -> float:
-        """``compute_safe_outflow_pct`` of ``scrum_usd`` over ``get_swos_inputs``, split across ``wire_count`` wires."""
-        per_wire_safe_pct = 100.0
-        try:
-            swos_inputs = self.get_swos_inputs()
-            if swos_inputs:
-                from ..smart_wire import compute_safe_outflow_pct
+    def _outflow_cap_pct(
+        self, profit_usd: float, wire_count: int, sale_price: float
+    ) -> float:
+        """``wire_outflow_cap_pct`` of a sale's ``profit_usd`` at ``sale_price`` over this bot's figures and ``_last_bb``."""
+        from ..smart_wire import wire_outflow_cap_pct
 
-                safe_pct = compute_safe_outflow_pct(
-                    scrum_profit_usd=float(scrum_usd), **swos_inputs
-                )
-                per_wire_safe_pct = safe_pct / max(1, wire_count)
-                logger.debug(
-                    "SWOS %s (scrum-route): safe=%.2f%% ÷ %d "
-                    "wires = %.2f%% per-wire (scrum_usd=$%.4f)",
-                    self.bot_id,
-                    safe_pct,
-                    wire_count,
-                    per_wire_safe_pct,
-                    scrum_usd,
-                )
-        except Exception as _swos_exc:  # noqa: BLE001 - best-effort
-            logger.debug(
-                "SWOS %s (scrum-route) pre-check raised %s — "
-                "falling back to raw pct.",
-                self.bot_id,
-                _swos_exc,
-            )
-        return per_wire_safe_pct
+        return wire_outflow_cap_pct(
+            profit_usd,
+            wire_count,
+            settings=self.config,
+            target_usd=self._target_balance,
+            sale_price=sale_price,
+            band=self._last_bb,
+            cash_usd=self.stats.cash_balance_usd,
+            retained_usd=self._retained_this_cycle_usd,
+        )
 
     def _route_one_wire(
         self,
@@ -423,7 +410,9 @@ class WireRoutingMixin(_Host):
                         f"100% via {WHOLE_PCT / _total_pct:.4f}× scaling factor."
                     ),
                 )
-            _per_wire_safe_pct = self._outflow_cap_pct(scrum_usd, len(_wires))
+            _per_wire_safe_pct = self._outflow_cap_pct(
+                float(profit), len(_wires), sell_fill
+            )
             for _tgt_id, _pct in _wires.items():
                 try:
                     _eff_pct = min(

@@ -50,6 +50,16 @@
         ]
       },
       {
+        "matcher": "Agent|Bash|PowerShell|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -X utf8 __HOOK_DIR__/block_uncited_directive.py",
+            "timeout": 30
+          }
+        ]
+      },
+      {
         "matcher": "Agent",
         "hooks": [
           {

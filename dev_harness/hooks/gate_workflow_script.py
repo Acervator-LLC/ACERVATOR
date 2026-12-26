@@ -14,6 +14,7 @@ HOOK_DIR = Path(__file__).resolve().parent
 BRIEF_HOOKS = (
     "check_directive_drift.py",
     "block_uncanonized_workflow.py",
+    "block_uncited_directive.py",
     "block_unreachable_done.py",
     "block_off_item.py",
     "block_narrowed_bar.py",
@@ -26,7 +27,15 @@ BRIEF_HOOKS = (
     "block_conversion_table_grounding.py",
 )
 REFUSED = 2
-HOOK_FAULTS = (AttributeError, ImportError, KeyError, OSError, RuntimeError, TypeError, ValueError)
+HOOK_FAULTS = (
+    AttributeError,
+    ImportError,
+    KeyError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
 
 
 def script_text(tool_input: dict) -> str:
@@ -47,7 +56,10 @@ def run_hook(name: str, record: str) -> tuple[int, str]:
     sys.stdin = io.TextIOWrapper(io.BytesIO(record.encode("utf-8")), encoding="utf-8")
     code = 0
     try:
-        with contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
+        with (
+            contextlib.redirect_stderr(stderr),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             runpy.run_path(str(HOOK_DIR / name), run_name="__main__")
     except SystemExit as stop:
         if stop.code is not None:
@@ -65,14 +77,23 @@ def main() -> int:
     tool_input = payload.get("tool_input") or {}
     text = script_text(tool_input)
     if not text:
-        print("Workflow refused: gate_workflow_script read no script text to grade.", file=sys.stderr)
+        print(
+            "Workflow refused: gate_workflow_script read no script text to grade.",
+            file=sys.stderr,
+        )
         return REFUSED
-    brief = dict(payload, tool_name="Agent", tool_input={"prompt": text, "description": "workflow script"})
+    brief = dict(
+        payload,
+        tool_name="Agent",
+        tool_input={"prompt": text, "description": "workflow script"},
+    )
     record = json.dumps(brief)
     for name in BRIEF_HOOKS:
         code, stderr = run_hook(name, record)
         if code != 0:
-            print(f"Workflow refused by {name}: {stderr.strip()[:900]}", file=sys.stderr)
+            print(
+                f"Workflow refused by {name}: {stderr.strip()[:900]}", file=sys.stderr
+            )
             return REFUSED
     return 0
 
