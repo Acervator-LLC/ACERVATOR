@@ -255,12 +255,36 @@ machine path or an asset name read from the gitignored export.
 Rule `T010` refuses a statistics word, a count with no data named in it or the
 sentence before, and a replay's count not called a replay.
 
-**The merge gate** is GitHub CI's `ci-gate` status plus `passed=True` from the
-owning archetype on every changed file. Arm a pull request with
-`gh pr merge --squash --auto --delete-branch`. Check with `gh pr checks <n>`.
-**Never name the local gate in a brief, never retry it, never wait on it**: two of
-its lanes collect no test by his decision, and a hook refuses a brief that names
-it.
+**The merge gate** is the `ci-gate` status in GitHub CI plus `passed=True` from
+the owning archetype on every changed file. The referee's scripts below watch
+the checks and merge the tested head.
+**Never name the local gate in a brief, never retry it, never wait on it.** Two
+of its lanes collect no test by his decision, and a hook refuses a brief that
+names it.
+
+**The referee's scripts sit in `tools/referee/`**, one per step, each run by hand
+from the main tree. The shell scripts find the tree through git, and two
+variables name the folders outside it.
+
+```bash
+ls tools/referee                                             # 15 scripts
+export ACERVATOR_REFEREE_DIR=<scratch folder>                # build logs, the job watcher and its list
+export ACERVATOR_DESKTOP_TREE=<Desktop tree>                 # the second tree each build reaches
+bash tools/referee/WATCH_loop.sh                             # while units work: the job watcher's flags
+bash tools/referee/review_pr_text.sh <n>                     # merge: body words, docstring and comment caps
+# review_pr_text.sh runs docstring_cap_check.py, docstring_growth.py, module_docstring_words.py
+# and added_comment_word_counts.py from its own folder
+bash tools/referee/ci_watch_pr.sh <n>                        # merge: waits for ci-gate
+# merge: one manual section, read in the old and the new PDF
+python tools/referee/pdf_section_two_sided.py <repo> <page> <start> <end> <old ref> <new ref> <old pdf> <new pdf>
+bash tools/referee/merge_retry.sh <n> <tested head>          # merge: squash merge pinned to the tested head
+bash tools/referee/dispatch_windows_build_retry.sh <branch>  # Windows build check: starts windows-build.yml
+bash tools/referee/ci_watch_pr_windows.sh <n> <run>          # Windows build check: waits for the run and ci-gate
+bash tools/referee/build_main_commit_run.sh <commit>         # main-branch sync: builds the commit in both trees
+bash tools/referee/release_watch_commit.sh <commit>          # release watch: waits for release.yml
+python tools/referee/append_bytes.py <body file> <addition>  # issue body edit: appends to a body ending in a newline
+python tools/referee/skill_pairs_compare.py .                # skill copy: compares each skill pair
+```
 
 **No step follows the gate.** A review workflow runs only when he asks for one. A
 brief names no stand-in exchange, no drive, no sweep and no scratch test. Its
