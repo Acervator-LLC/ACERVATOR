@@ -429,12 +429,14 @@ def heading_entry(level: int, text: str) -> TocEntry:
 
 @dataclass(frozen=True)
 class Manual:
-    """The parts, the cover row and the body rows ``paginate`` renders."""
+    """The parts, the cover row, the body rows ``paginate`` renders, and each figure
+    file's statement."""
 
     cover: ManifestRow
     rows: tuple[ManifestRow, ...]
     figures_dir: Path
     parts: tuple[Part, ...]
+    statements: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -800,8 +802,11 @@ def read_parts(readme: Path) -> tuple[Part, ...]:
     return tuple(sorted(parts, key=lambda part: part.number))
 
 
-def load_manual(docs_dir: Path, figures_dir: Path) -> Manual:
-    """Return the ``Manual`` that ``docs_dir`` describes, its first row the cover."""
+def load_manual(
+    docs_dir: Path, figures_dir: Path, statements: Sequence[tuple[str, str]] = ()
+) -> Manual:
+    """Return the ``Manual`` that ``docs_dir`` describes, its first row the cover, with
+    ``statements`` by figure file."""
     readme = docs_dir / MANIFEST_FILE
     rows = read_manifest(readme, docs_dir)
     if not rows:
@@ -812,6 +817,7 @@ def load_manual(docs_dir: Path, figures_dir: Path) -> Manual:
         rows=tuple(rows[1:]),
         figures_dir=figures_dir,
         parts=read_parts(readme),
+        statements=tuple(statements),
     )
 
 
@@ -2398,6 +2404,7 @@ def _figure_flowables(
     doc_path: Path,
     figures_dir: Path,
     styles: dict[str, ParagraphStyle],
+    statement: str = "",
 ) -> list[object]:
     image = Image(str(resolve_figure(block.src, figures_dir, doc_path)))
     scale = min(1.0, (PAGE_SIZE[0] - MARGIN * 2) / float(image.imageWidth))
@@ -2406,7 +2413,20 @@ def _figure_flowables(
     out: list[object] = [image]
     if block.text:
         image.keepWithNext = True
-        out.append(Paragraph(inline(block.text), styles["caption"]))
+        caption = Paragraph(inline(block.text), styles["caption"])
+        caption.keepWithNext = bool(statement)
+        out.append(caption)
+    if statement:
+        image.keepWithNext = True
+        said = Paragraph(escape(statement), styles["caption"])
+        room = STATEMENT_LINES * styles["caption"].leading
+        if said.wrap(FRAME_WIDTH, FRAME_HEIGHT)[1] > room:
+            message = (
+                f"the statement under {block.src} takes more than {STATEMENT_LINES}"
+                " lines"
+            )
+            raise ValueError(message)
+        out.append(said)
     return out
 
 
@@ -2441,7 +2461,8 @@ def _block_flowables(
     styles: dict[str, ParagraphStyle],
 ) -> list[object]:
     if block.kind == "image":
-        return _figure_flowables(block, row.path, manual.figures_dir, styles)
+        statement = dict(manual.statements).get(Path(block.src).name, "")
+        return _figure_flowables(block, row.path, manual.figures_dir, styles, statement)
     if block.kind == "table":
         return _table_flowables(block, styles)
     if block.kind == "code":
@@ -3056,15 +3077,19 @@ class CombinedLayout:
     note: tuple[float, float]
 
 
+STATEMENT_LINES = 3
+
+
 def page_text_room() -> float:
-    """Return the points the tallest heading and a two-line caption take beside a chart
-    on one page."""
+    """Return the points the tallest heading, a two-line caption and a ``STATEMENT_LINES``
+    statement take beside a chart."""
     styles = build_styles()
     heading_pt = max(
         styles[name].spaceBefore + styles[name].leading + styles[name].spaceAfter
         for name in set(HEADING_STYLES.values())
     )
-    return heading_pt + 2 * styles["caption"].leading
+    caption = styles["caption"]
+    return heading_pt + (2 + STATEMENT_LINES) * caption.leading + caption.spaceAfter
 
 
 PAGE_CHART = ChartFrame(
@@ -3072,7 +3097,7 @@ PAGE_CHART = ChartFrame(
     math.floor((FRAME_HEIGHT - page_text_room()) / inch * FIGURE_DPI),
 )
 PAGE_COMBINED = ChartFrame(PAGE_CHART.width_px, 5 * FIGURE_DPI)
-SLIDE_CHART = ChartFrame(12 * FIGURE_DPI, 5 * FIGURE_DPI)
+SLIDE_CHART = ChartFrame(12 * FIGURE_DPI, round(4.4 * FIGURE_DPI))
 PAGE_BASE = BaseLayout(
     PAGE_CHART,
     price=(0.15, 0.50, 0.80, 0.44),
@@ -3083,10 +3108,10 @@ PAGE_BASE = BaseLayout(
 )
 SLIDE_BASE = BaseLayout(
     SLIDE_CHART,
-    price=(0.09, 0.52, 0.60, 0.38),
-    pairs=(0.09, 0.27, 0.60, 0.13),
+    price=(0.09, 0.565, 0.60, 0.345),
+    pairs=(0.09, 0.29, 0.60, 0.12),
     units=(0.09, 0.09, 0.60, 0.10),
-    legend=LegendSpot(0.72, 0.90, "upper left", 1),
+    legend=LegendSpot(0.72, 0.91, "upper left", 1),
     pairs_legend=LegendSpot(0.72, 0.42, "upper left", 1),
 )
 PAGE_COMBINED_LAYOUT = CombinedLayout(
@@ -3107,19 +3132,136 @@ DECK_FRAME = Box(
     emu(SLIDE_CHART.width_px * EMU_PER_PIXEL),
     emu(SLIDE_CHART.height_px * EMU_PER_PIXEL),
 )
+DECK_STATEMENT = Box(
+    SLIDE_MARGIN,
+    emu(DECK_FRAME.top + DECK_FRAME.height + Inches(0.04)),
+    BODY_W,
+    emu(SLIDE_H - Inches(0.58) - DECK_FRAME.top - DECK_FRAME.height),
+)
+DECK_STATEMENT_SIZES = (13, 12, 11, 10, 9)
 
 
 @dataclass(frozen=True)
-class HodlRow:
-    """One base's accumulated units against the units the same money would hold."""
+class RecordEntry:
+    """One record ``fill``, the ``market`` it traded on, and its venue ``order_id``,
+    empty for an export fill."""
+
+    fill: Fill
+    market: str
+    order_id: str
+
+
+@dataclass(frozen=True)
+class RecordOrder:
+    """One base order from ``BASELINE_DAY``: market, side, units, dollars, first and last
+    fill second, and its booking."""
+
+    market: str
+    side: str
+    units: float
+    dollars: float
+    opened: float
+    closed: float
+    booked: bool | None
+
+    @property
+    def price(self) -> float:
+        """Return the order's dollars over its units."""
+        return self.dollars / self.units
+
+
+@dataclass(frozen=True)
+class GateReading:
+    """One bot decision a gate log holds for a market: its second, bot, side, action and
+    Target Balance anchor."""
+
+    at: float
+    bot: str
+    side: str
+    action: str
+    anchor: float
+
+
+@dataclass(frozen=True)
+class HoldingTrade:
+    """One order of his that ``holding_trades`` finds: its ``kind``, last fill, side,
+    units and dollars."""
+
+    kind: str
+    when: datetime
+    side: str
+    units: float
+    dollars: float
+
+
+@dataclass(frozen=True)
+class GateMove:
+    """The anchor ``move`` a booking's gate reading shows, None where untold, and the bot
+    and seconds its ``span`` covers."""
+
+    move: float | None
+    span: tuple[str, float, float] | None
+
+
+@dataclass(frozen=True)
+class UntiedMove:
+    """A Target Balance move of ``dollars`` between two gate readings, at ``after`` and
+    ``before``, that no counted order carries."""
+
+    dollars: float
+    after: datetime
+    before: datetime
+
+
+@dataclass(frozen=True)
+class HoldingRow:
+    """One base's ``holding_trades`` result, the units holding only and the bots hold, and
+    its last recorded close."""
 
     label: str
-    units_now: float
-    units_hodl: float
-    net_cash: float
-    baseline_ms: int
-    baseline_price: float
-    final_price: float
+    asset: str
+    trades: tuple[HoldingTrade, ...]
+    untold: int
+    orders: int
+    holding_units: float
+    bots_units: float
+    last_price: float
+    untied: tuple[UntiedMove, ...] = ()
+    priced_at: datetime = BASELINE_DAY
+
+    @property
+    def additions(self) -> tuple[HoldingTrade, ...]:
+        """Return the buys among ``trades``."""
+        return tuple(one for one in self.trades if one.side == "buy")
+
+    @property
+    def removals(self) -> tuple[HoldingTrade, ...]:
+        """Return the sales among ``trades``."""
+        return tuple(one for one in self.trades if one.side == "sell")
+
+    @property
+    def ratio(self) -> float | None:
+        """Return ``bots_units`` over ``holding_units``, or None where holding only holds
+        nothing."""
+        return self.bots_units / self.holding_units if self.holding_units > 0 else None
+
+
+@dataclass(frozen=True)
+class HoldingComparison:
+    """Each base's ``HoldingRow`` and, across the rows with a last price, both sides'
+    dollars at that price."""
+
+    rows: tuple[HoldingRow, ...]
+    priced: tuple[HoldingRow, ...]
+    holding_usd: float
+    bots_usd: float
+    last_day: datetime = BASELINE_DAY
+
+    @property
+    def ratio(self) -> float | None:
+        """Return ``bots_usd`` over ``holding_usd``, or None where holding only holds no
+        value."""
+        return self.bots_usd / self.holding_usd if self.holding_usd > 0 else None
 
 
 @dataclass(frozen=True)
@@ -3148,13 +3290,26 @@ class RecordWindow:
 
 @dataclass(frozen=True)
 class StoreMarket:
-    """One History store market file's ``market`` name, ``base``, fills and whole
-    ``reads``."""
+    """One History store market file's ``market`` name, ``base``, fills, whole ``reads``,
+    venue, each fill's order id, and its bookings."""
 
     market: str
     base: str
     fills: tuple[Fill, ...]
     reads: tuple[tuple[float, float], ...]
+    exchange: str = ""
+    order_ids: tuple[str, ...] = ()
+    booked: frozenset[str] = frozenset()
+    first_booking: float | None = None
+
+    def __post_init__(self) -> None:
+        """Refuse ``order_ids`` that do not name one order per fill."""
+        if self.order_ids and len(self.order_ids) != len(self.fills):
+            message = (
+                f"{self.market} names {len(self.order_ids)} orders for"
+                f" {len(self.fills)} fills"
+            )
+            raise ValueError(message)
 
 
 @dataclass(frozen=True)
@@ -3199,8 +3354,9 @@ class RecordReading:
 
 @dataclass(frozen=True)
 class Evidence:
-    """The record's labels, fills, reading, export stretches and candle rows, read once
-    for ``write_evidence_figures`` and ``write_evidence_deck``."""
+    """The record's labels, fills, reading, export stretches, candle rows and
+    ``HoldingComparison``, read once for ``write_evidence_figures`` and
+    ``write_evidence_deck``."""
 
     exports: int
     labels: dict[str, str]
@@ -3212,6 +3368,7 @@ class Evidence:
     market_cycles: tuple[tuple[str, int], ...] = ()
     live_evidence_fills: tuple[Fill, ...] = ()
     backup: tuple[BackupStretch, ...] = ()
+    holding: HoldingComparison = HoldingComparison((), (), 0.0, 0.0)
 
 
 @dataclass(frozen=True)
@@ -3471,41 +3628,484 @@ def close_at(rows: Sequence[Sequence[float]], ts_ms: int) -> float:
     return float(rows[index][4]) if index >= 0 else 0.0
 
 
-def hodl_rows(
-    fills: Sequence[Fill],
-    labels: Mapping[str, str],
-    candles: Mapping[str, list[list[float]]],
-) -> list[HodlRow]:
-    """Return each base's held units beside the units its net cash would hold from
-    the baseline day."""
-    units: Counter[str] = Counter()
-    cash: Counter[str] = Counter()
-    for fill in fills:
-        sign = 1.0 if fill.side == "buy" else -1.0
-        units[fill.asset] += sign * fill.qty
-        cash[fill.asset] += sign * fill.price * fill.qty
-    baseline_ms = int(BASELINE_DAY.timestamp() * 1000)
-    out: list[HodlRow] = []
-    for asset, label in sorted(labels.items(), key=lambda pair: pair[1]):
-        rows = candles.get(asset) or []
-        if not rows:
+GATE_ANCHOR_FIELD = '"anchor_target_balance"'
+GATE_MATCH_S = 120.0
+CENT_TOLERANCE = 1e-6
+FIRST_POSITION = "first position"
+NO_BOT_ORDER = "order no bot made"
+TARGET_RAISE = "Target Balance raise"
+TARGET_CUT = "Target Balance cut"
+
+
+def whole_cent(value: float) -> bool:
+    """True where ``value`` dollars hold no part of a cent, as the Settings field writes
+    them."""
+    cents = value * 100
+    return abs(cents - round(cents)) <= CENT_TOLERANCE
+
+
+def gate_readings(
+    trade_dir: Path, markets: Sequence[StoreMarket], ends: datetime
+) -> dict[str, list[GateReading]]:
+    """Return each store market's gate decisions before ``ends`` that read a Target
+    Balance, oldest first, from the ``gate_log_files`` under ``trade_dir``."""
+    from src.core.log_paths import gate_log_files
+
+    wanted = {
+        (one.exchange, one.market.replace("-", "/")): one.market for one in markets
+    }
+    cutoff = ends.timestamp()
+    out: dict[str, list[GateReading]] = {}
+    for path in gate_log_files(trade_dir):
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if GATE_ANCHOR_FIELD not in line:
+                    continue
+                reading = gate_reading(line, cutoff)
+                if reading is None:
+                    continue
+                market = wanted.get(reading[0])
+                if market is not None:
+                    out.setdefault(market, []).append(reading[1])
+    for held in out.values():
+        held.sort(key=lambda one: one.at)
+    return out
+
+
+def gate_reading(
+    line: str, cutoff: float
+) -> tuple[tuple[str, str], GateReading] | None:
+    """Return the venue and symbol a gate log ``line`` names with its ``GateReading``, or
+    None without an anchor before ``cutoff``."""
+    try:
+        held = json.loads(line)
+        at = parse_stamp(str(held["timestamp"])).timestamp()
+    except (ValueError, KeyError, TypeError):
+        return None
+    data = held.get("data")
+    snapshot = data.get("compounding_snapshot") if isinstance(data, dict) else None
+    if not isinstance(snapshot, dict) or at >= cutoff:
+        return None
+    anchor = finite(snapshot.get("anchor_target_balance"))
+    if anchor is None:
+        return None
+    where = (str(held.get("exchange") or ""), str(data.get("symbol") or ""))
+    return where, GateReading(
+        at,
+        str(held.get("bot_id") or ""),
+        str(data.get("side") or "").upper(),
+        str(data.get("trade_action") or ""),
+        anchor,
+    )
+
+
+def record_orders(
+    entries: Sequence[RecordEntry], store: StoreReading
+) -> dict[str, list[RecordOrder]]:
+    """Return each base's record orders from ``BASELINE_DAY``: a store order joins its
+    fills, and an export fill stands alone."""
+    owners = {market.market: market for market in store.markets}
+    baseline = BASELINE_DAY.timestamp()
+    grouped: dict[tuple[str, str], list[Fill]] = {}
+    out: dict[str, list[RecordOrder]] = {}
+    for entry in entries:
+        fill = entry.fill
+        stamp = fill.when.timestamp()
+        if stamp < baseline:
             continue
-        moment = max(baseline_ms, int(rows[0][0]))
-        opening = close_at(rows, moment)
-        if opening <= 0.0:
+        if entry.order_id:
+            grouped.setdefault((entry.market, entry.order_id), []).append(fill)
             continue
-        out.append(
-            HodlRow(
-                label=label,
-                units_now=units[asset],
-                units_hodl=cash[asset] / opening,
-                net_cash=cash[asset],
-                baseline_ms=moment,
-                baseline_price=opening,
-                final_price=float(rows[-1][4]),
+        out.setdefault(fill.asset, []).append(
+            RecordOrder(
+                entry.market,
+                fill.side,
+                fill.qty,
+                fill.price * fill.qty,
+                stamp,
+                stamp,
+                None,
             )
         )
+    for (market, order_id), fills in grouped.items():
+        owner = owners.get(market)
+        opened = min(one.when.timestamp() for one in fills)
+        booked = None
+        if owner is not None and owner.first_booking is not None:
+            booked = order_id in owner.booked if opened >= owner.first_booking else None
+        out.setdefault(fills[0].asset, []).append(
+            RecordOrder(
+                market,
+                fills[0].side,
+                math.fsum(one.qty for one in fills),
+                math.fsum(one.price * one.qty for one in fills),
+                opened,
+                max(one.when.timestamp() for one in fills),
+                booked,
+            )
+        )
+    for orders in out.values():
+        orders.sort(key=lambda one: (one.closed, one.opened, one.side))
     return out
+
+
+def gate_moves(
+    orders: Sequence[RecordOrder], readings: Sequence[GateReading]
+) -> list[GateMove]:
+    """Return one ``GateMove`` per order of one market: the anchor move since the
+    market's order before, or None where untold."""
+    fires = [one for one in readings if one.action]
+    fire_times = [one.at for one in fires]
+    used: set[int] = set()
+    matched: list[GateReading | None] = []
+    for order in orders:
+        near = [
+            index
+            for index in range(
+                bisect_left(fire_times, order.opened - GATE_MATCH_S),
+                bisect_right(fire_times, order.closed + GATE_MATCH_S),
+            )
+            if index not in used and fires[index].side == order.side.upper()
+        ]
+        best = min(
+            near, key=lambda index: abs(fire_times[index] - order.closed), default=None
+        )
+        if best is not None:
+            used.add(best)
+        matched.append(None if best is None else fires[best])
+    by_bot: dict[str, list[GateReading]] = {}
+    for one in readings:
+        by_bot.setdefault(one.bot, []).append(one)
+    unrecorded = sorted(
+        order.closed for order, one in zip(orders, matched, strict=True) if one is None
+    )
+    times = {bot: [one.at for one in held] for bot, held in by_bot.items()}
+    moves: list[GateMove] = []
+    for position, reading in enumerate(matched):
+        if reading is None or (position and matched[position - 1] is None):
+            moves.append(GateMove(None, None))
+            continue
+        limit = orders[position - 1].closed + GATE_MATCH_S if position else reading.at
+        place = min(
+            bisect_right(times[reading.bot], limit),
+            bisect_left(times[reading.bot], reading.at),
+        )
+        before = by_bot[reading.bot][place - 1] if place else None
+        if before is None or bisect_left(unrecorded, reading.at) > bisect_right(
+            unrecorded, before.at
+        ):
+            moves.append(GateMove(None, None))
+            continue
+        move = reading.anchor - before.anchor
+        span = (reading.bot, before.at, reading.at)
+        moves.append(
+            GateMove(move if move and whole_cent(reading.anchor) else 0.0, span)
+        )
+    return moves
+
+
+def untied_moves(
+    readings: Sequence[GateReading], tied: Sequence[tuple[str, float, float]]
+) -> list[UntiedMove]:
+    """Return each whole-cent anchor move between one bot's neighbouring readings that no
+    ``tied`` span holds."""
+    by_bot: dict[str, list[GateReading]] = {}
+    for one in readings:
+        by_bot.setdefault(one.bot, []).append(one)
+    out: list[UntiedMove] = []
+    from itertools import pairwise
+
+    for bot, held in by_bot.items():
+        spans = [(start, end) for owner, start, end in tied if owner == bot]
+        for before, after in pairwise(held):
+            move = after.anchor - before.anchor
+            inside = any(start <= before.at and after.at <= end for start, end in spans)
+            if move and whole_cent(after.anchor) and not inside:
+                out.append(
+                    UntiedMove(
+                        move,
+                        datetime.fromtimestamp(before.at, tz=timezone.utc),
+                        datetime.fromtimestamp(after.at, tz=timezone.utc),
+                    )
+                )
+    return out
+
+
+def holding_trades(
+    orders: Sequence[RecordOrder], readings: Mapping[str, Sequence[GateReading]]
+) -> tuple[tuple[HoldingTrade, ...], int, tuple[UntiedMove, ...]]:
+    """Return one base's orders the records mark as his, the count they cannot tell apart,
+    and the ``untied_moves``."""
+    ordered = sorted(orders, key=lambda one: (one.closed, one.opened, one.side))
+    places: dict[str, list[int]] = {}
+    for index, order in enumerate(ordered):
+        places.setdefault(order.market, []).append(index)
+    moves: dict[int, GateMove] = {}
+    for market, indexes in places.items():
+        market_moves = gate_moves(
+            [ordered[index] for index in indexes], readings.get(market, ())
+        )
+        moves.update(zip(indexes, market_moves, strict=True))
+    trades: list[HoldingTrade] = []
+    tied: list[tuple[str, float, float]] = []
+    untold = 0
+    for index, order in enumerate(ordered):
+        found = moves[index]
+        move = found.move
+        kind = ""
+        units, dollars = order.units, order.dollars
+        if order.side == "buy" and not any(one.side == "buy" for one in trades):
+            kind = FIRST_POSITION
+        elif order.booked is False:
+            kind = NO_BOT_ORDER
+        elif move is None:
+            untold += 1
+        elif move and (move > 0) == (order.side == "buy"):
+            kind = TARGET_RAISE if move > 0 else TARGET_CUT
+            dollars = min(abs(move), order.dollars)
+            units = dollars / order.price
+        if kind:
+            when = datetime.fromtimestamp(order.closed, tz=timezone.utc)
+            trades.append(HoldingTrade(kind, when, order.side, units, dollars))
+            if found.span is not None:
+                tied.append(found.span)
+    untied = [
+        move
+        for market in places
+        for move in untied_moves(readings.get(market, ()), tied)
+    ]
+    return tuple(trades), untold, tuple(sorted(untied, key=lambda one: one.before))
+
+
+def holding_comparison(
+    orders: Mapping[str, Sequence[RecordOrder]],
+    readings: Mapping[str, Sequence[GateReading]],
+    labels: Mapping[str, str],
+    candles: Mapping[str, list[list[float]]],
+    ends: datetime,
+) -> HoldingComparison:
+    """Return each labelled base's units under holding only and the bots, and both sides'
+    dollars at its close before ``ends``."""
+    end_ms = int(ends.timestamp() * 1000) - 1
+    rows: list[HoldingRow] = []
+    for asset, label in sorted(labels.items(), key=lambda pair: pair[1]):
+        held = orders.get(asset) or []
+        if not held:
+            continue
+        trades, untold, untied = holding_trades(held, readings)
+        holding = 0.0
+        for trade in trades:
+            if trade.side == "buy":
+                holding += trade.units
+            else:
+                holding = max(0.0, holding - trade.units)
+        bots = math.fsum(one.units if one.side == "buy" else -one.units for one in held)
+        closes = candles.get(asset) or []
+        place = bisect_right([row[0] for row in closes], float(end_ms)) - 1
+        price = float(closes[place][4]) if place >= 0 else 0.0
+        priced_at = utc_ms(closes[place][0]) if place >= 0 else BASELINE_DAY
+        rows.append(
+            HoldingRow(
+                label,
+                asset,
+                trades,
+                untold,
+                len(held),
+                holding,
+                bots,
+                price,
+                untied,
+                priced_at,
+            )
+        )
+    priced = tuple(row for row in rows if row.last_price > 0)
+    return HoldingComparison(
+        tuple(rows),
+        priced,
+        math.fsum(row.holding_units * row.last_price for row in priced),
+        math.fsum(row.bots_units * row.last_price for row in priced),
+        ends - timedelta(days=1),
+    )
+
+
+def spoken_list(items: Sequence[str]) -> str:
+    """Return ``items`` joined with commas and a last ``and``."""
+    if len(items) < 2:
+        return "".join(items)
+    return f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def counted(count: int, one: str, many: str) -> str:
+    """Return ``count`` beside ``one`` where it is 1, else beside ``many``."""
+    return f"{count} {one if count == 1 else many}"
+
+
+def long_day(when: datetime) -> str:
+    """Return ``when`` as a day and a full month name, with no leading zero."""
+    return f"{when:%d %B}".lstrip("0")
+
+
+HIS_OR_BOTS = "his or the bots'"
+YOURS_OR_BOTS = "yours or the bots'"
+
+
+def move_words(untied: Sequence[UntiedMove], dollars: bool, spans: bool) -> str:
+    """Return the ``untied`` raises and cuts as counts, or as dollars with their
+    ``spans`` of days."""
+    parts: list[str] = []
+    for name, group in (
+        ("raise", [one for one in untied if one.dollars > 0]),
+        ("cut", [one for one in untied if one.dollars < 0]),
+    ):
+        if not group:
+            continue
+        if not dollars:
+            parts.append(
+                counted(len(group), f"Target Balance {name}", f"Target Balance {name}s")
+            )
+            continue
+        total = math.fsum(abs(one.dollars) for one in group)
+        text = f"${total:,.2f} of Target Balance {name}s"
+        if spans:
+            days = [span_text(one.after, one.before) for one in group]
+            text += f" {spoken_list(days)}"
+        parts.append(text)
+    return " and ".join(parts)
+
+
+def span_text(after: datetime, before: datetime) -> str:
+    """Return the days from ``after`` to ``before``, or the one day where both fall on
+    it."""
+    first, last = day_label(after), day_label(before)
+    return f"on {first}" if first == last else f"between {first} and {last}"
+
+
+def units_text(value: float) -> str:
+    """Return ``value`` units whole with commas from 1,000, to two places from 1, else
+    to six figures."""
+    size = abs(value)
+    if size >= 1000:
+        return f"{value:,.0f}"
+    if size >= 1:
+        return f"{value:,.2f}".rstrip("0").rstrip(".")
+    return f"{value:.6g}"
+
+
+def record_text(
+    counts: tuple[int, int, Sequence[UntiedMove]],
+    whose: str,
+    dollars: bool,
+    spans: bool,
+) -> str:
+    """Return the sentences naming the trades and Target Balance moves the records cannot
+    tie to ``whose``."""
+    untold, orders, untied = counts
+    if untold:
+        said = (
+            f"The trade record cannot say whether {untold:,} of its {orders:,} trades"
+            f" {'was' if untold == 1 else 'were'} {whose}."
+        )
+    elif orders == 1:
+        said = "The trade record names who sent its one trade."
+    else:
+        said = f"The trade record names who sent each of its {orders:,} trades."
+    if not untied:
+        return said
+    moves = move_words(untied, dollars, spans)
+    return f"{said} The gate log reads {moves} that it cannot tie to a trade."
+
+
+def buying_words(row: HoldingRow, whose: str) -> str:
+    """Return the words saying holding only buys ``whose`` additions and sells the
+    removals at their own prices."""
+    words = f"buys {whose} {counted(len(row.additions), 'addition', 'additions')}"
+    if row.removals:
+        words += f" and sells {counted(len(row.removals), 'removal', 'removals')}"
+    if len(row.trades) == 1:
+        return f"{words} at its own price on its own day"
+    return f"{words} at their own prices on their own days"
+
+
+def holding_statement(
+    row: HoldingRow, last_day: datetime, account_dollars: bool = False
+) -> str:
+    """Return ``row``'s statement: label, additions and ratio, or with
+    ``account_dollars`` the asset, dates, units and dollars."""
+    start = long_day(BASELINE_DAY)
+    end = long_day(last_day)
+    counts = (row.untold, row.orders, row.untied)
+    if not account_dollars:
+        compared = (
+            f"On {end}, the bots hold {row.ratio:.2f} times the units of holding only."
+            if row.ratio is not None
+            else f"On {end}, holding only holds no units."
+        )
+        told = record_text(counts, HIS_OR_BOTS, dollars=False, spans=False)
+        return (
+            f"{row.label}: holding only from {start} {buying_words(row, 'his')}."
+            f" {compared} {told}"
+        )
+    asset = row.asset
+    days = spoken_list([day_label(one.when) for one in row.trades])
+    held = f"{units_text(row.holding_units)} {asset}"
+    bots = f"{units_text(row.bots_units)} {asset}"
+    if row.last_price > 0:
+        held += f", worth ${row.holding_units * row.last_price:,.2f}"
+        bots += f", worth ${row.bots_units * row.last_price:,.2f}"
+    gap = row.bots_units - row.holding_units
+    more = (
+        f"{units_text(abs(gap))} {'more' if gap >= 0 else 'fewer'} units than holding"
+    )
+    if units_text(abs(gap)) == units_text(0.0):
+        more = "the same units as holding"
+    told = record_text(counts, YOURS_OR_BOTS, dollars=True, spans=True)
+    priced = (
+        f"At the recorded candle close on {long_day(row.priced_at)}, holding only"
+        if row.last_price > 0
+        else f"On {end}, holding only"
+    )
+    return (
+        f"{asset} ({row.label}): holding only from {start} {buying_words(row, 'your')}."
+        f" {'It' if len(row.trades) == 1 else 'They'} fell on {days}. {priced} would"
+        f" hold {held}. The bots hold {bots}: {more}. {told}"
+    )
+
+
+def portfolio_statement(
+    holding: HoldingComparison, account_dollars: bool = False
+) -> str:
+    """Return the statement across ``holding.priced``: additions and the value ratio, or
+    with ``account_dollars`` the dollars."""
+    rows = holding.priced
+    end = long_day(holding.last_day)
+    counts = (
+        sum(row.untold for row in rows),
+        sum(row.orders for row in rows),
+        [move for row in rows for move in row.untied],
+    )
+    additions = counted(
+        sum(len(row.additions) for row in rows), "addition", "additions"
+    )
+    opening = (
+        f"Across the {len(rows)} assets, holding only from {long_day(BASELINE_DAY)}"
+        f" buys {'your' if account_dollars else 'his'} {additions} at their own prices"
+        f" on their own days. At each asset's last recorded candle close up to {end},"
+    )
+    if not account_dollars:
+        compared = (
+            f"the bots hold {holding.ratio:.2f} times the value of holding only."
+            if holding.ratio is not None
+            else "holding only holds no value."
+        )
+        told = record_text(counts, HIS_OR_BOTS, dollars=False, spans=False)
+        return f"{opening} {compared} {told}"
+    gap = holding.bots_usd - holding.holding_usd
+    told = record_text(counts, YOURS_OR_BOTS, dollars=True, spans=False)
+    return (
+        f"{opening} holding only would hold ${holding.holding_usd:,.2f}, and the bots"
+        f" hold ${holding.bots_usd:,.2f}. That is ${abs(gap):,.2f}"
+        f" {'more' if gap >= 0 else 'less'} than holding. {told}"
+    )
 
 
 def market_window(
@@ -4268,117 +4868,6 @@ def _write_asset_vwap(figures_dir: Path, evidence: Evidence) -> list[tuple[str, 
     return out
 
 
-def priced_rows(rows: Sequence[HodlRow]) -> list[HodlRow]:
-    """Return the ``rows`` that took positive net cash and carry a baseline price."""
-    return [r for r in rows if r.net_cash > 0 and r.units_hodl > 0]
-
-
-def baseline_value(rows: Sequence[HodlRow]) -> float:
-    """Return the ``priced_rows`` baseline positions valued at their final price, the
-    figure both holding charts divide by."""
-    return sum(r.units_hodl * r.final_price for r in priced_rows(rows))
-
-
-def _write_hodl_units(figures_dir: Path, rows: Sequence[HodlRow]) -> tuple[str, str]:
-    """Write the units held against the units the same money would hold from the
-    baseline day."""
-    name = "evidence_hodl_units.png"
-    priced = priced_rows(rows)
-    if not priced:
-        return (name, "absent - no base carries a baseline price and positive net cash")
-    baseline = baseline_value(rows)
-    if baseline <= 0.0:
-        return (name, "absent - the baseline positions carry no final-price value")
-    priced = sorted(priced, key=lambda r: r.units_now / r.units_hodl)
-    baseline_ms = int(BASELINE_DAY.timestamp() * 1000)
-    apply_rcparams()
-    figure = Figure(figsize=FIGURE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg"))
-    axes = figure.subplots(1, 2, width_ratios=[4, 1])
-    ratios = [r.units_now / r.units_hodl for r in priced]
-    axes[0].barh(
-        [r.label for r in priced],
-        ratios,
-        color=[ink("win") if value >= 1.0 else ink("loss") for value in ratios],
-        edgecolor=[
-            ink("accent") if r.baseline_ms > baseline_ms else "none" for r in priced
-        ],
-        linewidth=1.4,
-    )
-    axes[0].axvline(1.0, color=ink("ink_strong"), linewidth=1.0)
-    axes[0].set_xscale("log")
-    _label_plain_axis(axes[0].xaxis)
-    axes[0].set_xlabel(
-        "units held now, over the units the same net cash buys at the baseline"
-    )
-    axes[0].tick_params(labelsize=size("cap") * 0.8, colors=ink("ink_mute"))
-    free = [r for r in rows if r.net_cash <= 0]
-    axes[1].barh(
-        [r.label for r in free] or ["none"],
-        [-r.net_cash / baseline for r in free] or [0.0],
-        color=ink("accent"),
-    )
-    axes[1].set_xlabel("dollars out above dollars in,\nas a share of the baseline")
-    _label_plain_axis(axes[1].xaxis)
-    axes[1].tick_params(labelsize=size("cap") * 0.8, colors=ink("ink_mute"))
-    figure.suptitle(
-        "Accumulation against buy and hold, in units",
-        fontsize=size("h3"),
-        color=ink("ink_strong"),
-    )
-    return (name, _save(figure, figures_dir / name))
-
-
-def _write_hodl_shares(figures_dir: Path, rows: Sequence[HodlRow]) -> tuple[str, str]:
-    """Write both positions valued at the same final price, each as a share of
-    ``baseline_value``."""
-    name = "evidence_hodl_shares.png"
-    priced = priced_rows(rows)
-    if not priced:
-        return (name, "absent - no base carries a baseline price and positive net cash")
-    baseline = baseline_value(rows)
-    if baseline <= 0.0:
-        return (name, "absent - the baseline positions carry no final-price value")
-    priced = sorted(priced, key=lambda r: r.units_now * r.final_price)
-    apply_rcparams()
-    figure = Figure(figsize=FIGURE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg"))
-    axis = figure.subplots()
-    places = list(range(len(priced)))
-    held_now = [r.units_now * r.final_price / baseline for r in priced]
-    held_from_baseline = [r.units_hodl * r.final_price / baseline for r in priced]
-    axis.barh(
-        [p + 0.2 for p in places],
-        held_now,
-        height=0.4,
-        color=ink("win"),
-        label="held now",
-    )
-    axis.barh(
-        [p - 0.2 for p in places],
-        held_from_baseline,
-        height=0.4,
-        color=ink("ink_mute"),
-        label="same money held from 12 April",
-    )
-    axis.set_yticks(places)
-    axis.set_yticklabels([r.label for r in priced])
-    axis.set_xlabel("share of the baseline, both valued at the final recorded price")
-    _label_plain_axis(axis.xaxis)
-    axis.tick_params(labelsize=size("cap") * 0.8, colors=ink("ink_mute"))
-    axis.legend(
-        fontsize=size("cap"),
-        frameon=False,
-        loc="upper center",
-        bbox_to_anchor=AXIS_LEGEND_AT,
-        ncols=2,
-    )
-    figure.suptitle(
-        "Accumulation against buy and hold, as shares of the baseline at one price",
-        fontsize=size("h3"),
-        color=ink("ink_strong"),
-    )
-    return (name, _save(figure, figures_dir / name))
-
-
 def _write_market(
     figures_dir: Path,
     labels: Mapping[str, str],
@@ -4547,8 +5036,25 @@ def read_store(history_dir: Path) -> StoreReading:
         base, _, quote = symbol.upper().partition("/")
         if not base or quote not in QUOTE_ASSETS or base in QUOTE_ASSETS:
             continue
-        fills = tuple(store_fill(row, base) for row in record.fills.values())
-        markets.append(StoreMarket(f"{base}-{quote}", base, fills, whole_reads(path)))
+        rows = tuple(record.fills.values())
+        markets.append(
+            StoreMarket(
+                f"{base}-{quote}",
+                base,
+                tuple(store_fill(row, base) for row in rows),
+                whole_reads(path),
+                exchange=exchange,
+                order_ids=tuple(str(row["order_id"]) for row in rows),
+                booked=frozenset(
+                    str(piece["order_id"])
+                    for piece in record.pieces
+                    if piece["order_id"]
+                ),
+                first_booking=min(
+                    (float(piece["timestamp"]) for piece in record.pieces), default=None
+                ),
+            )
+        )
     return StoreReading(len(paths), tuple(markets), unread)
 
 
@@ -4565,18 +5071,19 @@ def record_fills(
     store: StoreReading,
     exported: Sequence[tuple[Fill, str]],
     window: RecordWindow,
-) -> tuple[list[Fill], list[BackupStretch]]:
-    """Return the ``window`` fills, each taken once from ``store`` or ``exported``, and
-    the export stretches taken."""
+) -> tuple[list[RecordEntry], list[BackupStretch]]:
+    """Return the ``window`` fills as ``RecordEntry`` values, each taken once from
+    ``store`` or ``exported``, and the export stretches taken."""
     held = {market.market: market for market in store.markets}
     export_end = max((fill.when for fill, _ in exported), default=None)
-    fills: list[Fill] = []
+    entries: list[RecordEntry] = []
     for market in store.markets:
-        for fill in market.fills:
+        orders = market.order_ids or ("",) * len(market.fills)
+        for fill, order_id in zip(market.fills, orders, strict=True):
             whole = covering(market.reads, fill.when.timestamp()) is not None
             after_export = export_end is None or fill.when > export_end
             if window.opens <= fill.when < window.ends and (whole or after_export):
-                fills.append(fill)
+                entries.append(RecordEntry(fill, market.market, order_id))
     taken: dict[tuple[str, str], list[Fill]] = {}
     for fill, market_name in exported:
         if not window.opens <= fill.when < window.ends:
@@ -4588,7 +5095,7 @@ def record_fills(
             cause = EXPORT_SPAN
         else:
             continue
-        fills.append(fill)
+        entries.append(RecordEntry(fill, market_name, ""))
         taken.setdefault((fill.asset, cause), []).append(fill)
     stretches = [
         BackupStretch(
@@ -4600,8 +5107,16 @@ def record_fills(
         )
         for (asset, cause), group in sorted(taken.items())
     ]
-    fills.sort(key=lambda one: (one.when, one.asset, one.side, one.price, one.qty))
-    return fills, stretches
+    entries.sort(
+        key=lambda one: (
+            one.fill.when,
+            one.fill.asset,
+            one.fill.side,
+            one.fill.price,
+            one.fill.qty,
+        )
+    )
+    return entries, stretches
 
 
 def record_reading(
@@ -4652,9 +5167,15 @@ def read_evidence(
     if indexed:
         exported, drops = market_fills(newest_export(indexed))
     window = record_window(now or datetime.now(timezone.utc))
-    fills, stretches = record_fills(store, exported, window)
+    entries, stretches = record_fills(store, exported, window)
+    fills = [entry.fill for entry in entries]
     if not fills:
         return None
+    readings = (
+        gate_readings(history_dir.parent, store.markets, window.ends)
+        if history_dir is not None
+        else {}
+    )
     labels = extend_labels(labels, fills)
     dated = {
         path: export_fills
@@ -4689,7 +5210,98 @@ def read_evidence(
         ),
         live_evidence_fills=tuple(indexed[newest_export(dated)]) if dated else (),
         backup=tuple(stretches),
+        holding=holding_comparison(
+            record_orders(entries, store), readings, labels, filled, window.ends
+        ),
     )
+
+
+def _write_hodl_units(figures_dir: Path, holding: HoldingComparison) -> tuple[str, str]:
+    """Write each base's units the bots hold over the units holding only holds, on a log
+    scale."""
+    name = "evidence_hodl_units.png"
+    ranked = sorted(
+        ((row, row.ratio) for row in holding.rows if row.ratio),
+        key=lambda pair: pair[1] or 0.0,
+    )
+    if not ranked:
+        return (name, "absent - no base holds units under holding only")
+    apply_rcparams()
+    figure = Figure(figsize=FIGURE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg"))
+    axis = figure.subplots()
+    ratios = [ratio or 0.0 for _, ratio in ranked]
+    axis.barh(
+        [row.label for row, _ in ranked],
+        ratios,
+        color=[ink("win") if value >= 1.0 else ink("loss") for value in ratios],
+        edgecolor=[
+            ink("accent") if row.untold or row.untied else "none" for row, _ in ranked
+        ],
+        linewidth=1.4,
+    )
+    axis.axvline(1.0, color=ink("ink_strong"), linewidth=1.0)
+    axis.set_xscale("log")
+    _label_plain_axis(axis.xaxis)
+    axis.set_xlabel(
+        "units the bots hold, over the units holding only holds with his additions"
+    )
+    axis.tick_params(labelsize=size("cap") * 0.8, colors=ink("ink_mute"))
+    figure.suptitle(
+        "The bots against holding only, in units",
+        fontsize=size("h3"),
+        color=ink("ink_strong"),
+    )
+    return (name, _save(figure, figures_dir / name))
+
+
+def _write_hodl_shares(
+    figures_dir: Path, holding: HoldingComparison
+) -> tuple[str, str]:
+    """Write each base's two holdings at its last close, as shares of holding only's whole
+    value."""
+    name = "evidence_hodl_shares.png"
+    if holding.holding_usd <= 0.0:
+        return (name, "absent - holding only holds no value at the last closes")
+    rows = sorted(holding.priced, key=lambda row: row.bots_units * row.last_price)
+    places = list(range(len(rows)))
+    apply_rcparams()
+    figure = Figure(figsize=FIGURE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg"))
+    axis = figure.subplots()
+    axis.barh(
+        [place + 0.2 for place in places],
+        [row.bots_units * row.last_price / holding.holding_usd for row in rows],
+        height=0.4,
+        color=ink("win"),
+        label="the bots hold",
+    )
+    axis.barh(
+        [place - 0.2 for place in places],
+        [row.holding_units * row.last_price / holding.holding_usd for row in rows],
+        height=0.4,
+        color=ink("ink_mute"),
+        label="holding only holds, with his additions",
+    )
+    axis.set_yticks(places)
+    axis.set_yticklabels([row.label for row in rows])
+    axis.set_xlabel(
+        "share of holding only's whole value, both at each base's last recorded"
+        f" candle close up to {long_day(holding.last_day)}"
+    )
+    _label_plain_axis(axis.xaxis)
+    axis.tick_params(labelsize=size("cap") * 0.8, colors=ink("ink_mute"))
+    axis.legend(
+        fontsize=size("cap"),
+        frameon=False,
+        loc="upper center",
+        bbox_to_anchor=AXIS_LEGEND_AT,
+        ncols=2,
+    )
+    figure.suptitle(
+        "The bots against holding only, as shares of holding only's value",
+        fontsize=size("h3"),
+        color=ink("ink_strong"),
+    )
+    return (name, _save(figure, figures_dir / name))
 
 
 def write_evidence_figures(
@@ -4712,8 +5324,12 @@ def write_evidence_figures(
             for name in names
         ]
     out = _write_asset_vwap(figures_dir, evidence)
-    out += _write_live_evidence(
-        figures_dir, evidence.labels, evidence.candles, evidence.live_evidence_fills
+    out.append(_write_hodl_units(figures_dir, evidence.holding))
+    out.append(_write_hodl_shares(figures_dir, evidence.holding))
+    out.append(
+        _write_live_evidence(
+            figures_dir, evidence.labels, evidence.candles, evidence.live_evidence_fills
+        )
     )
     return out
 
@@ -4723,29 +5339,19 @@ def _write_live_evidence(
     labels: Mapping[str, str],
     candles: Mapping[str, list[list[float]]],
     fills: Sequence[Fill],
-) -> list[tuple[str, str]]:
-    """Write the live-evidence figures from ``fills``, limited to the bases it holds."""
-    names = (
-        "evidence_hodl_units.png",
-        "evidence_hodl_shares.png",
-        "evidence_market.png",
-    )
+) -> tuple[str, str]:
+    """Write the market figure from ``fills``, limited to the bases it holds."""
     if not fills:
-        return [
-            (name, f"absent - no export ends on or before {LIVE_EVIDENCE_EXPORT_DAY}")
-            for name in names
-        ]
+        return (
+            "evidence_market.png",
+            f"absent - no export ends on or before {LIVE_EVIDENCE_EXPORT_DAY}",
+        )
     page_assets = {fill.asset for fill in fills}
     page_labels = {
         asset: label for asset, label in labels.items() if asset in page_assets
     }
     page_candles = {asset: candles.get(asset) or [] for asset in page_labels}
-    rows = hodl_rows(fills, page_labels, page_candles)
-    return [
-        _write_hodl_units(figures_dir, rows),
-        _write_hodl_shares(figures_dir, rows),
-        _write_market(figures_dir, page_labels, page_candles),
-    ]
+    return _write_market(figures_dir, page_labels, page_candles)
 
 
 def day_label(when: datetime) -> str:
@@ -4817,8 +5423,8 @@ def backup_lines(evidence: Evidence) -> list[str]:
 
 
 def record_lines(evidence: Evidence | None, history_dir: Path | None) -> list[str]:
-    """Return the line naming what ``read_evidence`` read from the History store, then
-    each ``backup_lines`` entry."""
+    """Return the line naming what ``read_evidence`` read from the History store, each
+    ``backup_lines`` entry, and the holding tally."""
     if history_dir is None:
         head = (
             "history store: no folder named, so the newest export is the whole record"
@@ -4836,7 +5442,35 @@ def record_lines(evidence: Evidence | None, history_dir: Path | None) -> list[st
         )
     if evidence is None:
         return [head]
-    return [head, *(f"export fills {line}" for line in backup_lines(evidence))]
+    holding = evidence.holding
+    ratio = "none" if holding.ratio is None else f"{holding.ratio:.2f}"
+    tally = (
+        f"holding only: {sum(len(row.additions) for row in holding.rows)} additions and"
+        f" {sum(len(row.removals) for row in holding.rows)} removals on"
+        f" {len(holding.rows)} bases, {sum(row.untold for row in holding.rows):,} of"
+        f" {sum(row.orders for row in holding.rows):,} trades not told apart,"
+        f" {sum(len(row.untied) for row in holding.rows)} Target Balance moves not tied;"
+        f" the bots hold {ratio} times holding only's value"
+    )
+    return [head, *(f"export fills {line}" for line in backup_lines(evidence)), tally]
+
+
+def holding_lines(holding: HoldingComparison) -> list[str]:
+    """Return one table row per ``holding.rows`` entry, by label, as the TA report's
+    holding section prints it."""
+    out = [
+        "",
+        "| Asset | His additions | Trades | Not told apart | Raises not tied | The bots"
+        " over holding only |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for row in holding.rows:
+        ratio = "none" if row.ratio is None else f"{row.ratio:.2f}"
+        out.append(
+            f"| {row.label} | {len(row.additions)} | {row.orders} | {row.untold}"
+            f" | {len(row.untied)} | {ratio} |"
+        )
+    return out
 
 
 def cause_text(unpaired: Sequence[tuple[str, int]]) -> str:
@@ -4916,7 +5550,7 @@ def measurement_lines(evidence: Evidence | None, evidence_dir: Path) -> list[str
             f"| {row.label} | {row.buys} | {row.sells} | {row.final_buy_vwap:g} "
             f"| {row.sell_vwap:g} | {ratio:.3f} |"
         )
-    return out + bound_lines(evidence)
+    return out + bound_lines(evidence) + holding_lines(evidence.holding)
 
 
 def band_tally(fills: Sequence[Fill], rows: Sequence[Sequence[float]]) -> BandTally:
@@ -5173,10 +5807,14 @@ def _deck_ratio(prs: Presentation, source: DeckSource) -> None:
 
 
 def _deck_base(
-    prs: Presentation, source: DeckSource, label: str, ledger: Ledger
+    prs: Presentation,
+    source: DeckSource,
+    label: str,
+    ledger: Ledger,
+    dollars: bool = False,
 ) -> None:
-    """Add one slide carrying ``label``'s chart as ``SLIDE_BASE`` draws it, and its two
-    lines' ends."""
+    """Add one slide carrying ``label``'s chart as ``SLIDE_BASE`` draws it, its two
+    lines' ends, and its holding statement."""
     row = source.rows[label]
     ratio_text = sale_ratio_text(sell_over_buy(row))
     slide = blank(prs)
@@ -5188,7 +5826,41 @@ def _deck_base(
         f" {day_label(row.opened)} to {day_label(row.closed)}.",
     )
     _deck_picture(slide, source, asset_figure_name("vwap", label), ledger)
-    source_note(slide, "tools/build_product_manual.py, in _draw_vwap")
+    holding = source.evidence.holding
+    for holding_row in holding.rows:
+        if holding_row.label != label:
+            continue
+        statement = holding_statement(holding_row, holding.last_day, dollars)
+        size_pt = fitted_text_size(
+            statement,
+            DECK_STATEMENT,
+            f"{label}'s holding statement",
+            DECK_STATEMENT_SIZES,
+        )
+        text_box(slide, DECK_STATEMENT, statement, size=size_pt)
+    source_note(
+        slide, "tools/build_product_manual.py, in _draw_vwap and holding_statement"
+    )
+
+
+def _deck_holding(prs: Presentation, source: DeckSource, dollars: bool = False) -> None:
+    """Add the slide carrying ``portfolio_statement`` and what counts as his addition."""
+    statement = portfolio_statement(source.evidence.holding, dollars)
+    body = (
+        f"{statement}\n\nHis additions are each asset's first buy from"
+        f" {long_day(BASELINE_DAY)}, each trade no bot booked once the History store"
+        " holds the bots' bookings for its market, and each Target Balance raise the gate"
+        " log ties to a buy. Each asset's own slide states the same reading for it."
+    )
+    slide = blank(prs)
+    heading(slide, "Holding only against the bots, across the portfolio")
+    text_box(
+        slide,
+        TA_PROSE,
+        body,
+        size=fitted_text_size(body, TA_PROSE, "the portfolio slide"),
+    )
+    source_note(slide, "tools/build_product_manual.py, in holding_comparison")
 
 
 def _share(tally: BandTally) -> str:
@@ -5578,13 +6250,15 @@ def table_fits(
     return share <= 1.0
 
 
-def fitted_text_size(text: str, box: Box, what: str) -> int:
-    """Return the largest of ``TA_TEXT_SIZES`` at which ``text`` fits ``box``,
-    refusing ``what`` where none does."""
-    for size_pt in TA_TEXT_SIZES:
+def fitted_text_size(
+    text: str, box: Box, what: str, sizes: Sequence[int] = TA_TEXT_SIZES
+) -> int:
+    """Return the largest of ``sizes`` at which ``text`` fits ``box``, refusing ``what``
+    where none does."""
+    for size_pt in sizes:
         if text_fits(text, size_pt, box):
             return size_pt
-    message = f"{what} fits its slide at none of the sizes {list(TA_TEXT_SIZES)}"
+    message = f"{what} fits its slide at none of the sizes {list(sizes)}"
     raise ValueError(message)
 
 
@@ -5682,14 +6356,21 @@ def lead_groups(
 ) -> list[list[list[str]]]:
     """Return ``leads`` in groups, each holding as many Leads as fit ``TA_TABLE`` at the
     largest table size."""
-    header = list(TA_LEADS_HEADER)
+    return row_groups(list(TA_LEADS_HEADER), leads, widths)
+
+
+def row_groups(
+    header: list[str], rows: Sequence[list[str]], widths: Sequence[int]
+) -> list[list[list[str]]]:
+    """Return ``rows`` in groups, each holding as many rows under ``header`` as fit
+    ``TA_TABLE`` at the largest table size."""
     groups: list[list[list[str]]] = []
-    for lead in leads:
-        trial = [*groups[-1], lead] if groups else []
+    for row in rows:
+        trial = [*groups[-1], row] if groups else []
         if trial and table_fits([header, *trial], TA_TABLE_SIZES[0], widths, TA_TABLE):
             groups[-1] = trial
         else:
-            groups.append([lead])
+            groups.append([row])
     return groups
 
 
@@ -5731,7 +6412,16 @@ def _deck_ta_report(prs: Presentation, page: Path) -> None:
         reading = lead_sentences(paragraphs[0]) if paragraphs else ""
         rows = [[plain(cell) for cell in row] for row in tables[0]]
         widths = slide_column_widths(rows, TA_TABLE.width)
-        _ta_table_slide(prs, section.heading, reading, rows, widths)
+        groups = [rows[1:]]
+        if not any(
+            table_fits(rows, size_pt, widths, TA_TABLE) for size_pt in TA_TABLE_SIZES
+        ):
+            groups = row_groups(rows[0], rows[1:], widths)
+        for group in groups:
+            title = section.heading
+            if len(groups) > 1:
+                title = f"{title}, {group[0][0]} to {group[-1][0]}"
+            _ta_table_slide(prs, title, reading, [rows[0], *group], widths)
 
 
 class DeckFrameError(RuntimeError):
@@ -5805,9 +6495,10 @@ def write_evidence_deck(
     _deck_two_readings(prs)
     _deck_ratio(prs, source)
     for label in sorted(groups):
-        _deck_base(prs, source, label, ledger)
+        _deck_base(prs, source, label, ledger, account_dollars)
         if account_dollars:
             _deck_pair_dollars(prs, source, label)
+    _deck_holding(prs, source, account_dollars)
     _deck_band_bars(prs, source)
     _deck_band_edges(prs, source)
     _deck_grader(prs)
@@ -5827,9 +6518,15 @@ def write_evidence_deck(
     return f"{len(prs.slides)} slides, {ledger.embedded()} figures, absent {absent}"
 
 
-def build(docs_dir: Path, figures_dir: Path, output: Path) -> BuildResult:
-    """Render the manual under ``docs_dir`` to ``output`` and measure the written PDF."""
-    manual = load_manual(docs_dir, figures_dir)
+def build(
+    docs_dir: Path,
+    figures_dir: Path,
+    output: Path,
+    statements: Sequence[tuple[str, str]] = (),
+) -> BuildResult:
+    """Render the manual under ``docs_dir``, with each figure's ``statements``, to
+    ``output`` and measure the written PDF."""
+    manual = load_manual(docs_dir, figures_dir, statements)
     entries = paginate(manual, output)
     part_list = (docs_dir / PART_LIST_FILE).read_text(encoding="utf-8")
     checks = (
@@ -6090,9 +6787,21 @@ def fill_candle_cache(
     yield from venue.refusals
 
 
-def write_evidence(args: argparse.Namespace) -> bool:
-    """Write and print each figure and deck from one ``read_evidence`` pass, False where
-    ``DeckFrameError`` refuses a deck."""
+def page_statements(evidence: Evidence | None) -> list[tuple[str, str]]:
+    """Return each base page figure's file name with its ``holding_statement`` in public
+    words."""
+    if evidence is None:
+        return []
+    holding = evidence.holding
+    return [
+        (asset_figure_name("vwap", row.label), holding_statement(row, holding.last_day))
+        for row in holding.rows
+    ]
+
+
+def write_evidence(args: argparse.Namespace) -> list[tuple[str, str]] | None:
+    """Write and print each figure and deck from one ``read_evidence`` pass, returning
+    ``page_statements``, or None on a refusal."""
     evidence = read_evidence(args.evidence_dir, args.motd, args.history_dir)
     for line in record_lines(evidence, args.history_dir):
         print(console_safe(line))
@@ -6113,9 +6822,9 @@ def write_evidence(args: argparse.Namespace) -> bool:
         except DeckFrameError as refusal:
             for fault in refusal.faults:
                 print(console_safe(f"deck {deck.name}: refused - {fault}"))
-            return False
+            return None
         print(console_safe(f"deck {deck.name}: {outcome}"))
-    return True
+    return page_statements(evidence)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -6192,9 +6901,10 @@ def main(argv: list[str] | None = None) -> int:
 
     for line in fill_candle_cache(args.evidence_dir, args.history_dir):
         print(console_safe(line), flush=True)
-    if not write_evidence(args):
+    statements = write_evidence(args)
+    if statements is None:
         return 1
-    result = build(args.docs_dir, args.figures_dir, args.output)
+    result = build(args.docs_dir, args.figures_dir, args.output, statements)
     for entry in result.entries:
         print(console_safe(f"{'    ' * entry.level}{entry.label}  {entry.page}"))
     print(f"pdf: {result.output}")

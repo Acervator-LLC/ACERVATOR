@@ -632,7 +632,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   chart and caption, and each market slide carries a chart drawn at the slide
   frame, which `tools/build_product_manual.py, in deck_frame_faults` reads before
   a deck is written. The TA report slides are drawn from
-  `docs/manual/20-ta-report.md` at every build. The manual's last page is the
+  `docs/manual/20-ta-report.md` at every build. Row 203 is built: under each
+  base's chart, on its slide in both decks and on its appendix page, one statement
+  sets the bots' units against holding only, which buys each of his additions on
+  its own day (`tools/build_product_manual.py, in holding_comparison`). His
+  additions come from the store's bookings and the gate logs' Target Balance
+  readings, `tools/build_product_manual.py, in holding_trades`. Row 204, the
+  portfolio chart with the price lines, is next. The manual's last page is the
   Innovation Score,
   `docs/manual/19-innovation-score.md`, the last Contents row of Part 6: a
   numbered table of 39 features, three criteria read from it, and the earlier

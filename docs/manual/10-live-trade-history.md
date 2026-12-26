@@ -251,9 +251,13 @@ Each labelled base in the record gets one upright page. Three panels share one t
 
 Code: `tools/build_product_manual.py, in _write_asset_vwap`; `tools/build_product_manual.py, in _draw_vwap`
 
-The chart is 7 inches wide, the width of the page's text, and 8.5 inches tall. Its height leaves room on the page for the tallest heading and a caption of two lines. So the heading, the chart and the caption fit on one page.
+The chart is 7 inches wide, the width of the page's text, and 7.75 inches tall. Its height leaves room on the page for the tallest heading, a caption of two lines and a holding statement of three lines. So the heading, the chart, the caption and the statement fit on one page.
 
-Code: `tools/build_product_manual.py, in PAGE_CHART`; `tools/build_product_manual.py, in page_text_room`; `tools/build_product_manual.py, in _figure_flowables`
+Code: `tools/build_product_manual.py, in PAGE_CHART`; `tools/build_product_manual.py, in page_text_room`; `tools/build_product_manual.py, in STATEMENT_LINES`
+
+A statement longer than three lines stops the build with an error.
+
+Code: `tools/build_product_manual.py, in _figure_flowables`
 
 The build draws each chart at the size of its frame and never crops it. A chart that draws past the edge of its frame stops the build with an error.
 
@@ -650,19 +654,27 @@ The deck opens on its title slide. Then it sets out the record, the method, the 
 
 Code: `tools/build_product_manual.py, in _deck_title`; `tools/build_product_manual.py, in write_evidence_deck`
 
-Next comes one slide for each base, with its chart. Then come the band, the grader, what the deck does not claim, and where every figure came from.
+Next comes one slide for each base, with its chart and its holding statement. One slide for the holding of the whole portfolio follows them. Then come the band, the grader, what the deck does not claim, and where every figure came from.
 
-Code: `tools/build_product_manual.py, in _deck_base`; `tools/build_product_manual.py, in _deck_provenance`
+Code: `tools/build_product_manual.py, in _deck_base`; `tools/build_product_manual.py, in _deck_holding`; `tools/build_product_manual.py, in _deck_provenance`
 
 The deck closes on the TA report. The build draws it from [the TA report page](20-ta-report.md) at every run, so no slide is added by hand. One slide carries the page's opening. Then one slide carries each section of the page, in page order: its first table, or its text where it has no table. The Department Leads' readings become table slides, as many Leads to a slide as fit, and the themes across the ten follow them. Each text takes the largest type size at which it fits inside its slide.
 
 Code: `tools/build_product_manual.py, in _deck_ta_report`; `tools/build_product_manual.py, in lead_groups`; `tools/build_product_manual.py, in fitted_table_size`
 
+A first table that fits one slide at none of the table sizes splits over slides, as many rows to a slide as fit. Each of those slides names its first and last row in its title.
+
+Code: `tools/build_product_manual.py, in row_groups`; `tools/build_product_manual.py, in _deck_ta_report`
+
 ### The slide pictures
 
-One chart generator draws each chart twice: once at the size of the manual page, and once at the size of the slide frame. The slide frame is 12 inches wide and 5 inches tall.
+One chart generator draws each chart twice: once at the size of the manual page, and once at the size of the slide frame. The slide frame is 12 inches wide and 4.4 inches tall.
 
 Code: `tools/build_product_manual.py, in chart_pictures`; `tools/build_product_manual.py, in SLIDE_CHART`
+
+Under a base's slide picture sits its holding statement. It takes the largest type size from 13 to 9 points at which it fits its box. A statement that fits at none of them stops that deck with an error.
+
+Code: `tools/build_product_manual.py, in DECK_STATEMENT`; `tools/build_product_manual.py, in DECK_STATEMENT_SIZES`; `tools/build_product_manual.py, in fitted_text_size`
 
 A base's slide picture carries the three panels of its page, with the same type sizes. The panels share the width of the frame, and the two legends sit at its right. The combined chart's slide uses the same frame.
 
@@ -686,13 +698,51 @@ With `--operator-deck` and a path, the build writes a second deck. It adds each 
 
 Code: `tools/build_product_manual.py, in write_evidence_deck`; `tools/build_product_manual.py, in inside_repository`
 
-The same pass draws the three figures of [the live evidence reference](../reference/13-live-evidence.md). They read the newest export that ends on or before a day the build holds for them. They measure from the baseline day.
+The same pass draws the three figures of [the live evidence reference](../reference/13-live-evidence.md). Its two holding figures read the same holding comparison as the statements below. Its market figure reads the newest export that ends on or before a day the build holds for it.
 
-Code: `tools/build_product_manual.py, in _write_live_evidence`; `tools/build_product_manual.py, in LIVE_EVIDENCE_EXPORT_DAY`; `tools/build_product_manual.py, in hodl_rows`
+Code: `tools/build_product_manual.py, in _write_hodl_units`; `tools/build_product_manual.py, in _write_hodl_shares`; `tools/build_product_manual.py, in _write_live_evidence`; `tools/build_product_manual.py, in LIVE_EVIDENCE_EXPORT_DAY`
+
+## Holding only against the bots
+
+Under each base's chart, on its slide in both decks and on its page below, the build prints one holding statement. It sets the units the bots hold against holding only.
+
+Code: `tools/build_product_manual.py, in holding_statement`; `tools/build_product_manual.py, in page_statements`
+
+Holding only starts on 12 April and never trades. It buys each of his additions at its own price on its own day. It sells each of his removals the same way. Both sides are valued at the base's last recorded candle close up to the record's last day, and his deck names that day.
+
+Code: `tools/build_product_manual.py, in holding_comparison`; `tools/build_product_manual.py, in HoldingRow`
+
+His additions are the trades the records mark as his. Each base's first buy from 12 April is one. So is each trade that no bot booked, once the History store holds the bots' bookings for its market. So is each Target Balance raise that the gate log ties to a buy.
+
+Code: `tools/build_product_manual.py, in holding_trades`; `src/exchange/history_store.py, in market_rows`
+
+The build reads the gate logs in the trade folder that holds the History store. A record that a bot writes at a booking carries the bot's Target Balance. A raise is a buy whose record reads a higher Target Balance, at a whole cent, than the record at the market's trade before it. The raise adds the raised dollars, at most the buy's own dollars, at the buy's price.
+
+Code: `tools/build_product_manual.py, in gate_readings`; `tools/build_product_manual.py, in gate_moves`; `src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin._compounding_snapshot`
+
+A return from an Extractor Tranche also lifts a Target Balance, by its own dollars to the sixth decimal. The Settings field holds two decimals. So the build counts a rise to a whole cent as his raise.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.apply_extractor_tranche_return`; `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settings_tab`
+
+Some trades lack a booking, and lack a gate log reading at the trade or at the trade before it. For each of them, the trade record cannot say whether it was his or the bots'. The statement counts those trades. It also counts each Target Balance raise that the gate log reads but cannot tie to a buy.
+
+Code: `tools/build_product_manual.py, in record_text`; `tools/build_product_manual.py, in untied_moves`
+
+The tracked deck and this manual give the label, the count of his additions and the ratio of units. His own deck gives the asset, the days of his additions, the units and the dollars.
+
+Code: `tools/build_product_manual.py, in holding_statement`; `tools/build_product_manual.py, in write_evidence_deck`
+
+After the base slides, one slide states the same for the whole portfolio, in value. The holding section of [the TA report](20-ta-report.md) closes on that statement.
+
+Code: `tools/build_product_manual.py, in _deck_holding`; `tools/build_product_manual.py, in portfolio_statement`
+
+The gate log keeps five backups of each active file, so a later build reads fewer of the older readings in it. Its archive keeps every reading.
+
+Code: `src/core/logging_engine.py, in NDJSONWriter`; `src/core/log_paths.py, in gate_log_files`
 
 ## The pages, one per base
 
-Each heading below holds the page of one labelled base, drawn from the record. The sections above tell what each panel draws.
+Each heading below holds the page of one labelled base, drawn from the record, with its holding statement under the caption. The sections above tell what each panel draws.
 
 Code: `tools/build_product_manual.py, in _write_asset_vwap`; `tools/build_product_manual.py, in asset_figure_name`
 

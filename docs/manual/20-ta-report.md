@@ -230,25 +230,67 @@ The bar zone timing waits at is the two heaviest voters' share of the voted weig
 
 ## Holding against just holding
 
-The method is the one behind the manual's holding figures (`tools/build_product_manual.py, in hodl_rows`). For each asset, the units held now are set against the units its net cash would buy on 12 April, or on its first candle when later, and hold untouched, both at one final price. A ratio above 1.00 holds more units, and so more value at that price.
+Each entry sets the units the bots hold against holding only. Holding only starts on 12 April and never trades. It buys each of his additions at its own price on its own day, and it sells each of his removals the same way. Both sides of an asset are valued at its last recorded candle close up to 25 December, so the ratio of units is also the ratio of values. This section reads his trade record from 12 April to 25 December, in the build of 26 December.
 
-| Asset | Ratio | Asset | Ratio | Asset | Ratio |
-| --- | ---: | --- | ---: | --- | ---: |
-| A01 | 4.07 | A15 | 1.22 | A28 | 0.80 |
-| A02 | 2.18 | A16 | 1.28 | A29 | 1.75 |
-| A03 | 4.22 | A17 | 0.92 | A30 | 0.83 |
-| A04 | 0.62 | A18 | 1.17 | A31 | 1.28 |
-| A05 | 1.43 | A19 | 2.12 | A32 | 1.07 |
-| A06 | 2.35 | A20 | 1.23 | A33 | 0.87 |
-| A07 | 0.76 | A21 | 1.10 | A34 | 1.67 |
-| A08 | 1.02 | A22 | 1.29 | A35 | 1.87 |
-| A09 | 0.66 | A23 | 1.15 | A36 | 1.29 |
-| A10 | 1.95 | A24 | 3.93 | A37 | 4.22 |
-| A12 | 1.24 | A25 | 1.25 | A38 | 1.30 |
-| A13 | 2.83 | A26 | 1.62 | A39 | 1.98 |
-| A14 | 1.32 | A27 | 0.95 | A40 | 0.48 |
+Code: `tools/build_product_manual.py, in holding_comparison`
 
-Across the portfolio, the units held now are worth 1.39 times what the same money would hold from 12 April. 30 of 39 assets hold more units than holding would. A11 took out more than it put in and still holds units.
+His additions are the trades the records mark as his. Each asset's first buy from 12 April is one. So is each trade that no bot booked, once the History store holds the bots' bookings for its market. So is each Target Balance raise that the gate log ties to a buy.
+
+Code: `tools/build_product_manual.py, in holding_trades`
+
+Some trades have neither a booking nor a gate log reading. The trade record cannot say whether each of them was his or the bots', and the entry counts them. A Target Balance raise that the gate log reads but cannot tie to a buy is counted on its own.
+
+Code: `tools/build_product_manual.py, in gate_moves`; `tools/build_product_manual.py, in untied_moves`
+
+| Asset | His additions | Trades | Not told apart | Raises not tied | The bots over holding only |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A01 | 1 | 720 | 655 | 0 | 8.21 |
+| A02 | 1 | 590 | 366 | 0 | 7.78 |
+| A03 | 4 | 586 | 439 | 1 | 16.54 |
+| A04 | 2 | 393 | 254 | 0 | 3.03 |
+| A05 | 1 | 413 | 293 | 0 | 1.63 |
+| A06 | 1 | 395 | 280 | 0 | 35.23 |
+| A07 | 1 | 339 | 239 | 0 | 10.04 |
+| A08 | 1 | 343 | 211 | 0 | 14.16 |
+| A09 | 1 | 279 | 202 | 0 | 1.66 |
+| A10 | 1 | 300 | 203 | 0 | 1.57 |
+| A11 | 1 | 432 | 229 | 0 | 5.28 |
+| A12 | 1 | 248 | 134 | 0 | 6.65 |
+| A13 | 1 | 285 | 181 | 0 | 1.78 |
+| A14 | 1 | 189 | 138 | 1 | 8.14 |
+| A15 | 2 | 181 | 125 | 1 | 4.57 |
+| A16 | 1 | 194 | 121 | 0 | 2.63 |
+| A17 | 1 | 192 | 120 | 0 | 7.62 |
+| A18 | 1 | 142 | 87 | 0 | 2.76 |
+| A19 | 2 | 235 | 85 | 1 | 4.66 |
+| A20 | 1 | 182 | 69 | 1 | 25.41 |
+| A21 | 1 | 151 | 93 | 0 | 1.84 |
+| A22 | 1 | 149 | 87 | 0 | 4.38 |
+| A23 | 1 | 122 | 82 | 0 | 2.13 |
+| A24 | 2 | 295 | 219 | 0 | 9.16 |
+| A25 | 1 | 174 | 92 | 0 | 8.27 |
+| A26 | 1 | 145 | 80 | 0 | 8.38 |
+| A27 | 1 | 107 | 69 | 0 | 3.71 |
+| A28 | 1 | 116 | 79 | 0 | 2.02 |
+| A29 | 1 | 182 | 85 | 0 | 1.32 |
+| A30 | 1 | 186 | 114 | 0 | 2.69 |
+| A31 | 1 | 100 | 62 | 0 | 4.45 |
+| A32 | 1 | 114 | 64 | 0 | 1.19 |
+| A33 | 1 | 178 | 93 | 0 | 1.38 |
+| A34 | 1 | 69 | 37 | 0 | 1.39 |
+| A35 | 1 | 82 | 46 | 0 | 43.35 |
+| A36 | 1 | 56 | 32 | 0 | 1.16 |
+| A37 | 1 | 87 | 65 | 0 | 9.86 |
+| A38 | 1 | 49 | 30 | 0 | 1.39 |
+| A39 | 1 | 80 | 68 | 0 | 3.07 |
+| A40 | 1 | 176 | 152 | 0 | 1.35 |
+| A41 | 1 | 1 | 0 | 0 | 1.00 |
+| A42 | 1 | 1 | 0 | 0 | 1.00 |
+| A43 | 1 | 1 | 0 | 0 | 1.00 |
+| A44 | 1 | 4 | 1 | 0 | 0.66 |
+| A45 | 1 | 2 | 1 | 0 | 2.63 |
+
+Across the 45 assets, holding only from 12 April buys his 52 additions at their own prices on their own days. At each asset's last recorded candle close up to 25 December, the bots hold 4.00 times the value of holding only. The trade record cannot say whether 6,082 of its 9,265 trades were his or the bots'. The gate log reads 5 Target Balance raises that it cannot tie to a trade.
 
 ## The Department Leads' reading
 
@@ -312,12 +354,12 @@ Momentum oscillators, ATR, trend-strength indices.
 
 Fat-tail discipline, anti-fragility, asymmetric payoff design.
 
-*"The middle of your book is healthy. Nine assets trail holding, the worst holds under half, and eight months is not a tail."*
+*"Forty-one of 45 assets hold more units than holding only. The record cannot say who sent 6,082 of its 9,265 trades, and eight months is not a tail."*
 
 - **Last reading, Part 6.** Pushed back: “one-year windows cannot show multi-year tails”. Status: “CLOSED”. It closed with “a rolling three-year report across three markets”.
-- **Satisfied now.** The units held now are worth 1.39 times what the same money would hold from 12 April (this report: holding against just holding). 30 of 39 assets hold more units. The circuit breaker stands in both chains, `src/trading/gate_chain.py, in CircuitBreakerGate`.
-- **Improved since.** The holding comparison reads every asset with net cash above zero, 39 of them, not three markets (this report: holding against just holding).
-- **Pushes back.** Nine assets hold fewer units than holding would, the lowest at 0.48, 0.62 and 0.66 (this report: holding against just holding). The portfolio figure moves with the price date (full report: holding). It reads 1.393 at the newest logged price and 1.282 at the 2 December candle close.
+- **Satisfied now.** Holding only buys his 52 additions at their own prices on their own days. At each asset's last recorded candle close up to 25 December, the bots hold 4.00 times its value (this report: holding against just holding). 41 of 45 assets hold more units than holding only. The circuit breaker stands in both chains, `src/trading/gate_chain.py, in CircuitBreakerGate`.
+- **Improved since.** The holding comparison reads all 45 assets of his trade record to 25 December, not three markets (this report: holding against just holding). It buys each of his additions at its own price on its own day.
+- **Pushes back.** The trade record cannot say whether 6,082 of its 9,265 trades were his or the bots' (this report: holding against just holding). The gate log reads 5 Target Balance raises that it cannot tie to a trade. Each raise of his missing among them would add units to holding only and lower the 4.00. One asset holds fewer units than holding only, at 0.66, and three hold the same.
 - **Pushes back.** The export runs from 12 April to 17 December. Eight months is shorter than the one-year window Part 6 objected to. The deepest fall of each asset's held value below its running peak is not measured. The reading is that fall, from the export and the five-minute candles.
 
 ### L6, Systematic Discipline Lead
@@ -339,7 +381,7 @@ Position sizing, risk-first design, asymmetric reward to risk.
 
 - **Last reading, Part 6.** Pushed back: “no stop-loss orders”. Status: “deliberately not built; a hard stop would sell units the price floor is designed to carry through a drawdown”.
 - **Satisfied now.** The Minimum Opposing Trade Distance is `src/trading/gate_chain.py, in HysteresisGate`. Inside the zone, it alone held 681 scrum reads and 4,670 fold reads, more than any other hold (this report: what held a trade). The position ceiling holds a fold at the ceiling, `src/trading/gate_chain.py, in SmartCeilingGate`.
-- **Improved since.** No code this report can date after the last reading. The evidence is new: 30 of 39 assets hold more units than holding the same money would (this report: holding against just holding).
+- **Improved since.** No code this report can date after the last reading. The evidence is new: 41 of 45 assets hold more units than holding only with his additions (this report: holding against just holding).
 - **Pushes back.** The decision not to build hard stops stands, and so does the objection. With the holding, the opposing distance alone held 3,732 scrum reads and 3,347 fold reads in sample (this report: the replay with a holding). It caused 22 of the 95 missed sales and 8 of the 187 missed buys there. The replay takes one Target Balance per bot, so how far each bot's own Target moved in the window is not measured.
 
 ### L8, Empirical Validation Lead
@@ -372,7 +414,7 @@ The line of least resistance, pyramiding with conviction.
 *"Your bots buy against the line of least resistance by design, and they hold more for it. That is patience, not conviction."*
 
 - **Last reading, Part 6.** Pushed back: “the line is best read from tape and order-book depth, and Acervator reads candles and band positions”. Status: “deliberately not built at retail scale”.
-- **Satisfied now.** The portfolio holds 1.39 times the units the same money would hold (this report: holding against just holding).
+- **Satisfied now.** At each asset's last recorded candle close, the bots hold 4.00 times the value of holding only with his 52 additions (this report: holding against just holding).
 - **Improved since.** A buy that touches the lower band now waits while the band walks, `src/trading/gate_chain.py, in ContinuingTrendGate`. It was added on 9 December.
 - **Pushes back.** The decision not to read tape or order-book depth stands, and so does the objection. At fired trades, the trend readers pointed further into the move most of the time (this report: the twelve voters). ADX did so at 90% of sales and 86% of buys, Vortex at 86% and 82%. Whether a buy against that line meets a further fall is not measured. The reading is the share of automatic buys after which the five-minute close fell another band width within the hour.
 
@@ -382,7 +424,7 @@ The line of least resistance, pyramiding with conviction.
 - **Measured and not reached.** Replayed in their published forms, the spring with the upthrust (L1) and the W-bottom with the M-top (L2) left every bot holding the same units. None reaches a chain, and the three detectors are kept outside the program. The Keltner band position voter Part 6 printed (L4) was never built.
 - **Mirrors.** One reading has no twin on the other side of the market. Band pace stands on the fold side only, by the operator's ruling (L2). The volume score now scores each term's twin (L1), and ADX and the Efficiency Ratio stand on both sides (L3).
 - **Measurement.** The replay now carries each bot's holding (L7). Out of sample no change repeats its gain on both sides (L8). The window is eight months (L5).
-- **The outcome.** The bots hold 1.39 times the units of just holding (this report: holding against just holding). 30 of 39 assets are ahead and 9 are behind.
+- **The outcome.** At each asset's last recorded candle close, the bots hold 4.00 times the value of holding only with his 52 additions (this report: holding against just holding). 41 of 45 assets are ahead, 3 are level and 1 is behind. The trade record cannot say whether 6,082 of its 9,265 trades were his or the bots'.
 
 ## What this page does not claim
 
