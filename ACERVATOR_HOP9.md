@@ -80,9 +80,9 @@ gh pr list --state open                               # what is still landing
   file.
 - **A control is measured on its failure modes, not on a sweep** of src/: inputs
   that show each known failure mode, a corrected twin and a near-miss twin each,
-  and a seeded sample stratified by folder where src/ is used. Every input cites
-  the failure it is grounded in. The rule is in Skill: two-sided-control (#1765,
-  #1771).
+  and a seeded random draw stratified by folder where src/ is used. Every input
+  cites the failure it is grounded in. The rule is in Skill: `two-sided-control`
+  (#1765, #1771).
 - **A worktree lacks what git ignores** (Skill: ocir, row C155): run the Truth
   Archetype's T008 from the main tree, and copy CODE.SECURE's rule packs into a
   worktree with their sha256 checked.
@@ -326,7 +326,7 @@ wrong far more often than right.
   `python -m tools.butterfly_charts` draws one butterfly chart per module and
   per script under [docs/manual/18-program-structure.md](docs/manual/18-program-structure.md),
   from pydeps for the Python and a name reading for the scripts. Rows 25 to 41
-  hold what that audit found and row 23 did not carry: 14 cycle groups, the
+  hold what that audit found and row 23 did not carry: 14 import-cycle groups, the
   trading folder's imports of the GUI folder, and the GUI imports of
   `src/core/desktop_bridge.py`, which only an archetype unit may move. Row 44
   is built: the Watchdog, the process sink and the window's thread violation
@@ -660,11 +660,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   frame, which `tools/build_product_manual.py, in deck_frame_faults` reads before
   a deck is written. The TA report slides are drawn from
   `docs/manual/20-ta-report.md` at every build. Row 203 is built: under each
-  base's chart, on its slide in both decks and on its appendix page, one statement
-  sets the bots' units against holding only, which buys each of his additions on
-  its own day (`tools/build_product_manual.py, in holding_comparison`). His
-  additions come from the store's bookings and the gate logs' Target Balance
-  readings, `tools/build_product_manual.py, in holding_trades`. Row 204, the
+  base's chart, on its slide in both decks and on its appendix page, one HODL
+  statement sets HODL's units against the bot's
+  (`tools/build_product_manual.py, in hodl_comparison`). HODL starts from the
+  base's first buy and puts in each Target Balance change the gate logs read, an
+  undated one as a range, `tools/build_product_manual.py, in hodl_money_in`. Row 204, the
   portfolio chart with the price lines, is next. The manual's last page is the
   Innovation Score,
   `docs/manual/19-innovation-score.md`, the last Contents row of Part 6: a
@@ -1069,15 +1069,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   three modules moved to `unreached/trading/indicators/` and the indicator
   package and the TA engine import them no more (`unreached/README.md`). The
   Keltner band position voter Part 6 printed was never built.
-  Row 99 is verified. The bots' records at real fills, 26 November to
-  17 December, show three or more trend indicators pointing against 398 of
-  409 automatic Scrums. The same records show it at 445 of 468 Folds
+  Row 99 is verified, by the replay module's reading of the records. The bots'
+  records at real fills, 26 November to 17 December, show three or more trend
+  indicators pointing against 398 of 409 automatic Scrums. The same records,
+  read by the replay module, show it at 445 of 468 Folds
   (`src/simulator/holding_replay.py, in trade_readings`). A Scrum sells into
   a rise and a Fold buys into a fall, so these indicators point the other way
   at nearly every trade. Replays of the bots' own gate code over the recorded
   five-minute candles held Scrums and Folds on those indicators, or on a
-  15-minute trend. Neither hold gave a gain, so neither reaches a gate chain
-  (`src/simulator/holding_replay.py, in ReadingHold`). The console logs of 23
+  15-minute trend. Neither replayed hold gave a gain, so neither reaches a gate
+  chain (`src/simulator/holding_replay.py, in ReadingHold`). The console logs of 23
   and 24 December show each of the 45 bots starting with its Phantom Bot off.
   The higher-timeframe defer therefore holds nothing, and row 107 waits on
   his decision.
@@ -1167,8 +1168,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/gate_vocabulary.py, in FIRST_BUY_HOLD_WORDS`), and an open
   Detail window reads it again each bot tick
   (`src/gui/bot_live_settings.py, in BotLiveSettingsDialog._reread_hold`).
-- **#1859, + New Fleet. Rows 1 to 5 and 8 are built.** A Preset holds one value for
-  each of 58 bot settings and the sector its bots trade in, and the store saves
+- **#1859, + New Fleet. Rows 1 to 5 and 8 are built.** A Preset holds a value for
+  every one of a bot's 58 settings and the sector its bots trade in, and the store saves
   and reads it by name in its own file under the state root
   (`src/trading/bot_presets.py, in PresetStore`). Ekthelius's Prototyping
   Baseline is counted again from the loaded bots at each read, each setting at
@@ -1601,7 +1602,7 @@ git log -1 --format=%h -- docs/new-user-procedure/figures/step-15-what-a-cycle-k
   that reads it reads from the end, through `dev_harness/hooks/transcript_tail.py`.
 - A RAM rise outside a unit's own process tree is named before the unit runs
   again: record the largest processes on the machine, with their parents and
-  command lines, at every sample.
+  command lines, at every reading.
 - An absolute scratchpad path in a brief is refused as grounding outside the
   repository; name the scratch folder only.
 - A read of his state file or his logs needs his own words in this session. A

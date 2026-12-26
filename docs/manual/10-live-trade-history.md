@@ -251,7 +251,7 @@ Each labelled base in the record gets one upright page. Three panels share one t
 
 Code: `tools/build_product_manual.py, in _write_asset_vwap`; `tools/build_product_manual.py, in _draw_vwap`
 
-The chart is 7 inches wide, the width of the page's text, and 7.75 inches tall. Its height leaves room on the page for the tallest heading, a caption of two lines and a holding statement of three lines. So the heading, the chart, the caption and the statement fit on one page.
+The chart is 7 inches wide, the width of the page's text, and 7.75 inches tall. Its height leaves room on the page for the tallest heading, a caption of two lines and a HODL statement of three lines. So the heading, the chart, the caption and the statement fit on one page.
 
 Code: `tools/build_product_manual.py, in PAGE_CHART`; `tools/build_product_manual.py, in page_text_room`; `tools/build_product_manual.py, in STATEMENT_LINES`
 
@@ -350,7 +350,7 @@ The price axis turns logarithmic when the highest fill price is more than eight 
 
 Code: `tools/build_product_manual.py, in LOG_AXIS_SPAN`; `tools/build_product_manual.py, in _label_price_axis`
 
-A logarithmic axis labels 1, 2, 3, 5 and 7 times each power of ten. Each label is a plain decimal of six significant digits at most.
+A logarithmic axis labels 1, 2, 3, 5 and 7 times each power of ten. Each label is a plain decimal, rounded to six digits from its first digit that is not zero.
 
 Code: `tools/build_product_manual.py, in PRICE_LOG_SUBS`; `tools/build_product_manual.py, in price_label`
 
@@ -654,9 +654,9 @@ The deck opens on its title slide. Then it sets out the record, the method, the 
 
 Code: `tools/build_product_manual.py, in _deck_title`; `tools/build_product_manual.py, in write_evidence_deck`
 
-Next comes one slide for each base, with its chart and its holding statement. One slide for the holding of the whole portfolio follows them. Then come the band, the grader, what the deck does not claim, and where every figure came from.
+Next comes one slide for each base, with its chart and its HODL statement. One slide setting HODL against the bots for the whole portfolio follows them. Then come the band, the grader, what the deck does not claim, and where every figure came from.
 
-Code: `tools/build_product_manual.py, in _deck_base`; `tools/build_product_manual.py, in _deck_holding`; `tools/build_product_manual.py, in _deck_provenance`
+Code: `tools/build_product_manual.py, in _deck_base`; `tools/build_product_manual.py, in _deck_hodl`; `tools/build_product_manual.py, in _deck_provenance`
 
 The deck closes on the TA report. The build draws it from [the TA report page](20-ta-report.md) at every run, so no slide is added by hand. One slide carries the page's opening. Then one slide carries each section of the page, in page order: its first table, or its text where it has no table. The Department Leads' readings become table slides, as many Leads to a slide as fit, and the themes across the ten follow them. Each text takes the largest type size at which it fits inside its slide.
 
@@ -672,7 +672,7 @@ One chart generator draws each chart twice: once at the size of the manual page,
 
 Code: `tools/build_product_manual.py, in chart_pictures`; `tools/build_product_manual.py, in SLIDE_CHART`
 
-Under a base's slide picture sits its holding statement. It takes the largest type size from 13 to 9 points at which it fits its box. A statement that fits at none of them stops that deck with an error.
+Under a base's slide picture sits its HODL statement. It takes the largest type size from 13 to 9 points at which it fits its box. A statement that fits at none of them stops that deck with an error.
 
 Code: `tools/build_product_manual.py, in DECK_STATEMENT`; `tools/build_product_manual.py, in DECK_STATEMENT_SIZES`; `tools/build_product_manual.py, in fitted_text_size`
 
@@ -698,43 +698,39 @@ With `--operator-deck` and a path, the build writes a second deck. It adds each 
 
 Code: `tools/build_product_manual.py, in write_evidence_deck`; `tools/build_product_manual.py, in inside_repository`
 
-The same pass draws the three figures of [the live evidence reference](../reference/13-live-evidence.md). Its two holding figures read the same holding comparison as the statements below. Its market figure reads the newest export that ends on or before a day the build holds for it.
+The same pass draws the three figures of [the live evidence reference](../reference/13-live-evidence.md). Its two HODL figures read the same HODL comparison as the statements below. Its market figure reads the newest export that ends on or before a day the build holds for it.
 
 Code: `tools/build_product_manual.py, in _write_hodl_units`; `tools/build_product_manual.py, in _write_hodl_shares`; `tools/build_product_manual.py, in _write_live_evidence`; `tools/build_product_manual.py, in LIVE_EVIDENCE_EXPORT_DAY`
 
-## Holding only against the bots
+## HODL against the bots
 
-Under each base's chart, on its slide in both decks and on its page below, the build prints one holding statement. It sets the units the bots hold against holding only.
+Under each base's chart, on its slide in both decks and on its page below, the build prints one HODL statement. It sets the units HODL holds on the record's last day against the units the bot holds.
 
-Code: `tools/build_product_manual.py, in holding_statement`; `tools/build_product_manual.py, in page_statements`
+Code: `tools/build_product_manual.py, in hodl_statement`; `tools/build_product_manual.py, in page_statements`
 
-Holding only starts on 12 April and makes no Scrum or Fold. It buys each of his additions at its own price on its own day. It sells each of his removals the same way. The build values both sides at the base's last recorded candle close up to the record's last day, and his deck names that day.
+HODL starts from the base's first buy from 12 April and makes no Scrum or Fold. It puts in the same money on the same dates as the bot's Target Balance. A raise buys its dollars at the recorded close of the reading where it changes, and a cut sells them. The build values both sides at the base's last recorded candle close up to the record's last day, and his deck names that day.
 
-Code: `tools/build_product_manual.py, in holding_comparison`; `tools/build_product_manual.py, in HoldingRow`
+Code: `tools/build_product_manual.py, in hodl_comparison`; `tools/build_product_manual.py, in hodl_money_in`
 
-His additions are the trades the records mark as his. Each base's first buy from 12 April is one. So is each trade that no bot booked, once the History store holds the bots' bookings for its market. So is each Target Balance raise that the gate log ties to a buy.
+The build reads the gate logs in the trade folder that holds the History store. A record that a bot writes at a decision carries the bot's Target Balance. Every change between two readings counts, a return from an Extractor Tranche among them.
 
-Code: `tools/build_product_manual.py, in holding_trades`; `src/exchange/history_store.py, in market_rows`
+Code: `tools/build_product_manual.py, in gate_readings`; `src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin._compounding_snapshot`; `src/trading/scrumming_bot.py, in ScrummingBot.apply_extractor_tranche_return`
 
-The build reads the gate logs in the trade folder that holds the History store. A record that a bot writes at a booking carries the bot's Target Balance. A raise is a buy whose record reads a higher Target Balance, at a whole cent, than the record at the market's trade before it. The raise adds the raised dollars, at most the buy's own dollars, at the buy's price.
+The opening reading is the last reading at or before the first buy, else the first reading after it. Any part of it the first buy leaves unspent, counted in whole cents, is money in. Where the opening reading comes before the first buy, HODL buys that part at the first buy's price. Where the first buy sits above the opening reading, the records cannot settle the money in, and the statement says so.
 
-Code: `tools/build_product_manual.py, in gate_readings`; `tools/build_product_manual.py, in gate_moves`; `src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin._compounding_snapshot`
+Code: `tools/build_product_manual.py, in hodl_money_in`; `tools/build_product_manual.py, in unsettled_words`
 
-A return from an Extractor Tranche also lifts a Target Balance, by its own dollars to the sixth decimal. The Settings field holds two decimals. So the build counts a rise to a whole cent as his raise.
+Where the first reading comes after the first buy, the gate log cannot date that part. Nor can it date a change across the stretch it rotated away, between its archive and its five backups. For each such change, HODL is a range: those dollars bought at the highest and at the lowest recorded price in the span the log cannot date.
 
-Code: `src/trading/scrumming_bot.py, in ScrummingBot.apply_extractor_tranche_return`; `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settings_tab`
+Code: `tools/build_product_manual.py, in hodl_sum`; `tools/build_product_manual.py, in window_extremes`
 
-Some trades lack a booking, and lack a gate log reading at the trade or at the trade before it. For each of them, the trade record cannot say whether it was his or the bots'. The statement counts those trades. It also counts each Target Balance raise that the gate log reads but cannot tie to a buy.
+The tracked deck and this manual give the label, whether HODL holds fewer or more units than the bot, and how many Target Balance changes the gate log cannot date. His own deck gives the asset, the money in with its dates, the units and the dollars.
 
-Code: `tools/build_product_manual.py, in record_text`; `tools/build_product_manual.py, in untied_moves`
+Code: `tools/build_product_manual.py, in hodl_statement`; `tools/build_product_manual.py, in write_evidence_deck`
 
-The tracked deck and this manual give the label, the count of his additions and the ratio of units. His own deck gives the asset, the days of his additions, the units and the dollars.
+After the base slides, one slide states the same for the whole portfolio, in value. The HODL section of [the TA report](20-ta-report.md) closes on that statement.
 
-Code: `tools/build_product_manual.py, in holding_statement`; `tools/build_product_manual.py, in write_evidence_deck`
-
-After the base slides, one slide states the same for the whole portfolio, in value. The holding section of [the TA report](20-ta-report.md) closes on that statement.
-
-Code: `tools/build_product_manual.py, in _deck_holding`; `tools/build_product_manual.py, in portfolio_statement`
+Code: `tools/build_product_manual.py, in _deck_hodl`; `tools/build_product_manual.py, in hodl_portfolio_statement`
 
 The gate log keeps five backups of each active file, so a later build reads fewer of the older readings in it. Its archive holds the readings that the platform carried over when it split the log by venue and sector, and it takes no new ones.
 
@@ -742,7 +738,7 @@ Code: `src/core/logging_engine.py, in NDJSONWriter`; `src/core/logging_engine.py
 
 ## The pages, one per base
 
-Each heading below holds the page of one labelled base, drawn from the record, with its holding statement under the caption. The sections above tell what each panel draws.
+Each heading below holds the page of one labelled base, drawn from the record, with its HODL statement under the caption. The sections above tell what each panel draws.
 
 Code: `tools/build_product_manual.py, in _write_asset_vwap`; `tools/build_product_manual.py, in asset_figure_name`
 

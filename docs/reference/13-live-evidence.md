@@ -92,11 +92,11 @@ nothing.
 TRADE_COUNT_NO_READING = 0
 ```
 
-Driven against a stubbed venue, with no order placed, on a bot holding 4242
-trades against $999.00 scrummed and $888.00 folded. A whole walk that counted
-two venue orders wrote 2 trades, $20.00 and $10.00, so all five figures fell. A
-walk whose window returned a full page at one timestamp wrote 0 trades and
-$0.00 against both sums. The same instrument read 0 up to 2 on a bot that held
+Driven against a stubbed venue, with no order placed, on a bot whose trade count
+read 4242 against $999.00 scrummed and $888.00 folded. A whole walk that counted
+two venue orders wrote a trade count of 2, $20.00 and $10.00, so all five
+figures fell. A walk whose window returned a full page at one timestamp wrote a
+trade count of 0 and $0.00 against both sums. The same instrument read 0 up to 2 on a bot that held
 nothing, so it moves in both directions.
 
 The walk writes six fields: five figures and the freshness stamp.
@@ -589,7 +589,7 @@ one the guard drew, the sell path cancelled 2,000 of 2,000 runs, placed no
 order, and wrote the refusal line to the Console feed each time. Fed five
 percent and then one percent, it reported "adjusted" 2,000 times and placed
 the order. With the draw left live and the scale widened to 0.06, it cancelled
-341 of 2,000 sells and adjusted 659 more. Nothing in the guard's own branches
+the sale in 341 of 2,000 runs and adjusted it in 659 more. Nothing in the guard's own branches
 is broken.
 
 The repair is not to widen the draw or to narrow the tolerance. The limit
@@ -800,58 +800,59 @@ the pre-check   effective_available, inside a try in
                 src/trading/scrumming/execution.py
 ```
 
-## Accumulation against buy and hold
+## Accumulation against HODL
 
 The claim under test is that a completed Scrum and Fold cycle ends holding more
 of the asset. Units carry that claim and dollars do not. A position worth more
 dollars can hold fewer units, and a rising market lifts both sides at once, so
 units are reported first here.
 
-The two figures below set the units the bots hold against holding only, base by
-base. Holding only starts on 12 April and makes no Scrum or Fold. It buys each
-of his additions at its own price on its own day. It sells each of his removals the same
-way. The bots' side is every unit the record bought less every unit it sold.
-The build values both sides at the base's last recorded candle close up to the
-record's last day.
-[The Appendix](../manual/10-live-trade-history.md#holding-only-against-the-bots)
-sets out which trades count as his additions, and prints the same comparison
-under each base's chart.
+The two figures below set the units each bot holds against HODL, base by base.
+HODL starts from the base's first buy and makes no Scrum or Fold. It puts in
+the same money on the same dates as the bot's Target Balance readings in the
+gate log. Where the log cannot date a change, HODL is a range between the
+highest and the lowest recorded price around it. The bot's side is every unit
+the record bought less every unit it sold. The build values both sides at the
+base's last recorded candle close up to the record's last day.
+[The Appendix](../manual/10-live-trade-history.md#hodl-against-the-bots) sets
+out how the money in is read, and prints the same comparison under each base's
+chart.
 
-`tools/build_product_manual.py, in holding_comparison`
+`tools/build_product_manual.py, in hodl_comparison`
 
-The figures read his trade record from 12 April to 25 December, in the build of
-26 December:
+The figures read his trade record and the gate log from 12 April to
+25 December, in the build of 26 December:
 
 ```
-bases                                        45
-his additions the records show               52
-the bots hold more units than holding only   41 of 45
-the same units                                3 of 45
-fewer units                                   1 of 45, at 0.66 times
-trades the record cannot tell apart       6,082 of 9,265
-Target Balance raises not tied to a trade     5
+bases                                             45
+Target Balance changes the gate log shows         68
+  of them without a date                          46
+HODL holds fewer units than the bot           36 of 45
+HODL's range spans the bot's units             1 of 45
+the same units                                 0 of 45
+HODL holds more units than the bot             8 of 45
+bases whose first buy is above its first reading   2
 ```
 
-At each base's last recorded candle close up to 25 December, the bots hold 4.00
-times the value of holding only.
+At each base's last recorded candle close up to 25 December, HODL holds less
+value than the bots, at both ends of its range.
 
 Across all 38 bases the platform holds 1.0543 times the net cash it committed,
 valued at the final recorded price.
 
-Now: the build no longer reads net cash. It sets the bots' units against holding
-only, which buys each of his additions on its own day. Across 45 bases of his
-trade record from 12 April to 25 December, the bots hold 4.00 times the value
-of holding only (`tools/build_product_manual.py, in holding_comparison`).
+Now: the build no longer reads net cash. It sets the bots' units against HODL,
+which puts in the same money on the same dates as each bot's Target Balance.
+Across 45 bases of his trade record from 12 April to 25 December, HODL holds
+less value than the bots (`tools/build_product_manual.py, in hodl_comparison`).
 
-Read the two figures together. The unit figure is 45 separate answers to the
-question the engine is built to answer. One goes the other way and three are
-level. An outline marks each base where the record cannot say whether some
-trades were his or the bots'. Any of those trades that was his own buy would
-add units to holding only and lower that base's ratio.
+Read the two figures together. The unit figure gives 45 separate answers to the
+question the engine is built to answer: does the bot end with more units than
+HODL with the same money in? The value figure sets each bot and HODL's range
+against the bots' whole value.
 
-![Each base's units the bots hold over the units holding only holds with his additions, on a log scale.](../manual/figures/evidence_hodl_units.png)
+![Each base's HODL units against its bot's on the record's last day: fewer, a range that spans the bot, the same, or more.](../manual/figures/evidence_hodl_units.png)
 
-![Each base's two holdings at the recorded candle close on the record's last day, as shares of holding only's whole value.](../manual/figures/evidence_hodl_shares.png)
+![Each base's bot value and HODL's range at the recorded candle close on the record's last day, as shares of the bots' whole value.](../manual/figures/evidence_hodl_shares.png)
 
 The next section reads the export whose last fill is on 2026-09-27, and that
 export's bases alone (`tools/build_product_manual.py, in _write_live_evidence`).
