@@ -1,40 +1,46 @@
 # Copyright (c) 2025 Anthony L. Brown (Ekthelius the Accumulator). All rights reserved.
-"""``RiskManager`` raises a ``RiskAlert`` for each ``RiskRule`` breach."""
+"""``RiskManager`` raises a ``RiskAlert`` when a ``RiskRule`` breach begins, and logs when it clears."""
 
 from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from enum import Enum
-from typing import Optional
+from typing import NamedTuple, Optional
 
 logger = logging.getLogger("acervator.risk")
 
 
 class RiskAction(Enum):
-    NONE = "none"
     WARN = "warn"
-    PAUSE_BOT = "pause_bot"
-    STOP_BOT = "stop_bot"
-    PAUSE_ALL = "pause_all"
 
 
 #: The only action ``RiskManager`` takes on an alert; it pauses and stops no bot.
 ACTION_TAKEN = RiskAction.WARN
 
+#: The severity every ``RiskAlert`` carries; no rule raises a critical alert.
+ALERT_SEVERITY = "warning"
+
+#: The rules that read the fall of total P/L from its peak.
+DRAWDOWN_RULES = ("max_drawdown", "critical_drawdown")
+
+#: The ``RiskAlert.subject`` of a rule that reads the whole portfolio.
+PORTFOLIO = "portfolio"
+
+#: Seconds of snapshots ``rapid_loss`` reads its fall of total P/L across.
+RAPID_LOSS_WINDOW_S = 300
+
 
 @dataclass
 class RiskRule:
-    """A single risk rule with threshold and action."""
+    """A single risk rule with its threshold."""
 
     name: str
     description: str
     enabled: bool = True
     threshold: float = 0.0
-    action: RiskAction = RiskAction.WARN
-    cooldown_seconds: float = 300
-    last_triggered: float = 0.0
 
     def exceeded_by(self, reading: float) -> bool:
         """True only for a ``reading`` strictly above ``threshold``; ``evaluate``
@@ -43,16 +49,39 @@ class RiskRule:
         return reading > self.threshold
 
 
+class BreachReading(NamedTuple):
+    """One rule's reading above its threshold for one ``subject`` in one ``evaluate`` sweep."""
+
+    rule_name: str
+    subject: str
+    breach: str
+    value: float
+
+    @property
+    def key(self) -> tuple[str, str]:
+        """The ``(rule_name, subject)`` pair ``RiskManager._breaches`` is keyed by."""
+        return (self.rule_name, self.subject)
+
+
 @dataclass
 class RiskAlert:
-    """One raised alert: the ``rule_name`` that fired and its ``action_taken``."""
+    """One breach that began: its ``rule_name``, its ``subject`` and its ``breach`` text."""
 
     timestamp: float
     rule_name: str
-    severity: str  # "warning", "critical"
+    subject: str
     breach: str
-    bot_id: str = ""
     value: float = 0.0
+
+    @property
+    def severity(self) -> str:
+        """Return ``ALERT_SEVERITY`` for every ``RiskAlert``."""
+        return ALERT_SEVERITY
+
+    @property
+    def is_drawdown(self) -> bool:
+        """True for an alert of a rule in ``DRAWDOWN_RULES``."""
+        return self.rule_name in DRAWDOWN_RULES
 
     @property
     def action_taken(self) -> RiskAction:
@@ -113,65 +142,57 @@ def get_correlation(asset_a: str, asset_b: str) -> float:
 
 
 class RiskManager:
-    """``evaluate`` raises each ``RiskAlert``; no method here pauses or stops a bot."""
+    """``evaluate`` raises one ``RiskAlert`` per breach as it begins; no method here pauses or stops a bot."""
 
     DEFAULT_RULES = [
         RiskRule(
             name="max_drawdown",
             description="Maximum portfolio drawdown from peak P/L",
             threshold=10.0,
-            action=RiskAction.WARN,
         ),
         RiskRule(
             name="critical_drawdown",
             description="Critical drawdown from peak P/L",
             threshold=25.0,
-            action=RiskAction.PAUSE_ALL,
         ),
         RiskRule(
             name="per_bot_loss",
             description="Maximum USD loss per individual bot",
             threshold=50.0,
-            action=RiskAction.PAUSE_BOT,
         ),
         RiskRule(
             name="asset_concentration",
             description="Maximum % of portfolio in a single asset",
             threshold=40.0,
-            action=RiskAction.WARN,
         ),
         RiskRule(
             name="exchange_concentration",
             description="Maximum % of portfolio on a single exchange",
             threshold=60.0,
-            action=RiskAction.WARN,
         ),
         RiskRule(
             name="correlated_exposure",
             description="Maximum combined exposure to correlated assets (r>=0.7)",
             threshold=50.0,
-            action=RiskAction.WARN,
         ),
         RiskRule(
             name="rapid_loss",
             description="Loss exceeding threshold in 5-minute window (flash crash)",
             threshold=5.0,
-            action=RiskAction.PAUSE_ALL,
-            cooldown_seconds=600,
         ),
     ]
 
     def __init__(self, bot_manager=None):
         self._bot_manager = bot_manager
-        # replace() gives this instance its own RiskRule copies, last_triggered included.
+        # replace() gives this instance its own RiskRule copies, which set_rule writes.
         self._rules: dict[str, RiskRule] = {
             r.name: replace(r) for r in self.DEFAULT_RULES
         }
         self._alerts: list[RiskAlert] = []
         self._snapshots: list[PortfolioSnapshot] = []
         self._peak_pnl: float = 0.0
-        # bot_ids that already raised per_bot_loss; no method removes an entry.
-        self._alerted_bots: set[str] = set()
+        # Each standing breach, keyed by BreachReading.key, holds the RiskAlert that began it.
+        self._breaches: dict[tuple[str, str], RiskAlert] = {}
         self._enabled: bool = True
         self._max_alerts = 1000
         self._max_snapshots = 8640
@@ -201,13 +222,8 @@ class RiskManager:
         name: str,
         threshold: float = None,
         enabled: bool = None,
-        action: RiskAction = None,
     ):
-        """Set ``threshold``, ``enabled`` or ``action`` on one named ``RiskRule``.
-
-        An argument left at None is not written, and an unknown ``name`` only
-        reaches ``logger.warning``.
-        """
+        """Set ``threshold`` or ``enabled`` on the named ``RiskRule``; a None argument stays unwritten and an unknown name only logs."""
         if name not in self._rules:
             logger.warning("Unknown risk rule: %s", name)
             return
@@ -216,15 +232,9 @@ class RiskManager:
             rule.threshold = threshold
         if enabled is not None:
             rule.enabled = enabled
-        if action is not None:
-            rule.action = action
 
     def evaluate(self, bot_manager=None) -> list[RiskAlert]:
-        """Test a fresh ``PortfolioSnapshot`` against every enabled ``RiskRule``.
-
-        Returns the ``RiskAlert`` rows raised this cycle; ``_trigger_rule`` has
-        already appended them to ``_alerts``.
-        """
+        """Return a ``RiskAlert`` for each breach this sweep reads that ``_breaches`` does not hold."""
         if not self._enabled:
             return []
 
@@ -233,7 +243,6 @@ class RiskManager:
             return []
 
         now = time.time()
-        new_alerts = []
 
         statuses = bm.list_bots()
         snapshot = self._build_snapshot(statuses, now)
@@ -244,108 +253,146 @@ class RiskManager:
         if snapshot.total_pnl > self._peak_pnl:
             self._peak_pnl = snapshot.total_pnl
 
-        # drawdown_pct stays 0 until total_pnl has once been above 0.
-        if self._peak_pnl > 0 and snapshot.drawdown_pct > 0:
-            for rule_name in ["max_drawdown", "critical_drawdown"]:
-                rule = self._rules.get(rule_name)
-                if rule and rule.enabled and rule.exceeded_by(snapshot.drawdown_pct):
-                    alert = self._trigger_rule(
-                        rule,
-                        now,
-                        f"Portfolio drawdown {snapshot.drawdown_pct:.1f}% exceeds "
-                        f"{rule.threshold:.1f}% threshold (peak ${self._peak_pnl:.2f}, "
-                        f"current ${snapshot.total_pnl:.2f})",
-                        value=snapshot.drawdown_pct,
-                    )
-                    if alert:
-                        new_alerts.append(alert)
+        readings = {
+            reading.key: reading for reading in self._readings(snapshot, statuses, now)
+        }
+        for key in [key for key in self._breaches if key not in readings]:
+            self._clear(key)
+        return [
+            self._begin(reading, now)
+            for key, reading in readings.items()
+            if key not in self._breaches
+        ]
 
-        rule = self._rules.get("per_bot_loss")
-        if rule and rule.enabled:
-            for status in statuses:
-                pnl = status.get("stats", {}).get("realised_pnl", 0)
-                bid = status.get("bot_id", "")
-                if rule.exceeded_by(-pnl) and bid not in self._alerted_bots:
-                    alert = self._trigger_rule(
-                        rule,
-                        now,
-                        f"Bot {bid[:8]} loss ${pnl:.2f} exceeds "
-                        f"${rule.threshold:.2f} limit",
-                        bot_id=bid,
-                        value=abs(pnl),
-                    )
-                    if alert:
-                        new_alerts.append(alert)
+    def _readings(
+        self, snapshot: PortfolioSnapshot, statuses: list[dict], now: float
+    ) -> Iterator[BreachReading]:
+        """Yield every enabled rule's ``BreachReading`` for one sweep's ``snapshot`` and ``statuses``."""
+        yield from self._drawdown_readings(snapshot)
+        yield from self._bot_loss_readings(statuses)
+        yield from self._asset_readings(snapshot)
+        yield from self._exchange_readings(snapshot)
+        yield from self._correlated_readings(snapshot)
+        yield from self._rapid_loss_readings(snapshot, now)
 
-        rule = self._rules.get("asset_concentration")
-        if rule and rule.enabled and snapshot.total_exposure > 0:
-            for asset, exposure in snapshot.asset_exposures.items():
-                pct = (exposure / snapshot.total_exposure) * 100
-                if rule.exceeded_by(pct):
-                    alert = self._trigger_rule(
-                        rule,
-                        now,
-                        f"{asset} concentration {pct:.1f}% exceeds "
-                        f"{rule.threshold:.0f}% limit (${exposure:.2f})",
-                        value=pct,
-                    )
-                    if alert:
-                        new_alerts.append(alert)
+    def _enabled_rule(self, name: str) -> Optional[RiskRule]:
+        """Return the ``RiskRule`` named ``name`` while it is enabled, else None."""
+        rule = self._rules.get(name)
+        return rule if rule and rule.enabled else None
 
-        rule = self._rules.get("exchange_concentration")
-        if rule and rule.enabled and snapshot.total_exposure > 0:
-            for exch, exposure in snapshot.exchange_exposures.items():
-                pct = (exposure / snapshot.total_exposure) * 100
-                if rule.exceeded_by(pct):
-                    alert = self._trigger_rule(
-                        rule,
-                        now,
-                        f"{exch.capitalize()} concentration {pct:.1f}% exceeds "
-                        f"{rule.threshold:.0f}% limit",
-                        value=pct,
-                    )
-                    if alert:
-                        new_alerts.append(alert)
-
-        rule = self._rules.get("correlated_exposure")
-        if rule and rule.enabled and snapshot.total_exposure > 0:
-            corr_groups = self._find_correlated_groups(snapshot.asset_exposures)
-            for group_assets, combined_pct in corr_groups:
-                if rule.exceeded_by(combined_pct):
-                    names = "+".join(group_assets)
-                    alert = self._trigger_rule(
-                        rule,
-                        now,
-                        f"Correlated assets ({names}) combined exposure "
-                        f"{combined_pct:.1f}% exceeds {rule.threshold:.0f}% limit",
-                        value=combined_pct,
-                    )
-                    if alert:
-                        new_alerts.append(alert)
-
-        rule = self._rules.get("rapid_loss")
-        if rule and rule.enabled and len(self._snapshots) >= 2:
-            window = 300
-            old_snaps = [s for s in self._snapshots if now - s.timestamp <= window]
-            # A portfolio whose oldest in-window total_pnl is <= 0 raises nothing.
-            if old_snaps and old_snaps[0].total_pnl > 0:
-                loss_pct = (
-                    (old_snaps[0].total_pnl - snapshot.total_pnl)
-                    / old_snaps[0].total_pnl
-                    * 100
+    def _drawdown_readings(
+        self, snapshot: PortfolioSnapshot
+    ) -> Iterator[BreachReading]:
+        """Yield each ``DRAWDOWN_RULES`` breach; ``drawdown_pct`` stays 0 until ``total_pnl`` was once above 0."""
+        if self._peak_pnl <= 0 or snapshot.drawdown_pct <= 0:
+            return
+        for name in DRAWDOWN_RULES:
+            rule = self._enabled_rule(name)
+            if rule and rule.exceeded_by(snapshot.drawdown_pct):
+                yield BreachReading(
+                    name,
+                    PORTFOLIO,
+                    f"Portfolio drawdown {snapshot.drawdown_pct:.1f}% exceeds "
+                    f"{rule.threshold:.1f}% threshold (peak ${self._peak_pnl:.2f}, "
+                    f"current ${snapshot.total_pnl:.2f})",
+                    snapshot.drawdown_pct,
                 )
-                if rule.exceeded_by(loss_pct):
-                    alert = self._trigger_rule(
-                        rule,
-                        now,
-                        f"Rapid loss {loss_pct:.1f}% in {window}s window — "
-                        f"possible flash crash",
-                        value=loss_pct,
-                    )
-                    if alert:
-                        new_alerts.append(alert)
 
-        return new_alerts
+    def _bot_loss_readings(self, statuses: list[dict]) -> Iterator[BreachReading]:
+        """Yield a ``per_bot_loss`` breach for each bot in ``statuses`` whose realised loss exceeds the threshold."""
+        rule = self._enabled_rule("per_bot_loss")
+        if rule is None:
+            return
+        for status in statuses:
+            pnl = status.get("stats", {}).get("realised_pnl", 0)
+            bid = status.get("bot_id", "")
+            if rule.exceeded_by(-pnl):
+                yield BreachReading(
+                    rule.name,
+                    bid,
+                    f"Bot {bid[:8]} loss ${pnl:.2f} exceeds "
+                    f"${rule.threshold:.2f} limit",
+                    abs(pnl),
+                )
+
+    def _asset_readings(self, snapshot: PortfolioSnapshot) -> Iterator[BreachReading]:
+        """Yield an ``asset_concentration`` breach for each asset whose share of ``total_exposure`` exceeds the threshold."""
+        rule = self._enabled_rule("asset_concentration")
+        if rule is None or snapshot.total_exposure <= 0:
+            return
+        for asset, exposure in snapshot.asset_exposures.items():
+            pct = (exposure / snapshot.total_exposure) * 100
+            if rule.exceeded_by(pct):
+                yield BreachReading(
+                    rule.name,
+                    asset,
+                    f"{asset} concentration {pct:.1f}% exceeds "
+                    f"{rule.threshold:.0f}% limit (${exposure:.2f})",
+                    pct,
+                )
+
+    def _exchange_readings(
+        self, snapshot: PortfolioSnapshot
+    ) -> Iterator[BreachReading]:
+        """Yield an ``exchange_concentration`` breach for each exchange whose share of ``total_exposure`` exceeds the threshold."""
+        rule = self._enabled_rule("exchange_concentration")
+        if rule is None or snapshot.total_exposure <= 0:
+            return
+        for exch, exposure in snapshot.exchange_exposures.items():
+            pct = (exposure / snapshot.total_exposure) * 100
+            if rule.exceeded_by(pct):
+                yield BreachReading(
+                    rule.name,
+                    exch,
+                    f"{exch.capitalize()} concentration {pct:.1f}% exceeds "
+                    f"{rule.threshold:.0f}% limit",
+                    pct,
+                )
+
+    def _correlated_readings(
+        self, snapshot: PortfolioSnapshot
+    ) -> Iterator[BreachReading]:
+        """Yield a ``correlated_exposure`` breach for each correlated pair whose combined share exceeds the threshold."""
+        rule = self._enabled_rule("correlated_exposure")
+        if rule is None or snapshot.total_exposure <= 0:
+            return
+        for group_assets, combined_pct in self._find_correlated_groups(
+            snapshot.asset_exposures
+        ):
+            if rule.exceeded_by(combined_pct):
+                names = "+".join(group_assets)
+                yield BreachReading(
+                    rule.name,
+                    "+".join(sorted(group_assets)),
+                    f"Correlated assets ({names}) combined exposure "
+                    f"{combined_pct:.1f}% exceeds {rule.threshold:.0f}% limit",
+                    combined_pct,
+                )
+
+    def _rapid_loss_readings(
+        self, snapshot: PortfolioSnapshot, now: float
+    ) -> Iterator[BreachReading]:
+        """Yield a ``rapid_loss`` breach when total P/L fell past the threshold within ``RAPID_LOSS_WINDOW_S``."""
+        rule = self._enabled_rule("rapid_loss")
+        if rule is None or len(self._snapshots) < 2:
+            return
+        old_snaps = [
+            s for s in self._snapshots if now - s.timestamp <= RAPID_LOSS_WINDOW_S
+        ]
+        # A portfolio whose oldest in-window total_pnl is <= 0 raises nothing.
+        if not old_snaps or old_snaps[0].total_pnl <= 0:
+            return
+        loss_pct = (
+            (old_snaps[0].total_pnl - snapshot.total_pnl) / old_snaps[0].total_pnl * 100
+        )
+        if rule.exceeded_by(loss_pct):
+            yield BreachReading(
+                rule.name,
+                PORTFOLIO,
+                f"Rapid loss {loss_pct:.1f}% in {RAPID_LOSS_WINDOW_S}s window — "
+                f"possible flash crash",
+                loss_pct,
+            )
 
     def _build_snapshot(self, statuses: list[dict], now: float) -> PortfolioSnapshot:
         """Total ``PortfolioSnapshot`` fields over ``statuses``, one ``list_bots`` sweep.
@@ -419,53 +466,35 @@ class RiskManager:
 
         return results
 
-    def _trigger_rule(
-        self,
-        rule: RiskRule,
-        now: float,
-        breach: str,
-        bot_id: str = "",
-        value: float = 0.0,
-    ) -> Optional[RiskAlert]:
-        """Raise a ``RiskAlert`` per cooldown; ``rule.action`` sets its ``severity``."""
-        if now - rule.last_triggered < rule.cooldown_seconds:
-            return None
-
-        rule.last_triggered = now
-        severity = (
-            "critical"
-            if rule.action in (RiskAction.PAUSE_ALL, RiskAction.STOP_BOT)
-            else "warning"
-        )
-
+    def _begin(self, reading: BreachReading, now: float) -> RiskAlert:
+        """Hold ``reading`` in ``_breaches`` as a ``RiskAlert``, log it once, and return it."""
         alert = RiskAlert(
             timestamp=now,
-            rule_name=rule.name,
-            severity=severity,
-            breach=breach,
-            bot_id=bot_id,
-            value=value,
+            rule_name=reading.rule_name,
+            subject=reading.subject,
+            breach=reading.breach,
+            value=reading.value,
         )
-
+        self._breaches[reading.key] = alert
         self._alerts.append(alert)
         if len(self._alerts) > self._max_alerts:
             self._alerts = self._alerts[-self._max_alerts :]
 
-        logger.warning("RISK ALERT [%s]: %s", rule.name, alert.message)
-
-        if bot_id:
-            self._alerted_bots.add(bot_id)
-
+        logger.warning("RISK ALERT [%s]: %s", alert.rule_name, alert.message)
         return alert
 
-    def get_status(self) -> dict:
-        """Return the latest ``PortfolioSnapshot`` figures and each ``RiskRule``.
+    def _clear(self, key: tuple[str, str]) -> None:
+        """Drop ``key`` from ``_breaches`` and log the clear once."""
+        alert = self._breaches.pop(key)
+        logger.info(
+            "RISK CLEARED [%s]: %s no longer exceeds the limit",
+            alert.rule_name,
+            alert.subject,
+        )
 
-        ``alerts_1h`` and ``critical_alerts`` count only ``_alerts`` rows
-        stamped within the last hour.
-        """
+    def get_status(self) -> dict:
+        """Return the latest ``PortfolioSnapshot`` figures, the ``_breaches`` count and each ``RiskRule``."""
         latest = self._snapshots[-1] if self._snapshots else None
-        recent_alerts = [a for a in self._alerts if time.time() - a.timestamp < 3600]
 
         return {
             "enabled": self._enabled,
@@ -473,10 +502,7 @@ class RiskManager:
             "total_exposure": latest.total_exposure if latest else 0,
             "drawdown_pct": latest.drawdown_pct if latest else 0,
             "peak_pnl": self._peak_pnl,
-            "alerts_1h": len(recent_alerts),
-            "critical_alerts": sum(
-                1 for a in recent_alerts if a.severity == "critical"
-            ),
+            "standing_breaches": len(self._breaches),
             "rules": {
                 name: {
                     "enabled": r.enabled,

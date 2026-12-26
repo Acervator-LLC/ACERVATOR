@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
 import math
 import re
@@ -12,7 +13,7 @@ from dataclasses import dataclass, field, fields, replace
 from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Literal, Optional, Sequence
 
 from ..core.log_paths import resolve_log_root
 from ..trading.gate_chain import (
@@ -22,12 +23,18 @@ from ..trading.gate_chain import (
     Gate,
     GateChain,
     GateContext,
+    GateResult,
     IntervalGate,
     build_scrumming_fold_chain,
     build_scrumming_scrum_chain,
 )
 from ..trading.indicators.bb_proximity import band_zone_at, panel_band
-from ..trading.indicators.types import Candle, VotingSummary, candles_from_raw
+from ..trading.indicators.types import (
+    Candle,
+    SignalDirection,
+    VotingSummary,
+    candles_from_raw,
+)
 from ..trading.otd_math import distance_settings, minimum_opposing_trade_distance_pct
 from ..trading.scrumming.sizing import (
     delta_below_interval,
@@ -44,12 +51,13 @@ from .back_test import (
     SCRUM,
     higher_tf_bias,
     phantom_tapes,
+    phantom_timeframes_for,
     tape_context,
     tape_zone_read,
 )
 from ..trading.vote_floor import HungerCount, hunger_skew, next_hunger
 from .fleet_source import LIVE_ORIGIN, SimBot
-from .gate_log_source import TRADE_DIR_NAME, GateLogSource
+from .gate_log_source import TRADE_DIR_NAME, GateLogSource, parse_ts_ms
 from .tablet_source import TabletSource
 from .validation import (
     MIN_RERUN_CANDLES,
@@ -126,6 +134,45 @@ REGIME_GATES = (ADXTrendSuppressionGate, EfficiencyRatioRegimeGate)
 #: The suffix ``unreleased`` adds to a gate's name, a name no release rule passes.
 UNRELEASED = " outside the zone release"
 
+#: The four ``DEFAULT_WEIGHTS`` voters the TA report names as trend indicators.
+TREND_READERS = ("vortex", "ichimoku", "adx", "supertrend")
+
+#: More than half of ``TREND_READERS``.
+TREND_MAJORITY = len(TREND_READERS) // 2 + 1
+
+#: Ichimoku's ``price_vs_cloud`` detail as the side its trend points: above up, below down.
+CLOUD_SIDES = {"above": 1, "below": -1}
+
+#: The ``SignalDirection`` name that runs against each side's trade.
+AGAINST = {SCRUM: SignalDirection.BULLISH.name, FOLD: SignalDirection.BEARISH.name}
+
+#: The ``SignalDirection`` name each side's trade runs with.
+WITH = {SCRUM: SignalDirection.BEARISH.name, FOLD: SignalDirection.BULLISH.name}
+
+#: The ``HoldContext`` field ``trend_majority`` a ``ReadingHold`` reads.
+TREND_MAJORITY_FIELD = "trend_majority"
+
+#: The ``HoldContext`` field ``tide`` a ``ReadingHold`` reads.
+TIDE_FIELD = "tide"
+
+#: Each ``GateContext`` field name, which ``read_context`` copies into a ``HoldContext``.
+CONTEXT_FIELDS = tuple(one.name for one in fields(GateContext))
+
+#: The file ``LogManager.log_voting_panel_snapshot`` writes, one panel per fill.
+VOTING_LOG_NAME = "voting.log"
+
+#: A panel or a row this many milliseconds or nearer a fill belongs to that fill.
+VOTE_PAIR_MS = 60_000
+
+#: The first UTC day ``trade_readings`` reads.
+READINGS_FROM = "2026-11-26"
+
+#: The hour after a fill ``moved_further`` reads.
+FURTHER_MS = 3_600_000
+
+#: The classes ``reading_counts`` sorts a trade into, against its side.
+READING_CLASSES = ("against", "with", "neither")
+
 
 @dataclass
 class Holding:
@@ -193,7 +240,7 @@ class Holding:
 
 @dataclass(frozen=True)
 class RecordedTrade:
-    """One ``trade.log`` fill: its ``bot_id``, ``symbol``, ``side``, ``ts_ms``, ``price``, ``units``, ``action``, ``usd`` and tranches spent."""
+    """One ``trade.log`` fill, with its panel's ``vote`` and ``band_width`` once ``voted_trade`` reads them."""
 
     bot_id: str
     symbol: str
@@ -204,6 +251,8 @@ class RecordedTrade:
     action: str
     usd: float = 0.0
     tranches_spent: int = 0
+    vote: Optional[str] = None
+    band_width: float = 0.0
 
     @property
     def automatic(self) -> bool:
@@ -242,6 +291,41 @@ class Change:
         return any(one is not None for one in settings)
 
 
+@dataclass
+class HoldContext(GateContext):
+    """A ``GateContext`` carrying the ``trend_majority`` and ``tide`` each ``ReadingHold`` reads."""
+
+    trend_majority: str = ""
+    tide: str = ""
+
+
+class ReadingHold(Gate):
+    """Refuses its side while the ``HoldContext`` field ``reading`` names ``AGAINST`` that side."""
+
+    def __init__(self, side: Literal["scrum", "fold"], reading: str) -> None:
+        self.side = side
+        self.reading = reading
+        self.name = f"{reading}_{side}"
+
+    def evaluate(self, ctx: GateContext) -> GateResult:
+        held = getattr(ctx, self.reading, "") if isinstance(ctx, HoldContext) else ""
+        if held != AGAINST[self.side]:
+            return GateResult(passed=True)
+        return GateResult(passed=False, blocker_message=f"{self.reading}={held}")
+
+
+def reading_chains(reading: str) -> dict:
+    """``shipped_chains`` with a ``ReadingHold`` on ``reading`` ending each side's chain."""
+    scrum = [*build_scrumming_scrum_chain().gates, ReadingHold("scrum", reading)]
+    fold = [*build_scrumming_fold_chain().gates, ReadingHold("fold", reading)]
+    return {SCRUM: GateChain(scrum, "scrum"), FOLD: GateChain(fold, "fold")}
+
+
+def reading_moved(reading: str) -> tuple[tuple[str, str], ...]:
+    """The ``(side, name)`` of each ``ReadingHold`` that ``reading_chains`` adds for ``reading``."""
+    return tuple((side, f"{reading}_{side}") for side in SIDES)
+
+
 BASELINE = Change("Baseline")
 NULL_CHANGE = Change("The same weights in a new mapping", weights=dict(DEFAULT_WEIGHTS))
 CHANGES = (
@@ -252,6 +336,16 @@ CHANGES = (
     Change("All twelve weights at 0", weights=dict.fromkeys(DEFAULT_WEIGHTS, 0.0)),
     Change("BB Proximity boost 100%", proximity_boost_pct=100.0),
     Change("Vote deadband 0.20", deadband=0.20),
+    Change(
+        "The trend readers' majority holds a trade against it",
+        build_chains=partial(reading_chains, TREND_MAJORITY_FIELD),
+        moved_gates=reading_moved(TREND_MAJORITY_FIELD),
+    ),
+    Change(
+        "The higher timeframe holds a trade against it",
+        build_chains=partial(reading_chains, TIDE_FIELD),
+        moved_gates=reading_moved(TIDE_FIELD),
+    ),
 )
 
 
@@ -342,8 +436,6 @@ class DeadbandSummary(VotingSummary):
     @property
     def consensus_direction(self) -> Any:
         """``SignalDirection`` of ``net_score`` past ``deadband`` either way, else neutral."""
-        from ..trading.indicators.types import SignalDirection
-
         if self.net_score > self.deadband:
             return SignalDirection.BULLISH
         if self.net_score < -self.deadband:
@@ -353,12 +445,13 @@ class DeadbandSummary(VotingSummary):
 
 @dataclass(frozen=True)
 class TapeRead:
-    """One candle close a replay reads: its ``index``, the ``summary`` voted there, its ``reading`` and ``htf`` bias."""
+    """One candle close a replay reads: its ``index``, ``summary``, ``reading``, ``htf`` bias and ``tide``."""
 
     index: int
     summary: Any
     reading: Any
     htf: Optional[str] = None
+    tide: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -381,9 +474,19 @@ class TradeCheck:
     holds: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class TradeReading:
+    """One automatic ``trade`` with the replay's ``tide``, the ``live_tide`` its row records, and ``further``."""
+
+    trade: RecordedTrade
+    tide: Optional[str]
+    live_tide: Optional[str]
+    further: Optional[bool]
+
+
 @dataclass
 class BotReplay:
-    """One bot's replay under ``change`` in ``mode``: its opening ``Holding``, each read's verdict, its fills and holds."""
+    """One bot's replay under ``change`` in ``mode``: opening ``Holding``, verdicts, fills, holds and ``readings``."""
 
     bot_id: str
     symbol: str
@@ -406,6 +509,7 @@ class BotReplay:
     end_price: float = 0.0
     cash_usd: float = 0.0
     other_holds_changed: int = 0
+    readings: list[TradeReading] = field(default_factory=list)
 
     def fired(self, side: str) -> int:
         """How many reads fired ``side``."""
@@ -466,6 +570,47 @@ def band_distance(summary: Any, side: str, price: float) -> float:
     return gap / (band.upper - band.lower)
 
 
+def signal_parts(one: Any) -> tuple[str, Any, Any, bool]:
+    """``one``'s indicator, direction, details and abstained flag, from a ``Signal`` or its ``asdict`` form."""
+    if isinstance(one, dict):
+        return (
+            str(one.get("indicator") or ""),
+            one.get("direction"),
+            one.get("details") or {},
+            bool(one.get("abstained")),
+        )
+    return (str(one.indicator), one.direction, one.details or {}, bool(one.abstained))
+
+
+def trend_side(indicator: str, direction: Any, details: Any) -> int:
+    """1 where ``indicator`` reads its trend up, -1 down, else 0; Ichimoku through ``CLOUD_SIDES``."""
+    if indicator == "ichimoku":
+        cloud = details.get("price_vs_cloud") if isinstance(details, dict) else None
+        return CLOUD_SIDES.get(str(cloud), 0)
+    if isinstance(direction, SignalDirection):
+        direction = direction.value
+    if isinstance(direction, str):
+        named = SignalDirection.__members__.get(direction)
+        direction = named.value if named is not None else 0
+    if type(direction) is not int:
+        return 0
+    return 1 if direction > 0 else -1 if direction < 0 else 0
+
+
+def trend_majority(signals: Sequence[Any]) -> str:
+    """``BULLISH`` or ``BEARISH`` where ``TREND_MAJORITY`` of ``TREND_READERS`` in ``signals`` agree, else empty."""
+    sides = [
+        trend_side(indicator, direction, details)
+        for indicator, direction, details, abstained in map(signal_parts, signals)
+        if indicator in TREND_READERS and not abstained
+    ]
+    if sides.count(1) >= TREND_MAJORITY:
+        return SignalDirection.BULLISH.name
+    if sides.count(-1) >= TREND_MAJORITY:
+        return SignalDirection.BEARISH.name
+    return ""
+
+
 def read_context(
     bot: SimBot,
     holding: Holding,
@@ -475,7 +620,7 @@ def read_context(
     opposing: dict,
     hunger: float = 0.0,
 ) -> GateContext:
-    """``tape_context`` at ``holding``, with ``zone_ramp_mode``'s fire, the candle's own open and ``opposing``."""
+    """``tape_context`` at ``holding`` as a ``HoldContext``, with fire, open, ``opposing`` and readings."""
     zone = tape_zone_read(bot, holding, window, summary)
     context = tape_context(
         bot,
@@ -488,11 +633,16 @@ def read_context(
         hunger=hunger,
     )
     in_zone = context.bb_upper_zone or context.bb_lower_zone
-    return replace(
+    held = replace(
         context,
         target_fires=zone_ramp_mode(in_zone, False) == RAMP_FIRE,
         candle_open=float(window[-1].open),
         **opposing,
+    )
+    return HoldContext(
+        **{name: getattr(held, name) for name in CONTEXT_FIELDS},
+        trend_majority=trend_majority(summary.signals if summary is not None else ()),
+        tide=read.tide or "",
     )
 
 
@@ -514,6 +664,7 @@ def tape_reads(
     start_ms: float,
     end_ms: float,
     weights: dict,
+    tide: bool = False,
 ) -> list[TapeRead]:
     """One ``TapeRead`` per candle stamped from ``start_ms`` up to ``end_ms``, voted in order with ``ChartTurns`` seeded."""
     from ..trading.candle_feed import READ_CANDLES, history_candles
@@ -530,7 +681,13 @@ def tape_reads(
         ZScoreIndicator().compute(history_candles(rows[:first]), timeframe, turns)
     engine = VotingEngine(weights=dict(weights))
     phantom_engine = VotingEngine(weights=dict(weights))
+    tide_engine = VotingEngine(weights=dict(weights))
     tapes, _refused = phantom_tapes(bot, rows, timeframe)
+    tide_tapes = (
+        phantom_tapes(replace(bot, phantoms_enabled=True), rows, timeframe)[0]
+        if tide
+        else []
+    )
     reads: list[TapeRead] = []
     for index in range(first, len(candles)):
         if candles[index].timestamp >= end_ms:
@@ -544,7 +701,10 @@ def tape_reads(
             turns=turns,
         )
         htf = higher_tf_bias(tapes, index, phantom_engine)[0] if tapes else None
-        reads.append(TapeRead(index, summary, bb_reading(window, bot), htf))
+        tide_name = (
+            higher_tf_bias(tide_tapes, index, tide_engine)[0] if tide_tapes else None
+        )
+        reads.append(TapeRead(index, summary, bb_reading(window, bot), htf, tide_name))
     return reads
 
 
@@ -895,6 +1055,220 @@ def recorded_trades(log_root: Path) -> list[RecordedTrade]:
     return sorted(found, key=lambda one: one.ts_ms)
 
 
+def finite_number(value: Any) -> Optional[float]:
+    """``value`` as a float when it is a finite ``int`` or ``float``, else None."""
+    if type(value) not in (int, float) or not math.isfinite(value):
+        return None
+    return float(value)
+
+
+def panel_width(signals: Sequence[Any]) -> float:
+    """The ``bollinger_bands`` upper less lower in ``signals``, or 0.0 without two finite numbers."""
+    for one in signals:
+        indicator, _direction, details, _abstained = signal_parts(one)
+        if indicator != "bollinger_bands" or not isinstance(details, dict):
+            continue
+        upper = finite_number(details.get("upper"))
+        lower = finite_number(details.get("lower"))
+        if upper is not None and lower is not None:
+            return upper - lower
+    return 0.0
+
+
+def voting_entry(text: str) -> Optional[tuple[tuple[str, str], int, list]]:
+    """One ``VOTING_LOG_NAME`` line as its bot and side, stamp and signals, or None off an automatic fill."""
+    try:
+        entry = json.loads(text)
+    except ValueError:
+        return None
+    data = entry.get("data") if isinstance(entry, dict) else None
+    if not isinstance(data, dict):
+        return None
+    if str(data.get("trade_action") or "") not in AUTOMATIC_ACTIONS:
+        return None
+    side = LOGGED_SIDES.get(str(data.get("side") or ""))
+    panel = data.get("panel")
+    stamp = parse_ts_ms(str(entry.get("timestamp") or ""))
+    if side is None or not isinstance(panel, dict) or stamp <= 0:
+        return None
+    key = (str(entry.get("bot_id") or ""), side)
+    return key, stamp, list(panel.get("signals") or [])
+
+
+def voting_panels(log_root: Path) -> dict[tuple[str, str], tuple[list[int], list]]:
+    """Each automatic fill's signals in ``VOTING_LOG_NAME`` and its numbered copies, by bot and side, oldest first."""
+    trade_dir = Path(log_root) / TRADE_DIR_NAME
+    paths = [trade_dir / VOTING_LOG_NAME] + [
+        one
+        for one in trade_dir.glob(f"{VOTING_LOG_NAME}.*")
+        if one.suffix.lstrip(".").isdigit()
+    ]
+    found: dict[tuple[str, str], list[tuple[int, list]]] = {}
+    for path in paths:
+        if not path.is_file():
+            continue
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            for text in handle:
+                entry = voting_entry(text)
+                if entry is not None:
+                    key, stamp, signals = entry
+                    found.setdefault(key, []).append((stamp, signals))
+    ordered: dict[tuple[str, str], tuple[list[int], list]] = {}
+    for key, held in found.items():
+        held.sort(key=lambda one: one[0])
+        ordered[key] = ([one[0] for one in held], [one[1] for one in held])
+    return ordered
+
+
+def nearest_within(stamps: Sequence[int], ts_ms: int) -> int:
+    """The index of the sorted ``stamps`` entry nearest ``ts_ms`` within ``VOTE_PAIR_MS``, else -1."""
+    at = bisect.bisect_left(stamps, ts_ms)
+    near = [
+        one
+        for one in (at - 1, at)
+        if 0 <= one < len(stamps) and abs(stamps[one] - ts_ms) <= VOTE_PAIR_MS
+    ]
+    return min(near, key=lambda one: abs(stamps[one] - ts_ms)) if near else -1
+
+
+def voted_trade(trade: RecordedTrade, panels: dict) -> RecordedTrade:
+    """``trade`` with the ``trend_majority`` and ``panel_width`` of its ``voting_panels`` entry, else unchanged."""
+    stamps, signals = panels.get((trade.bot_id, trade.side), ([], []))
+    at = nearest_within(stamps, trade.ts_ms)
+    if at < 0:
+        return trade
+    return replace(
+        trade, vote=trend_majority(signals[at]), band_width=panel_width(signals[at])
+    )
+
+
+def voted_trades(trades: Sequence[RecordedTrade], panels: dict) -> list[RecordedTrade]:
+    """Each of ``trades``, an automatic one through ``voted_trade``."""
+    return [voted_trade(one, panels) if one.automatic else one for one in trades]
+
+
+def recorded_biases(gates: GateLogSource) -> dict[str, tuple[list[int], list[str]]]:
+    """Each bot's ``GateLogSource`` row stamps beside the ``htf_bias_dir`` each records, empty for none."""
+    found: dict[str, list[tuple[int, str]]] = {}
+    for row in gates.rows(validate=False):
+        if "htf_bias_dir" in row.scrum_fixture:
+            bias = str(row.scrum_fixture.get("htf_bias_dir") or "")
+            found.setdefault(row.bot_id, []).append((row.ts_ms, bias))
+    ordered: dict[str, tuple[list[int], list[str]]] = {}
+    for bot_id, held in found.items():
+        held.sort(key=lambda one: one[0])
+        ordered[bot_id] = ([one[0] for one in held], [one[1] for one in held])
+    return ordered
+
+
+def nearest_bias(biases: dict, trade: RecordedTrade) -> Optional[str]:
+    """The ``recorded_biases`` entry of ``trade``'s bot nearest its fill within ``VOTE_PAIR_MS``, else None."""
+    stamps, held = biases.get(trade.bot_id, ([], []))
+    at = nearest_within(stamps, trade.ts_ms)
+    return held[at] if at >= 0 else None
+
+
+def tide_before(
+    reads: Sequence[TapeRead], stamps: Sequence[int], interval_ms: int, ts_ms: int
+) -> Optional[str]:
+    """The ``tide`` of the last of ``reads`` whose candle closed at or before ``ts_ms``."""
+    at = bisect.bisect_right(stamps, ts_ms - interval_ms) - 1
+    return reads[at].tide if at >= 0 else None
+
+
+def moved_further(
+    candles: Sequence[Candle], closes: Sequence[int], trade: RecordedTrade
+) -> Optional[bool]:
+    """Whether a close within ``FURTHER_MS`` of ``trade`` passed its price by ``band_width`` against it; None unread."""
+    if not trade.band_width > 0.0 or not closes:
+        return None
+    if closes[-1] < trade.ts_ms + FURTHER_MS:
+        return None
+    first = bisect.bisect_right(closes, trade.ts_ms)
+    last = bisect.bisect_right(closes, trade.ts_ms + FURTHER_MS)
+    window = [float(one.close) for one in candles[first:last]]
+    if trade.side == FOLD:
+        return any(close <= trade.price - trade.band_width for close in window)
+    return any(close >= trade.price + trade.band_width for close in window)
+
+
+def trade_readings(
+    bot: SimBot,
+    trades: Sequence[RecordedTrade],
+    candles: Sequence[Candle],
+    reads: Sequence[TapeRead],
+    biases: dict,
+) -> list[TradeReading]:
+    """Each automatic trade of ``bot`` inside ``reads`` from ``READINGS_FROM``, as a ``TradeReading``."""
+    if not reads:
+        return []
+    stamps = [int(candles[one.index].timestamp) for one in reads]
+    interval_ms = candle_interval_ms(stamps)
+    start = max(stamps[0], day_ms(READINGS_FROM))
+    end = stamps[-1] + interval_ms
+    closes = [int(one.timestamp) + interval_ms for one in candles]
+    return [
+        TradeReading(
+            one,
+            tide_before(reads, stamps, interval_ms, one.ts_ms),
+            nearest_bias(biases, one),
+            moved_further(candles, closes, one),
+        )
+        for one in bot_trades(bot, trades)
+        if one.automatic and start <= one.ts_ms < end
+    ]
+
+
+def reading_counts(
+    readings: Sequence[TradeReading], values: Sequence[Optional[str]], side: str
+) -> dict[str, Any]:
+    """Each class of ``READING_CLASSES`` for ``side``: trades, those ``further``, those unread; and those with no value."""
+    counts: dict[str, Any] = {
+        name: {"trades": 0, "further": 0, "unread": 0} for name in READING_CLASSES
+    }
+    counts["no_reading"] = 0
+    for one, value in zip(readings, values, strict=True):
+        if value is None:
+            counts["no_reading"] += 1
+            continue
+        if value == AGAINST[side]:
+            name = "against"
+        elif value == WITH[side]:
+            name = "with"
+        else:
+            name = "neither"
+        counts[name]["trades"] += 1
+        if one.further is None:
+            counts[name]["unread"] += 1
+        elif one.further:
+            counts[name]["further"] += 1
+    return counts
+
+
+def live_agreement(readings: Sequence[TradeReading]) -> dict[str, int]:
+    """Of ``readings``, those with a ``live_tide``, those naming a bias, and those whose ``tide`` equals it."""
+    recorded = [one for one in readings if one.live_tide is not None]
+    return {
+        "recorded": len(recorded),
+        "biased": sum(1 for one in recorded if one.live_tide),
+        "agree": sum(
+            1 for one in recorded if one.live_tide and one.live_tide == one.tide
+        ),
+    }
+
+
+def readings_summary(readings: Sequence[TradeReading]) -> dict[str, Any]:
+    """Each side's ``reading_counts`` for the trend majority and the tide, and the tide's ``live_agreement``."""
+    out: dict[str, Any] = {TREND_MAJORITY_FIELD: {}, TIDE_FIELD: {}}
+    for side in SIDES:
+        held = [one for one in readings if one.trade.side == side]
+        votes = [one.trade.vote for one in held]
+        out[TREND_MAJORITY_FIELD][side] = reading_counts(held, votes, side)
+        tides = reading_counts(held, [one.tide for one in held], side)
+        out[TIDE_FIELD][side] = {**tides, "live": live_agreement(held)}
+    return out
+
+
 def count_text(count: int, noun: str) -> str:
     """``count`` beside ``noun``, with an ``s`` on ``noun`` unless ``count`` is 1."""
     return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
@@ -1025,7 +1399,7 @@ def changed_decisions(one: BotReplay, base: BotReplay, side: str) -> int:
 def variant_summary(
     replays: Sequence[BotReplay], baseline: Sequence[BotReplay]
 ) -> dict:
-    """The totals a variant's ``replays`` print: fills, distances, hits, causes, lone holds and changed decisions."""
+    """The totals a variant's ``replays`` print: fills, distances, hits, causes, lone holds, changed decisions, readings."""
     out: dict = {"reads": sum(len(one.stamps) for one in replays)}
     by_id = {one.bot_id: one for one in baseline}
     for side in SIDES:
@@ -1062,6 +1436,9 @@ def variant_summary(
     out["bots_more_units"] = sum(
         1 for one, base in paired if one.end_units > base.end_units
     )
+    readings = [reading for one in replays for reading in one.readings]
+    if readings:
+        out["readings"] = readings_summary(readings)
     return out
 
 
@@ -1169,22 +1546,37 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
     log_root = args.logs if args.logs is not None else resolve_log_root()
     start_ms, end_ms = day_ms(args.start), day_ms(args.end)
-    bots = logged_fleet(GateLogSource(log_root), start_ms)
-    trades = recorded_trades(log_root)
+    gates = GateLogSource(log_root)
+    bots = logged_fleet(gates, start_ms)
+    trades = voted_trades(recorded_trades(log_root), voting_panels(log_root))
+    biases = recorded_biases(gates)
     tablets = TabletSource(args.tablets)
     variants = variants_for(args.stood_down, args.changes, args.twins)
     runs: dict[str, list[BotReplay]] = {f"{c.name}, {m}": [] for c, m in variants}
     for bot in bots:
         rows = tape_rows(tablets, bot, args.candles)
         candles = candles_from_raw(rows)
-        reads = tape_reads(bot, candles, rows, start_ms, end_ms, DEFAULT_WEIGHTS)
+        reads = tape_reads(
+            bot, candles, rows, start_ms, end_ms, DEFAULT_WEIGHTS, tide=True
+        )
+        readings = trade_readings(bot, trades, candles, reads, biases)
         for replay in bot_variants(bot, (candles, reads), trades, variants):
+            if replay.change == BASELINE.name and replay.mode == OWN_FILLS:
+                replay.readings = readings
             runs[f"{replay.change}, {replay.mode}"].append(replay)
         print(f"{bot.bot_id}: {len(reads)} reads", file=sys.stderr, flush=True)
+    tide_bots = [replace(bot, phantoms_enabled=True) for bot in bots]
     report = {
         "start": args.start,
         "end": args.end,
         "bots": len(bots),
+        "tide_timeframes": sorted(
+            {
+                one
+                for bot in tide_bots
+                for one in phantom_timeframes_for(bot, DEFAULT_TIMEFRAME)
+            }
+        ),
         "window_trades": window_trades(trades, bots, start_ms, end_ms),
         "variants": {
             f"{c.name}, {m}": variant_summary(

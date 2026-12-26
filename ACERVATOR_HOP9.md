@@ -661,7 +661,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   follow the body's Build order; verify each against the current tree before
   any fix.
 - **#1823, SPENDABLE reads the exchange's cash.** SPENDABLE now adds the cash each
-  exchange's own balance answer reports, available plus held, in USD and USDC,
+  exchange's own balance answer reports, available plus held, in dollars and dollar coins,
   from the shared balance cache, and its mouse-over names each exchange's figure
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
@@ -793,7 +793,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   with it on (`src/trading/container/config.py, in bot_config_kwargs`).
   Row 39 is done as well: each tranche row's dollars and each budget come from
   one function per side (`src/trading/tranche_budget.py, in stack_tranche_usd`),
-  the Stack Tranche window shows a USD column, TOTAL TRANCHE BUDGET adds the two
+  the Stack Tranche window shows a dollar column, TOTAL TRANCHE BUDGET adds the two
   shown figures to the cent, and a tranche whose dollars cannot be read is left
   out of the sums and named in the hovers and the system log.
   Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
@@ -1014,8 +1014,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   recorded trade sets the pivot the Minimum Opposing Trade Distance reads. Each
   fill re-zeroes it, so the interval and the opposing distance run in it
   (`src/simulator/holding_replay.py, in replay_bot`). The same module runs a
-  window from the command line, with a stood-down pass and the TA report's
-  seven changes (`src/simulator/holding_replay.py, in main`).
+  window from the command line, with a stood-down pass, the TA report's
+  seven changes and row 99's two holds (`src/simulator/holding_replay.py, in main`).
   Row 95 is built: ADX trend suppression and the Efficiency Ratio regime stand
   in both chains at the same levels, and both release rules pass them on a fold
   as on a scrum (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
@@ -1036,6 +1036,18 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   three modules moved to `unreached/trading/indicators/` and the indicator
   package and the TA engine import them no more (`unreached/README.md`). The
   Keltner band position voter Part 6 printed was never built.
+  Row 99 is verified. The bots' records at real fills, 26 November to
+  17 December, show three or more trend indicators pointing against 398 of
+  409 automatic Scrums. The same records show it at 445 of 468 Folds
+  (`src/simulator/holding_replay.py, in trade_readings`). A Scrum sells into
+  a rise and a Fold buys into a fall, so these indicators point the other way
+  at nearly every trade. Replays of the bots' own gate code over the recorded
+  five-minute candles held Scrums and Folds on those indicators, or on a
+  15-minute trend. Neither hold gave a gain, so neither reaches a gate chain
+  (`src/simulator/holding_replay.py, in ReadingHold`). The console logs of 23
+  and 24 December show each of the 45 bots starting with its Phantom Bot off.
+  The higher-timeframe defer therefore holds nothing, and row 107 waits on
+  his decision.
   Row 101 is built: a tie a published formula states reads on the decimals
   the venue quoted, at every price scale. ADX gives a tied up and down move to
   neither side, the Money Flow Index credits neither flow on an unchanged
@@ -1058,13 +1070,15 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   reads their reflection, the lower band and the bearish votes. A bullish or
   neutral vote clears the sale's floor for a sale, and a bearish or neutral
   vote the buy's floor for a buy (`src/trading/vote_floor.py, in side_floors`).
-  Row 105 is built: a risk alert states the action the program takes. One
-  value holds that action, a warning
-  (`src/trading/risk_manager.py, in ACTION_TAKEN`). The alert text, its log
-  line and the message a critical alert sends all end `(action=warn)`, and
-  each Risk screen row reads warn. A rule's declared action, such as
-  pause_all, still sets the alert's level. No risk rule pauses or stops a bot,
-  and whether one should is his decision.
+  Rows 105 and 106 are built: every risk alert is a warning, and no risk rule
+  pauses or stops a bot (`src/trading/risk_manager.py, in ACTION_TAKEN`). Each
+  rule keeps one record for each subject it reads, so a breach raises one alert
+  and one log line when it starts, writes one log line when it clears, and
+  raises nothing while it stands
+  (`src/trading/risk_manager.py, in RiskManager.evaluate`). A drawdown rule's
+  alert goes out as a Drawdown Warning, and every other rule's as a Risk
+  Warning with its own box on Settings > SMS, off until he ticks it
+  (`src/core/notifications.py, in risk_alert_event`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list
