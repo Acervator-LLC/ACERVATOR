@@ -2997,27 +2997,16 @@ if _HAS_QT:
             )
 
         def _on_wire_created(self, event) -> None:
-            """Log whether the source bot has profit folding on; writes no config."""
+            """Log ``source_id``'s new wire and its share of each sale's Profit."""
             source_id = event.data.get("source_id", "")
-            if not self._bot_manager:
+            if not self._bot_manager or not self._bot_manager.get_bot(source_id):
                 return
-            bot = self._bot_manager.get_bot(source_id)
-            if not bot:
-                return
-            if getattr(bot.config, "profit_folding_active", True):
-                self._status_log.log(
-                    f"Wire active: {source_id[:8]} " f"(profit folding is ON)",
-                    "success",
-                )
-            else:
-                self._status_log.log(
-                    f"Wire active: {source_id[:8]} — NOTE: Profit "
-                    f"Folding is OFF for this bot, so its fold-compound "
-                    f"contribution will not fire. Scrum-time routing is "
-                    f"unaffected. Enable it in Live Settings if you want "
-                    f"compounding from this wire.",
-                    "warning",
-                )
+            target_id = str(event.data.get("target_id", ""))
+            self._status_log.log(
+                f"Wire active: {source_id[:8]} → {target_id[:8]} at "
+                f"{event.data.get('pct')}% of each sale's Profit.",
+                "success",
+            )
 
         def _draw_ai_monitor_pill(self, enabled: bool) -> None:
             """The status strip's AI pill for ``enabled`` and the package reading.
