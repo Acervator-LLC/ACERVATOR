@@ -661,7 +661,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   follow the body's Build order; verify each against the current tree before
   any fix.
 - **#1823, SPENDABLE reads the exchange's cash.** SPENDABLE now adds the cash each
-  exchange's own balance answer reports, available plus held, in US dollars and a dollar stablecoin,
+  exchange's own balance answer reports, available plus held, in dollars and dollar coins,
   from the shared balance cache, and its mouse-over names each exchange's figure
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
@@ -1014,8 +1014,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   recorded trade sets the pivot the Minimum Opposing Trade Distance reads. Each
   fill re-zeroes it, so the interval and the opposing distance run in it
   (`src/simulator/holding_replay.py, in replay_bot`). The same module runs a
-  window from the command line, with a stood-down pass and the TA report's
-  seven changes (`src/simulator/holding_replay.py, in main`).
+  window from the command line, with a stood-down pass, the TA report's
+  seven changes and row 99's two holds (`src/simulator/holding_replay.py, in main`).
   Row 95 is built: ADX trend suppression and the Efficiency Ratio regime stand
   in both chains at the same levels, and both release rules pass them on a fold
   as on a scrum (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
@@ -1036,6 +1036,18 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   three modules moved to `unreached/trading/indicators/` and the indicator
   package and the TA engine import them no more (`unreached/README.md`). The
   Keltner band position voter Part 6 printed was never built.
+  Row 99 is verified. The bots' records at real fills, 26 November to
+  17 December, show three or more trend indicators pointing against 398 of
+  409 automatic Scrums. The same records show it at 445 of 468 Folds
+  (`src/simulator/holding_replay.py, in trade_readings`). A Scrum sells into
+  a rise and a Fold buys into a fall, so these indicators point the other way
+  at nearly every trade. Replays of the bots' own gate code over the recorded
+  five-minute candles held Scrums and Folds on those indicators, or on a
+  15-minute trend. Neither hold gave a gain, so neither reaches a gate chain
+  (`src/simulator/holding_replay.py, in ReadingHold`). The console logs of 23
+  and 24 December show each of the 45 bots starting with its Phantom Bot off.
+  The higher-timeframe defer therefore holds nothing, and row 107 waits on
+  his decision.
   Row 101 is built: a tie a published formula states reads on the decimals
   the venue quoted, at every price scale. ADX gives a tied up and down move to
   neither side, the Money Flow Index credits neither flow on an unchanged
