@@ -58,6 +58,8 @@
   var TOOLTIPS = "tooltips";
   var TOOLTIPS_APPLIED = "tooltips_applied";
   var VALUES = "values";
+  var VENUE_LEVERAGE_ROW = "venue_leverage_row";
+  var VENUE_MARGIN_ROW = "venue_margin_row";
 
   // Every top-level name the live_settings_tab.state payload carries.
   var DECLARED_FIELDS = [
@@ -114,7 +116,9 @@
     TITLES,
     TOOLTIPS,
     TOOLTIPS_APPLIED,
-    VALUES
+    VALUES,
+    VENUE_LEVERAGE_ROW,
+    VENUE_MARGIN_ROW
   ];
 
   var DECLARED_BAGS = [
@@ -169,7 +173,9 @@
     TIMEFRAME_FALLBACK,
     TIMEFRAME_ITEMS,
     TIMER_DELAYS_MS,
-    TIMERS_STARTED
+    TIMERS_STARTED,
+    VENUE_LEVERAGE_ROW,
+    VENUE_MARGIN_ROW
   ];
 
   var NAME_FIELD = "name";
@@ -218,7 +224,9 @@
     ["live_lbl", COMPOUND_ROW],
     ["surplus_lbl", SURPLUS_ROW],
     ["budget_lbl", BUDGET_ROW],
-    ["over_lbl", OVER_CAP_ROW]
+    ["over_lbl", OVER_CAP_ROW],
+    ["venue_leverage_lbl", VENUE_LEVERAGE_ROW],
+    ["venue_margin_lbl", VENUE_MARGIN_ROW]
   ];
 
   // One row per cross-pair line: the name the row carries, the quote it reads.

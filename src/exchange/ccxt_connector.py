@@ -1403,18 +1403,31 @@ MEXC_CONTRACT_REFUSAL = (
     "builds carries side 3 for a sale, type 6 for a market order and no leverage"
 )
 
-#: Why every Gemini contract order is refused before it is sent.
-GEMINI_CONTRACT_REFUSAL = (
-    'Gemini\'s leverage "is set at the account level", in its web Account '
-    "Settings, and its New Order request names no leverage and no margin mode"
+#: The leverage setting Gemini holds on the account, which its New Order request does not name.
+GEMINI_LEVERAGE_SETTING = (
+    "Gemini's account leverage, set under Manage accounts in Account Settings"
 )
 
-#: Why every Bitfinex contract order is refused before it is sent.
-BITFINEX_CONTRACT_REFUSAL = (
-    'Bitfinex fixes the margin mode by wallet: "a Derivative Account may have '
-    'either a Derivative Wallet or Derivative Cross-Margining Wallet", and no '
-    "order field or call picks one"
+#: The margin Gemini's Get Account Margin page funds a position from.
+GEMINI_MARGIN_SETTING = (
+    "Gemini's account margin: the trading account's assets fund every position"
 )
+
+#: The margin mode Bitfinex's Derivative Wallet or Derivative Cross-Margining Wallet fixes.
+BITFINEX_MARGIN_SETTING = "The margin mode of the Bitfinex wallet that holds the money"
+
+#: The highest lev Bitfinex's Submit Order page takes: "between 1 and 100 inclusive".
+BITFINEX_LEVERAGE_MAX = 100.0
+
+
+def bitfinex_margin(margin: ContractMargin) -> MarginRequests:
+    """Bitfinex's lev on every derivative order, which its Submit Order page defaults to 10 when omitted."""
+    return MarginRequests(fields=(("lev", margin.leverage),))
+
+
+def account_margin(_margin: ContractMargin) -> MarginRequests:
+    """No call and no field, for a venue whose account holds the leverage and margin mode."""
+    return MarginRequests()
 
 
 @dataclass(frozen=True)
@@ -1441,6 +1454,14 @@ class VenueOrderForm:
     stock: StockOrderForm = StockOrderForm()
     contract_refusal: str = ""
     margin: Optional[Callable[[ContractMargin], MarginRequests]] = None
+    #: The venue's own leverage setting, named where no order field or call carries the bot's.
+    venue_leverage_setting: str = ""
+    #: The venue's own margin mode setting, named where no order field or call carries the bot's.
+    venue_margin_setting: str = ""
+    #: The highest leverage the venue's order page documents, read where a contract record publishes none.
+    leverage_max: Optional[float] = None
+    #: True where the order's amount counts base units, whatever contract size the library parses.
+    amount_counts_base_units: bool = False
 
 
 #: The create-order field Coinbase's own page names for an equity order's session and display.
@@ -1485,7 +1506,12 @@ VENUE_ORDER_FORMS: dict[str, VenueOrderForm] = {
     "bybit": VenueOrderForm(margin=bybit_margin),
     "cryptocom": VenueOrderForm(id_field="client_oid", margin=cryptocom_margin),
     "gateio": VenueOrderForm(margin=gate_margin),
-    "gemini": VenueOrderForm(contract_refusal=GEMINI_CONTRACT_REFUSAL),
+    "gemini": VenueOrderForm(
+        margin=account_margin,
+        venue_leverage_setting=GEMINI_LEVERAGE_SETTING,
+        venue_margin_setting=GEMINI_MARGIN_SETTING,
+        amount_counts_base_units=True,
+    ),
     "huobi": VenueOrderForm(margin=htx_margin),
     "okx": VenueOrderForm(id_form=letters_and_digits_id, margin=okx_margin),
     "okxus": VenueOrderForm(
@@ -1499,7 +1525,10 @@ VENUE_ORDER_FORMS: dict[str, VenueOrderForm] = {
     "kucoin": VenueOrderForm(margin=kucoin_margin),
     "mexc": VenueOrderForm(contract_refusal=MEXC_CONTRACT_REFUSAL),
     "bitfinex": VenueOrderForm(
-        id_form=integer_id, contract_refusal=BITFINEX_CONTRACT_REFUSAL
+        id_form=integer_id,
+        margin=bitfinex_margin,
+        venue_margin_setting=BITFINEX_MARGIN_SETTING,
+        leverage_max=BITFINEX_LEVERAGE_MAX,
     ),
     "bitstamp": VenueOrderForm(
         ioc_fields=(("ioc_order", True),), margin=bitstamp_margin
@@ -1548,10 +1577,12 @@ def venue_margin_requests(exchange_id: str, margin: ContractMargin) -> MarginReq
 def contract_margin_refusal(
     exchange_id: str, market: Any, margin: Optional[ContractMargin]
 ) -> str:
-    """Why ``margin`` cannot set ``market``'s leverage and margin mode on ``exchange_id``, empty where it can."""
+    """Why a contract order on ``market`` carrying ``margin`` is not sent on ``exchange_id``, empty where it is."""
     if margin is None:
         return NO_CONTRACT_MARGIN
-    ceiling = market_leverage_max(market, market_record_keys(exchange_id))
+    if venue_order_form(exchange_id).venue_leverage_setting:
+        return venue_margin_requests(exchange_id, margin).refusal
+    ceiling = venue_leverage_max(exchange_id, market)
     if ceiling is None and margin.leverage > UNPUBLISHED_CEILING_LEVERAGE:
         return LEVERAGE_MAX_UNPUBLISHED_FORMAT.format(
             leverage=margin.leverage, floor=UNPUBLISHED_CEILING_LEVERAGE
@@ -2775,6 +2806,14 @@ def market_order_types(market: Any, keys: MarketRecordKeys) -> Optional[str]:
     return None
 
 
+def venue_leverage_max(exchange_id: str, market: Any) -> Optional[float]:
+    """``market_leverage_max``, else the ``VenueOrderForm.leverage_max`` the venue documents for a contract ``market``."""
+    published = market_leverage_max(market, market_record_keys(exchange_id))
+    if published is not None or not is_contract_market(market):
+        return published
+    return venue_order_form(exchange_id).leverage_max
+
+
 def market_rules(
     market: Any,
     precision_mode: int,
@@ -2787,6 +2826,7 @@ def market_rules(
     limits = (market or {}).get("limits") or {}
     precision = (market or {}).get("precision") or {}
     buy_shapes, sell_shapes = size_shapes_published(market)
+    base_amount = venue_order_form(exchange_id).amount_counts_base_units
     return MarketRules(
         order_types=market_order_types(market, keys) or order_types,
         min_amount=limit_to_float((limits.get("amount") or {}).get("min")),
@@ -2797,8 +2837,8 @@ def market_rules(
         # CCXT maps Coinbase's price_increment, else its quote_increment, here.
         price_increment=precision_to_increment(precision.get("price"), precision_mode),
         quote_increment=quote_step(market, keys),
-        contract_size=contract_units(market),
-        leverage_max=market_leverage_max(market, keys),
+        contract_size=None if base_amount else contract_units(market),
+        leverage_max=venue_leverage_max(exchange_id, market),
         session=market_session(market, keys),
         clearing_venue=market_clearing_venue(market, keys),
         view_only=market_view_only(market, keys),
