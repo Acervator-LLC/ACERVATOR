@@ -33,8 +33,8 @@ VORTEX_MIN_CONFIDENCE = 0.5
 MACD_BAND_FAVOUR = 0.08
 MACD_MIDDLE_FAVOUR = -0.03
 MACD_MIN_CONFIDENCE = 0.3
-ICHIMOKU_BULL_FAVOUR = 0.05
-ICHIMOKU_BEAR_FAVOUR = -0.05
+ICHIMOKU_DEEPER_FAVOUR = 0.05
+ICHIMOKU_TURN_FAVOUR = -0.05
 STOCH_MIN_CONFIDENCE = 0.7
 STOCH_TURN_FAVOUR = 0.10
 STOCH_DEEPER_FAVOUR = -0.08
@@ -120,12 +120,11 @@ def macd_favour(signal: Signal, frame: SideFrame) -> float:
 
 
 def ichimoku_favour(signal: Signal, frame: SideFrame) -> float:
-    """The ichimoku favour, one value per direction on either side and no band zone."""
-    del frame
-    if signal.direction == SignalDirection.BULLISH:
-        return ICHIMOKU_BULL_FAVOUR
-    if signal.direction == SignalDirection.BEARISH:
-        return ICHIMOKU_BEAR_FAVOUR
+    """The ichimoku favour anywhere in the band: a ``frame.deeper`` vote eases, a ``frame.turn`` vote tightens."""
+    if signal.direction == frame.deeper:
+        return ICHIMOKU_DEEPER_FAVOUR
+    if signal.direction == frame.turn:
+        return ICHIMOKU_TURN_FAVOUR
     return NO_FAVOUR
 
 
