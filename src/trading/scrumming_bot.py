@@ -628,41 +628,6 @@ class ScrummingBot(
         self._hunger_candles: int = 0
         self._hunger_candle_ts: float = 0.0
 
-    def get_swos_inputs(self) -> Optional[dict]:
-        """Return the input dict for ``smart_wire.compute_safe_outflow_pct``.
-
-        Returns:
-          ``None`` when critical fields are missing.
-
-        """
-        try:
-            _price = float(getattr(self.stats, "current_price", 0.0) or 0.0)
-            _target = float(getattr(self, "_target_balance", 0.0) or 0.0)
-            _interval = float(
-                getattr(self.config, "scrumming_interval_pct", 1.0) or 1.0
-            )
-            _growth = float(target_growth_pct(self.config) or 0.0)
-            _cash = float(getattr(self.stats, "cash_balance_usd", 0.0) or 0.0)
-            _retained = float(getattr(self, "_retained_this_cycle_usd", 0.0) or 0.0)
-            if _price <= 0 or _target <= 0:
-                return None
-            _band_upper = _price * (1.0 + _interval / 100.0)
-            _band_lower = _price * (1.0 - _interval / 100.0)
-            _next_fold_ammo = _target * (_interval / 100.0)
-            return {
-                "target_balance_usd": _target,
-                "current_price": _price,
-                "band_lower": _band_lower,
-                "band_upper": _band_upper,
-                "next_fold_ammo_usd": _next_fold_ammo,
-                "current_cash_usd": _cash,
-                "compound_growth_pct": _growth,
-                "retained_this_cycle_usd": _retained,
-            }
-        except Exception as _swos_exc:  # noqa: BLE001
-            logger.debug("Bot %s get_swos_inputs raised: %s", self.bot_id, _swos_exc)
-            return None
-
     def note_scrum_retention_usd(self, retained_usd: float) -> None:
         """Increment the per-cycle retained counter used by SWOS."""
         try:
