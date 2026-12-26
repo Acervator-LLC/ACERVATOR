@@ -2767,7 +2767,7 @@ return float(
 )
 ```
 
-The test sets the smallest order's cost against the interval share in dollars. The program prices the order in the market's quote currency, then turns that figure into dollars at the quote's dollar rate. Twelve quotes count as a dollar and turn at one: the dollar itself, USDC, USDT, USDS, USDP, USDD, DAI, BUSD, GUSD, TUSD, PYUSD and FDUSD. The bot reads no rate for these. Any other quote turns at the price of its dollar pair, the market the bot's own rate read asks for. The live bot reads that rate itself. The Simulator and the Paper Trader read the rate the saved bot carries, and the wizard reads it with the pick.
+The test sets the smallest order's cost against the interval share in dollars. The program prices the order in the market's quote currency, then turns that figure into dollars at the quote's dollar rate. Twelve quotes count as a dollar and turn at one: the dollar itself and eleven coins pegged to it, the list `is_usd_stable_quote` reads. The bot reads no rate for these. Any other quote turns at the price of its dollar pair, the market the bot's own rate read asks for. The live bot reads that rate itself. The Simulator and the Paper Trader read the rate the saved bot carries, and the wizard reads it with the pick.
 
 Code: `src/trading/scrumming/sizing.py, in quote_rate`; `src/trading/scrumming/sizing.py, in quote_usd`
 
