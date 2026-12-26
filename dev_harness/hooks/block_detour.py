@@ -19,7 +19,7 @@ TOOL_PATH = re.compile(r"(^|[\\/])(?:tools|scripts|bin|utils)[\\/][^\\/]+\.py$",
 
 ROOT_MARKER = "pyproject.toml"
 
-COMMISSIONED = frozenset({"tools/capture_screen_figure.py"})
+COMMISSIONED = frozenset({"tools/capture_screen_figure.py", "tools/simulator_clone.py"})
 
 READING_STEP = re.compile(
     r"\b(?:read|consult|review|refer to|open)\b[^.\n]{0,60}"
