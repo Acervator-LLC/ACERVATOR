@@ -538,7 +538,7 @@ A wizard opened by a topology Adopt press on the Market Inspector opens on the p
 
 Code: `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`
 
-This page holds no leverage and no margin mode. Each contract bot's own Settings tab sets both, as [Contract Leverage rows](../06-trading-tab.md#contract-leverage-rows) states.
+This page holds no leverage and no margin mode. Each contract bot's own Settings tab sets both, or names the venue's own setting where the venue fixes one, as [Contract Leverage rows](../06-trading-tab.md#contract-leverage-rows) states.
 
 Code: `src/gui/main_tabs/live_settings_tab_surface.py, in CONTRACT_CONTROL_NAMES`
 

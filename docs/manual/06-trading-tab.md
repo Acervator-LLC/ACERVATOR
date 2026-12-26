@@ -2054,7 +2054,7 @@ Code: `src/core/logging_engine.py, in NDJSONWriter`; `src/core/logging_engine.py
 
 ### A contract order's leverage and margin mode
 
-Before a contract order goes out, the bot sets its leverage and its margin mode on that market. It uses the venue's own call or order field, and then it sends the order. A spot order goes out with neither.
+Before a contract order goes out, the bot sets its leverage and its margin mode on that market, where the venue lets it choose them. It uses the venue's own call or order field, and then it sends the order. A spot order goes out with neither.
 
 Code: `src/trading/container/config.py, in contract_margin`; `src/exchange/ccxt_connector.py, in CCXTConnector._run_contract_margin`
 
@@ -2071,10 +2071,12 @@ The calls run on the first contract order of a market after the exchange connect
 
 Nothing is sent, and the order log names the cause, when any of these holds:
 
-- The leverage is above the maximum the market publishes.
-- The market publishes no maximum, and the leverage is above 1x.
-- The venue has no call or order field for the leverage or the margin mode.
+- The leverage is above the maximum the market publishes. Where the market publishes none, the venue's order page can set the maximum.
+- Neither publishes a maximum, and the leverage is above 1x.
+- No call, order field or venue setting is recorded for the venue's leverage and margin mode.
 - The venue does not take the call.
+
+A Gemini order carries no leverage, so the first two do not apply on Gemini.
 
 When the venue refuses the order itself, the order log carries the venue's own words.
 
@@ -2093,9 +2095,20 @@ Code: `src/exchange/ccxt_connector.py, in contract_margin_refusal`; `src/exchang
 | Bitstamp | The order's margin_mode. | The order's leverage. |
 | Crypto.com | The order's ISOLATED_MARGIN instruction. A cross order is refused. | The order's leverage. |
 | KuCoin | The order's marginMode. | The order's leverage. A cross order sets its cross leverage by a call first. |
-| Gemini, Bitfinex, MEXC | Every contract order is refused, with the venue's reason. | Refused. |
+| Gemini | Gemini's own: the trading account's assets fund every position. The order names none. | Gemini's own account leverage, set under Manage accounts in Account Settings. The order names none. |
+| Bitfinex | The margin mode of the Bitfinex wallet that holds the money. | The order's lev, on every contract order. Without it, Bitfinex uses 10x. |
+| MEXC | Every contract order is refused, with the venue's reason. | Refused. |
 
 Code: `src/exchange/ccxt_connector.py, in VENUE_ORDER_FORMS`
+
+On Gemini and on Bitfinex, the bot sizes each order from its own money. So at 1x, the contracts it orders are worth no more than that money. A Gemini order's amount counts base units, so the bot reads no contract size for a Gemini market. The Bitfinex order page takes a lev of 1 to 100, so the Leverage box of a Bitfinex bot stops at 100x.
+
+```
+src/exchange/ccxt_connector.py, in account_margin
+src/exchange/ccxt_connector.py, in bitfinex_margin
+src/exchange/ccxt_connector.py, in venue_leverage_max
+src/exchange/ccxt_connector.py, in market_rules
+```
 
 ### A market's hours
 
@@ -3019,6 +3032,10 @@ Code: `src/gui/main_tabs/live_settings_tab_surface.py, in bot_market_is_contract
 | Leverage (1x up to the market's published maximum, 1x) | Sets the leverage each contract order carries. Where the venue publishes no maximum for the market, the box stops at 1x. A bot whose TA Timeframe is 5m or shorter trades at 1x until Override is ticked. | `src/trading/container/config.py, in BotConfig.contract_leverage`; `src/gui/main_tabs/live_settings_tab_surface.py, in leverage_box_top` |
 | Margin Mode (Isolated or Cross, Isolated) | Isolated keeps the position's collateral apart from every other position. Cross shares the account's collateral across its positions. | `src/trading/container/config.py, in BotConfig.contract_margin_mode`; `src/trading/container/config.py, in stored_margin_mode` |
 | Override the 1x hold at 5m and shorter (off) | Lets a bot whose TA Timeframe is 5m or shorter take the Leverage above 1x. | `src/trading/container/config.py, in BotConfig.leverage_override`; `src/trading/container/config.py, in leverage_held` |
+
+Where the venue fixes a setting itself, its row names the venue's own setting in place of the box, in both builds. On a Gemini bot, the Leverage row names Gemini's account leverage and the Margin Mode row names Gemini's account margin. A Gemini order carries no leverage, so a Gemini bot shows no Override box. On a Bitfinex bot, the Margin Mode row names the margin mode of the wallet that holds the money.
+
+Code: `src/gui/main_tabs/live_settings_tab_surface.py, in venue_setting_text`; `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._add_venue_setting_row`
 
 ### Presets
 
