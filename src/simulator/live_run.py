@@ -38,6 +38,7 @@ from ..trading.scrumming.sizing import (
     recorded_size_rules,
 )
 from ..trading.scrumming_bot import ScrummingBot
+from ..trading.smart_wire import CARRY_KEY
 from ..trading.stone_tablets.registry import (
     READ_TIMEFRAMES,
     StoneTabletsRegistry,
@@ -82,6 +83,7 @@ from .back_test import (
     venue_rules_for,
     weighting_line,
 )
+from .fleet_source import WIRE_LEDGERS_KEY, WIRES_KEY
 from .sim_bus import RunEmitter, new_sim_bus
 from .tablet_venue import TabletAccount, TabletVenue
 from .validation import candle_interval_ms, iso_stamp
@@ -135,9 +137,10 @@ SHORT_RUN_LINE_FORMAT = (
     "{bot_id}: the Stone Tablet builds {candles} {timeframe} candles, under "
     "the {read} a Live read asks for; nothing ran."
 )
-WIRES_IDLE_LINE = (
-    "Smart Wires carry no profit in this Back Test: the run's bot manager holds "
-    "no wire."
+WIRES_HELD_LINE_FORMAT = (
+    "The run's bot manager holds {wires} Smart Wire(s) of the sim fleet file, each "
+    "carrying nothing at the start; each sale sends each wire its share of that "
+    "sale's Profit."
 )
 
 #: The error a run raises where an opening bot waits on no block when its close lands.
@@ -588,6 +591,21 @@ def opening_record(record: dict) -> dict:
     return {**record, "stats": {}, "scrumming_state": {}}
 
 
+def opening_wire(row: dict) -> dict:
+    """``row`` with nothing under ``CARRY_KEY``, the carry a new wire starts with."""
+    return {**row, CARRY_KEY: 0.0}
+
+
+def opening_state(fleet: Sequence[FleetBot], wires: Any) -> dict:
+    """``fleet``'s opening records, ``wires``' rows through ``opening_wire`` and no ledger row, keyed as the live fleet file keys them."""
+    rows = [] if wires is None else list(wires.export_wires())
+    return {
+        "bots": {one.bot.bot_id: opening_record(one.record) for one in fleet},
+        WIRES_KEY: [opening_wire(dict(row)) for row in rows],
+        WIRE_LEDGERS_KEY: [],
+    }
+
+
 @dataclass
 class RunTally:
     """What one bot's run counted at each check, read off Live's bot and the venue."""
@@ -817,14 +835,14 @@ def _fill_scope(scope: SimRun) -> None:
     scope.block_clock = TabletBlocks()
 
 
-def _restored_manager(fleet: Sequence[FleetBot], scope: SimRun) -> BotManager:
-    """Live's ``BotManager`` on the run's bus, holding each bot of ``fleet`` as ``restore_bots_from_state`` restores it."""
+def _restored_manager(
+    fleet: Sequence[FleetBot], scope: SimRun, state: dict
+) -> BotManager:
+    """Live's ``BotManager`` on the run's bus, holding each bot of ``fleet`` as ``restore_bots_from_state`` restores it from ``state``."""
     manager = BotManager(bus=scope.event_bus)
     manager.set_venue_class_reader(venue_class)
     manager.set_ta_weights(weights_in_force())
-    manager.restore_bots_from_state(
-        {"bots": {one.bot.bot_id: opening_record(one.record) for one in fleet}}
-    )
+    manager.restore_bots_from_state(state)
     for one in fleet:
         live = manager.get_bot(one.bot.bot_id)
         if live is None:
@@ -977,8 +995,9 @@ def _tick_together(
     emitter: Optional[RunEmitter],
     on_trade: Optional[TradeSink],
     say: Callable[[str], None],
+    wires: Any,
 ) -> bool:
-    """Run ``fleet`` in Live's ``BotManager`` over shared accounts on one ``RunClock``; True where ``stop`` ended it."""
+    """Run ``fleet`` and ``wires`` in Live's ``BotManager`` over shared accounts on one ``RunClock``; True where ``stop`` ended it."""
     steps_ms = sorted({step for one in fleet for step in one.tablet.steps_ms})
     clock = RunClock(seconds_of(steps_ms[0]))
     accounts: dict[str, TabletAccount] = {}
@@ -1005,8 +1024,10 @@ def _tick_together(
     scope = SimRun(clock=clock, event_bus=bus)
     with entered(scope):
         _fill_scope(scope)
-        manager = _restored_manager(fleet, scope)
+        state = opening_state(fleet, wires)
+        manager = _restored_manager(fleet, scope, state)
         try:
+            wired = manager.restore_smart_wires_from_state(state)
             for one in fleet:
                 config = one.live.config
                 one.venue = TabletVenue(
@@ -1024,6 +1045,8 @@ def _tick_together(
                     bots=len(fleet), exchanges=", ".join(sorted(accounts))
                 )
             )
+            if wired:
+                say(WIRES_HELD_LINE_FORMAT.format(wires=wired))
             loop = RunLoop(clock)
             asyncio.set_event_loop(loop)
             try:
@@ -1079,8 +1102,6 @@ def run_fleet(
             progress(line)
 
     say(weighting_line())
-    if wires is not None and wires.export_wires():
-        say(WIRES_IDLE_LINE)
     skipped: dict[str, BotResult] = {}
     fleet: list[FleetBot] = []
     halted = False
@@ -1103,7 +1124,7 @@ def run_fleet(
                 )
             fleet.append(FleetBot(bot=bot, record=record, tablet=tablet))
         if fleet:
-            halted = _tick_together(fleet, funding, stop, emitter, on_trade, say)
+            halted = _tick_together(fleet, funding, stop, emitter, on_trade, say, wires)
     ran = {one.bot.bot_id: one.result for one in fleet if one.result is not None}
     results = [
         skipped.get(bot.bot_id) or ran[bot.bot_id]
