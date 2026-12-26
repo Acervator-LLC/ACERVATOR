@@ -636,7 +636,7 @@ MIN_WIRE_PCT = 0
 WIRE_PCT_MIN = 1
 WIRE_PCT_MAX = 100
 WIRE_PCT_START = 50
-WIRE_PCT_SUFFIX = "% of realized profit"
+WIRE_PCT_SUFFIX = "% of each sale's Profit"
 
 SHORT_ID_LENGTH = 8
 

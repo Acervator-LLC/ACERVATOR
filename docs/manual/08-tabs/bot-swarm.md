@@ -310,6 +310,14 @@ def _on_external_wire_created(self, event) -> None:
     """
 ```
 
+The main window hears the same message, in both builds. For each new wire whose sending bot is in the fleet, it writes one line on the Live tab's Trading Gate Activity pane. The line names the sending bot, the receiving bot and the wire's share, such as "at 50% of each sale's Profit". While the sending bot's Profit Folding is off, the line adds a warning. It says that the bot's sales still send the wire its share, and that its folds grow no Target Balance.
+
+Code: `src/gui/main_window.py, in MainWindow._on_wire_created`; `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`
+
+A sale sends each wire its share of that sale's Profit. A fold sends nothing along a wire.
+
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires`
+
 ### A wire hangs as a catenary
 
 A hanging cable takes a curve called a catenary, and each wire takes that curve. Its cable is 18 % longer than the straight distance between the two bots. Where two bots have a wire each way, the two wires hang at different depths, so both show. A wire between two bots in one column has no width to hang across, so it draws as a straight line.
@@ -393,7 +401,7 @@ Code: `src/gui/bot_visualizer.py, in BotVisualizationTab`; `src/gui/main_tabs/bo
 
 ### A drag between two bots
 
-Drag from one bot and release on another to open the rate box. The box asks for a share from 1 to 100 % of realised profit, and it opens at 50 %. A drag onto a bot that already takes a wire from the first bot asks to disconnect them. A release on empty space asks to remove the bot's only outgoing wire. Where the bot has more than one outgoing wire, a menu lists its outgoing and incoming wires, one entry each.
+Drag from one bot and release on another to open the rate box. The box asks for a share from 1 to 100 % of each sale's Profit, and it opens at 50 %. A drag onto a bot that already takes a wire from the first bot asks to disconnect them. A release on empty space asks to remove the bot's only outgoing wire. Where the bot has more than one outgoing wire, a menu lists its outgoing and incoming wires, one entry each.
 
 Code: `src/gui/main_tabs/bot_visualizer_surface.py, in WireBoard.finish_drag`; `src/gui/bot_visualizer.py, in BotVisualizationTab._show_wire_config`
 
