@@ -21,6 +21,7 @@ from .sms_engine import (
     EVENT_DAILY_SUMMARY,
     EVENT_ERROR,
     EVENT_PL_THRESHOLD,
+    EVENT_RISK_WARNING,
     EVENT_SELL_FILL,
     EVENT_SPREAD,
     HOURLY_WINDOW_S,
@@ -68,7 +69,7 @@ class AlertEvent(Enum):
     SELL_FILLED = "sell_filled"
     PNL_MILESTONE = "pnl_milestone"
     DRAWDOWN_WARNING = "drawdown_warning"
-    DRAWDOWN_CRITICAL = "drawdown_critical"
+    RISK_WARNING = "risk_warning"
     TA_CONSENSUS_FLIP = "ta_consensus_flip"
     SPREAD_DETECTED = "spread_detected"
     CONNECTION_LOST = "connection_lost"
@@ -92,7 +93,7 @@ EVENT_MESSAGE_KIND: dict[AlertEvent, str] = {
     AlertEvent.BOT_PAUSED_BY_RISK: EVENT_BOT_STATE,
     AlertEvent.PNL_MILESTONE: EVENT_PL_THRESHOLD,
     AlertEvent.DRAWDOWN_WARNING: EVENT_PL_THRESHOLD,
-    AlertEvent.DRAWDOWN_CRITICAL: EVENT_PL_THRESHOLD,
+    AlertEvent.RISK_WARNING: EVENT_RISK_WARNING,
     AlertEvent.TA_CONSENSUS_FLIP: EVENT_CONSENSUS_FLIP,
     AlertEvent.SPREAD_DETECTED: EVENT_SPREAD,
     AlertEvent.CONNECTION_LOST: EVENT_CONNECTION,
@@ -148,11 +149,8 @@ BOT_STATE_WORDS: dict[AlertEvent, str] = {
     AlertEvent.BOT_STOPPED: "Trading loop stopped on {venue}.",
 }
 
-#: The alert each ``RiskManager`` severity raises.
-RISK_SEVERITY_EVENTS: dict[str, AlertEvent] = {
-    "warning": AlertEvent.DRAWDOWN_WARNING,
-    "critical": AlertEvent.DRAWDOWN_CRITICAL,
-}
+#: The title a risk alert's notice carries, naming the rule that raised it.
+RISK_TITLE_FORMAT = "Risk: {rule}"
 
 #: The titles ``send_api_error`` and ``send_low_balance`` give their alerts.
 API_ERROR_TITLE_FORMAT = "{venue} API error"
@@ -173,6 +171,13 @@ SPREAD_TITLE_FORMAT = "Spread detected: {subject}"
 def fill_alert_event(side: Any) -> Optional[AlertEvent]:
     """The alert one fill's side raises, or None for a side no event names."""
     return FILL_SIDE_EVENTS.get(str(side or "").upper())
+
+
+def risk_alert_event(alert: Any) -> AlertEvent:
+    """``DRAWDOWN_WARNING`` for a ``RiskAlert`` whose ``is_drawdown`` holds, else ``RISK_WARNING``."""
+    if getattr(alert, "is_drawdown", False):
+        return AlertEvent.DRAWDOWN_WARNING
+    return AlertEvent.RISK_WARNING
 
 
 def fill_message(fill: SettledFill) -> str:
@@ -299,13 +304,13 @@ class NotificationManager:
             event=AlertEvent.DRAWDOWN_WARNING,
             channels=message_channels_for(AlertEvent.DRAWDOWN_WARNING, SOUND_EXTRA),
             priority=AlertPriority.HIGH,
-            cooldown_seconds=300,
+            cooldown_seconds=0,
         ),
-        AlertEvent.DRAWDOWN_CRITICAL: AlertRule(
-            event=AlertEvent.DRAWDOWN_CRITICAL,
-            channels=message_channels_for(AlertEvent.DRAWDOWN_CRITICAL, SOUND_EXTRA),
-            priority=AlertPriority.CRITICAL,
-            cooldown_seconds=600,
+        AlertEvent.RISK_WARNING: AlertRule(
+            event=AlertEvent.RISK_WARNING,
+            channels=message_channels_for(AlertEvent.RISK_WARNING),
+            priority=AlertPriority.HIGH,
+            cooldown_seconds=0,
         ),
         AlertEvent.TA_CONSENSUS_FLIP: AlertRule(
             event=AlertEvent.TA_CONSENSUS_FLIP,
@@ -581,11 +586,13 @@ class NotificationManager:
                     logger.error("Notification channel %s failed: %s", channel.name, e)
 
     def send_risk_alerts(self, alerts: list) -> None:
-        """Send each ``RiskAlert`` in ``alerts`` as the event ``RISK_SEVERITY_EVENTS`` pairs with its severity."""
+        """Send each ``RiskAlert`` in ``alerts`` as ``risk_alert_event`` names it, titled with its rule."""
         for alert in alerts:
-            event = RISK_SEVERITY_EVENTS.get(str(getattr(alert, "severity", "")))
-            if event is not None:
-                self.send(event, f"Risk: {alert.rule_name}", alert.message)
+            self.send(
+                risk_alert_event(alert),
+                RISK_TITLE_FORMAT.format(rule=alert.rule_name),
+                alert.message,
+            )
 
     def check_pnl_milestone(self, total_pnl: float):
         """Raise ``PNL_MILESTONE`` for each new multiple of the stored threshold.

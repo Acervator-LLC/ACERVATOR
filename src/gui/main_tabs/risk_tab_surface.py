@@ -136,7 +136,6 @@ BOTS_START_TEXT = "Running Bots: 0"
 
 STATUS_MONITORING_TEXT = "STATUS: MONITORING"
 STATUS_WARNING_TEXT = "STATUS: WARNING"
-STATUS_CRITICAL_TEXT = "STATUS: CRITICAL"
 
 PEAK_STYLE = f"color: {ds.SUCCESS}; font-size: 13px;"
 EXPOSURE_STYLE = f"color: {ds.TEXT_HIGH}; font-size: 13px;"
@@ -144,20 +143,16 @@ BOTS_STYLE = f"color: {ds.TEXT_INACTIVE}; font-size: 12px;"
 STATUS_STYLE_FORMAT = "color: {color}; font-size: 14px; font-weight: bold;"
 STATUS_MONITORING_STYLE = STATUS_STYLE_FORMAT.format(color=ds.PRIMARY)
 STATUS_WARNING_STYLE = STATUS_STYLE_FORMAT.format(color=ds.WARNING)
-STATUS_CRITICAL_STYLE = STATUS_STYLE_FORMAT.format(color=ds.ERROR)
 
 STATUS_STATE_MONITORING = "monitoring"
 STATUS_STATE_WARNING = "warning"
-STATUS_STATE_CRITICAL = "critical"
 STATUS_STATES = (
     STATUS_STATE_MONITORING,
     STATUS_STATE_WARNING,
-    STATUS_STATE_CRITICAL,
 )
 STATUS_LINES = {
     STATUS_STATE_MONITORING: (STATUS_MONITORING_TEXT, STATUS_MONITORING_STYLE),
     STATUS_STATE_WARNING: (STATUS_WARNING_TEXT, STATUS_WARNING_STYLE),
-    STATUS_STATE_CRITICAL: (STATUS_CRITICAL_TEXT, STATUS_CRITICAL_STYLE),
 }
 
 ASSET_GROUP_TITLE = "Asset Exposure"
@@ -202,15 +197,13 @@ NO_ALIGNMENT = ""
 STATUS_KEY_DRAWDOWN = "drawdown_pct"
 STATUS_KEY_PEAK = "peak_pnl"
 STATUS_KEY_EXPOSURE = "total_exposure"
-STATUS_KEY_CRITICAL = "critical_alerts"
-STATUS_KEY_ALERTS_HOUR = "alerts_1h"
+STATUS_KEY_STANDING = "standing_breaches"
 STATUS_KEY_RULES = "rules"
 STATUS_KEYS = (
     STATUS_KEY_DRAWDOWN,
     STATUS_KEY_PEAK,
     STATUS_KEY_EXPOSURE,
-    STATUS_KEY_CRITICAL,
-    STATUS_KEY_ALERTS_HOUR,
+    STATUS_KEY_STANDING,
     STATUS_KEY_RULES,
 )
 STATUS_DEFAULT_NUMBER = 0
@@ -224,10 +217,8 @@ ALERT_WINDOW_S = 86400
 TIME_FORMAT = "%H:%M:%S"
 MESSAGE_MAX_CHARS = 80
 
-SEVERITY_CRITICAL = "critical"
 SEVERITY_COLUMN = 1
-SEVERITY_CRITICAL_COLOR = ds.ERROR
-SEVERITY_OTHER_COLOR = ds.WARNING
+SEVERITY_COLOR = ds.WARNING
 
 ENABLED_COLUMN = 3
 ENABLED_TEXT = "Yes"
@@ -540,11 +531,9 @@ def exchange_color(pct: Any) -> str:
     return BAR_BAND_COLORS[band_for(pct, EXCHANGE_DANGER_PCT, EXCHANGE_WARNING_PCT)]
 
 
-def status_state(critical: Any, alerts_hour: Any) -> str:
-    """Which of the three states the header line reports."""
-    if critical > STATUS_DEFAULT_NUMBER:
-        return STATUS_STATE_CRITICAL
-    if alerts_hour > STATUS_DEFAULT_NUMBER:
+def status_state(standing: Any) -> str:
+    """The header line's state: warning while ``standing`` breaches stand, monitoring at none."""
+    if standing > STATUS_DEFAULT_NUMBER:
         return STATUS_STATE_WARNING
     return STATUS_STATE_MONITORING
 
@@ -552,15 +541,6 @@ def status_state(critical: Any, alerts_hour: Any) -> str:
 def rule_title(name: Any) -> str:
     """One rule's name as the first column of the rules table prints it."""
     return name.replace(RULE_NAME_UNDERSCORE, RULE_NAME_SPACE).title()
-
-
-def severity_color(severity: Any) -> str:
-    """The colour one alert's severity word is drawn in."""
-    return (
-        SEVERITY_CRITICAL_COLOR
-        if severity == SEVERITY_CRITICAL
-        else SEVERITY_OTHER_COLOR
-    )
 
 
 def enabled_text(enabled: Any) -> str:
@@ -869,8 +849,7 @@ class RiskTabModel:
         )
         self.calls.append([REFRESH_METRICS, self.peak_text, self.exposure_text])
         self.status_state = status_state(
-            status.get(STATUS_KEY_CRITICAL, STATUS_DEFAULT_NUMBER),
-            status.get(STATUS_KEY_ALERTS_HOUR, STATUS_DEFAULT_NUMBER),
+            status.get(STATUS_KEY_STANDING, STATUS_DEFAULT_NUMBER)
         )
         self.status_text, self.status_style = STATUS_LINES[self.status_state]
         self.calls.append([REFRESH_STATE, self.status_state])
@@ -931,7 +910,7 @@ class RiskTabModel:
         for column, text in enumerate(texts):
             color = NO_COLOR
             if column == SEVERITY_COLUMN:
-                color = severity_color(alert.severity)
+                color = SEVERITY_COLOR
             row.append(cell(text, color))
         return row
 
@@ -1138,7 +1117,6 @@ def build_view_model(
             "status_format": STATUS_STYLE_FORMAT,
             "status_monitoring": STATUS_MONITORING_STYLE,
             "status_warning": STATUS_WARNING_STYLE,
-            "status_critical": STATUS_CRITICAL_STYLE,
         },
         "texts": {
             "peak_format": PEAK_FORMAT,
@@ -1149,7 +1127,6 @@ def build_view_model(
             "bots_start": BOTS_START_TEXT,
             "status_monitoring": STATUS_MONITORING_TEXT,
             "status_warning": STATUS_WARNING_TEXT,
-            "status_critical": STATUS_CRITICAL_TEXT,
             "enabled": ENABLED_TEXT,
             "disabled": DISABLED_TEXT,
             "threshold_format": THRESHOLD_FORMAT,
@@ -1164,10 +1141,8 @@ def build_view_model(
         "rule_keys": list(RULE_KEYS),
         "alert_window_s": ALERT_WINDOW_S,
         "message_max_chars": MESSAGE_MAX_CHARS,
-        "severity_critical": SEVERITY_CRITICAL,
         "severity_column": SEVERITY_COLUMN,
-        "severity_critical_color": SEVERITY_CRITICAL_COLOR,
-        "severity_other_color": SEVERITY_OTHER_COLOR,
+        "severity_color": SEVERITY_COLOR,
         "enabled_column": ENABLED_COLUMN,
         "enabled_color": ENABLED_COLOR,
         "disabled_color": DISABLED_COLOR,
