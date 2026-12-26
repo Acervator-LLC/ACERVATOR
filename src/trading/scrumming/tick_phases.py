@@ -215,6 +215,7 @@ class TickPhaseMixin:
     _open_fold_stack: Callable[..., Any]
     _open_order_holder: Callable[..., Any]
     _open_order_units: Callable[..., float]
+    _open_orders_of: Callable[..., list[dict]]
     _pending_wire_credits: float
     _phantom_gate_logged: bool
     _phantom_mgr: Any
@@ -239,6 +240,7 @@ class TickPhaseMixin:
     _settled_fill: Callable[..., Any]
     _settled_sale_proceeds: Callable[..., float]
     _spend_rungs_by_sale: Callable[..., tuple]
+    _unanswered_decisions: Callable[..., list]
     _unanswered_sends: Callable[..., list]
     _stack_tranches: list[dict]
     _standing_surplus_usd: float
@@ -2621,14 +2623,26 @@ class TickPhaseMixin:
     async def _tick_calibrating_fold(
         self, ticker: Any, summary: Any, delta: float, taper: float, room_usd: float
     ) -> bool:
-        """Buy ``delta`` less ``_open_order_units`` of open buys, times ``taper``, at most ``room_usd``, in ``tolerance_units``; True stops the tick."""
+        """Buy ``delta`` less ``_open_order_units`` of open buys, times ``taper``, at most ``room_usd`` less ``hedge_held_usd``, in ``tolerance_units``; True stops the tick."""
         from ..gate_vocabulary import FOLD_BUY_REFUSED, open_order_hold
         from ..vote_boost import FOLD_SIDE
-        from .sizing import CALIBRATING_BUY, tolerance_units
+        from .sizing import (
+            CALIBRATING_BUY,
+            hedge_held_usd,
+            rezero_buy_decision,
+            tolerance_units,
+        )
 
         price = float(ticker.last)
-        denom = price * float(self._quote_to_usd or 1.0)
+        rate = float(self._quote_to_usd or 1.0)
+        denom = price * rate
         open_units = self._open_order_units(SIDE_BUY)
+        held_usd = (
+            hedge_held_usd(self._open_orders_of(SIDE_BUY), self._entry_price, rate)
+            if math.isfinite(room_usd)
+            else 0.0
+        )
+        room_usd = max(0.0, room_usd - held_usd)
         buy_cost = abs(float(delta))
         open_text = ""
         if open_units > 0.0:
@@ -2642,6 +2656,8 @@ class TickPhaseMixin:
                 f", at most the ${room_usd:.2f} hedge budget left under the "
                 f"${self._entry_price:.8f} average entry price"
             )
+            if held_usd > 0.0:
+                room_text += f" past the ${held_usd:.2f} its open buys hold"
         whole = tolerance_units(buy_cost, self._single_unit_tolerance_usd)
         whole_text = ""
         if whole is not None:
@@ -2663,9 +2679,9 @@ class TickPhaseMixin:
                     message=(
                         f"FOLD HELD: {hold} holds the buy. The {open_units:.8f} "
                         f"units in open buys this bot sent leave ${buy_cost:.2f} "
-                        f"of the Target Delta ${delta:+.2f}, none or under the "
-                        f"venue minimum, so no buy is added until a fill, or a "
-                        f"cancel from a Manual Fire press, moves them."
+                        f"of the Target Delta ${delta:+.2f}{room_text}, none or "
+                        f"under the venue minimum, so no buy is added until a "
+                        f"fill, or a cancel from a Manual Fire press, moves them."
                     ),
                 )
             self._record_fold_hold(hold)
@@ -2705,7 +2721,11 @@ class TickPhaseMixin:
             trace_context={"path": "calibrating_fold", "delta": f"${delta:+.4f}"},
             booker="_book_calibrating_fill",
             booking=booking,
-            decision=CALIBRATING_BUY,
+            decision=rezero_buy_decision(
+                self._unanswered_decisions(SIDE_BUY),
+                self._fold_tranches,
+                CALIBRATING_BUY,
+            ),
             watch=watch,
         )
         if buy_fill is not None and buy_fill > 0:
