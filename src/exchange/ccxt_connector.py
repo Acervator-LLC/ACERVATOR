@@ -17,6 +17,7 @@ import functools
 import json
 import logging
 import math
+import re
 import threading
 import time
 from collections import Counter
@@ -563,8 +564,11 @@ class SyncWorker:
 
 from ..core.price_age import ReadMoment
 from .base import (
+    CONSERVATIVE_LEVERAGE,
+    MARGIN_CROSS,
     AssetInfo,
     Balance,
+    ContractMargin,
     ExchangeInterface,
     MarketRules,
     Order,
@@ -587,6 +591,141 @@ from .market_pairs_scout import row_quote_volume_24h
 from .market_rules_store import base_currency, quote_currency
 
 logger = logging.getLogger("acervator.exchange")
+
+#: The only leverage a contract order takes on a market that publishes no leverage maximum.
+UNPUBLISHED_CEILING_LEVERAGE = CONSERVATIVE_LEVERAGE
+
+#: The library's unified call that sets a contract market's margin mode.
+SET_MARGIN_MODE = "set_margin_mode"
+
+#: The library's unified call that sets a contract market's leverage.
+SET_LEVERAGE = "set_leverage"
+
+#: Bybit's answer code for a set-leverage call whose leverage the venue already holds.
+BYBIT_LEVERAGE_UNCHANGED = "110043"
+
+#: Poloniex's posSide for a one-way position, named on its order and its set-leverage call.
+POLONIEX_ONE_WAY_SIDE = "BOTH"
+
+#: Crypto.com's create-order instruction that opens an isolated-margin position.
+CRYPTOCOM_ISOLATED_INSTRUCTION = "ISOLATED_MARGIN"
+
+#: Why a cross-margin Crypto.com contract order is refused before it is sent.
+CRYPTOCOM_CROSS_REFUSAL = (
+    "Crypto.com sets a cross position's leverage only through "
+    "private/change-account-leverage, one maximum every market on the account shares"
+)
+
+
+@dataclass(frozen=True)
+class MarginCall:
+    """One unified library call: ``method`` on ``value`` and the market, with ``params``."""
+
+    method: str
+    value: Any
+    params: tuple[tuple[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
+class MarginRequests:
+    """The calls, order fields and unchanged answer codes one venue names for a ``ContractMargin``."""
+
+    calls: tuple[MarginCall, ...] = ()
+    fields: tuple[tuple[str, Any], ...] = ()
+    unchanged_codes: tuple[str, ...] = ()
+    refusal: str = ""
+
+
+def binance_margin(margin: ContractMargin) -> MarginRequests:
+    """Binance's Change Margin Type call, then its Change Initial Leverage call."""
+    return MarginRequests(
+        calls=(
+            MarginCall(SET_MARGIN_MODE, margin.mode),
+            MarginCall(SET_LEVERAGE, margin.leverage),
+        )
+    )
+
+
+def bybit_margin(margin: ContractMargin) -> MarginRequests:
+    """Bybit's set-margin-mode call, then its set-leverage call, which ``BYBIT_LEVERAGE_UNCHANGED`` answers when held."""
+    return MarginRequests(
+        calls=(
+            MarginCall(SET_MARGIN_MODE, margin.mode, (("leverage", margin.leverage),)),
+            MarginCall(SET_LEVERAGE, margin.leverage),
+        ),
+        unchanged_codes=(BYBIT_LEVERAGE_UNCHANGED,),
+    )
+
+
+def okx_margin(margin: ContractMargin) -> MarginRequests:
+    """OKX's set-leverage call naming ``margin.mode`` as mgnMode, and the order's tdMode naming it too."""
+    named = (("marginMode", margin.mode),)
+    return MarginRequests(
+        calls=(MarginCall(SET_LEVERAGE, margin.leverage, named),), fields=named
+    )
+
+
+def bitget_margin(margin: ContractMargin) -> MarginRequests:
+    """Bitget's set-leverage call, and the marginMode its place-order page requires on every order."""
+    return MarginRequests(
+        calls=(MarginCall(SET_LEVERAGE, margin.leverage),),
+        fields=(("marginMode", margin.mode),),
+    )
+
+
+def gate_margin(margin: ContractMargin) -> MarginRequests:
+    """Gate's update-position-leverage call: the leverage for isolated, 0 with cross_leverage_limit for cross."""
+    named = (
+        (("cross_leverage_limit", str(margin.leverage)),)
+        if margin.mode == MARGIN_CROSS
+        else ()
+    )
+    return MarginRequests(calls=(MarginCall(SET_LEVERAGE, margin.leverage, named),))
+
+
+def htx_margin(margin: ContractMargin) -> MarginRequests:
+    """HTX's switch-leverage call for ``margin.mode``, and the order's route and lever_rate matching it."""
+    named = (("marginMode", margin.mode),)
+    return MarginRequests(
+        calls=(MarginCall(SET_LEVERAGE, margin.leverage, named),),
+        fields=(*named, ("leverRate", margin.leverage)),
+    )
+
+
+def poloniex_margin(margin: ContractMargin) -> MarginRequests:
+    """Poloniex's set-leverage call and the order's mgnMode, each with posSide ``POLONIEX_ONE_WAY_SIDE``."""
+    named = (("marginMode", margin.mode), ("posSide", POLONIEX_ONE_WAY_SIDE))
+    return MarginRequests(
+        calls=(MarginCall(SET_LEVERAGE, margin.leverage, named),), fields=named
+    )
+
+
+def bitstamp_margin(margin: ContractMargin) -> MarginRequests:
+    """Bitstamp's margin_mode and leverage fields, which its order page requires on a derivatives order."""
+    return MarginRequests(
+        fields=(
+            ("margin_mode", margin.mode.upper()),
+            ("leverage", str(margin.leverage)),
+        )
+    )
+
+
+def cryptocom_margin(margin: ContractMargin) -> MarginRequests:
+    """Crypto.com's ``CRYPTOCOM_ISOLATED_INSTRUCTION`` and leverage order fields, and ``CRYPTOCOM_CROSS_REFUSAL`` for cross."""
+    if margin.mode == MARGIN_CROSS:
+        return MarginRequests(refusal=CRYPTOCOM_CROSS_REFUSAL)
+    return MarginRequests(
+        fields=(
+            ("exec_inst", [CRYPTOCOM_ISOLATED_INSTRUCTION]),
+            ("leverage", str(margin.leverage)),
+        )
+    )
+
+
+def answers_unchanged(said: BaseException, codes: tuple[str, ...]) -> bool:
+    """True where ``said`` names one of ``codes`` as a whole number: the venue already holds the value."""
+    text = str(said)
+    return any(re.search(rf"(?<!\d){re.escape(code)}(?!\d)", text) for code in codes)
 
 
 def answered_at(timing: SyncCallTiming) -> ReadMoment:
@@ -1249,6 +1388,24 @@ KUCOIN_CONTRACT_REFUSAL = (
     "a contract order are not established"
 )
 
+#: Why every Coinbase contract order is refused before it is sent.
+COINBASE_CONTRACT_REFUSAL = (
+    "Coinbase's futures product records name no leverage field and no leverage "
+    'call, and "risk_managed_by":"MANAGED_BY_FCM" sets each contract\'s margin rate'
+)
+
+#: Why every Gemini contract order is refused before it is sent.
+GEMINI_CONTRACT_REFUSAL = (
+    "Gemini's perpetuals take no leverage on the order and have no leverage call; "
+    "a sub-account's maximum is set in Gemini's web interface"
+)
+
+#: Why every Bitfinex contract order is refused before it is sent.
+BITFINEX_CONTRACT_REFUSAL = (
+    "Bitfinex's order takes a lev field, and no call picks its isolated Derivative "
+    "Wallet or its Derivative Cross-Margining Wallet"
+)
+
 
 @dataclass(frozen=True)
 class StockOrderForm:
@@ -1273,6 +1430,7 @@ class VenueOrderForm:
     equity_orders: tuple[tuple[str, str, str], ...] = ()
     stock: StockOrderForm = StockOrderForm()
     contract_refusal: str = ""
+    margin: Optional[Callable[[ContractMargin], MarginRequests]] = None
 
 
 #: The create-order field Coinbase's own page names for an equity order's session and display.
@@ -1292,11 +1450,14 @@ COINBASE_EQUITY_ORDERS: tuple[tuple[str, str, str], ...] = (
 #: Each venue's documented order form, keyed on the whole venue id as ``PEM_SECRET_EXCHANGES`` is.
 VENUE_ORDER_FORMS: dict[str, VenueOrderForm] = {
     "coinbase": VenueOrderForm(
-        id_field="client_order_id", equity_orders=COINBASE_EQUITY_ORDERS
+        id_field="client_order_id",
+        equity_orders=COINBASE_EQUITY_ORDERS,
+        contract_refusal=COINBASE_CONTRACT_REFUSAL,
     ),
     "binance": VenueOrderForm(
         id_field="newClientOrderId",
         stock=StockOrderForm(id_form=equity_client_id, fields=binance_stock_fields),
+        margin=binance_margin,
     ),
     "binanceus": VenueOrderForm(id_field="newClientOrderId"),
     "bitget": VenueOrderForm(
@@ -1308,10 +1469,15 @@ VENUE_ORDER_FORMS: dict[str, VenueOrderForm] = {
             ),
             buy_names_cost=True,
             book_depth=False,
-        )
+        ),
+        margin=bitget_margin,
     ),
-    "cryptocom": VenueOrderForm(id_field="client_oid"),
-    "okx": VenueOrderForm(id_form=letters_and_digits_id),
+    "bybit": VenueOrderForm(margin=bybit_margin),
+    "cryptocom": VenueOrderForm(id_field="client_oid", margin=cryptocom_margin),
+    "gateio": VenueOrderForm(margin=gate_margin),
+    "gemini": VenueOrderForm(contract_refusal=GEMINI_CONTRACT_REFUSAL),
+    "huobi": VenueOrderForm(margin=htx_margin),
+    "okx": VenueOrderForm(id_form=letters_and_digits_id, margin=okx_margin),
     "okxus": VenueOrderForm(
         id_form=letters_and_digits_id,
         stock=StockOrderForm(refusal=UNIFIED_TOKENIZED_STOCK_REFUSAL),
@@ -1322,8 +1488,13 @@ VENUE_ORDER_FORMS: dict[str, VenueOrderForm] = {
     ),
     "kucoin": VenueOrderForm(contract_refusal=KUCOIN_CONTRACT_REFUSAL),
     "mexc": VenueOrderForm(contract_refusal=MEXC_CONTRACT_REFUSAL),
-    "bitfinex": VenueOrderForm(id_form=integer_id),
-    "bitstamp": VenueOrderForm(ioc_fields=(("ioc_order", True),)),
+    "bitfinex": VenueOrderForm(
+        id_form=integer_id, contract_refusal=BITFINEX_CONTRACT_REFUSAL
+    ),
+    "bitstamp": VenueOrderForm(
+        ioc_fields=(("ioc_order", True),), margin=bitstamp_margin
+    ),
+    "poloniex": VenueOrderForm(margin=poloniex_margin),
 }
 
 #: The order form of a venue ``VENUE_ORDER_FORMS`` holds no entry for.
@@ -1335,12 +1506,67 @@ def venue_order_form(exchange_id: str) -> VenueOrderForm:
     return VENUE_ORDER_FORMS.get(venue_record_key(exchange_id), DEFAULT_ORDER_FORM)
 
 
-def order_refusal(exchange_id: str, market: Any, *, stock: bool) -> str:
-    """The ``StockOrderForm.refusal`` or ``VenueOrderForm.contract_refusal`` holding ``market`` back on ``exchange_id``, else empty."""
+#: What a contract order carrying no ``ContractMargin`` is refused with.
+NO_CONTRACT_MARGIN = (
+    "no leverage and margin mode reached this contract order, so it is not sent"
+)
+
+#: What a contract order is refused with on a venue whose ``VenueOrderForm.margin`` is unset.
+NO_MARGIN_CALLS = (
+    "no documented call or order field that sets this venue's leverage and margin "
+    "mode is recorded"
+)
+
+#: What a leverage above ``UNPUBLISHED_CEILING_LEVERAGE`` is refused with where no maximum is published.
+LEVERAGE_MAX_UNPUBLISHED_FORMAT = (
+    "this bot asks {leverage}x, and the market publishes no leverage maximum, so "
+    "only {floor}x goes"
+)
+
+#: What a leverage above the market's published maximum is refused with.
+LEVERAGE_OVER_MAX_FORMAT = (
+    "this bot asks {leverage}x, above the {ceiling:g}x maximum the market publishes"
+)
+
+
+def venue_margin_requests(exchange_id: str, margin: ContractMargin) -> MarginRequests:
+    """The ``VenueOrderForm.margin`` requests of ``exchange_id`` for ``margin``, else a ``NO_MARGIN_CALLS`` refusal."""
+    built = venue_order_form(exchange_id).margin
+    return MarginRequests(refusal=NO_MARGIN_CALLS) if built is None else built(margin)
+
+
+def contract_margin_refusal(
+    exchange_id: str, market: Any, margin: Optional[ContractMargin]
+) -> str:
+    """Why ``margin`` cannot set ``market``'s leverage and margin mode on ``exchange_id``, empty where it can."""
+    if margin is None:
+        return NO_CONTRACT_MARGIN
+    ceiling = market_leverage_max(market, market_record_keys(exchange_id))
+    if ceiling is None and margin.leverage > UNPUBLISHED_CEILING_LEVERAGE:
+        return LEVERAGE_MAX_UNPUBLISHED_FORMAT.format(
+            leverage=margin.leverage, floor=UNPUBLISHED_CEILING_LEVERAGE
+        )
+    if ceiling is not None and margin.leverage > ceiling:
+        return LEVERAGE_OVER_MAX_FORMAT.format(
+            leverage=margin.leverage, ceiling=ceiling
+        )
+    return venue_margin_requests(exchange_id, margin).refusal
+
+
+def order_refusal(
+    exchange_id: str,
+    market: Any,
+    *,
+    stock: bool,
+    margin: Optional[ContractMargin] = None,
+) -> str:
+    """The stock refusal, ``VenueOrderForm.contract_refusal`` or ``contract_margin_refusal`` holding ``market`` back, else empty."""
     form = venue_order_form(exchange_id)
     if stock and form.stock.refusal:
         return form.stock.refusal
-    return form.contract_refusal if is_contract_market(market) else ""
+    if not is_contract_market(market):
+        return ""
+    return form.contract_refusal or contract_margin_refusal(exchange_id, market, margin)
 
 
 def equity_order(exchange_id: str, order_type: OrderType) -> Optional[tuple[str, dict]]:
@@ -1965,6 +2191,7 @@ class MarketRecordKeys:
     order_types: str = ""
     market_orders: str = ""
     stock_category: tuple[str, ...] = ()
+    leverage_max: str = ""
 
 
 #: The ``instCategory`` field and the number OKX's instruments page gives stocks: "3: Stocks".
@@ -1992,7 +2219,9 @@ MARKET_RECORD_KEYS: dict[str, MarketRecordKeys] = {
         order_types="orderTypes",
     ),
     "mexc": MarketRecordKeys(order_types="orderTypes"),
-    "bitstamp": MarketRecordKeys(market_orders="instant_and_market_orders"),
+    "bitstamp": MarketRecordKeys(
+        market_orders="instant_and_market_orders", leverage_max="max_leverage"
+    ),
     "bybit": MarketRecordKeys(
         quote_step=QuoteStepKey(("lotSizeFilter", "quotePrecision")),
     ),
@@ -2300,6 +2529,19 @@ def contract_units(market: Any) -> Optional[float]:
     return limit_to_float(detail.get(CONTRACT_SIZE_KEY))
 
 
+def market_leverage_max(market: Any, keys: MarketRecordKeys) -> Optional[float]:
+    """The highest leverage one record publishes: ccxt's ``limits`` first, else its raw ``keys.leverage_max``."""
+    held = market or {}
+    limits = held.get("limits") or {}
+    published = limit_to_float((limits.get("leverage") or {}).get("max"))
+    if published is not None:
+        return published
+    raw = held.get("info") or {}
+    if not keys.leverage_max or not isinstance(raw, dict):
+        return None
+    return limit_to_float(raw.get(keys.leverage_max))
+
+
 def equity_trades_outside_regular(market: Any, keys: MarketRecordKeys) -> bool:
     """Whether one tokenised equity record sets any of ``keys.stock_sessions`` True."""
     raw = (market or {}).get("info") or {}
@@ -2548,6 +2790,7 @@ def market_rules(
         price_increment=precision_to_increment(precision.get("price"), precision_mode),
         quote_increment=quote_step(market, keys),
         contract_size=contract_units(market),
+        leverage_max=market_leverage_max(market, keys),
         session=market_session(market, keys),
         clearing_venue=market_clearing_venue(market, keys),
         view_only=market_view_only(market, keys),
@@ -3261,6 +3504,8 @@ class CCXTConnector(ExchangeInterface):
         # Set once this connector has recorded the venue as validated, so a
         # steady stream of balance fetches reads the store no further.
         self._venue_answer_noted: bool = False
+        # The ContractMargin each contract symbol last took through its venue's calls.
+        self._contract_margins: dict[str, ContractMargin] = {}
         # Held across each change to _sync_worker and _sync_calls, on any thread.
         self._sync_executor_lock = threading.Lock()
         # Serialises history scans; add_scan_symbol spawns one thread per symbol.
@@ -4668,6 +4913,33 @@ class CCXTConnector(ExchangeInterface):
         send_low_balance(symbol, refusal)
         raise OrderRefused(refusal)
 
+    def _run_contract_margin(
+        self,
+        symbol: str,
+        margin: ContractMargin,
+        requests: MarginRequests,
+        ran: list,
+    ) -> None:
+        """Run ``requests.calls`` on the worker unless ``_contract_margins`` holds ``margin``, naming each in ``ran``."""
+        if self._contract_margins.get(symbol) == margin:
+            return
+        held = _ccxt_error_types(("NoChange",))
+        for call in requests.calls:
+            try:
+                getattr(self._ex, call.method)(call.value, symbol, dict(call.params))
+            except OrderHeld:
+                raise
+            except Exception as said:
+                if not isinstance(said, held) and not answers_unchanged(
+                    said, requests.unchanged_codes
+                ):
+                    raise OrderRefused(
+                        f"the venue did not take {margin.leverage}x {margin.mode} on "
+                        f"{symbol}: {type(said).__name__}: {said}"
+                    ) from said
+            ran.append(f"{call.method} {call.value} {dict(call.params)}")
+        self._contract_margins[symbol] = margin
+
     # Submission is never retried: create_order is not idempotent without a
     # client_order_id.
     async def place_order(
@@ -4679,6 +4951,7 @@ class CCXTConnector(ExchangeInterface):
         price: Optional[float] = None,
         client_order_id: Optional[str] = None,
         hold_reason: Callable[[], str] = no_order_hold,
+        margin: Optional[ContractMargin] = None,
     ) -> Order:
         """Send one order through ``create_order`` on the worker.
 
@@ -4693,7 +4966,9 @@ class CCXTConnector(ExchangeInterface):
         _market = self._order_market(symbol)
         _stock = is_stock_market(_market, self._exchange_id)
         _stock_form = venue_order_form(self._exchange_id).stock
-        if _refusal := order_refusal(self._exchange_id, _market, stock=_stock):
+        if _refusal := order_refusal(
+            self._exchange_id, _market, stock=_stock, margin=margin
+        ):
             _log.record(
                 exchange=self._exchange_id,
                 action="ORDER_REFUSED",
@@ -4771,6 +5046,14 @@ class CCXTConnector(ExchangeInterface):
             extra_params.update(venue_order_form(self._exchange_id).ioc_fields)
         if _stock:
             extra_params.update(_stock_form.params)
+        _margin_requests = (
+            venue_margin_requests(self._exchange_id, margin)
+            if is_contract_market(_market) and margin is not None
+            else None
+        )
+        _margin_ran: list = []
+        if _margin_requests is not None:
+            extra_params.update(_margin_requests.fields)
 
         _sent_amount = float(amount)
         if (
@@ -4791,10 +5074,16 @@ class CCXTConnector(ExchangeInterface):
             )
 
         def create_order(*order: Any) -> Any:
-            """``_send``, or the ``OrderHeld`` ``hold_reason`` names."""
+            """``_send`` after ``_run_contract_margin``, or the ``OrderHeld`` ``hold_reason`` names."""
             _POST_READ.hold_reason = hold_reason
             try:
                 refuse_held_order(hold_reason)
+                if _margin_requests is not None and margin is not None:
+                    self._run_contract_margin(
+                        symbol, margin, _margin_requests, _margin_ran
+                    )
+                    _POST_READ.hold_reason = hold_reason
+                    refuse_held_order(hold_reason)
                 return _send(*order)
             except OrderHeld as refused:
                 return refused
@@ -4857,6 +5146,20 @@ class CCXTConnector(ExchangeInterface):
         elapsed = (time.monotonic() - start) * 1000
         _breaker.record_success()  # Successful round-trip → reset failure run
         order = self._parse_order(raw)
+        if _margin_ran and margin is not None:
+            _log.record(
+                exchange=self._exchange_id,
+                action="CONTRACT_MARGIN_SET",
+                reason=(
+                    f"{symbol} took {margin.leverage}x {margin.mode} before this "
+                    "bot's order"
+                ),
+                endpoint=SET_LEVERAGE,
+                params={"calls": list(_margin_ran)},
+                result="Set before the order.",
+                level="info",
+                data_usage="The order went out at this leverage and margin mode.",
+            )
 
         _log.record(
             exchange=self._exchange_id,

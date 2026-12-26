@@ -1446,6 +1446,7 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         price: Optional[float] = None,
         client_order_id: Optional[str] = None,
         hold_reason: Callable[[], str] = no_order_hold,
+        margin: Any = None,
     ) -> Order:
         """Build, sign and submit Robinhood's own order body, answering the
         ``Order`` the venue's reply names.
@@ -1453,7 +1454,7 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         ``RobinhoodOrderRefused`` with no credential stored, on a symbol
         ``held_pairs`` lacks, and on a type ``VENUE_ORDER_TYPES`` lacks.
         """
-        del hold_reason
+        del hold_reason, margin
         from .api_logger import get_api_log
 
         log = get_api_log()
