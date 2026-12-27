@@ -578,6 +578,38 @@ dev_harness/harness/rules/
     story.py                 the Storyteller subtype of the documentation archetype
 ```
 
+### The truth archetype resolves a citation in the file it names
+
+A citation in backticks written as a path, a comma, "in" and a symbol names the
+file that defines the symbol. The truth archetype finds that file under the
+tree's root and looks up the symbol in that file. Rule T011 reports at high a
+citation whose path does not exist or whose file defines no such symbol. A
+dotted class and method count as one symbol.
+
+```
+dev_harness/harness/truth_archetype.py, in citation_spans
+    reads a citation in one code span, or a path span, then ", in ", then a
+    symbol span; skips fences, block quotes and double quotes
+dev_harness/harness/truth_archetype.py, in TruthArchetype._cited_files
+    finds a path whose first folder sits at the root in exact letter case,
+    and any other path among the tree's files that end with it
+dev_harness/harness/truth_archetype.py, in TruthArchetype._defines
+    reads Python with ast: a def or class at any depth, an assignment at
+    module or class level, an attribute set on self, or a base class the
+    same file defines; reads JavaScript, YAML, JSON and markdown headings
+    by text forms
+```
+
+The rule records a citation it cannot decide as T000, never as a pass.
+
+```
+T011 at high    the path does not exist, or differs in letter case from the file
+                the file defines no such symbol, or never holds its name
+T000            the path is outside the tree, names a folder, or ends no file's path
+                the symbol is not a name, or the file holds it in no form read
+no finding      the file defines the symbol
+```
+
 ### The skills, outside the repository
 
 Twenty skills sit under `~/.claude/skills/`, one directory each with a
