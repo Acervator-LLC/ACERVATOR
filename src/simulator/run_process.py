@@ -348,10 +348,11 @@ def _outcome(
     stop: threading.Event,
     symbols: dict[str, str],
 ) -> Any:
-    """Run the runner ``job.runner`` names over ``job``'s tablets and answer its outcome."""
+    """Run the runner ``job.runner`` names over ``job``'s tablets, Validation over those ``bring_current`` answers, and answer its outcome."""
     from . import back_test, portfolio_battery, validation
     from .gate_log_source import GateLogSource
     from .read_only_connector import ReadOnlyConnector
+    from .tablet_check import bring_current
     from .tablet_source import TabletSource
     from .ytd_trade_source import YtdTradeSource
 
@@ -364,9 +365,16 @@ def _outcome(
         send(LINE, text, LINE_LEVEL)
 
     if job.runner == VALIDATION_RUNNER:
+        checked = bring_current(
+            list(job.bots),
+            Path(job.tablet_root),
+            YtdTradeSource(),
+            lambda text, level: send(LINE, text, level),
+            stop.is_set,
+        )
         return validation.run(
             list(job.bots),
-            tablets,
+            TabletSource(checked.root),
             YtdTradeSource(),
             GateLogSource(),
             exchange_id=job.exchange_id,

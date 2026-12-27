@@ -231,15 +231,20 @@ BATTERY_ROWS: tuple[dict[str, Any], ...] = (
     },
 )
 
+#: Validation's one way in, Generate From YTD; no Import Live Fleet row.
+VALIDATION_ROWS: tuple[dict[str, Any], ...] = tuple(
+    row for row in RESERVED_ROWS if row["action"] == GENERATE_FROM_YTD_ACTION
+)
+
 ROWS_FOR_MODE = {
-    MODE_VALIDATION: RESERVED_ROWS,
+    MODE_VALIDATION: VALIDATION_ROWS,
     MODE_BACK_TEST: BACK_TEST_ROWS,
     MODE_PORTFOLIO_BATTERY: BATTERY_ROWS,
 }
 
 
 def reserved_rows(mode: str) -> tuple[dict[str, Any], ...]:
-    """The two button rows ``mode`` puts where the two strips were."""
+    """The way-in rows ``ROWS_FOR_MODE`` gives ``mode``, ``RESERVED_ROWS`` for a mode it does not name."""
     return ROWS_FOR_MODE.get(mode, RESERVED_ROWS)
 
 
