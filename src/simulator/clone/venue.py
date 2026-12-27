@@ -721,14 +721,28 @@ def run_window(
     start_s: float,
     end_s: float,
     record: Optional[Path] = None,
+    *,
+    line: Callable[[str], None],
 ) -> list:
-    """Tick the copy's bot of each of ``configs`` over ``rows``, one account per exchange, from ``start_s`` to ``end_s``."""
+    """Tick the copy's bot of each of ``configs`` whose market ``fill_record`` leaves readable, handing ``line`` each unread market's line."""
+    from src.simulator.market_rules_reader import fill_record
+
+    unread = fill_record(
+        [(config.exchange_id, config.symbol, config.asset_class) for config in configs],
+        record,
+    )
     clock = RunClock(start_s)
     with held_clock(clock):
-        LogManager().attach_to_bus(get_event_bus())
+        logs = LogManager()
+        logs.attach_to_bus(get_event_bus())
+        for text in unread.values():
+            logs.warning("%s", text)
+            line(text)
         accounts: dict[str, TabletAccount] = {}
         bots = []
         for config in configs:
+            if (config.exchange_id, config.symbol) in unread:
+                continue
             account = accounts.setdefault(
                 config.exchange_id,
                 TabletAccount(exchange_id=config.exchange_id, clock=clock),

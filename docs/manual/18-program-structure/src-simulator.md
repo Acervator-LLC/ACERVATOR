@@ -1,10 +1,10 @@
 # Structure Map of src/simulator
 
-Reference. One chart for each of the 20 Python modules in `src/simulator/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 21 Python modules in `src/simulator/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/simulator/__init__.py
 
-Imported by 97. Imports 0.
+Imported by 99. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -101,7 +101,9 @@ flowchart LR
     n_src_simulator_clone_trading_stone_tablets_storage_py["src/simulator/clone/trading/stone_tablets/storage.py"] --> n_src_simulator___init___py
     n_src_simulator_clone_trading_ta_engine_py["src/simulator/clone/trading/ta_engine.py"] --> n_src_simulator___init___py
     n_src_simulator_clone_trading_trade_grader_py["src/simulator/clone/trading/trade_grader.py"] --> n_src_simulator___init___py
+    n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator___init___py
     n_src_simulator_frozen_run_hook_py["src/simulator/frozen_run_hook.py"] --> n_src_simulator___init___py
+    n_src_simulator_market_rules_reader_py["src/simulator/market_rules_reader.py"] --> n_src_simulator___init___py
     n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator___init___py
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_simulator___init___py
     n_unreached_gui_react_simulator_tab_py["unreached/gui/react_simulator_tab.py"] --> n_src_simulator___init___py
@@ -269,6 +271,23 @@ flowchart LR
     n_src_simulator_holding_replay_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_simulator_holding_replay_py --> n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"]
     n_src_simulator_holding_replay_py --> n_src_trading_vote_floor_py["src/trading/vote_floor.py"]
+```
+
+### src/simulator/market_rules_reader.py
+
+Imported by 1. Imports 7.
+
+```mermaid
+flowchart LR
+    n_src_simulator_market_rules_reader_py["src/simulator/market_rules_reader.py"]
+    n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_market_rules_reader_py
+    n_src_simulator_market_rules_reader_py --> n_src___init___py["src/__init__.py"]
+    n_src_simulator_market_rules_reader_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
+    n_src_simulator_market_rules_reader_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
+    n_src_simulator_market_rules_reader_py --> n_src_simulator_clone_bubble_py["src/simulator/clone/bubble.py"]
+    n_src_simulator_market_rules_reader_py --> n_src_simulator_clone_exchange___init___py["src/simulator/clone/exchange/__init__.py"]
+    n_src_simulator_market_rules_reader_py --> n_src_simulator_clone_exchange_base_py["src/simulator/clone/exchange/base.py"]
+    n_src_simulator_market_rules_reader_py --> n_src_simulator_clone_exchange_market_rules_store_py["src/simulator/clone/exchange/market_rules_store.py"]
 ```
 
 ### src/simulator/parity_report.py
