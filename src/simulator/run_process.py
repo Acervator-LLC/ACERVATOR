@@ -484,19 +484,19 @@ def run_on_copy(
         state = folder / _DEFAULT_STATE_FILE.relative_to(simulator_home())
         set_registry(CapitalReservationRegistry(state))
     seats, unseated = copy_seats(job.records, root)
-    start_ms = min((seat.start_ms for seat in seats), default=0)
+    for text in unseated:
+        tell(text, WARNING_LEVEL)
+    if not seats:
+        return []
+    start_ms = min(seat.start_ms for seat in seats)
     tell(
         COPY_START_FORMAT.format(
             count=len(seats),
             root=root,
             start=iso_minute(start_ms),
-            end=iso_minute(max((seat.end_ms for seat in seats), default=0)),
+            end=iso_minute(max(seat.end_ms for seat in seats)),
         )
     )
-    for text in unseated:
-        tell(text, WARNING_LEVEL)
-    if not seats:
-        return []
 
     def beat(now_s: float, fills: int) -> None:
         at = iso_minute(int(round(now_s * MS_PER_S)))
