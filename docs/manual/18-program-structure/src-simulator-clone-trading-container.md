@@ -4,7 +4,7 @@ Reference. One chart for each of the 8 Python modules in `src/simulator/clone/tr
 
 ### src/simulator/clone/trading/container/__init__.py
 
-Imported by 29. Imports 3.
+Imported by 30. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -38,6 +38,7 @@ flowchart LR
     n_src_simulator_clone_trading_zone_phase_py["src/simulator/clone/trading/zone_phase.py"] --> n_src_simulator_clone_trading_container___init___py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_trading_container___init___py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_simulator_clone_trading_container___init___py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_trading_container___init___py
     n_src_simulator_clone_trading_container___init___py --> n_src_simulator_clone_trading_container_aggregation_py["src/simulator/clone/trading/container/aggregation.py"]
     n_src_simulator_clone_trading_container___init___py --> n_src_simulator_clone_trading_container_registry_py["src/simulator/clone/trading/container/registry.py"]
     n_src_simulator_clone_trading_container___init___py --> n_src_simulator_clone_trading_container_restore_py["src/simulator/clone/trading/container/restore.py"]
@@ -76,7 +77,7 @@ flowchart LR
 
 ### src/simulator/clone/trading/container/config.py
 
-Imported by 32. Imports 6.
+Imported by 33. Imports 6.
 
 ```mermaid
 flowchart LR
@@ -113,6 +114,7 @@ flowchart LR
     n_src_simulator_clone_trading_zone_phase_py["src/simulator/clone/trading/zone_phase.py"] --> n_src_simulator_clone_trading_container_config_py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_trading_container_config_py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_simulator_clone_trading_container_config_py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_trading_container_config_py
     n_src_simulator_clone_trading_container_config_py --> n_src_simulator_clone_core___init___py["src/simulator/clone/core/__init__.py"]
     n_src_simulator_clone_trading_container_config_py --> n_src_simulator_clone_core_settings_py["src/simulator/clone/core/settings.py"]
     n_src_simulator_clone_trading_container_config_py --> n_src_simulator_clone_exchange___init___py["src/simulator/clone/exchange/__init__.py"]
@@ -190,13 +192,14 @@ flowchart LR
 
 ### src/simulator/clone/trading/container/restore.py
 
-Imported by 2. Imports 8.
+Imported by 3. Imports 8.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_trading_container_restore_py["src/simulator/clone/trading/container/restore.py"]
     n_src_simulator_clone_trading_container___init___py["src/simulator/clone/trading/container/__init__.py"] --> n_src_simulator_clone_trading_container_restore_py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_simulator_clone_trading_container_restore_py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_trading_container_restore_py
     n_src_simulator_clone_trading_container_restore_py --> n_src_simulator_clone_core___init___py["src/simulator/clone/core/__init__.py"]
     n_src_simulator_clone_trading_container_restore_py --> n_src_simulator_clone_core_state_manager_py["src/simulator/clone/core/state_manager.py"]
     n_src_simulator_clone_trading_container_restore_py --> n_src_simulator_clone_trading___init___py["src/simulator/clone/trading/__init__.py"]

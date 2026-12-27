@@ -4,7 +4,7 @@ Reference. One chart for each of the 25 Python modules in `src/simulator/clone/e
 
 ### src/simulator/clone/exchange/__init__.py
 
-Imported by 29. Imports 0.
+Imported by 30. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -36,6 +36,7 @@ flowchart LR
     n_src_simulator_clone_trading_zone_phase_py["src/simulator/clone/trading/zone_phase.py"] --> n_src_simulator_clone_exchange___init___py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_exchange___init___py
     n_src_simulator_market_rules_reader_py["src/simulator/market_rules_reader.py"] --> n_src_simulator_clone_exchange___init___py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_exchange___init___py
     n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"] --> n_src_simulator_clone_exchange___init___py
     n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_clone_exchange___init___py
 ```
@@ -92,7 +93,7 @@ flowchart LR
 
 ### src/simulator/clone/exchange/base.py
 
-Imported by 16. Imports 2.
+Imported by 17. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -113,6 +114,7 @@ flowchart LR
     n_src_simulator_clone_trading_scrumming_bot_py["src/simulator/clone/trading/scrumming_bot.py"] --> n_src_simulator_clone_exchange_base_py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_exchange_base_py
     n_src_simulator_market_rules_reader_py["src/simulator/market_rules_reader.py"] --> n_src_simulator_clone_exchange_base_py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_exchange_base_py
     n_src_simulator_clone_exchange_base_py --> n_src_simulator_clone_core___init___py["src/simulator/clone/core/__init__.py"]
     n_src_simulator_clone_exchange_base_py --> n_src_simulator_clone_core_price_age_py["src/simulator/clone/core/price_age.py"]
 ```

@@ -4,7 +4,7 @@ Reference. One chart for each of the 35 Python modules in `src/simulator/clone/t
 
 ### src/simulator/clone/trading/__init__.py
 
-Imported by 20. Imports 0.
+Imported by 21. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -28,6 +28,7 @@ flowchart LR
     n_src_simulator_clone_trading_ta_engine_py["src/simulator/clone/trading/ta_engine.py"] --> n_src_simulator_clone_trading___init___py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_trading___init___py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_simulator_clone_trading___init___py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_trading___init___py
     n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"] --> n_src_simulator_clone_trading___init___py
 ```
 
@@ -299,7 +300,7 @@ flowchart LR
 
 ### src/simulator/clone/trading/capital_reservation.py
 
-Imported by 3. Imports 6.
+Imported by 4. Imports 6.
 
 ```mermaid
 flowchart LR
@@ -307,6 +308,7 @@ flowchart LR
     n_src_simulator_clone_trading_container_restore_py["src/simulator/clone/trading/container/restore.py"] --> n_src_simulator_clone_trading_capital_reservation_py
     n_src_simulator_clone_trading_extractor_bot_py["src/simulator/clone/trading/extractor_bot.py"] --> n_src_simulator_clone_trading_capital_reservation_py
     n_src_simulator_clone_trading_scrumming_capital_reservation_mixin_py["src/simulator/clone/trading/scrumming/capital_reservation_mixin.py"] --> n_src_simulator_clone_trading_capital_reservation_py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_trading_capital_reservation_py
     n_src_simulator_clone_trading_capital_reservation_py --> n_src___init___py["src/__init__.py"]
     n_src_simulator_clone_trading_capital_reservation_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_simulator_clone_trading_capital_reservation_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
