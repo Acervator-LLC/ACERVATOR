@@ -356,6 +356,41 @@ Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`
 | The recorded trade log | Live's trade log, read only. Validation's replay takes each bot's recorded trades from it. | `src/simulator/holding_replay.py, in recorded_trades` |
 | Saved live fleet | The live fleet file, read only, for Import Live Fleet. | `src/simulator/fleet_source.py, in FleetSource.stored_records` |
 
+### The Simulator's own copy of Live's bot
+
+The Simulator holds its own copy of Live's Scrumming bot, and of each module the bot imports, in the clone folder of the Simulator's section. The folder is laid out as the program's source folder is. Nothing runs the copy yet.
+
+Code: `src/simulator/clone/trading/scrumming_bot.py, in ScrummingBot`
+
+One command makes the copy from Live's files. After a change to Live, the same command makes the copy again. Its check mode exits 1 while the copy is behind Live.
+
+```
+python -m tools.simulator_clone            writes the copy
+python -m tools.simulator_clone --check    exits 0 when the copy is current, 1 when it is not
+```
+
+Code: `tools/simulator_clone.py, in main`
+
+The command starts from a list of entry modules and copies each module they import, in turn. The list holds Live's Scrumming bot. The copy already holds Live's Extractor bot and the bot variants' module, because the Scrumming bot's code imports them. A later run with more entries on the list copies what those entries import as well.
+
+Code: `tools/simulator_clone.py, in ENTRY_MODULES`
+
+Most files in the copy are Live's files with only their imports changed, so that each import names the copy. The command also changes some files, so that the copy stays inside the Simulator:
+
+```
+home folder   each home folder the copy names is .acervator_logs/sim/clone in
+              your home folder, so every file the copy writes lies there
+exchanges     the calls that reach an exchange refuse
+messages      the calls that send a text message, an email or a Telegram message refuse
+sounds        the calls that write or play a sound refuse
+credentials   the calls that read the credentials or the system key store refuse
+browser       the call that opens a browser refuses
+```
+
+A refused call raises the Simulator's refusal, which names what it refuses.
+
+Code: `tools/simulator_clone.py, in REFUSALS`; `src/simulator/clone/bubble.py, in SimulatorRefusal`
+
 ### The Stone Tablets kept current
 
 At the end of every start-up, each 5-minute tablet gains every closed candle that its own exchange holds and the tablet lacks. This catch-up starts when the fleet start reads done or cancelled. It also starts when the step after the splash screen starts no fleet.
