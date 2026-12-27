@@ -1411,7 +1411,6 @@ def build_view_model(
     source: TabletSource,
     key: str = "",
     layer: str = LAYER_INDICATORS,
-    validation_payload_held: Optional[dict] = None,
     mode: str = MODE_VALIDATION,
     back_test_payload_held: Optional[dict] = None,
     battery_payload_held: Optional[dict] = None,
@@ -1420,14 +1419,14 @@ def build_view_model(
 ) -> dict:
     """The whole Sim tab as one dict, read from ``source``.
 
-    ``validation_payload_held``, ``back_test_payload_held`` and
-    ``battery_payload_held`` carry the last run of each mode, and the matching
-    ``empty_`` payload stands in before the first press. ``portfolio`` and
+    ``back_test_payload_held`` and ``battery_payload_held`` carry the last run
+    of each mode, the matching ``empty_`` payload standing in before the first
+    press, and Validation's pane reads ``empty_validation``. ``portfolio`` and
     ``span`` carry the two battery selectors before a battery has run.
     """
     chosen_layer = layer if layer in LAYERS else LAYER_INDICATORS
     chosen_mode = mode if mode in MODES else MODE_VALIDATION
-    held = validation_payload_held or empty_validation()
+    held = empty_validation()
     tested = back_test_payload_held or empty_back_test()
     charged = battery_payload_held or empty_battery(portfolio, span)
     shown = {

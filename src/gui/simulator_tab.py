@@ -256,7 +256,6 @@ class SimulatorTabQt(QWidget):
         self._mode = surface.MODE_VALIDATION
         self._tablet_key = ""
         self._model: dict = {}
-        self._validation: Optional[dict] = None
         self._back_test: Optional[dict] = None
         self._battery: Optional[dict] = None
         self._portfolio = surface.DEFAULT_PORTFOLIO
@@ -659,7 +658,6 @@ class SimulatorTabQt(QWidget):
     def run_validation(self, origin: str, exchange_id: str = "") -> dict:
         """Redraw the idle Validation pane for ``origin`` and ``exchange_id``: ``SimTradingTab._start_run`` runs Validation in its run process."""
         del origin, exchange_id
-        self._validation = None
         self.refresh()
         return dict(self._model["validation"])
 
@@ -766,7 +764,6 @@ class SimulatorTabQt(QWidget):
             self._source,
             self._tablet_key,
             self._layer,
-            self._validation,
             self._mode,
             self._back_test,
             self._battery,
