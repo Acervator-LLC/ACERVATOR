@@ -557,9 +557,8 @@ def run_on_copy(
     stop: threading.Event,
     history: Any,
 ) -> Any:
-    """Seat ``job.records`` on the copy over the tablets under ``root``, with each bot's recorded fills from ``history`` laid over its venue, run them through ``run_window``, answer their ``validation.baseline`` named by ``new_run_id``, and write it to the run's log through ``validation.log_list``."""
+    """Seat ``job.records`` on the copy over the tablets under ``root``, with each bot's recorded fills from ``history`` laid over its venue and a ``CapitalReservationRegistry`` that reads and writes no file, run them through ``run_window``, answer their ``validation.baseline`` named by ``new_run_id``, and write it to the run's log through ``validation.log_list``."""
     from . import validation
-    from .clone.bubble import run_folder, simulator_home
     from .clone.core.event_bus import get_event_bus
     from .clone.trading.capital_reservation import (
         _DEFAULT_STATE_FILE,
@@ -573,10 +572,11 @@ def run_on_copy(
     def tell(text: str, level: str = LINE_LEVEL) -> None:
         send(LINE, text, level)
 
-    folder = run_folder()
-    if folder is not None:
-        state = folder / _DEFAULT_STATE_FILE.relative_to(simulator_home())
-        set_registry(CapitalReservationRegistry(state))
+    run_id = new_run_id(VALIDATION)
+    claims_path = _DEFAULT_STATE_FILE.with_name(
+        f"{_DEFAULT_STATE_FILE.stem}.{run_id}{_DEFAULT_STATE_FILE.suffix}"
+    )
+    set_registry(CapitalReservationRegistry(claims_path, autosave=False))
     trades = validation.bot_trades(history, job.records)
     seats, unseated = copy_seats(job.records, root, trades)
     for bot_id, reason in unseated.items():
@@ -621,7 +621,7 @@ def run_on_copy(
         Path(history.root()).parent,
         end_ms,
         stop.is_set(),
-        new_run_id(VALIDATION),
+        run_id,
     )
     validation.log_list(outcome)
     return outcome
@@ -753,13 +753,13 @@ def live_routes(sink: Any, bus: Any, relay: StatsRelay) -> Callable[[], None]:
 
 
 def run_job(job: RunJob, send: Callable[..., None], stop: threading.Event) -> None:
-    """Run ``job`` on its own copy ``EventBus`` inside the folder ``held_run`` opens, named by ``new_run_id``, its clock starting at ``tape_start_s``.
+    """Run ``job`` on its own copy ``EventBus`` under the name ``new_run_id`` gives it, which ``held_run`` holds over the Simulator's logs, its clock starting at ``tape_start_s``.
 
     A Back Test or Portfolio Battery walk, which runs Live's modules, takes ``live_routes`` for the run.
     """
     from .sim_bus import (
         BACK_TEST,
-        FOLDER_LINE_FORMAT,
+        LOGS_LINE_FORMAT,
         PORTFOLIO_BATTERY,
         VALIDATION,
         held_run,
@@ -781,7 +781,11 @@ def run_job(job: RunJob, send: Callable[..., None], stop: threading.Event) -> No
             if job.runner == VALIDATION_RUNNER
             else live_routes(run.sink, bus, relay)
         )
-        tell(LINE, FOLDER_LINE_FORMAT.format(run=job.run, path=run.folder), LINE_LEVEL)
+        tell(
+            LINE,
+            LOGS_LINE_FORMAT.format(run=job.run, path=run.root, name=name),
+            LINE_LEVEL,
+        )
         try:
             outcome = _outcome(job, bus, tell, stop, symbols)
         except Exception as exc:

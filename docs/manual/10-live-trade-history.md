@@ -1016,9 +1016,9 @@ A perpetual or dated contract on a crypto market files under the futures_perps s
 
 Code: `src/trading/bot_container.py, in BotContainer._asset_class`; `src/trading/ata_spm.py, in contract_class`
 
-The Simulator names a sector for each of its own decisions, so that a sim decision files under the sector of its live twin. Its gate logs sit in each run's own folder, under the sim folder of the log folder.
+The Simulator names a sector for each of its own decisions, so that a sim decision files under the sector of its live twin. Its gate logs sit in the Simulator's logs, under the sim folder of the log folder, and each row names the run that wrote it.
 
-Code: `src/simulator/sim_bus.py, in sim_asset_class`; `src/simulator/clone/bubble.py, in held_run_folder`
+Code: `src/simulator/sim_bus.py, in sim_asset_class`; `src/simulator/clone/core/log_paths.py, in resolve_log_root`
 
 Each active file moves to a numbered backup at 50 MB, and the writer keeps five backups. So a pair's active file and its backups hold about 300 MB at most. Each further pair adds 300 MB of its own. A pair's archive comes on top, because an archive file never moves to a backup.
 
@@ -1040,7 +1040,7 @@ Code: `src/core/log_paths.py, in gate_log_files`
 | The History page index | The index by bot and minute for one page of rows | `src/exchange/history_helpers.py, in build_page_gate_index` |
 | The History tab's join | The gate and voting indexes that the History tab holds for its pages | `src/gui/history_tab.py, in read_join_indexes` |
 | The Simulator's gate source | The Simulator's read-only records of recorded decisions | `src/simulator/gate_log_source.py, in GateLogSource.files` |
-| The Simulator's log list | The paths in the run's folder that the parity report prints | `src/simulator/sim_bus.py, in run_log_paths` |
+| The Simulator's log list | The paths of the Simulator's logs that a run wrote, which the parity report prints | `src/simulator/sim_bus.py, in run_log_paths` |
 | The baseline capture tool | The latch counts of the baseline snapshot | `tools/capture_live_baseline.py, in gate_members` |
 
 #### Moving the old single gate log into the folders

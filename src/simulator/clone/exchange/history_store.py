@@ -21,6 +21,7 @@ from typing import Any, Iterable, Optional
 
 from ..core.io_utils import atomic_write_bytes, atomic_write_json
 from ..core.log_paths import get_history_store_dir, path_segment
+from src.simulator.clone.bubble import run_stamped, run_seen
 
 logger = logging.getLogger("acervator.exchange.history_store")
 
@@ -283,6 +284,7 @@ def stored_line(kind: str, row: dict, fields: tuple) -> bytes:
     """One line of ``kind`` holding ``fields`` of ``row``, as compact sorted JSON."""
     held = {name: row.get(name) for name in fields}
     held["kind"] = kind
+    held = run_stamped(held)
     return json.dumps(held, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
@@ -307,7 +309,7 @@ def read_lines(
         if not line.strip():
             continue
         try:
-            held = json.loads(line)
+            held = run_seen(json.loads(line))
         except ValueError:
             damaged.append(line)
             continue
@@ -542,7 +544,7 @@ class HistoryStore:
         """The whole reads the ``READS_SUFFIX`` file holds for this market, merged; none where it is absent or unreadable."""
         path = self._reads_path(exchange, symbol)
         try:
-            held = json.loads(path.read_text(encoding="utf-8"))
+            held = run_seen(json.loads(path.read_text(encoding="utf-8")))
         except FileNotFoundError:
             return []
         except (OSError, ValueError) as exc:
@@ -571,6 +573,7 @@ class HistoryStore:
         }
         try:
             self._reads_path(exchange, symbol).parent.mkdir(parents=True, exist_ok=True)
+            payload = run_stamped(payload)
             atomic_write_json(
                 self._reads_path(exchange, symbol), payload, indent=None, sort_keys=True
             )

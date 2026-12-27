@@ -24,6 +24,7 @@ from datetime import timezone
 from src.simulator.clone.bubble import ClockDatetime as datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
+from src.simulator.clone.bubble import run_stamped
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -867,6 +868,7 @@ class Signal:
         }
         if extra:
             payload.update(extra)
+        payload = run_stamped(payload)
         return json.dumps(payload, default=_json_default, separators=(",", ":"))
 
     def message(self) -> str:
