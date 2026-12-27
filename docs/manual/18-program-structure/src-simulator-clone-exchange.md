@@ -4,7 +4,7 @@ Reference. One chart for each of the 25 Python modules in `src/simulator/clone/e
 
 ### src/simulator/clone/exchange/__init__.py
 
-Imported by 26. Imports 0.
+Imported by 27. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -35,6 +35,7 @@ flowchart LR
     n_src_simulator_clone_trading_wallet_reservations_py["src/simulator/clone/trading/wallet_reservations.py"] --> n_src_simulator_clone_exchange___init___py
     n_src_simulator_clone_trading_zone_phase_py["src/simulator/clone/trading/zone_phase.py"] --> n_src_simulator_clone_exchange___init___py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_exchange___init___py
+    n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_clone_exchange___init___py
 ```
 
 ### src/simulator/clone/exchange/api_load_monitor.py
@@ -362,7 +363,7 @@ flowchart LR
 
 ### src/simulator/clone/exchange/history_store.py
 
-Imported by 9. Imports 7.
+Imported by 10. Imports 7.
 
 ```mermaid
 flowchart LR
@@ -376,6 +377,7 @@ flowchart LR
     n_src_simulator_clone_trading_container_aggregation_py["src/simulator/clone/trading/container/aggregation.py"] --> n_src_simulator_clone_exchange_history_store_py
     n_src_simulator_clone_trading_pnl_periods_py["src/simulator/clone/trading/pnl_periods.py"] --> n_src_simulator_clone_exchange_history_store_py
     n_src_simulator_clone_trading_scrumming_reconciliation_py["src/simulator/clone/trading/scrumming/reconciliation.py"] --> n_src_simulator_clone_exchange_history_store_py
+    n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_clone_exchange_history_store_py
     n_src_simulator_clone_exchange_history_store_py --> n_src___init___py["src/__init__.py"]
     n_src_simulator_clone_exchange_history_store_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_simulator_clone_exchange_history_store_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]

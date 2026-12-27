@@ -589,6 +589,17 @@ def reachable_only(module_names: list[str], project_root: str) -> list[str]:
     return [name for name in module_names if name not in left_out]
 
 
+#: The run-time hook files each spec hands ``Analysis``, relative to the project root.
+RUNTIME_HOOK_FILES: tuple[str, ...] = (
+    os.path.join("src", "simulator", "frozen_run_hook.py"),
+)
+
+
+def runtime_hooks_for(project_root: str) -> list[str]:
+    """Return each of ``RUNTIME_HOOK_FILES`` under ``project_root``, the run-time hooks each spec hands ``Analysis``."""
+    return [os.path.join(project_root, name) for name in RUNTIME_HOOK_FILES]
+
+
 def files_outside_cache_dirs(
     src_path: str, dest_path: str, left_out: frozenset[str] = frozenset()
 ) -> list[tuple[str, str]]:

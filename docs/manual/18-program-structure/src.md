@@ -4,7 +4,7 @@ Reference. One chart for each of the 3 Python modules in `src/`, read as [Progra
 
 ### src/__init__.py
 
-Imported by 287. Imports 1.
+Imported by 289. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -252,7 +252,9 @@ flowchart LR
     n_src_simulator_clone_trading_stone_tablets_storage_py["src/simulator/clone/trading/stone_tablets/storage.py"] --> n_src___init___py
     n_src_simulator_clone_trading_ta_engine_py["src/simulator/clone/trading/ta_engine.py"] --> n_src___init___py
     n_src_simulator_clone_trading_trade_grader_py["src/simulator/clone/trading/trade_grader.py"] --> n_src___init___py
+    n_src_simulator_frozen_run_hook_py["src/simulator/frozen_run_hook.py"] --> n_src___init___py
     n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src___init___py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src___init___py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src___init___py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src___init___py
     n_src_trading_ata_spm_push_py["src/trading/ata_spm_push.py"] --> n_src___init___py
