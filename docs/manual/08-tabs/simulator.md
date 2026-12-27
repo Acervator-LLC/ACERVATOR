@@ -342,9 +342,35 @@ Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`
 | Trading Gate Activity | One line for each fill that a walk makes or a Validation reruns, and the run's start and end lines. A walk adds progress lines, and a Validation adds none. A Validation's end adds one replay line for each bot. | `src/gui/simulator/sim_trading_tab_surface.py, in trade_line`; `src/simulator/validation.py, in ValidationRun.lines` |
 | The bot rows | A walk writes each bot's figures into its record, and the screen redraws them once every two seconds. Validation and Back Test leave their bots stopped. Under Portfolio Battery, a walk's end stops its bot, and a bot that walked nothing keeps its state. Run Every Portfolio clears each fleet. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._take_bot_stats`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._battery_portfolio_finished` |
 | Trade parity report | One Markdown file and one JSON file under `reports/simulator` in the log folder. Their names give the mode, the subject, the period and the time. The Trading Gate Activity names the report. Run Every Portfolio writes one pair for each portfolio and one summary pair. A run that fails part way writes a partial report where it can. Then the Trading Gate Activity shows the failed line in place of the report's name. | `src/simulator/parity_report.py, in report_name`; `src/simulator/parity_report.py, in write_partial` |
-| The sim bucket | `trade.log`, `voting.log`, `diagnostics.log` and one `gate.log` for each exchange and asset class, under `sim` in the log folder. | `src/simulator/sim_bus.py, in sim_log_paths` |
-| The sim signal file | `signals/session.jsonl` under `sim`. A run sends its signals here. The Trading Gate Activity names the file at the start, and the main signal file gains one row at the end. | `src/simulator/sim_bus.py, in routed_run` |
+| The sim bucket | `trade.log`, `voting.log`, `diagnostics.log` and one `gate.log` for each exchange and asset class, under `sim` in the log folder. The run's process writes its own `system.log` there too. | `src/simulator/sim_bus.py, in sim_log_paths`; `src/simulator/sim_bus.py, in sim_log_manager` |
+| The sim signal file | `signals/session.jsonl` under `sim`. A run sends its signals here. The Trading Gate Activity names the file at the start, and the file gains one row at the end. | `src/simulator/sim_bus.py, in routed_run`; `src/simulator/run_process.py, in run_job` |
 | The sim fleet file | `sim_fleet.json` under `sim`. It holds each mode's fleet, Smart Wires and wire records. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._hold_run_wires`; `src/simulator/fleet_source.py, in FleetSource.save` |
+
+### Each run in its own process
+
+In both builds, Start Run and Run Portfolio start each run in an operating-system process of its own. The process runs the mode's walk, so no walk runs in the program that draws the tab.
+
+Code: `src/simulator/run_process.py, in RunProcess.start`
+
+The process starts with no environment setting whose name begins with ACERVATOR_. A setting that moves one of Live's folders, such as the log root, therefore does not reach it.
+
+Code: `src/simulator/run_process.py, in run_environment`
+
+The process builds its own Stone Tablet reader, its own bus and its own log writer over the sim bucket. It sends each line, fill, portfolio start and end, tablet call and the run's end back to the tab. It sends a bot's figures at most once every two seconds, and each walk's start and end at once.
+
+Code: `src/simulator/run_process.py, in run_job`; `src/simulator/run_process.py, in StatsRelay`
+
+Stop on a bot of the run tells the process to stop. The walk ends at the candle it reached, and the process sends its report and ends. When the program that started it closes, the process stops in the same way.
+
+Code: `src/simulator/run_process.py, in RunProcess.stop`; `src/simulator/run_process.py, in serve`
+
+The process holds no signed-in connection. A Portfolio Battery fetch from a broker that needs one therefore refuses, and its line says why.
+
+Code: `src/simulator/run_process.py, in run_job`; `src/simulator/read_only_connector.py, in ReadOnlyConnector`
+
+In a downloaded build, the process is the same program, started with one argument. A start-up hook reads that argument before the program's main file runs, and runs the process's work in its place.
+
+Code: `src/simulator/frozen_run_hook.py`; `tools/spec_common.py, in runtime_hooks_for`
 
 ### Where the data comes from
 
