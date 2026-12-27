@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, replace
 from multiprocessing import connection
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Sequence
 
 logger = logging.getLogger("acervator.simulator.run_process")
 
@@ -40,12 +40,35 @@ FAILED = "failed"
 LOST = "lost"
 STOP_REQUEST = "stop"
 
-#: The level of every line a run's process sends, the level the runners' lines take on the tab.
+#: The level of a run's line that names no fault, the level the runners' lines take on the tab.
 LINE_LEVEL = "info"
+#: The level of a run's line that names something the run could not do.
+WARNING_LEVEL = "warning"
 #: The error text of a run whose process ended before it sent ``FINISHED`` or ``FAILED``.
 LOST_FORMAT = "its process ended with exit code {code} before the run ended"
 #: The error text of a frozen build whose ``frozen_run_hook`` never set ``FROZEN_HOOK_LOADED``.
 NO_HOOK_TEXT = "this build carries no Simulator run hook, so no run process starts"
+
+#: Seconds of the computer's clock between two ``COPY_PROGRESS_FORMAT`` lines.
+COPY_PROGRESS_EVERY_S = 60.0
+COPY_START_FORMAT = (
+    "Simulator copy: {count} seated bot(s) run on the Simulator's copy of Live's "
+    "bots, each over its own Stone Tablet in {root}, from {start} to {end} UTC."
+)
+COPY_PROGRESS_FORMAT = (
+    "Simulator copy: the run's clock reads {at} UTC; {fills} fill(s) so far."
+)
+COPY_END_FORMAT = (
+    "Simulator copy: {bot_id} ({symbol}) ran from {start} to {end} UTC: "
+    "{sales} sale(s) and {buys} buy(s), {refused} order(s) refused."
+)
+COPY_UNSTARTED_FORMAT = (
+    "Simulator copy: {bot_id} ({symbol}) did not start: the run ended at {end} UTC, "
+    "before its tablet's first candle closed at {start} UTC."
+)
+COPY_UNSEATED_FORMAT = "Simulator copy: {bot_id} does not run: {reason}."
+NO_SETTINGS_TEXT = "its seated record holds no settings the copy's restore reads"
+NO_COPY_TABLET_FORMAT = "no 5-minute Stone Tablet of {asset} on {venue} in {root}"
 
 #: True once ``frozen_run_hook`` has run in this process.
 FROZEN_HOOK_LOADED = False
@@ -66,6 +89,7 @@ class RunJob:
     plan: Any = None
     span: str = ""
     stats_every_s: float = 0.0
+    records: tuple = ()
 
 
 def program_root() -> Path:
@@ -341,6 +365,156 @@ def job_symbols(job: RunJob) -> dict[str, str]:
     return {str(bot.bot_id): str(bot.symbol) for bot in (*job.bots, *plan_bots)}
 
 
+def copy_seats(records: Sequence[Any], root: Path) -> tuple[list, list[str]]:
+    """Each of ``records`` as the copy's ``Seat`` over its market's 5-minute tablets under ``root``, and a line for each it cannot seat."""
+    from .clone.trading.container.config import BotMode, phantom_restore_kwargs
+    from .clone.trading.container.restore import restored_config, restored_mode
+    from .clone.trading.stone_tablets.storage import read_manifest
+    from .clone.venue import Seat, tablet_rows
+    from .tablet_check import native_entries
+
+    entries = read_manifest(root)
+    seats: list = []
+    unseated: list[str] = []
+    for record in records:
+        held = record if isinstance(record, dict) else {}
+        bot_id = str(held.get("bot_id") or "")
+        settings = held.get("config")
+        mode = restored_mode(settings) if isinstance(settings, dict) else None
+        try:
+            config = None if mode is None else restored_config(mode, settings)
+        except (ValueError, TypeError):
+            config = None
+        if config is None:
+            unseated.append(
+                COPY_UNSEATED_FORMAT.format(bot_id=bot_id, reason=NO_SETTINGS_TEXT)
+            )
+            continue
+        asset = str(config.target_asset).upper()
+        try:
+            rows = [
+                row
+                for entry in native_entries(entries, config.exchange_id, asset)
+                for row in tablet_rows(root, entry.asset, entry.year, entry.exchange_id)
+            ]
+        except ValueError:
+            rows = []
+        if not rows:
+            reason = NO_COPY_TABLET_FORMAT.format(
+                asset=asset, venue=config.exchange_id, root=root
+            )
+            unseated.append(COPY_UNSEATED_FORMAT.format(bot_id=bot_id, reason=reason))
+            continue
+        kwargs = (
+            phantom_restore_kwargs(held, bot_id) if mode is BotMode.SCRUMMING else {}
+        )
+        seats.append(Seat(bot_id=bot_id, config=config, rows=rows, kwargs=kwargs))
+    return seats, unseated
+
+
+class CopyProgress:
+    """Hands ``beat`` the run's clock and fills once per ``every_s`` of the computer's clock, keeping the clock ``take`` last read."""
+
+    def __init__(
+        self, beat: Callable[[float, int], None], every_s: float, start_s: float
+    ) -> None:
+        self._beat = beat
+        self._every_s = float(every_s)
+        self._sent_at = time.monotonic()
+        self.last_s = float(start_s)
+
+    def take(self, now_s: float, fills: int) -> None:
+        """Hold ``now_s`` as ``last_s``, and call ``beat`` once ``every_s`` has passed since its last call."""
+        self.last_s = float(now_s)
+        if time.monotonic() - self._sent_at < self._every_s:
+            return
+        self._beat(now_s, fills)
+        self._sent_at = time.monotonic()
+
+
+def copy_end_lines(
+    seats: Sequence[Any], bots: Sequence[Any], end_ms: int, stamp: Callable[[int], str]
+) -> list[str]:
+    """One line for each of ``bots``: its sales, buys and refused orders off its venue handle, or ``COPY_UNSTARTED_FORMAT``."""
+    from .clone.exchange.base import OrderSide
+
+    by_id = {seat.bot_id: seat for seat in seats}
+    lines: list[str] = []
+    for bot in bots:
+        seat = by_id[str(bot.bot_id)]
+        named = {
+            "bot_id": seat.bot_id,
+            "symbol": seat.config.symbol,
+            "start": stamp(seat.start_ms),
+            "end": stamp(end_ms),
+        }
+        if end_ms < seat.start_ms:
+            lines.append(COPY_UNSTARTED_FORMAT.format(**named))
+            continue
+        fills = list(bot.exchange.fills)
+        lines.append(
+            COPY_END_FORMAT.format(
+                **named,
+                sales=sum(1 for one in fills if one.side == OrderSide.SELL),
+                buys=sum(1 for one in fills if one.side == OrderSide.BUY),
+                refused=sum(bot.exchange.refusals.values()),
+            )
+        )
+    return lines
+
+
+def run_on_copy(
+    job: RunJob, root: Path, send: Callable[..., None], stop: threading.Event
+) -> list:
+    """Seat ``job.records`` on the copy over the tablets under ``root``, run them through ``run_window`` against a registry kept in ``run_folder``, and send each line."""
+    from .clone.bubble import run_folder, simulator_home
+    from .clone.trading.capital_reservation import (
+        _DEFAULT_STATE_FILE,
+        CapitalReservationRegistry,
+        set_registry,
+    )
+    from .clone.venue import MS_PER_S, run_window
+    from .tablet_check import iso_minute
+
+    def tell(text: str, level: str = LINE_LEVEL) -> None:
+        send(LINE, text, level)
+
+    folder = run_folder()
+    if folder is not None:
+        state = folder / _DEFAULT_STATE_FILE.relative_to(simulator_home())
+        set_registry(CapitalReservationRegistry(state))
+    seats, unseated = copy_seats(job.records, root)
+    for text in unseated:
+        tell(text, WARNING_LEVEL)
+    if not seats:
+        return []
+    start_ms = min(seat.start_ms for seat in seats)
+    tell(
+        COPY_START_FORMAT.format(
+            count=len(seats),
+            root=root,
+            start=iso_minute(start_ms),
+            end=iso_minute(max(seat.end_ms for seat in seats)),
+        )
+    )
+
+    def beat(now_s: float, fills: int) -> None:
+        at = iso_minute(int(round(now_s * MS_PER_S)))
+        tell(COPY_PROGRESS_FORMAT.format(at=at, fills=fills))
+
+    progress = CopyProgress(beat, COPY_PROGRESS_EVERY_S, start_ms / MS_PER_S)
+    bots = run_window(
+        seats,
+        line=lambda text: tell(text, WARNING_LEVEL),
+        stop=stop.is_set,
+        progress=progress.take,
+    )
+    end_ms = int(round(progress.last_s * MS_PER_S))
+    for text in copy_end_lines(seats, bots, end_ms, iso_minute):
+        tell(text)
+    return bots
+
+
 def _outcome(
     job: RunJob,
     bus: Any,
@@ -348,7 +522,7 @@ def _outcome(
     stop: threading.Event,
     symbols: dict[str, str],
 ) -> Any:
-    """Run the runner ``job.runner`` names over ``job``'s tablets, Validation over those ``bring_current`` answers, and answer its outcome."""
+    """Run the runner ``job.runner`` names over ``job``'s tablets; Validation first runs ``bring_current``, then ``run_on_copy`` over the tablets it answers, then answers ``validation.run``."""
     from . import back_test, portfolio_battery, validation
     from .gate_log_source import GateLogSource
     from .read_only_connector import ReadOnlyConnector
@@ -372,6 +546,7 @@ def _outcome(
             lambda text, level: send(LINE, text, level),
             stop.is_set,
         )
+        run_on_copy(job, checked.root, send, stop)
         return validation.run(
             list(job.bots),
             TabletSource(checked.root),
@@ -422,7 +597,7 @@ def _outcome(
 
 
 #: The ``logging`` level of each tab line level the run's log writes; any other level reads ``logging.INFO``.
-LINE_LEVELS = {"warning": logging.WARNING, "error": logging.ERROR}
+LINE_LEVELS = {WARNING_LEVEL: logging.WARNING, "error": logging.ERROR}
 #: The run's log line for one ``VENUE_CALL`` message.
 VENUE_CALL_FORMAT = "venue call: %s"
 
