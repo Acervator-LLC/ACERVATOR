@@ -387,6 +387,10 @@ A tablet is current when its last candle reaches the 5-minute candle that holds 
 
 Code: `src/simulator/tablet_check.py, in CoinbasePublicCandles`; `src/simulator/clone/trading/stone_tablets/catch_up.py, in PublicCandleAdapter`
 
+The check uses the copy's tablet code, which reads the run's clock. While the check runs, that clock is the wall clock, so the newest closed candle and the time between requests are real.
+
+Code: `src/simulator/tablet_check.py, in WallClock`; `src/simulator/tablet_check.py, in bring_current`
+
 The Trading Gate Activity shows one line for each tablet. The line says that the tablet is current, that it was brought current, or that it was not brought current and why. A closing line counts the tablets and names each one that is not current. A tablet on an exchange other than Coinbase is not brought current, and its line says so. Stop on a bot of the run ends the check before its next tablet or request, and the run ends as stopped.
 
 Code: `src/simulator/tablet_check.py, in TabletCheck.line`; `src/simulator/tablet_check.py, in CheckedTablets.end_line`

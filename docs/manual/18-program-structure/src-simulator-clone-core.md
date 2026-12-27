@@ -4,7 +4,7 @@ Reference. One chart for each of the 22 Python modules in `src/simulator/clone/c
 
 ### src/simulator/clone/core/__init__.py
 
-Imported by 43. Imports 0.
+Imported by 44. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -51,6 +51,7 @@ flowchart LR
     n_src_simulator_clone_trading_ta_engine_py["src/simulator/clone/trading/ta_engine.py"] --> n_src_simulator_clone_core___init___py
     n_src_simulator_clone_trading_value_record_py["src/simulator/clone/trading/value_record.py"] --> n_src_simulator_clone_core___init___py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_core___init___py
+    n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"] --> n_src_simulator_clone_core___init___py
     n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_clone_core___init___py
 ```
 
@@ -295,12 +296,13 @@ flowchart LR
 
 ### src/simulator/clone/core/safe_url.py
 
-Imported by 1. Imports 4.
+Imported by 2. Imports 4.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_core_safe_url_py["src/simulator/clone/core/safe_url.py"]
     n_src_simulator_clone_trading_stone_tablets_ra_fetcher_py["src/simulator/clone/trading/stone_tablets/ra_fetcher.py"] --> n_src_simulator_clone_core_safe_url_py
+    n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"] --> n_src_simulator_clone_core_safe_url_py
     n_src_simulator_clone_core_safe_url_py --> n_src___init___py["src/__init__.py"]
     n_src_simulator_clone_core_safe_url_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_simulator_clone_core_safe_url_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
