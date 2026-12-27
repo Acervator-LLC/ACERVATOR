@@ -39,9 +39,9 @@ draws; a venue page's mode press or the card's reaches ``set_mode``, which
 moves ``FleetSource.set_mode`` and fires ``fleet_changed``, so the venues
 re-seat from that mode's fleet with the active sheet on their headers and the
 tab redraws: the way-in row above each layer's exchange tab bar
-offers Clear Fleet then that mode's two ways in then Start Run while a fleet
+offers Clear Fleet then that mode's ways in then Start Run while a fleet
 is held and nothing otherwise, the corner holding nothing, and the card the
-three mode buttons and the mode's two, with Clear Fleet above them while a
+three mode buttons and the mode's ways in, with Clear Fleet above them while a
 fleet is held;
 ``show_tab`` reads ``held`` and ``mode`` off ``FleetSource`` on every call; a
 row or card press reaches ``_way_in``, which runs ``_clear_fleet`` for
