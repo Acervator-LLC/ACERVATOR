@@ -13,7 +13,7 @@ import logging
 import math
 import os
 import threading
-import time
+from src.simulator.clone.bubble import clock_time as time
 from pathlib import Path
 from typing import Any, Iterable, Optional
 

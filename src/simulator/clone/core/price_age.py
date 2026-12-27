@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import math
-import time
+from src.simulator.clone.bubble import clock_time as time
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Optional

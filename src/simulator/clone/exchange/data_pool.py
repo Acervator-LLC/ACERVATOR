@@ -12,7 +12,7 @@ import json
 import logging
 import math
 import threading
-import time
+from src.simulator.clone.bubble import clock_time as time
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field

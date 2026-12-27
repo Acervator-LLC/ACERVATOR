@@ -17,7 +17,7 @@ import logging
 import math
 import re
 import threading
-import time
+from src.simulator.clone.bubble import clock_time as time
 from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -2610,7 +2610,7 @@ def market_session(market: Any, keys: MarketRecordKeys) -> Optional[str]:
 def rfc3339_seconds(raw: Any) -> Optional[float]:
     """Epoch seconds of one RFC3339 timestamp string carrying its offset, and
     None for any other value."""
-    from datetime import datetime
+    from src.simulator.clone.bubble import ClockDatetime as datetime
 
     if type(raw) is not str or not raw.strip():
         return None

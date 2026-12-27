@@ -15,7 +15,7 @@ submission — see TD-014 in ``src/exchange/ccxt_connector.py``.
 from __future__ import annotations
 
 import asyncio
-import time
+from src.simulator.clone.bubble import clock_time as time
 from collections.abc import Awaitable, Callable
 from typing import Optional, TypeVar
 

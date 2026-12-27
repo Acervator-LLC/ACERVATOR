@@ -7,7 +7,7 @@ cooldown; hard breaker holds every order of the bot until an operator reset.
 from __future__ import annotations
 
 import logging
-import time
+from src.simulator.clone.bubble import clock_time as time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Optional
 

@@ -50,14 +50,18 @@ flowchart LR
 
 ### src/simulator/clone/gui/native_chart.py
 
-Imported by 2. Imports 14.
+Imported by 2. Imports 18.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_gui_native_chart_py["src/simulator/clone/gui/native_chart.py"]
     n_src_simulator_clone_trading_ata_spm_py["src/simulator/clone/trading/ata_spm.py"] --> n_src_simulator_clone_gui_native_chart_py
     n_src_simulator_clone_trading_ata_venue_folders_py["src/simulator/clone/trading/ata_venue_folders.py"] --> n_src_simulator_clone_gui_native_chart_py
+    n_src_simulator_clone_gui_native_chart_py --> n_src___init___py["src/__init__.py"]
+    n_src_simulator_clone_gui_native_chart_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
+    n_src_simulator_clone_gui_native_chart_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
     n_src_simulator_clone_gui_native_chart_py --> n_src_simulator_clone__variant_py["src/simulator/clone/_variant.py"]
+    n_src_simulator_clone_gui_native_chart_py --> n_src_simulator_clone_bubble_py["src/simulator/clone/bubble.py"]
     n_src_simulator_clone_gui_native_chart_py --> n_src_simulator_clone_core___init___py["src/simulator/clone/core/__init__.py"]
     n_src_simulator_clone_gui_native_chart_py --> n_src_simulator_clone_core_signal_contract_py["src/simulator/clone/core/signal_contract.py"]
     n_src_simulator_clone_gui_native_chart_py --> n_src_simulator_clone_exchange___init___py["src/simulator/clone/exchange/__init__.py"]

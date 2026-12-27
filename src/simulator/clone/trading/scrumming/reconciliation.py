@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 import math
-import time
+from src.simulator.clone.bubble import clock_time as time
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
@@ -334,7 +334,7 @@ class ReconciliationEngineMixin:
         ``force``, ``sync_ytd_trade_count`` is left to ``walk_ytd_together`` for
         ``YTD_ROUND_HOLD_SEC`` after ``note_ytd_round``.
         """
-        import time as _t
+        from src.simulator.clone.bubble import clock_time as _t
 
         _now = _t.time()
         _cooldown = self.EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC
@@ -796,7 +796,7 @@ class ReconciliationEngineMixin:
         if not hasattr(self.exchange, "get_my_trades"):
             return None
         _persisted = int(getattr(self.stats, "total_trades", 0) or 0)
-        import time as _t
+        from src.simulator.clone.bubble import clock_time as _t
 
         _now = _t.time() if now is None else float(now)
         _window_s = self.YTD_TRADE_WINDOW_SEC
@@ -947,7 +947,7 @@ class ReconciliationEngineMixin:
             _replayed, _read, _settle_horizon
         )
         self._ytd_walk_ts = _now
-        import time as _t
+        from src.simulator.clone.bubble import clock_time as _t
 
         if now is None:
             self.stats.exchange_data_fresh_ts = _t.time()

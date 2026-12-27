@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import threading
-import time
+from src.simulator.clone.bubble import clock_time as time
 from collections.abc import Callable
 from typing import Optional
 

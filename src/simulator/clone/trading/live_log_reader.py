@@ -10,7 +10,7 @@ whose ``operator_initiated`` is true.
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from src.simulator.clone.bubble import ClockDatetime as datetime
 from typing import TYPE_CHECKING, Any, Iterator, Optional
 
 from ..core.log_paths import (

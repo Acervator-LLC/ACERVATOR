@@ -383,11 +383,11 @@ Code: `src/simulator/frozen_run_hook.py`; `tools/spec_common.py, in runtime_hook
 | The recorded trade log | Live's trade log, read only. Validation's replay takes each bot's recorded trades from it. | `src/simulator/holding_replay.py, in recorded_trades` |
 | Saved live fleet | The live fleet file, read only, for Import Live Fleet. | `src/simulator/fleet_source.py, in FleetSource.stored_records` |
 
-### The Simulator's own copy of Live's bot
+### The Simulator's own copy of all Live's bots and variants
 
-The Simulator holds its own copy of Live's Scrumming bot, and of each module the bot imports, in the clone folder of the Simulator's section. The folder is laid out as the program's source folder is. Nothing runs the copy yet.
+The Simulator holds its own copy of all Live's bots and variants, and of each module they import, in the clone folder of the Simulator's section. The folder is laid out as the program's source folder is. No run mode runs the copy yet.
 
-Code: `src/simulator/clone/trading/scrumming_bot.py, in ScrummingBot`
+Code: `src/simulator/clone/trading/scrumming_bot.py, in ScrummingBot`; `src/simulator/clone/trading/extractor_bot.py, in ExtractorBot`
 
 One command makes the copy from Live's files. After a change to Live, the same command makes the copy again. Its check mode exits 1 while the copy is behind Live.
 
@@ -398,7 +398,7 @@ python -m tools.simulator_clone --check    exits 0 when the copy is current, 1 w
 
 Code: `tools/simulator_clone.py, in main`
 
-The command starts from a list of entry modules and copies each module they import, in turn. The list holds Live's Scrumming bot. The copy already holds Live's Extractor bot and the bot variants' module, because the Scrumming bot's code imports them. A later run with more entries on the list copies what those entries import as well.
+The command starts from a list of entry modules and copies each module they import, in turn. The list holds Live's Scrumming bot, Live's Extractor bot and the bot variants' module. A later run with more entries on the list copies what those entries import as well.
 
 Code: `tools/simulator_clone.py, in ENTRY_MODULES`
 
@@ -407,6 +407,8 @@ Most files in the copy are Live's files with only their imports changed, so that
 ```
 home folder   each home folder the copy names is .acervator_logs/sim/clone in
               your home folder, so every file the copy writes lies there
+clock         each clock the copy reads is the run's clock, each id it draws
+              comes from the run, and each system log line carries the run's time
 exchanges     the calls that reach an exchange refuse
 messages      the calls that send a text message, an email or a Telegram message refuse
 sounds        the calls that write or play a sound refuse
@@ -414,9 +416,29 @@ credentials   the calls that read the credentials or the system key store refuse
 browser       the call that opens a browser refuses
 ```
 
-A refused call raises the Simulator's refusal, which names what it refuses.
+A refused call raises the Simulator's refusal, which names what it refuses. The command refuses to write a copy that reads a clock in a way it does not change.
 
 Code: `tools/simulator_clone.py, in REFUSALS`; `src/simulator/clone/bubble.py, in SimulatorRefusal`
+
+Two files in the clone folder are the Simulator's own, and the command keeps them when it runs. The bubble module holds the refusal and the run's clock. The venue module holds the venue.
+
+Code: `tools/simulator_clone.py, in OWN_FILES`; `src/simulator/clone/bubble.py, in RunClock`
+
+### The Simulator's venue and the run's clock
+
+The venue answers the copy's bots as an exchange does. It serves each 5-minute candle of a Stone Tablet once the run's clock passes the candle's close. It makes each larger candle size from the 5-minute candles. It fills each order at the close of the newest candle closed at the run's clock. It refuses an amount off the market's size step, under its minimum or under its minimum cost. Each fill pays the bot's own trading fee, as a share of the fill's cost.
+
+Code: `src/simulator/clone/venue.py, in TabletVenue`; `src/simulator/clone/venue.py, in TabletMarket`
+
+The venue reads each market's size step and minimum from the Simulator's own record of market rules. The record is `.acervator_logs/sim/clone/.acervator/market_rules.json` in your home folder. The venue opens no market that the record holds no row for. Nothing writes that record yet.
+
+Code: `src/simulator/clone/venue.py, in TabletAccount.open_market`
+
+The copy's bots check on the run's clock. Each bot checks once in each 5-second block of the run's clock, as Live's bot checks once in each 5-second block of the wall clock. Each wait passes in run time, so a run does not wait on the wall clock. The bots of one exchange share one account.
+
+Code: `src/simulator/clone/venue.py, in RunLoop`; `src/simulator/clone/venue.py, in run_window`
+
+The copy's bots write Live's logs under `.acervator_logs/sim/clone/.acervator_logs` in your home folder: the trade, order, gate, diagnostics and system logs.
 
 ### The Stone Tablets kept current
 

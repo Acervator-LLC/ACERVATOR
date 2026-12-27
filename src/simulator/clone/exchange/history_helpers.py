@@ -12,7 +12,8 @@ returns plain text, and ``voting_cell_tooltip`` and ``grade_tooltip`` return HTM
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import timezone
+from src.simulator.clone.bubble import ClockDatetime as datetime
 from typing import Any, Optional
 
 logger = logging.getLogger("acervator.gui.history_helpers")
