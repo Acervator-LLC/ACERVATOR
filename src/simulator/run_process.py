@@ -1,0 +1,467 @@
+"""Each Simulator run in an operating-system process of its own, started without Live's settings and read by the tab."""
+
+from __future__ import annotations
+
+import logging
+import multiprocessing
+import os
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import dataclass, replace
+from multiprocessing import connection
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+logger = logging.getLogger("acervator.simulator.run_process")
+
+#: The argument the downloaded build's executable takes to run ``serve`` instead of ``main.py``.
+RUN_FLAG = "--simulator-run"
+#: Every environment setting Live's code reads starts with this.
+LIVE_SETTING_PREFIX = "ACERVATOR_"
+#: What the interpreter runs as the run's process when started from the source files.
+SERVE_CODE = "from src.simulator.run_process import serve; raise SystemExit(serve())"
+READER_THREAD_NAME = "sim-run-reader"
+STOP_THREAD_NAME = "sim-run-stop-watch"
+
+VALIDATION_RUNNER = "validation"
+BACK_TEST_RUNNER = "back_test"
+BATTERY_RUNNER = "battery"
+
+LINE = "line"
+TRADE = "trade"
+STATS = "stats"
+PORTFOLIO_STARTED = "portfolio_started"
+PORTFOLIO_FINISHED = "portfolio_finished"
+VENUE_CALL = "venue_call"
+FINISHED = "finished"
+FAILED = "failed"
+LOST = "lost"
+STOP_REQUEST = "stop"
+
+#: The level of every line a run's process sends, the level the runners' lines take on the tab.
+LINE_LEVEL = "info"
+#: The error text of a run whose process ended before it sent ``FINISHED`` or ``FAILED``.
+LOST_FORMAT = "its process ended with exit code {code} before the run ended"
+#: The error text of a frozen build whose ``frozen_run_hook`` never set ``FROZEN_HOOK_LOADED``.
+NO_HOOK_TEXT = "this build carries no Simulator run hook, so no run process starts"
+
+#: True once ``frozen_run_hook`` has run in this process.
+FROZEN_HOOK_LOADED = False
+
+
+@dataclass(frozen=True)
+class RunJob:
+    """What one run's process runs: ``runner`` names the runner, the rest are its arguments."""
+
+    runner: str
+    run: str
+    tablet_root: str
+    bots: tuple = ()
+    exchange_id: str = ""
+    funding: str = ""
+    limit: int = 0
+    wires: Any = None
+    plan: Any = None
+    span: str = ""
+    stats_every_s: float = 0.0
+
+
+def program_root() -> Path:
+    """The folder holding ``src``: the working folder of a run's process started from the source files."""
+    return Path(__file__).resolve().parents[2]
+
+
+def run_command(handles: tuple[int, int]) -> list[str]:
+    """The frozen executable with ``RUN_FLAG``, else this interpreter on ``SERVE_CODE``, then both pipe ``handles``."""
+    tail = [str(one) for one in handles]
+    if getattr(sys, "frozen", False):
+        return [sys.executable, RUN_FLAG, *tail]
+    return [sys.executable, "-c", SERVE_CODE, *tail]
+
+
+def run_environment(environ: Optional[dict] = None) -> dict[str, str]:
+    """``environ``, else this process's environment, without any setting whose name starts with ``LIVE_SETTING_PREFIX``."""
+    held = os.environ if environ is None else environ
+    return {
+        str(name): str(value)
+        for name, value in held.items()
+        if not str(name).upper().startswith(LIVE_SETTING_PREFIX)
+    }
+
+
+def _launch(handles: tuple[int, int]) -> subprocess.Popen:
+    """Start ``run_command`` with ``run_environment``, the process inheriting both pipe ``handles`` and nothing else."""
+    frozen = getattr(sys, "frozen", False)
+    options: dict[str, Any] = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "env": run_environment(),
+        "cwd": None if frozen else str(program_root()),
+    }
+    if sys.platform == "win32":
+        for handle in handles:
+            os.set_handle_inheritable(handle, True)
+        startup = subprocess.STARTUPINFO()
+        startup.lpAttributeList = {"handle_list": list(handles)}
+        options["startupinfo"] = startup
+        options["creationflags"] = subprocess.CREATE_NO_WINDOW
+    else:
+        options["pass_fds"] = handles
+    return subprocess.Popen(run_command(handles), **options)
+
+
+def _connection(handle: int, readable: bool) -> Any:
+    """The pipe end ``handle`` names in this process: read-only when ``readable``, else write-only."""
+    if sys.platform == "win32":
+        return connection.PipeConnection(
+            handle, readable=readable, writable=not readable
+        )
+    return connection.Connection(handle, readable=readable, writable=not readable)
+
+
+class RunProcess:
+    """One run's process: ``start`` launches it, and ``_read`` hands each message to its handler."""
+
+    def __init__(self, job: RunJob, handlers: dict[str, Callable[..., Any]]) -> None:
+        self.job = job
+        self._handlers = dict(handlers)
+        self._process: Optional[subprocess.Popen] = None
+        self._control: Any = None
+        self._messages: Any = None
+        self._reader: Optional[threading.Thread] = None
+        self._control_lock = threading.Lock()
+        self._job_sent = False
+        self._stop_asked = False
+        self._ended = False
+
+    @property
+    def pid(self) -> Optional[int]:
+        """The process id of ``_process``, None before ``start``."""
+        return None if self._process is None else self._process.pid
+
+    def start(self) -> None:
+        """Make the two pipes, launch the process on their far ends and start the ``READER_THREAD_NAME`` thread."""
+        if getattr(sys, "frozen", False) and not FROZEN_HOOK_LOADED:
+            self._call(LOST, NO_HOOK_TEXT)
+            return
+        control_far, self._control = multiprocessing.Pipe(duplex=False)
+        self._messages, messages_far = multiprocessing.Pipe(duplex=False)
+        try:
+            self._process = _launch((control_far.fileno(), messages_far.fileno()))
+        finally:
+            control_far.close()
+            messages_far.close()
+        self._reader = threading.Thread(
+            target=self._read, name=READER_THREAD_NAME, daemon=True
+        )
+        self._reader.start()
+
+    def running(self) -> bool:
+        """True while ``_reader`` still reads the process."""
+        reader = self._reader
+        return reader is not None and reader.is_alive()
+
+    def stop(self) -> None:
+        """Send ``STOP_REQUEST`` now, or once ``_read`` has sent the ``RunJob``."""
+        with self._control_lock:
+            self._stop_asked = True
+            if self._job_sent:
+                self._send_stop()
+
+    def _send_stop(self) -> None:
+        """Send ``STOP_REQUEST`` on ``_control``; a closed pipe means the process already ended."""
+        try:
+            self._control.send((STOP_REQUEST,))
+        except (OSError, ValueError):
+            logger.debug("the run's process took no stop request: its pipe is closed")
+
+    def _send_job(self) -> None:
+        """Send ``job`` on ``_control``, then any ``STOP_REQUEST`` that ``stop`` asked for meanwhile."""
+        try:
+            self._control.send(self.job)
+        except (OSError, ValueError):
+            logger.warning("the run's process ended before it took its job")
+        with self._control_lock:
+            self._job_sent = True
+            if self._stop_asked:
+                self._send_stop()
+
+    def _read(self) -> None:
+        """Send ``job``, hand each message to ``_deliver`` until the pipe closes, then report ``LOST`` when no end came."""
+        process = self._process
+        if process is None:
+            return
+        self._send_job()
+        clean = False
+        try:
+            while True:
+                try:
+                    message = self._messages.recv()
+                except EOFError:
+                    break
+                self._deliver(message)
+            clean = True
+        finally:
+            if not clean:
+                process.kill()
+            code = process.wait()
+            self._messages.close()
+            with self._control_lock:
+                self._control.close()
+            if not self._ended:
+                self._call(LOST, LOST_FORMAT.format(code=code))
+
+    def _deliver(self, message: Any) -> None:
+        """Hand one ``(kind, *args)`` message to its handler, noting ``FINISHED`` and ``FAILED``."""
+        kind, *args = message
+        if kind in (FINISHED, FAILED):
+            self._ended = True
+        self._call(kind, *args)
+
+    def _call(self, kind: str, *args: Any) -> None:
+        """Call the handler ``kind`` names in ``_handlers`` with ``args``, when one is named."""
+        handler = self._handlers.get(kind)
+        if handler is not None:
+            handler(*args)
+
+
+def run_handlers(
+    held: dict,
+    line: Callable[[str, str], Any],
+    trade: Callable[[Any], Any],
+    stats: Callable[[Any], Any],
+    finished: Callable[[Any], Any],
+    failed_line: Callable[[str], str],
+) -> dict[str, Callable[..., Any]]:
+    """The handlers of a Validation or Back Test ``RunProcess``; ``held["wires"]`` takes the wire manager sent back."""
+
+    def done(outcome: Any, wires: Any) -> None:
+        held["wires"] = wires
+        finished(outcome)
+
+    def broke(text: str, wires: Any = None) -> None:
+        if wires is not None:
+            held["wires"] = wires
+        line(failed_line(text), "error")
+        finished(None)
+
+    return {
+        LINE: line,
+        TRADE: trade,
+        STATS: stats,
+        FINISHED: done,
+        FAILED: broke,
+        LOST: broke,
+    }
+
+
+def battery_handlers(
+    line: Callable[[str, str], Any],
+    trade: Callable[[Any], Any],
+    stats: Callable[[Any], Any],
+    started: Callable[[str, Any], Any],
+    portfolio_finished: Callable[[str, Any], Any],
+    venue_call: Callable[[Any], Any],
+    finished: Callable[[Any], Any],
+    failed_line: Callable[[str], str],
+) -> dict[str, Callable[..., Any]]:
+    """The handlers of a Portfolio Battery ``RunProcess``; a failed or lost run writes ``failed_line`` only."""
+
+    def done(outcome: Any, _wires: Any) -> None:
+        finished(outcome)
+
+    def broke(text: str, _wires: Any = None) -> None:
+        line(failed_line(text), "error")
+
+    return {
+        LINE: line,
+        TRADE: trade,
+        STATS: stats,
+        PORTFOLIO_STARTED: started,
+        PORTFOLIO_FINISHED: portfolio_finished,
+        VENUE_CALL: venue_call,
+        FINISHED: done,
+        FAILED: broke,
+        LOST: broke,
+    }
+
+
+class StatsRelay:
+    """Sends each bot's newest ``BotStatsSnapshot``: a start or end mark at once, the rest once per ``every_s``."""
+
+    def __init__(self, send: Callable[..., None], every_s: float) -> None:
+        self._send = send
+        self._every_s = float(every_s)
+        self._pending: dict[str, Any] = {}
+        self._sent_at = time.monotonic()
+
+    def take(self, event: Any) -> None:
+        """Hold ``event``'s snapshot as its bot's newest, keeping the ``zone_state`` a dropped snapshot carried."""
+        snapshot = (getattr(event, "data", None) or {}).get("snapshot")
+        if snapshot is None:
+            return
+        bot_id = str(snapshot.bot_id)
+        dropped = self._pending.pop(bot_id, None)
+        if snapshot.zone_state is None and dropped is not None:
+            snapshot = replace(snapshot, zone_state=dropped.zone_state)
+        if snapshot.state:
+            self._send(STATS, snapshot)
+            return
+        self._pending[bot_id] = snapshot
+        if time.monotonic() - self._sent_at >= self._every_s:
+            self.flush()
+
+    def flush(self) -> None:
+        """Send every held snapshot through ``_send`` and empty ``_pending``."""
+        for snapshot in self._pending.values():
+            self._send(STATS, snapshot)
+        self._pending.clear()
+        self._sent_at = time.monotonic()
+
+
+class MessageSender:
+    """Sends each message on one pipe end, one sender at a time."""
+
+    def __init__(self, end: Any) -> None:
+        self._end = end
+        self._lock = threading.Lock()
+
+    def send(self, *message: Any) -> None:
+        """Send ``message`` as one tuple on ``_end``."""
+        with self._lock:
+            self._end.send(message)
+
+
+def job_symbols(job: RunJob) -> dict[str, str]:
+    """Each bot id of ``job``'s bots and plan bots, and its symbol, for the sim log writer."""
+    plan_bots = tuple(getattr(job.plan, "bots", ()) or ())
+    return {str(bot.bot_id): str(bot.symbol) for bot in (*job.bots, *plan_bots)}
+
+
+def _outcome(
+    job: RunJob,
+    bus: Any,
+    send: Callable[..., None],
+    stop: threading.Event,
+    symbols: dict[str, str],
+) -> Any:
+    """Run the runner ``job.runner`` names over ``job``'s tablets and answer its outcome."""
+    from . import back_test, portfolio_battery, validation
+    from .gate_log_source import GateLogSource
+    from .read_only_connector import ReadOnlyConnector
+    from .tablet_source import TabletSource
+    from .ytd_trade_source import YtdTradeSource
+
+    tablets = TabletSource(Path(job.tablet_root))
+
+    def trade(one: Any) -> None:
+        send(TRADE, one)
+
+    def progress(text: str) -> None:
+        send(LINE, text, LINE_LEVEL)
+
+    if job.runner == VALIDATION_RUNNER:
+        return validation.run(
+            list(job.bots),
+            tablets,
+            YtdTradeSource(),
+            GateLogSource(),
+            exchange_id=job.exchange_id,
+            limit=job.limit,
+            on_trade=trade,
+            stop=stop.is_set,
+            bus=bus,
+        )
+    if job.runner == BACK_TEST_RUNNER:
+        return back_test.run(
+            list(job.bots),
+            tablets,
+            exchange_id=job.exchange_id,
+            funding=job.funding,
+            on_trade=trade,
+            stop=stop.is_set,
+            bus=bus,
+            progress=progress,
+            wires=job.wires,
+        )
+
+    def started(name: str, bots: list) -> None:
+        symbols.update({str(bot.bot_id): str(bot.symbol) for bot in bots})
+        send(PORTFOLIO_STARTED, name, bots)
+
+    def portfolio_finished(name: str, run: Any) -> None:
+        send(PORTFOLIO_FINISHED, name, run)
+
+    def venue_call(call: Any) -> None:
+        send(VENUE_CALL, call)
+
+    return portfolio_battery.run_battery(
+        tablets,
+        names=job.plan.names,
+        span=job.span,
+        plan=job.plan,
+        progress=progress,
+        on_trade=trade,
+        bus=bus,
+        connector=ReadOnlyConnector(on_call=venue_call),
+        stop=stop.is_set,
+        on_portfolio_started=started,
+        on_portfolio_finished=portfolio_finished,
+    )
+
+
+def run_job(job: RunJob, send: Callable[..., None], stop: threading.Event) -> None:
+    """Run ``job`` with its own bus, Live's log writer over the sim bucket and the sim signal sink."""
+    from ..core.signal_contract import set_sink
+    from .back_test import STATS_TOPIC
+    from .sim_bus import new_sim_bus, routed_run, sim_log_manager, sim_signal_sink
+
+    set_sink(sim_signal_sink())
+    symbols = job_symbols(job)
+    bus = new_sim_bus()
+    sim_log_manager(bus, lambda bot_id: symbols.get(str(bot_id), ""))
+    relay = StatsRelay(send, job.stats_every_s)
+    bus.subscribe(STATS_TOPIC, relay.take)
+    with routed_run(job.run, lambda text: send(LINE, text, LINE_LEVEL)):
+        try:
+            outcome = _outcome(job, bus, send, stop, symbols)
+        except Exception as exc:
+            logger.exception("%s run failed: %s", job.run, exc)
+            relay.flush()
+            send(FAILED, str(exc), job.wires)
+            return
+        relay.flush()
+        send(FINISHED, outcome, job.wires)
+
+
+def _watch_stop(control: Any, stop: threading.Event) -> None:
+    """Set ``stop`` at a ``STOP_REQUEST`` on ``control`` or when ``control`` closes."""
+    while True:
+        try:
+            message = control.recv()
+        except (EOFError, OSError):
+            stop.set()
+            return
+        if tuple(message)[:1] == (STOP_REQUEST,):
+            stop.set()
+
+
+def serve() -> int:
+    """Take the ``RunJob`` on the pipe the last two arguments name, run it through ``run_job`` and send each message back."""
+    control = _connection(int(sys.argv[-2]), readable=True)
+    messages = _connection(int(sys.argv[-1]), readable=False)
+    job = control.recv()
+    if not isinstance(job, RunJob):
+        return 2
+    stop = threading.Event()
+    threading.Thread(
+        target=_watch_stop, args=(control, stop), name=STOP_THREAD_NAME, daemon=True
+    ).start()
+    try:
+        run_job(job, MessageSender(messages).send, stop)
+    except OSError:
+        return 1
+    return 0
