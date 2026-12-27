@@ -891,34 +891,7 @@ flowchart LR
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"]
 ```
 
-### Group 4, 7 Modules
-
-```mermaid
-flowchart LR
-    n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
-    n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
-    n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
-    n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
-    n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
-    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
-    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
-    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
-    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
-    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
-    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
-    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
-    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"]
-    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
-    n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
-    n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
-    n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"]
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
-```
-
-### Group 5, 6 Modules
+### Group 4, 6 Modules
 
 ```mermaid
 flowchart LR
@@ -934,6 +907,23 @@ flowchart LR
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"]
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
+```
+
+### Group 5, 5 Modules
+
+```mermaid
+flowchart LR
+    n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
+    n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
+    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
+    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
+    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
+    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
+    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"]
+    n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
 ```
 
 ### Group 6, 4 Modules

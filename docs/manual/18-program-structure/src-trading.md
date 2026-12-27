@@ -4,7 +4,7 @@ Reference. One chart for each of the 49 Python modules in `src/trading/`, read a
 
 ### src/trading/__init__.py
 
-Imported by 131. Imports 0.
+Imported by 130. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -114,7 +114,6 @@ flowchart LR
     n_src_simulator_sim_wire_py["src/simulator/sim_wire.py"] --> n_src_trading___init___py
     n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"] --> n_src_trading___init___py
     n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"] --> n_src_trading___init___py
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading___init___py
     n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_trading___init___py
     n_src_stocks_etrade_connector_py["src/stocks/etrade_connector.py"] --> n_src_trading___init___py
     n_src_stocks_fidelity_connector_py["src/stocks/fidelity_connector.py"] --> n_src_trading___init___py
@@ -513,7 +512,7 @@ flowchart LR
 
 ### src/trading/candle_feed.py
 
-Imported by 15. Imports 10.
+Imported by 14. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -526,7 +525,6 @@ flowchart LR
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_candle_feed_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_candle_feed_py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_candle_feed_py
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_candle_feed_py
     n_src_trading_band_touch_py["src/trading/band_touch.py"] --> n_src_trading_candle_feed_py
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_candle_feed_py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_candle_feed_py
@@ -608,7 +606,7 @@ flowchart LR
 
 ### src/trading/gate_chain.py
 
-Imported by 13. Imports 2.
+Imported by 12. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -620,7 +618,6 @@ flowchart LR
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_gate_chain_py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_gate_chain_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_trading_gate_chain_py
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_gate_chain_py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_gate_chain_py
     n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"] --> n_src_trading_gate_chain_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_gate_chain_py
@@ -632,7 +629,7 @@ flowchart LR
 
 ### src/trading/gate_vocabulary.py
 
-Imported by 13. Imports 4.
+Imported by 12. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -643,7 +640,6 @@ flowchart LR
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_trading_gate_vocabulary_py
     n_src_gui_main_tabs_status_log_surface_py["src/gui/main_tabs/status_log_surface.py"] --> n_src_trading_gate_vocabulary_py
     n_src_paper_paper_log_py["src/paper/paper_log.py"] --> n_src_trading_gate_vocabulary_py
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_gate_vocabulary_py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_gate_vocabulary_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_gate_vocabulary_py
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_gate_vocabulary_py
@@ -1022,7 +1018,7 @@ flowchart LR
 
 ### src/trading/ta_engine.py
 
-Imported by 35. Imports 28.
+Imported by 34. Imports 28.
 
 ```mermaid
 flowchart LR
@@ -1046,7 +1042,6 @@ flowchart LR
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_ta_engine_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_ta_engine_py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_ta_engine_py
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_ta_engine_py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_ta_engine_py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_ta_engine_py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_trading_ta_engine_py

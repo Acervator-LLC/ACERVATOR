@@ -4,7 +4,7 @@ Reference. One chart for each of the 22 Python modules in `src/trading/indicator
 
 ### src/trading/indicators/__init__.py
 
-Imported by 29. Imports 19.
+Imported by 28. Imports 19.
 
 ```mermaid
 flowchart LR
@@ -19,7 +19,6 @@ flowchart LR
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_indicators___init___py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_indicators___init___py
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_trading_indicators___init___py
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_indicators___init___py
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_trading_indicators___init___py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_indicators___init___py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_indicators___init___py
@@ -94,8 +93,8 @@ Imported by 12. Imports 3.
 flowchart LR
     n_src_trading_indicators_bb_proximity_py["src/trading/indicators/bb_proximity.py"]
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_indicators_bb_proximity_py
+    n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_indicators_bb_proximity_py
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_band_touch_py["src/trading/band_touch.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"] --> n_src_trading_indicators_bb_proximity_py
@@ -112,12 +111,11 @@ flowchart LR
 
 ### src/trading/indicators/bollinger.py
 
-Imported by 8. Imports 2.
+Imported by 7. Imports 2.
 
 ```mermaid
 flowchart LR
     n_src_trading_indicators_bollinger_py["src/trading/indicators/bollinger.py"]
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_indicators_bollinger_py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_indicators_bollinger_py
     n_src_trading_band_touch_py["src/trading/band_touch.py"] --> n_src_trading_indicators_bollinger_py
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"] --> n_src_trading_indicators_bollinger_py
@@ -314,7 +312,7 @@ flowchart LR
 
 ### src/trading/indicators/types.py
 
-Imported by 37. Imports 0.
+Imported by 36. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -325,7 +323,6 @@ flowchart LR
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_indicators_types_py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_indicators_types_py
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_trading_indicators_types_py
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_indicators_types_py
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_trading_indicators_types_py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_indicators_types_py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_indicators_types_py
