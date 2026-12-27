@@ -1,4 +1,4 @@
-"""``SimulatorRefusal``, ``simulator_home`` and the run's clock, which each modified file in the Simulator's copy imports."""
+"""``SimulatorRefusal``, ``simulator_home``, the run's folder and the run's clock, which each modified file in the Simulator's copy imports."""
 
 import hashlib
 import logging
@@ -11,9 +11,12 @@ from pathlib import Path
 from typing import Any, Optional, Self
 
 NO_RUN_CLOCK = "the copy reads the run's clock, and no run holds one"
+NO_RUN_FOLDER = "a run's files go into the run's own folder, and no run holds one"
 MS_PER_S = 1000
 NS_PER_S = 1_000_000_000
 UUID_BYTES = 16
+RUNS_DIR_NAME = "runs"
+LOG_ROOT_NAME = ".acervator_logs"
 
 
 class SimulatorRefusal(RuntimeError):
@@ -26,9 +29,48 @@ class SimulatorRefusal(RuntimeError):
         self.named = named
 
 
+def simulator_folder() -> Path:
+    """The Simulator's own folder, ``sim`` under ``LOG_ROOT_NAME`` in the home folder."""
+    return Path.home() / LOG_ROOT_NAME / "sim"
+
+
 def simulator_home() -> Path:
-    """The folder each ``Path.home()`` in the copy names, inside the Simulator's own log folder."""
-    return Path.home() / ".acervator_logs" / "sim" / "clone"
+    """The folder each ``Path.home()`` in the copy names, inside ``simulator_folder``."""
+    return simulator_folder() / "clone"
+
+
+_RUN_FOLDERS: list[Path] = []
+
+
+def run_folder() -> Optional[Path]:
+    """The folder ``held_run_folder`` holds, None while no run holds one."""
+    return _RUN_FOLDERS[-1] if _RUN_FOLDERS else None
+
+
+def simulator_logs() -> Path:
+    """The copy's log root: ``run_folder`` while a run holds one, else ``LOG_ROOT_NAME`` under ``simulator_home``."""
+    held = run_folder()
+    return held if held is not None else simulator_home() / LOG_ROOT_NAME
+
+
+@contextmanager
+def held_run_folder(name: str) -> Iterator[Path]:
+    """Make ``name`` a new folder under ``RUNS_DIR_NAME`` of ``simulator_folder`` and hold it; a taken name gains ``-2``, ``-3`` and on."""
+    runs = simulator_folder() / RUNS_DIR_NAME
+    runs.mkdir(parents=True, exist_ok=True)
+    folder, taken = runs / name, 1
+    while True:
+        try:
+            folder.mkdir()
+            break
+        except FileExistsError:
+            taken += 1
+            folder = runs / f"{name}-{taken}"
+    _RUN_FOLDERS.append(folder)
+    try:
+        yield folder
+    finally:
+        _RUN_FOLDERS.remove(folder)
 
 
 class RunClock:

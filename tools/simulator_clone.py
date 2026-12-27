@@ -33,6 +33,8 @@ CLOCK_MODULE_ROOTS = ("time", "datetime", "uuid")
 BASE_CLOCK_READERS = frozenset({"now", "today", "utcnow"})
 FORMATTER_CHAIN = "logging.Formatter"
 FORMATTER_STAND_IN = "RunClockFormatter"
+LOG_ROOT_NAME = ".acervator_logs"
+LOG_ROOT_STAND_IN = "simulator_logs"
 
 NO_VENUE = "the Simulator reaches no venue"
 NO_VENUE_CALL = "the copy reaches no venue, so it records no venue call"
@@ -293,6 +295,46 @@ def home_edits(source: Source, name: str) -> list[Edit]:
             start, end = source.span(node)
             edits.append(Edit(start, end, text.encode()))
     return edits
+
+
+def log_root_text(node: ast.BinOp, home: str) -> str:
+    """The ``LOG_ROOT_NAME`` path, or a path inside it, that ``node`` joins onto a ``home`` call, else ''."""
+    left, right = node.left, node.right
+    if not isinstance(node.op, ast.Div) or not isinstance(left, ast.Call):
+        return ""
+    if left.args or chain_of(left.func) != home or not isinstance(right, ast.Constant):
+        return ""
+    value = right.value
+    if isinstance(value, str) and (
+        value == LOG_ROOT_NAME or value.startswith(LOG_ROOT_NAME + "/")
+    ):
+        return value
+    return ""
+
+
+def log_root_edits(source: Source) -> list[Edit]:
+    """Point each ``Path.home() / LOG_ROOT_NAME`` at ``LOG_ROOT_STAND_IN()``, the run's own folder."""
+    edits: list[Edit] = []
+    for node in ast.walk(source.tree):
+        if not isinstance(node, ast.BinOp):
+            continue
+        path = log_root_text(node, "Path.home")
+        if not path:
+            continue
+        if path != LOG_ROOT_NAME:
+            raise CloneError(f"line {node.lineno}: a log path the command cannot route")
+        start, end = source.span(node)
+        edits.append(Edit(start, end, f"{LOG_ROOT_STAND_IN}()".encode()))
+    return edits
+
+
+def outside(edits: list[Edit], wider: list[Edit]) -> list[Edit]:
+    """Each of ``edits`` that no edit of ``wider`` covers."""
+    return [
+        edit
+        for edit in edits
+        if not any(w.start <= edit.start and edit.end <= w.end for w in wider)
+    ]
 
 
 def refusal_text(node: DefNode, reason: str, indent: int) -> bytes:
@@ -733,6 +775,8 @@ def guard_findings(tree: ast.Module, name: str) -> list[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and home_text(node, name):
             findings.append(f"{name} line {node.lineno}: {chain_of(node.func)}")
+        if isinstance(node, ast.BinOp) and log_root_text(node, "simulator_home"):
+            findings.append(f"{name} line {node.lineno}: a log path outside the run")
         if not isinstance(node, ast.Name) or node.id not in bound or id(node) in typed:
             continue
         chain, current = bound[node.id], parents.get(node)
@@ -766,15 +810,17 @@ def generate(name: str, members: dict[str, frozenset[str]]) -> Copied:
     live = Source.parse(data, label)
     package = name if live_path.name == "__init__.py" else name.rsplit(".", 1)[0]
     refusals = refusal_edits(live, name)
-    homes = home_edits(live, name)
+    logs = log_root_edits(live)
+    homes = outside(home_edits(live, name), logs)
     clocks = clock_import_edits(live, name)
     formatters = formatter_edits(live)
-    edits = import_edits(live, package.count(".")) + homes + refusals
+    edits = import_edits(live, package.count(".")) + logs + homes + refusals
     first = Source.parse(apply_edits(data, edits + clocks + formatters), label)
     final = Source.parse(apply_edits(first.data, orphan_edits(live.tree, first)), label)
     names = (
         (["SimulatorRefusal"] if refusals else [])
         + (["simulator_home"] if homes else [])
+        + ([LOG_ROOT_STAND_IN] if logs else [])
         + ([FORMATTER_STAND_IN] if formatters else [])
     )
     if names:

@@ -273,7 +273,7 @@ flowchart LR
 
 ### src/simulator/parity_report.py
 
-Imported by 5. Imports 10.
+Imported by 6. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -282,11 +282,12 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_simulator_parity_report_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_parity_report_py
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_parity_report_py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_parity_report_py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_parity_report_py
     n_src_simulator_parity_report_py --> n_src___init___py["src/__init__.py"]
-    n_src_simulator_parity_report_py --> n_src_core___init___py["src/core/__init__.py"]
-    n_src_simulator_parity_report_py --> n_src_core_log_paths_py["src/core/log_paths.py"]
     n_src_simulator_parity_report_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_simulator_parity_report_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
+    n_src_simulator_parity_report_py --> n_src_simulator_clone_bubble_py["src/simulator/clone/bubble.py"]
     n_src_simulator_parity_report_py --> n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"]
     n_src_simulator_parity_report_py --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
     n_src_simulator_parity_report_py --> n_src_simulator_portfolios_py["src/simulator/portfolios.py"]
@@ -373,7 +374,7 @@ flowchart LR
 
 ### src/simulator/run_process.py
 
-Imported by 3. Imports 12.
+Imported by 3. Imports 13.
 
 ```mermaid
 flowchart LR
@@ -387,6 +388,7 @@ flowchart LR
     n_src_simulator_run_process_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_simulator_run_process_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
     n_src_simulator_run_process_py --> n_src_simulator_gate_log_source_py["src/simulator/gate_log_source.py"]
+    n_src_simulator_run_process_py --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
     n_src_simulator_run_process_py --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
     n_src_simulator_run_process_py --> n_src_simulator_read_only_connector_py["src/simulator/read_only_connector.py"]
     n_src_simulator_run_process_py --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
@@ -448,7 +450,7 @@ flowchart LR
 
 ### src/simulator/sim_bus.py
 
-Imported by 8. Imports 15.
+Imported by 8. Imports 19.
 
 ```mermaid
 flowchart LR
@@ -463,11 +465,15 @@ flowchart LR
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_sim_bus_py
     n_src_simulator_sim_bus_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_simulator_sim_bus_py --> n_src_core_emit_contracts_py["src/core/emit_contracts.py"]
-    n_src_simulator_sim_bus_py --> n_src_core_event_bus_py["src/core/event_bus.py"]
     n_src_simulator_sim_bus_py --> n_src_core_log_paths_py["src/core/log_paths.py"]
-    n_src_simulator_sim_bus_py --> n_src_core_logging_engine_py["src/core/logging_engine.py"]
     n_src_simulator_sim_bus_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
     n_src_simulator_sim_bus_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_simulator_sim_bus_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
+    n_src_simulator_sim_bus_py --> n_src_simulator_clone_bubble_py["src/simulator/clone/bubble.py"]
+    n_src_simulator_sim_bus_py --> n_src_simulator_clone_core___init___py["src/simulator/clone/core/__init__.py"]
+    n_src_simulator_sim_bus_py --> n_src_simulator_clone_core_event_bus_py["src/simulator/clone/core/event_bus.py"]
+    n_src_simulator_sim_bus_py --> n_src_simulator_clone_core_logging_engine_py["src/simulator/clone/core/logging_engine.py"]
+    n_src_simulator_sim_bus_py --> n_src_simulator_clone_core_signal_contract_py["src/simulator/clone/core/signal_contract.py"]
     n_src_simulator_sim_bus_py --> n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"]
     n_src_simulator_sim_bus_py --> n_src_simulator_portfolios_py["src/simulator/portfolios.py"]
     n_src_simulator_sim_bus_py --> n_src_simulator_validation_py["src/simulator/validation.py"]

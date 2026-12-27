@@ -8,7 +8,7 @@ function reads ``resolve_log_root`` on every call and creates its directory.
 import os
 from pathlib import Path
 from typing import Optional
-from src.simulator.clone.bubble import simulator_home
+from src.simulator.clone.bubble import simulator_home, simulator_logs
 
 LOG_ROOT_ENV = "ACERVATOR_CRASH_LOG_ROOT"
 """The variable naming the directory ``resolve_log_root`` returns when set."""
@@ -21,7 +21,7 @@ def resolve_log_root() -> Path:
     creates nothing.
     """
     override = os.environ.get(LOG_ROOT_ENV)
-    return Path(override) if override else simulator_home() / ".acervator_logs"
+    return Path(override) if override else simulator_logs()
 
 
 STATE_DIR_NAME = ".acervator"
