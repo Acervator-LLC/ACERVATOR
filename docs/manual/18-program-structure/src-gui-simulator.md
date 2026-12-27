@@ -470,7 +470,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_react_trading_tab.py
 
-Imported by 1. Imports 53.
+Imported by 1. Imports 52.
 
 ```mermaid
 flowchart LR
@@ -509,18 +509,17 @@ flowchart LR
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"]
-    n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_gate_log_source_py["src/simulator/gate_log_source.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_portfolios_py["src/simulator/portfolios.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_read_only_connector_py["src/simulator/read_only_connector.py"]
+    n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_run_process_py["src/simulator/run_process.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_sim_api_log_py["src/simulator/sim_api_log.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_sim_bot_manager_py["src/simulator/sim_bot_manager.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_sim_bot_view_py["src/simulator/sim_bot_view.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"]
-    n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
@@ -610,7 +609,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_trading_tab.py
 
-Imported by 1. Imports 51.
+Imported by 1. Imports 50.
 
 ```mermaid
 flowchart LR
@@ -647,18 +646,17 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"]
-    n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_gate_log_source_py["src/simulator/gate_log_source.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_portfolios_py["src/simulator/portfolios.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_read_only_connector_py["src/simulator/read_only_connector.py"]
+    n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_run_process_py["src/simulator/run_process.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_sim_api_log_py["src/simulator/sim_api_log.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_sim_bot_manager_py["src/simulator/sim_bot_manager.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_sim_bot_view_py["src/simulator/sim_bot_view.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"]
-    n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]

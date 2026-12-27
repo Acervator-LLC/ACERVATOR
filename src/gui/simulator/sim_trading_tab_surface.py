@@ -840,7 +840,6 @@ RUN_STOPPING_FORMAT = (
     "{mode} run stopping at Stop on bot {bot_id}; the partial report follows."
 )
 RUN_FAILED_FORMAT = "{mode} failed: {error}"
-RUN_THREAD_NAME = "sim-mode-run"
 
 #: How often the rows redraw while a walk writes the held records: Live's
 #: dashboard interval, ``MainWindow._timer.start(2000)``.
