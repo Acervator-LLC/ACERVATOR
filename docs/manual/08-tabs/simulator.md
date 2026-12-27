@@ -298,13 +298,20 @@ The tablet holds 5-minute candles. In the candle of a fill, the copy reads the c
 
 Code: `src/simulator/clone/venue.py, in TabletMarket.closed_index`
 
-The Trading Gate Activity shows one line for each bot. It counts the recorded trade candles, the candles that agree and differ, and the other candles where the copy sent an order that the record holds no fill for. A second line names the first candle that differs, the recorded trade and the first difference. The last line names the list's file.
+The Trading Gate Activity shows one line for each bot, and each line names the run. It counts the recorded trade candles, the candles that agree and differ, and the other candles where the copy sent an order that the record holds no fill for. A second line names the first candle that differs, the recorded trade and the first difference. The last line says that each candle's row is in the Simulator's own log.
 
 Code: `src/simulator/validation.py, in BotBaseline.lines`; `src/simulator/validation.py, in ValidationRun.lines`
 
-The run writes the list into the `simulator` folder of the run's folder, as `validation_baseline.json` and `validation_baseline.md`. Each file holds each recorded trade's candle of each bot, with the copy's answer, the venue's answer and the difference. The JSON file also holds each candle where the copy sent an order that the record holds no fill for, with the number of orders.
+The run writes those lines and the list to the Simulator's own log, one row on each line. Each row names the run, the bot and the kind of row. A bot has one row of its own, one row for each recorded trade's candle, and one row for each other candle where the copy sent an order that the record holds no fill for. A row holds its figures as JSON. A candle's row holds the copy's answer, the venue's answer and the difference. The bot's row holds the counts and the first difference.
 
-Code: `src/simulator/validation.py, in write_list`; `src/simulator/validation.py, in unmatched_candles`
+Code: `src/simulator/validation.py, in log_list`; `src/simulator/validation.py, in unmatched_candles`
+
+```python
+ROW_LOG_FORMAT = "Validation baseline (run %s): %s %s %s"
+BOT_ROW = "bot"
+CANDLE_ROW = "candle"
+UNMATCHED_ROW = "unmatched"
+```
 
 ### The replay with a holding
 
@@ -369,10 +376,10 @@ Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`
 | --- | --- | --- |
 | Trading Gate Activity | One line for each fill that a walk makes, and the run's start and end lines. A walk adds progress lines. A Validation adds the lines of the copy's run, as [The copy's run in Validation](#the-copys-run-in-validation) says, and its end adds the baseline's lines for each bot, as [The Validation baseline](#the-validation-baseline) says. | `src/gui/simulator/sim_trading_tab_surface.py, in trade_line`; `src/simulator/run_process.py, in run_on_copy`; `src/simulator/validation.py, in ValidationRun.lines` |
 | The bot rows | A walk writes each bot's figures into its record, and the screen redraws them once every two seconds. Validation and Back Test leave their bots stopped. Under Portfolio Battery, a walk's end stops its bot, and a bot that walked nothing keeps its state. Run Every Portfolio clears each fleet. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._take_bot_stats`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._battery_portfolio_finished` |
-| Trade parity report | One Markdown file and one JSON file in the `simulator` folder of the run's folder. Their names give the mode, the subject, the period and the time. The Trading Gate Activity names the report. Run Every Portfolio writes one pair for each portfolio and one summary pair. A run that fails part way writes a partial report where it can. Then the Trading Gate Activity shows the failed line in place of the report's name. A Validation run writes its baseline list in place of a report. | `src/simulator/parity_report.py, in reports_dir`; `src/simulator/parity_report.py, in write_partial`; `src/simulator/validation.py, in write_list` |
+| Trade parity report | One Markdown file and one JSON file in the `simulator` folder of the run's folder. Their names give the mode, the subject, the period and the time. The Trading Gate Activity names the report. Run Every Portfolio writes one pair for each portfolio and one summary pair. A run that fails part way writes a partial report where it can. Then the Trading Gate Activity shows the failed line in place of the report's name. A Validation run writes its baseline list to the run's own log in place of a report. | `src/simulator/parity_report.py, in reports_dir`; `src/simulator/parity_report.py, in write_partial`; `src/simulator/validation.py, in log_list` |
 | The run's folder | A new folder for each run, under `sim/runs` in the log folder. It holds the run's own copy of each of Live's logs, laid out as Live lays them out. The Trading Gate Activity names the folder at the run's start. | `src/simulator/sim_bus.py, in held_run`; `src/simulator/clone/bubble.py, in held_run_folder` |
 | The run's signal file | `signals/session.jsonl` in the run's folder. The run sends its signals here. | `src/simulator/sim_bus.py, in held_run`; `src/simulator/run_process.py, in run_job` |
-| The run's own log | `simulator/run.log` in the run's folder. It holds each line the run sends to the Trading Gate Activity, each exchange call of a Portfolio Battery fetch, and the Simulator's own log lines. | `src/simulator/run_process.py, in logged`; `src/simulator/sim_bus.py, in RUN_LOG_FILE` |
+| The run's own log | `simulator/run.log` in the run's folder. It holds each line the run sends to the Trading Gate Activity, each exchange call of a Portfolio Battery fetch, the Simulator's own log lines, and a Validation run's baseline rows, each naming the run. | `src/simulator/run_process.py, in logged`; `src/simulator/sim_bus.py, in RUN_LOG_FILE`; `src/simulator/validation.py, in log_list` |
 | The Simulator's tablets | Each tablet a Validation run reads, with its own MANIFEST, under `sim/clone/stone_tablets`. A run adds candles to a tablet and changes none it holds. | `src/simulator/tablet_check.py, in bring_current` |
 | The sim fleet file | `sim_fleet.json` under `sim`. It holds each mode's fleet, Smart Wires and wire records. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._hold_run_wires`; `src/simulator/fleet_source.py, in FleetSource.save` |
 
@@ -395,10 +402,8 @@ trade/pnl/daily/<day>.ndjson              the profit and loss rows of one day
 trade/history/<exchange>/<market>.jsonl   the fills the copy's bots book
 signals/session.jsonl                     the run's signals
 .acervator/reservation_state.json         the copy's capital reservations
-simulator/run.log                         the run's own lines
+simulator/run.log                         the run's own lines and a Validation run's baseline rows
 simulator/<report>.md and <report>.json   the trade parity report
-simulator/validation_baseline.json        a Validation run's baseline list
-simulator/validation_baseline.md          the same list as a table
 ```
 
 Code: `src/simulator/sim_bus.py, in held_run`; `tools/simulator_clone.py, in log_root_edits`
@@ -498,7 +503,7 @@ The Trading Gate Activity shows the lines of the copy's run:
 | A bot that does not run, and why | For a record that the copy's restore cannot read, a market with no tablet, or a bot that the History data books no fill after the candle of its first fill | `src/simulator/run_process.py, in copy_seats` |
 | The run's clock and the fills so far | Once a minute, by the computer's clock | `src/simulator/run_process.py, in CopyProgress` |
 | Each bot's span, sales, buys and refused orders | At the end, one line for each bot. A bot whose tablet starts after the run ended says so. | `src/simulator/run_process.py, in copy_end_lines` |
-| Each bot's baseline | At the end: the counts and the first candle that differs, then the list's file | `src/simulator/validation.py, in ValidationRun.lines` |
+| Each bot's baseline | At the end: the counts and the first candle that differs, then the line that says where the list's rows are, each line naming the run | `src/simulator/validation.py, in ValidationRun.lines` |
 
 The copy's rows sit in the run's folder in Live's layout, and they carry no run id.
 

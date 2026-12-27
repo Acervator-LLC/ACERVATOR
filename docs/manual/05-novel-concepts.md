@@ -1308,7 +1308,7 @@ consensus_conf = abs(net) / voted_weight if voted_weight > 0.0 else 0.0
 
 Goodness of fit compares the Simulator against the live platform. Its criterion is the Validation baseline: the Simulator's copy of each bot answers each candle where a recorded trade occurred as the Live bot that made the trade did (`src/simulator/validation.py, in baseline`). A candle that differs names its first difference: a setting, an indicator vote or a gate (`src/simulator/validation.py, in missing_order_difference`).
 
-Each Back Test and Portfolio Battery run writes one report, a page and a sidecar (`src/simulator/parity_report.py, in ParityReport`). Each Validation run writes its list (`src/simulator/validation.py, in write_list`).
+Each Back Test and Portfolio Battery run writes one report, a page and a sidecar (`src/simulator/parity_report.py, in ParityReport`). Each Validation run writes its list to the run's own log, each row naming the run (`src/simulator/validation.py, in log_list`).
 
 ## 17 - Tiered Strategy Validation and Workflow
 

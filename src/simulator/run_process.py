@@ -557,7 +557,7 @@ def run_on_copy(
     stop: threading.Event,
     history: Any,
 ) -> Any:
-    """Seat ``job.records`` on the copy over the tablets under ``root``, with each bot's recorded fills from ``history`` laid over its venue, run them through ``run_window``, and answer the ``validation.baseline`` the run's folder keeps."""
+    """Seat ``job.records`` on the copy over the tablets under ``root``, with each bot's recorded fills from ``history`` laid over its venue, run them through ``run_window``, answer their ``validation.baseline`` named by ``new_run_id``, and write it to the run's log through ``validation.log_list``."""
     from . import validation
     from .clone.bubble import run_folder, simulator_home
     from .clone.core.event_bus import get_event_bus
@@ -567,7 +567,7 @@ def run_on_copy(
         set_registry,
     )
     from .clone.venue import MS_PER_S, run_window
-    from .sim_bus import SIMULATOR_DIR
+    from .sim_bus import VALIDATION, new_run_id
     from .tablet_check import iso_minute
 
     def tell(text: str, level: str = LINE_LEVEL) -> None:
@@ -621,9 +621,9 @@ def run_on_copy(
         Path(history.root()).parent,
         end_ms,
         stop.is_set(),
+        new_run_id(VALIDATION),
     )
-    if folder is not None:
-        outcome = validation.write_list(outcome, folder / SIMULATOR_DIR)
+    validation.log_list(outcome)
     return outcome
 
 

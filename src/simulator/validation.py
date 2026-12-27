@@ -3,8 +3,8 @@
 ``bot_trades`` reads the orders the History data books to each seated bot,
 ``trade_plan`` splits them at the bot's opening fill, ``CopyRows`` keeps the
 gate rows and refusal lines the copy's bots emit, and ``baseline`` lists every
-recorded trade's candle as the copy answered it. ``write_list`` writes the list
-into the run's folder.
+recorded trade's candle as the copy answered it. ``log_list`` writes the list
+to the run's log, each row naming the run.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import bisect
 import json
 import logging
 from collections import Counter
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, Sequence
@@ -71,9 +71,11 @@ BLOCKED_STATE = "blocked"
 #: The relative gap under which two recorded figures read the same.
 FIGURE_TOLERANCE = 1e-9
 
-#: The list's two files in the run's ``simulator`` folder.
-LIST_JSON = "validation_baseline.json"
-LIST_MARKDOWN = "validation_baseline.md"
+#: One list row ``log_list`` writes: the run's id, the bot, the row's kind and its JSON.
+ROW_LOG_FORMAT = "Validation baseline (run %s): %s %s %s"
+BOT_ROW = "bot"
+CANDLE_ROW = "candle"
+UNMATCHED_ROW = "unmatched"
 
 ORDER_FORMAT = "order: the copy's order in this candle was a {side} of {units:.8g}"
 SETTING_FORMAT = (
@@ -93,23 +95,26 @@ NO_REFUSAL_TEXT = "no refusal line"
 NO_LIVE_ROW_TEXT = "not in the History data's gate logs"
 
 BOT_LINE_FORMAT = (
-    "Validation baseline: {bot_id} ({symbol}): {total} recorded trade candle(s): "
-    "{agrees} agree, {differs} differ, {opening} open the run, {unreached} not "
-    "reached; the copy sent orders the History data holds no fill for in "
-    "{unmatched} other candle(s)."
+    "Validation baseline (run {run_id}): {bot_id} ({symbol}): {total} recorded "
+    "trade candle(s): {agrees} agree, {differs} differ, {opening} open the run, "
+    "{unreached} not reached; the copy sent orders the History data holds no "
+    "fill for in {unmatched} other candle(s)."
 )
 NOT_RUN_LINE_FORMAT = (
-    "Validation baseline: {bot_id} ({symbol}): {total} recorded trade candle(s), "
-    "not run: {reason}."
+    "Validation baseline (run {run_id}): {bot_id} ({symbol}): {total} recorded "
+    "trade candle(s), not run: {reason}."
 )
 FIRST_LINE_FORMAT = (
-    "Validation baseline: {bot_id} first differs at the candle of {at} UTC: Live "
-    "{verb} {units:.8g} at {price:.8g}; {difference}."
+    "Validation baseline (run {run_id}): {bot_id} first differs at the candle of "
+    "{at} UTC: Live {verb} {units:.8g} at {price:.8g}; {difference}."
 )
-LIST_LINE_FORMAT = "Validation baseline list: {path}"
-STOPPED_TEXT = (
-    "Validation baseline: Stop ended the copy's run, so each candle after it reads "
-    "not reached."
+LIST_LINE_FORMAT = (
+    "Validation baseline (run {run_id}): each candle's row is in the Simulator's "
+    "own log."
+)
+STOPPED_FORMAT = (
+    "Validation baseline (run {run_id}): Stop ended the copy's run, so each candle "
+    "after it reads not reached."
 )
 
 
@@ -472,7 +477,7 @@ class CandleAnswer:
     difference: str = ""
 
     def row(self) -> dict:
-        """The answer as the list's JSON file holds it."""
+        """The answer as its ``CANDLE_ROW`` holds it."""
         return {
             "candle_at": iso_stamp(self.trade.candle_ms),
             "trade_at": iso_stamp(self.trade.ts_ms),
@@ -510,9 +515,10 @@ class BotBaseline:
         """The earliest ``candles`` entry reading ``DIFFERS``, or None."""
         return next((one for one in self.candles if one.status == DIFFERS), None)
 
-    def lines(self) -> list[str]:
-        """``NOT_RUN_LINE_FORMAT``, or ``BOT_LINE_FORMAT`` and ``FIRST_LINE_FORMAT`` where a candle differs."""
+    def lines(self, run_id: str) -> list[str]:
+        """``NOT_RUN_LINE_FORMAT``, or ``BOT_LINE_FORMAT`` and ``FIRST_LINE_FORMAT`` where a candle differs, each naming ``run_id``."""
         named = {
+            "run_id": run_id,
             "bot_id": self.bot_id,
             "symbol": self.symbol,
             "total": len(self.candles),
@@ -533,6 +539,7 @@ class BotBaseline:
         if first is not None:
             read.append(
                 FIRST_LINE_FORMAT.format(
+                    run_id=run_id,
                     bot_id=self.bot_id,
                     at=iso_stamp(first.trade.candle_ms),
                     verb="sold" if first.trade.side == SELL else "bought",
@@ -543,39 +550,37 @@ class BotBaseline:
             )
         return read
 
-    def figures(self) -> dict:
-        """The bot as the list's JSON file holds it."""
+    def row(self) -> dict:
+        """The bot's ``BOT_ROW``: its symbol, why it did not run, the count of each of ``STATUSES``, its ``unmatched`` candles and its first difference."""
         first = self.first_difference
         return {
-            "bot_id": self.bot_id,
             "symbol": self.symbol,
             "reason": self.reason,
             "counts": {status: self.count(status) for status in STATUSES},
+            "unmatched_candles": len(self.unmatched),
             "first_difference": None if first is None else first.row(),
-            "candles": [one.row() for one in self.candles],
-            "unmatched_orders": list(self.unmatched),
         }
 
 
 @dataclass(frozen=True)
 class ValidationRun:
-    """One Validation run: each bot's ``BotBaseline``, the list's file, and whether Stop
-    ended the copy's run; ``report`` stays None, as ``list_path`` names the run's report.
+    """One Validation run: its ``run_id``, each bot's ``BotBaseline``, and whether Stop
+    ended the copy's run; ``report`` stays None, as ``log_list`` writes the run's rows.
     """
 
     bots: tuple[BotBaseline, ...] = ()
-    list_path: str = ""
+    run_id: str = ""
     stopped: bool = False
     report: Any = None
 
     @property
     def lines(self) -> list[str]:
-        """``STOPPED_TEXT`` when ``stopped``, each bot's ``BotBaseline.lines``, then ``LIST_LINE_FORMAT``."""
-        read = [STOPPED_TEXT] if self.stopped else []
+        """``STOPPED_FORMAT`` when ``stopped``, each bot's ``BotBaseline.lines``, then ``LIST_LINE_FORMAT`` where ``bots`` holds one, each naming ``run_id``."""
+        read = [STOPPED_FORMAT.format(run_id=self.run_id)] if self.stopped else []
         for bot in self.bots:
-            read.extend(bot.lines())
-        if self.list_path:
-            read.append(LIST_LINE_FORMAT.format(path=self.list_path))
+            read.extend(bot.lines(self.run_id))
+        if self.bots:
+            read.append(LIST_LINE_FORMAT.format(run_id=self.run_id))
         return read
 
 
@@ -690,57 +695,34 @@ def baseline(
     trade_dir: Path,
     end_ms: int,
     stopped: bool,
+    run_id: str,
 ) -> ValidationRun:
-    """The ``ValidationRun`` of ``seated``: each bot's candles answered from its asks and
-    ``rows``, beside Live's gate rows at its fills under ``trade_dir``."""
+    """The ``ValidationRun`` ``run_id`` of ``seated``: each bot's candles answered from
+    its asks and ``rows``, beside Live's gate rows at its fills under ``trade_dir``."""
     wanted = {one.bot_id for one in seated if not one.reason}
     live = live_fire_rows(trade_dir, wanted) if wanted else {}
     bots = []
     for one in seated:
         candles, unmatched = answer_candles(one, rows, live.get(one.bot_id, []), end_ms)
         bots.append(BotBaseline(one.bot_id, one.symbol, candles, unmatched, one.reason))
-    return ValidationRun(bots=tuple(bots), stopped=stopped)
+    return ValidationRun(bots=tuple(bots), run_id=run_id, stopped=stopped)
 
 
-#: The columns ``markdown_lines`` writes for each candle, keys of ``CandleAnswer.row``.
-MARKDOWN_COLUMNS = (
-    "candle_at",
-    "side",
-    "units",
-    "price",
-    "status",
-    "copy_side",
-    "copy_units",
-    "venue_answer",
-    "difference",
-)
-
-
-def markdown_lines(run: ValidationRun) -> list[str]:
-    """The list as Markdown: one section per bot, its lines, then a table of its candles."""
-    out = ["# Validation baseline", ""]
+def log_list(run: ValidationRun) -> None:
+    """Write ``run.lines``, then each bot's ``BOT_ROW`` and the ``CANDLE_ROW`` and
+    ``UNMATCHED_ROW`` of each of its candles, as ``ROW_LOG_FORMAT`` lines to ``logger``.
+    """
+    for text in run.lines:
+        logger.info("%s", text)
     for bot in run.bots:
-        out.extend([f"## {bot.bot_id} ({bot.symbol})", "", *bot.lines(), ""])
-        if not bot.candles:
-            continue
-        out.append("| " + " | ".join(MARKDOWN_COLUMNS) + " |")
-        out.append("|" + " --- |" * len(MARKDOWN_COLUMNS))
-        for candle in bot.candles:
-            row = candle.row()
-            cells = [str(row[name]).replace("|", "/") for name in MARKDOWN_COLUMNS]
-            out.append("| " + " | ".join(cells) + " |")
-        out.append("")
-    return out
-
-
-def write_list(run: ValidationRun, directory: Path) -> ValidationRun:
-    """Write ``LIST_JSON`` and ``LIST_MARKDOWN`` of ``run`` into ``directory``, and answer ``run`` naming the JSON file."""
-    directory.mkdir(parents=True, exist_ok=True)
-    target = directory / LIST_JSON
-    figures = {"stopped": run.stopped, "bots": [bot.figures() for bot in run.bots]}
-    with open(target, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(figures, handle, indent=1)
-        handle.write("\n")
-    with open(directory / LIST_MARKDOWN, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write("\n".join(markdown_lines(run)) + "\n")
-    return replace(run, list_path=str(target))
+        rows = [(BOT_ROW, bot.row())]
+        rows.extend((CANDLE_ROW, one.row()) for one in bot.candles)
+        rows.extend((UNMATCHED_ROW, one) for one in bot.unmatched)
+        for kind, row in rows:
+            logger.info(
+                ROW_LOG_FORMAT,
+                run.run_id,
+                bot.bot_id,
+                kind,
+                json.dumps(row, default=str),
+            )
