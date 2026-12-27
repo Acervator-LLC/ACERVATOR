@@ -4,7 +4,7 @@ Reference. One chart for each of the 25 Python modules in `src/simulator/clone/e
 
 ### src/simulator/clone/exchange/__init__.py
 
-Imported by 25. Imports 0.
+Imported by 26. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -34,6 +34,7 @@ flowchart LR
     n_src_simulator_clone_trading_stone_tablets_fetcher_py["src/simulator/clone/trading/stone_tablets/fetcher.py"] --> n_src_simulator_clone_exchange___init___py
     n_src_simulator_clone_trading_wallet_reservations_py["src/simulator/clone/trading/wallet_reservations.py"] --> n_src_simulator_clone_exchange___init___py
     n_src_simulator_clone_trading_zone_phase_py["src/simulator/clone/trading/zone_phase.py"] --> n_src_simulator_clone_exchange___init___py
+    n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_clone_exchange___init___py
 ```
 
 ### src/simulator/clone/exchange/api_load_monitor.py
@@ -328,7 +329,7 @@ flowchart LR
 
 ### src/simulator/clone/exchange/history_store.py
 
-Imported by 9. Imports 3.
+Imported by 10. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -342,6 +343,7 @@ flowchart LR
     n_src_simulator_clone_trading_container_aggregation_py["src/simulator/clone/trading/container/aggregation.py"] --> n_src_simulator_clone_exchange_history_store_py
     n_src_simulator_clone_trading_pnl_periods_py["src/simulator/clone/trading/pnl_periods.py"] --> n_src_simulator_clone_exchange_history_store_py
     n_src_simulator_clone_trading_scrumming_reconciliation_py["src/simulator/clone/trading/scrumming/reconciliation.py"] --> n_src_simulator_clone_exchange_history_store_py
+    n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_clone_exchange_history_store_py
     n_src_simulator_clone_exchange_history_store_py --> n_src_simulator_clone_core___init___py["src/simulator/clone/core/__init__.py"]
     n_src_simulator_clone_exchange_history_store_py --> n_src_simulator_clone_core_io_utils_py["src/simulator/clone/core/io_utils.py"]
     n_src_simulator_clone_exchange_history_store_py --> n_src_simulator_clone_core_log_paths_py["src/simulator/clone/core/log_paths.py"]
