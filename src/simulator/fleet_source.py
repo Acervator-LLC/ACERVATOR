@@ -1,7 +1,7 @@
 """The Simulator's fleet path: the records the sim fleet file holds under
 ``get_sim_dir``, the bots the wizard creates, the bots Import Live Fleet
-copies out of the live bot_state record and the bots Generate From YTD builds
-from the YTD trade files, both read only.
+copies out of the live bot_state record and the bots Generate From YTD seats
+from the History data, both read only.
 
 ``FleetSource`` answers ``root``, ``path``, ``saved_at``, ``bots``, ``bot_for``,
 ``record_for``, ``exchanges``, ``symbols``, ``statuses``, ``aggregate``,
@@ -20,11 +20,11 @@ is read as the ``MODE_VALIDATION`` fleet. ``bots``, ``exchanges``,
 held records alone, so the tab starts empty; ``stored_records`` and
 ``stored_exchanges`` read ``bot_state.json``, ``import_live_fleet`` copies its
 records on one exchange into the held map under their own ids with
-``LIVE_ORIGIN``, ``generate_from_ytd`` holds one ``ytd_record`` per traded
-pair a ``YtdTradeSource`` names on one exchange under the pair's own id with
-``YTD_ORIGIN`` and the Target Balance ``ytd_target_usd`` reads off its fills,
-and ``sim_bot_for``, ``set_state`` and ``remove`` read and move the held
-records, which is what ``SimBotManager`` acts on; ``clear`` drops every held
+``LIVE_ORIGIN``, ``generate_from_ytd`` holds one ``history_record`` per bot
+``YtdTradeSource.recorded_bots`` reads on one exchange under the bot's own id,
+under ``MODE_VALIDATION`` the only way in, and ``sim_bot_for``, ``set_state``
+and ``remove`` read and move the held records, which is what
+``SimBotManager`` acts on; ``clear`` drops every held
 record at once, which is what Clear Fleet asks. ``SimBot`` is a read-only
 record forked from the live bot's config, its stats and its saved state, never
 a ``ScrummingBot``; ``row_status`` answers one as the status dict the Scrumming
@@ -49,7 +49,6 @@ from typing import Any, Optional, Sequence
 
 from ..core.io_utils import atomic_write_json
 from ..core.log_paths import FLEET_FILE_NAME, get_sim_dir, resolve_fleet_path
-from ..exchange.ytd_trade_store import SIDE_BUY, SIDE_SELL, YtdFileEntry, YtdTrade
 from ..trading.container.config import (
     DETONATION_CONFIDENCE_MIN_DEFAULT,
     HUNGER_PACE_NONE,
@@ -79,6 +78,7 @@ from ..trading.tranche_budget import (
 from ..trading.wallet_reservations import wallet_currency, wallet_key
 from .sim_wire import SimWireManager
 from .tablet_source import SendRefused
+from .ytd_trade_source import HistoryMarket, RecordedBot
 
 logger = logging.getLogger("acervator.simulator.fleet")
 
@@ -147,6 +147,19 @@ LIVE_ORIGIN = "live"
 YTD_ORIGIN = "ytd"
 NEW_ORIGIN = "new"
 BATTERY_ORIGIN = "battery"
+
+#: The record key holding ``SEAT_FROM_RECORD`` and ``SEAT_BUILT_IN`` for one History-seated bot.
+HISTORY_SEAT_KEY = "history_seat"
+SEAT_FROM_RECORD = "from_record"
+SEAT_BUILT_IN = "built_in"
+
+#: The settings ``wizard_record`` writes beside ``config``, which ``SEAT_BUILT_IN`` names too.
+RECORD_SETTINGS = ("phantoms_enabled", "phantom_timeframes", "lock_candle_count")
+
+#: Why ``create`` refuses and ``import_live_fleet`` holds nothing under ``MODE_VALIDATION``.
+VALIDATION_SEAT_ONLY = (
+    "Validation seats its bots from the History data alone, through Generate From YTD."
+)
 
 SCRUMMING_MODE = "scrumming"
 EXTRACTOR_MODE = "extractor"
@@ -252,6 +265,7 @@ class SimBot:
     ytd_folded_usd: float = 0.0
     profit_folding_active: bool = True
     tranche_budget: TrancheBudget = TrancheBudget(0.0, 0.0)
+    asset_class: str = ""
 
     @property
     def asset(self) -> str:
@@ -330,18 +344,7 @@ def extractor_pool_color(n_positions_open: int, n_positions_drawdown: int) -> st
 def _sim_bot_from_record(
     bot_id: str, record: dict, origin: str = LIVE_ORIGIN
 ) -> Optional[SimBot]:
-    """One ``SimBot`` from a stored bot record, or None when it names no
-    symbol.
-
-    ``config`` gives the ids and the gate fields, ``stats`` the figures,
-    ``scrumming_state`` the grown target, the quote rate, the phase and the
-    lots, ``extractor_state`` the pool figures, ``state_when_saved`` the
-    state, and ``phantoms_enabled`` and ``phantom_timeframes`` the phantom
-    set, read as the restore path reads them. A ``target_balance`` of None,
-    which ``ytd_record`` writes for a pair whose fills give no basis, reads as
-    ``target_usd`` None. A stored ``scrum_target_mode`` outside ``RAMP_MODES``
-    reads as None and is named in one warning line.
-    """
+    """One ``SimBot`` from a stored record's ``config``, ``stats`` and saved state, None while ``config`` names no ``symbol``."""
     config = record.get("config")
     if not isinstance(config, dict):
         return None
@@ -501,6 +504,7 @@ def _sim_bot_from_record(
         tranche_budget=tranche_budget(
             saved.get("fold_tranches"), saved.get("stack_tranches"), quote, symbol
         ),
+        asset_class=str(config.get("asset_class") or ""),
     )
 
 
@@ -606,42 +610,27 @@ def wizard_phantom_timeframes(
     return active
 
 
-def ytd_target_usd(trades: Sequence[YtdTrade]) -> Optional[float]:
-    """The Target Balance a pair's fills establish: the ``amount`` the
-    ``SIDE_BUY`` fills bought less the ``amount`` the ``SIDE_SELL`` fills sold,
-    at the last fill's ``price``, rounded to the cent; None when no unit is
-    held, which is a position opened before the first fill.
-    """
-    ordered = sorted(trades, key=lambda one: one.sort_key())
-    if not ordered:
-        return None
-    bought = sum(float(one.amount) for one in ordered if one.side == SIDE_BUY)
-    sold = sum(float(one.amount) for one in ordered if one.side == SIDE_SELL)
-    held = bought - sold
-    if held <= 0:
-        return None
-    return round(priced_usd(held, float(ordered[-1].price)), 2)
-
-
-def ytd_record(bot: SimBot, target_usd: Optional[float]) -> dict:
-    """The stored-record shape for one ``ytd_fleet`` bot: ``wizard_record``
-    over its exchange, quote, base and symbol, ``config.target_balance`` then
-    set to ``target_usd`` or None, ``bot_id`` its own and ``origin``
-    ``YTD_ORIGIN``.
-    """
-    record = wizard_record(
-        {
-            "exchange_id": bot.exchange_id,
-            "base_currency": bot.base_currency,
-            "target_asset": bot.asset,
-            "symbol": bot.symbol,
-            "target_balance": 0.0 if target_usd is None else float(target_usd),
-        }
-    )
-    record["config"]["target_balance"] = target_usd
+def history_record(bot: RecordedBot) -> dict:
+    """``wizard_record`` of ``bot.settings``, with its own id and ``HISTORY_SEAT_KEY`` naming each setting's source."""
+    from_record = {name: field for name, _value, field in bot.settings}
+    record = wizard_record({name: value for name, value, _field in bot.settings})
     record["bot_id"] = bot.bot_id
     record["origin"] = YTD_ORIGIN
+    held = [*record["config"], *(key for key in RECORD_SETTINGS if key in record)]
+    record[HISTORY_SEAT_KEY] = {
+        SEAT_FROM_RECORD: from_record,
+        SEAT_BUILT_IN: sorted(name for name in held if name not in from_record),
+    }
     return record
+
+
+def _seated_elsewhere(record: Any, exchange_id: str) -> bool:
+    """True for a ``HISTORY_SEAT_KEY`` record whose ``config.exchange_id`` is not ``exchange_id``."""
+    if not isinstance(record, dict) or HISTORY_SEAT_KEY not in record:
+        return False
+    config = record.get("config")
+    held = config.get("exchange_id") if isinstance(config, dict) else None
+    return str(held or "") != exchange_id
 
 
 def battery_record(bot: SimBot) -> dict:
@@ -667,16 +656,16 @@ def battery_record(bot: SimBot) -> dict:
 
 @dataclass(frozen=True)
 class YtdGeneration:
-    """What one ``generate_from_ytd`` held: ``bots``, the ``SimBot`` of each
-    record held, ``files_read``, how many trade files they were read from,
-    ``files``, those files' names, ``trades_read``, the fills read from them,
-    and ``missing``, the manifest rows whose file is absent."""
+    """What one ``generate_from_ytd`` held, read and left out, from one ``recorded_bots`` read."""
 
     bots: tuple[SimBot, ...] = ()
     files_read: int = 0
-    missing: tuple[YtdFileEntry, ...] = ()
+    missing: tuple[HistoryMarket, ...] = ()
     files: tuple[str, ...] = ()
     trades_read: int = 0
+    built_in: tuple[str, ...] = ()
+    kindless: tuple[str, ...] = ()
+    unbooked: tuple[str, ...] = ()
 
 
 def _extractor_status(bot: SimBot) -> dict:
@@ -710,6 +699,7 @@ def row_status(bot: SimBot) -> dict:
         "state": bot.state,
         "exchange": bot.exchange_id,
         "symbol": bot.symbol,
+        "asset_class": bot.asset_class,
         "mode": bot.mode,
         "scrum_target_mode": bot.scrum_target_mode,
         "armed_action": None,
@@ -726,7 +716,7 @@ def row_status(bot: SimBot) -> dict:
         "ta_timeframe": bot.ta_timeframe or "1h",
         "current_holdings": bot.holdings,
         "lot_book_units": bot.holdings,
-        "quote_to_usd": bot.quote_to_usd,
+        "quote_to_usd": float(bot.quote_to_usd or 1.0),
         "stats": {
             "total_trades": bot.total_trades,
             "realised_pnl": bot.realised_pnl_usd,
@@ -1038,6 +1028,22 @@ def _read_sim_records(path: Path) -> dict[str, dict[str, dict]]:
     return fleets
 
 
+def _seated_only(records: dict[str, dict], path: Path) -> dict[str, dict]:
+    """The records of ``records`` holding ``HISTORY_SEAT_KEY``; one warning line names every other ``bot_id``."""
+    kept = {bot_id: one for bot_id, one in records.items() if HISTORY_SEAT_KEY in one}
+    dropped = sorted(set(records) - set(kept))
+    if dropped:
+        logger.warning(
+            "sim fleet file %s, %s fleet: %d record(s) the History data did not "
+            "seat are not held: %s",
+            path,
+            MODE_VALIDATION,
+            len(dropped),
+            ", ".join(dropped),
+        )
+    return kept
+
+
 class FleetSource:
     """The records the sim fleet file holds, one fleet per mode of ``MODES``
     as ``SimBot`` records, and the read of ``bot_state.json`` that
@@ -1055,6 +1061,9 @@ class FleetSource:
         self._sim_dir = Path(sim_dir) if sim_dir is not None else get_sim_dir()
         self._mode: str = _read_sim_mode(self.sim_path())
         self._fleets: dict[str, dict[str, dict]] = _read_sim_records(self.sim_path())
+        self._fleets[MODE_VALIDATION] = _seated_only(
+            self._fleets[MODE_VALIDATION], self.sim_path()
+        )
         self._wires, self._wire_ledgers = _read_sim_wires(self.sim_path())
 
     @property
@@ -1159,14 +1168,11 @@ class FleetSource:
         return sorted({bot.exchange_id for bot in live_fleet(self) if bot.exchange_id})
 
     def import_live_fleet(self, exchange_id: str) -> list[SimBot]:
-        """Copy every stored bot on ``exchange_id`` from ``bot_state.json`` into
-        the held records under its own ``bot_id`` with ``origin`` ``LIVE_ORIGIN``
-        and its state ``loaded_idle`` whatever the live file saved, replacing a
-        held record of the same id and keeping every other; answers the
-        ``SimBot`` of each record copied, by symbol then bot_id, and none for
-        an empty ``exchange_id``. The sim fleet file takes them on the next
-        ``save``."""
+        """Copy ``bot_state.json`` bots on ``exchange_id`` in as ``loaded_idle`` ``LIVE_ORIGIN`` records; none under ``MODE_VALIDATION``."""
         wanted = str(exchange_id or "")
+        if self._mode == MODE_VALIDATION:
+            logger.warning("Import Live Fleet held no bot: %s", VALIDATION_SEAT_ONLY)
+            return []
         if not wanted:
             return []
         imported: list[SimBot] = []
@@ -1181,46 +1187,37 @@ class FleetSource:
         return sorted(imported, key=lambda one: (one.symbol, one.bot_id))
 
     def generate_from_ytd(self, source: Any, exchange_id: str) -> YtdGeneration:
-        """Hold one ``ytd_record`` per pair ``ytd_fleet`` names in ``source``
-        on ``exchange_id``, under the pair's own ``bot_id`` with ``YTD_ORIGIN``
-        and the ``ytd_target_usd`` of its fills across every year file,
-        replacing a held record of the same id; a pair with a manifest row
-        whose file ``source.trade_path`` cannot find is not held and its rows
-        are answered in ``missing``. The sim fleet file takes them on the next
-        ``save``."""
+        """Hold ``history_record`` of each bot ``source.recorded_bots`` reads on ``exchange_id``, keeping only ``_seated_elsewhere`` others under ``MODE_VALIDATION``."""
         wanted = str(exchange_id or "")
         if not wanted:
             return YtdGeneration()
-        entries = [one for one in source.entries() if one.exchange_id == wanted]
+        read = source.recorded_bots(wanted)
+        records = self._records
+        if self._mode == MODE_VALIDATION:
+            records = {
+                bot_id: record
+                for bot_id, record in records.items()
+                if _seated_elsewhere(record, wanted)
+            }
+            self._fleets[self._mode] = records
         held: list[SimBot] = []
-        missing: list[YtdFileEntry] = []
-        files_read = 0
-        files: list[str] = []
-        trades_read = 0
-        for bot in ytd_fleet(source, wanted):
-            own = [one for one in entries if one.symbol == bot.symbol]
-            absent = [one for one in own if source.trade_path(one) is None]
-            if absent:
-                missing.extend(absent)
-                continue
-            trades: list[YtdTrade] = []
-            for entry in own:
-                trades.extend(source.trades(entry))
-                files.append(entry.file)
-            files_read += len(own)
-            trades_read += len(trades)
-            target_usd = ytd_target_usd(trades)
-            record = ytd_record(bot, target_usd)
-            self._records[bot.bot_id] = record
+        built_in: set[str] = set()
+        for bot in read.bots:
+            record = history_record(bot)
+            records[bot.bot_id] = record
+            built_in.update(record[HISTORY_SEAT_KEY][SEAT_BUILT_IN])
             made = _held_bot(bot.bot_id, record)
             if made is not None:
                 held.append(made)
         return YtdGeneration(
-            bots=tuple(held),
-            files_read=files_read,
-            missing=tuple(sorted(missing, key=lambda one: (one.symbol, one.year))),
-            files=tuple(sorted(files)),
-            trades_read=trades_read,
+            bots=tuple(sorted(held, key=lambda one: (one.symbol, one.bot_id))),
+            files_read=len(read.files),
+            missing=tuple(read.unread),
+            files=tuple(sorted(read.files)),
+            trades_read=int(read.fills),
+            built_in=tuple(sorted(built_in)),
+            kindless=tuple(read.kindless),
+            unbooked=tuple(read.unbooked),
         )
 
     def hold_battery_fleet(self, bots: Sequence[SimBot]) -> list[SimBot]:
@@ -1247,10 +1244,9 @@ class FleetSource:
         return self.bots()
 
     def create(self, config: dict) -> SimBot:
-        """Hold one record built from the bot wizard's config through
-        ``wizard_record`` and answer its ``SimBot``; its ``bot_id`` is the first
-        ``BOT_ID_LENGTH`` characters of a ``uuid4``, as a live bot draws its own.
-        """
+        """Hold ``wizard_record`` of ``config`` under a ``uuid4`` ``bot_id``; under ``MODE_VALIDATION`` raise ``ValueError`` naming ``VALIDATION_SEAT_ONLY``."""
+        if self._mode == MODE_VALIDATION:
+            raise ValueError(VALIDATION_SEAT_ONLY)
         record = wizard_record(config)
         bot_id = str(uuid.uuid4())[:BOT_ID_LENGTH]
         record["bot_id"] = bot_id
@@ -1541,6 +1537,7 @@ __all__ = [
     "EXTRACTOR_DRAWDOWN_STATE",
     "EXTRACTOR_MODE",
     "FLEETS_KEY",
+    "HISTORY_SEAT_KEY",
     "LIVE_ORIGIN",
     "MODES",
     "MODE_BACK_TEST",
@@ -1556,7 +1553,10 @@ __all__ = [
     "READ_NAMES",
     "SAVED_AT_HUMAN_FORMAT",
     "SCRUMMING_MODE",
+    "SEAT_BUILT_IN",
+    "SEAT_FROM_RECORD",
     "SIM_FLEET_NAME",
+    "VALIDATION_SEAT_ONLY",
     "WIRES_KEY",
     "WIRE_LEDGERS_KEY",
     "YTD_ORIGIN",
@@ -1568,6 +1568,7 @@ __all__ = [
     "battery_record",
     "exchange_choice",
     "extractor_pool_color",
+    "history_record",
     "live_fleet",
     "loaded_idle",
     "pushed_config",
@@ -1575,6 +1576,4 @@ __all__ = [
     "wizard_phantom_timeframes",
     "wizard_record",
     "ytd_fleet",
-    "ytd_record",
-    "ytd_target_usd",
 ]

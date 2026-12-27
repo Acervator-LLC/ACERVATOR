@@ -38,14 +38,13 @@ from typing import Any, Optional, cast
 
 from ...core.fmt import fmt_price_coerced
 from ...core.log_paths import get_log_root
-from ...exchange.ytd_trade_store import MANIFEST_NAME
 from ...simulator import portfolio_battery
 from ...simulator.fleet_source import BATTERY_ORIGIN, BOT_STATE_NAME, pushed_config
 from ...simulator.portfolios import is_crypto
 from ...simulator.sim_api_log import TABLET_ACTION, YTD_ACTION
 from ...simulator.sim_bus import fill_line
 from ...simulator.validation import iso_stamp
-from ...simulator.ytd_trade_source import ROOT_EMPTY, ROOT_MISSING, ROOT_NO_MANIFEST
+from ...simulator.ytd_trade_source import ROOT_EMPTY, ROOT_MISSING
 from ...trading.container.config import BotState, pushed_target_usd
 from ...trading.scrumming.sizing import CLASS_CRYPTO
 from ..main_tabs import indicator_panel_surface as panel
@@ -212,11 +211,16 @@ RETRIEVAL_ERROR_USAGE_TEXT = "Nothing written"
 
 #: The API Interaction Log entry one Generate From YTD read records, in
 #: Live's fields; ``YTD_ACTION`` is the whole action.
-YTD_REASON_FORMAT = "Read the YTD trade files for {exchange} - Generate From YTD"
+YTD_REASON_FORMAT = "Read the History data for {exchange} - Generate From YTD"
 YTD_RESULT_FORMAT = "{fills} fills read from {files} file(s): {names}"
 YTD_DATA_USAGE_FORMAT = "Generated {bots} bot(s) on the Scrumming Bots table"
 YTD_NOTHING_GENERATED_TEXT = "Nothing generated"
-YTD_MISSING_USAGE_FORMAT = "; {missing} manifest row(s) skipped, file missing"
+YTD_MISSING_USAGE_FORMAT = "; {count} market file(s) could not be read"
+YTD_BUILT_IN_USAGE_FORMAT = (
+    "; {count} setting(s) not in the History data take the built-in value"
+)
+YTD_KINDLESS_USAGE_FORMAT = "; {count} bot(s) with no gate row not generated"
+YTD_UNBOOKED_USAGE_FORMAT = "; {count} market file(s) hold fills no bot booked"
 
 
 def clear_fleet_button() -> dict:
@@ -605,25 +609,22 @@ def register_pushed_wires(manager: Any, wires: Any, bot_ids: Any) -> list:
 
 #: The Trading Gate Activity lines Generate From YTD writes on both hosts.
 GENERATED_FORMAT = (
-    "Generated {count} bot(s) from {files} YTD trade file(s) on {exchange}."
+    "Generated {count} bot(s) from {files} History file(s) on {exchange}."
 )
-NO_TARGET_FORMAT = (
-    "{count} of them hold no Target Balance: the fills sold more than they bought."
-)
+NO_TARGET_FORMAT = "{count} of them hold no Target Balance in the History data."
 GENERATE_CANCELLED_TEXT = "Generate From YTD cancelled."
-YTD_ROOT_MISSING_FORMAT = "No YTD trade directory at {path}."
-YTD_ROOT_EMPTY_FORMAT = "{path} holds no YTD trade file."
-YTD_ROOT_NO_MANIFEST_FORMAT = "{path} holds no {manifest}."
-YTD_NO_PAIR_FORMAT = "{manifest} under {path} names no traded pair."
+YTD_ROOT_MISSING_FORMAT = "No History data folder at {path}."
+YTD_ROOT_EMPTY_FORMAT = "{path} holds no market file of the History data."
+YTD_NO_PAIR_FORMAT = "The History data under {path} names no market."
 YTD_FILE_MISSING_FORMAT = (
-    "{file} named by {manifest} is missing; {symbol} on {exchange} not generated."
+    "{file} of the History data could not be read; {symbol} on {exchange} "
+    "not generated."
 )
 
 #: ``YtdTradeSource.root_state`` answers keyed to the line each one writes.
 YTD_ROOT_LINE_FORMATS = {
     ROOT_MISSING: YTD_ROOT_MISSING_FORMAT,
     ROOT_EMPTY: YTD_ROOT_EMPTY_FORMAT,
-    ROOT_NO_MANIFEST: YTD_ROOT_NO_MANIFEST_FORMAT,
 }
 
 
@@ -633,29 +634,26 @@ def ytd_root_line(state: str, path: Any) -> str:
     line_format = YTD_ROOT_LINE_FORMATS.get(str(state))
     if line_format is None:
         return ""
-    return line_format.format(path=path, manifest=MANIFEST_NAME)
+    return line_format.format(path=path)
 
 
 def ytd_no_pair_line(path: Any) -> str:
-    """The Trading Gate Activity line for a ``MANIFEST_NAME`` under ``path`` naming no
-    traded pair."""
-    return YTD_NO_PAIR_FORMAT.format(manifest=MANIFEST_NAME, path=path)
+    """The Trading Gate Activity line for History data under ``path`` naming no market."""
+    return YTD_NO_PAIR_FORMAT.format(path=path)
 
 
 def ytd_file_missing_line(entry: Any) -> str:
-    """The Trading Gate Activity line for a manifest row ``entry`` whose file is
-    absent."""
+    """The Trading Gate Activity line for a market ``entry`` whose file could not be read."""
     return YTD_FILE_MISSING_FORMAT.format(
         file=entry.file,
-        manifest=MANIFEST_NAME,
         symbol=entry.symbol,
         exchange=entry.exchange_id,
     )
 
 
 def generated_line(count: int, files: int, exchange_id: Any) -> str:
-    """The Trading Gate Activity line for ``count`` records held from ``files`` YTD
-    trade files on ``exchange_id``."""
+    """The Trading Gate Activity line for ``count`` records held from ``files`` History
+    files on ``exchange_id``."""
     return GENERATED_FORMAT.format(
         count=int(count), files=int(files), exchange=exchange_id
     )
@@ -1324,7 +1322,7 @@ def ytd_api_entry(made: Any, exchange_id: Any, root: Any, elapsed_ms: float) -> 
     names = [str(name) for name in (getattr(made, "files", None) or ())]
     fills = int(getattr(made, "trades_read", 0) or 0)
     bots = len(getattr(made, "bots", None) or ())
-    missing = len(getattr(made, "missing", None) or ())
+    built_in = [str(name) for name in (getattr(made, "built_in", None) or ())]
     if names:
         result = YTD_RESULT_FORMAT.format(
             fills=fills, files=len(names), names=", ".join(names)
@@ -1334,14 +1332,21 @@ def ytd_api_entry(made: Any, exchange_id: Any, root: Any, elapsed_ms: float) -> 
     usage = (
         YTD_DATA_USAGE_FORMAT.format(bots=bots) if bots else YTD_NOTHING_GENERATED_TEXT
     )
-    if missing:
-        usage += YTD_MISSING_USAGE_FORMAT.format(missing=missing)
+    for usage_format, key in (
+        (YTD_MISSING_USAGE_FORMAT, "missing"),
+        (YTD_BUILT_IN_USAGE_FORMAT, "built_in"),
+        (YTD_KINDLESS_USAGE_FORMAT, "kindless"),
+        (YTD_UNBOOKED_USAGE_FORMAT, "unbooked"),
+    ):
+        count = len(getattr(made, key, None) or ())
+        if count:
+            usage += usage_format.format(count=count)
     return {
         "exchange": str(exchange_id),
         "action": YTD_ACTION,
         "reason": YTD_REASON_FORMAT.format(exchange=exchange_id),
         "endpoint": str(root),
-        "params": {"exchange": str(exchange_id), "files": names},
+        "params": {"exchange": str(exchange_id), "files": names, "built_in": built_in},
         "result": result,
         "elapsed_ms": float(elapsed_ms),
         "level": "success" if names else "warning",

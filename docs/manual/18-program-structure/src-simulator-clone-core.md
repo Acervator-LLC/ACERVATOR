@@ -4,7 +4,7 @@ Reference. One chart for each of the 22 Python modules in `src/simulator/clone/c
 
 ### src/simulator/clone/core/__init__.py
 
-Imported by 41. Imports 0.
+Imported by 42. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -50,6 +50,7 @@ flowchart LR
     n_src_simulator_clone_trading_stone_tablets_storage_py["src/simulator/clone/trading/stone_tablets/storage.py"] --> n_src_simulator_clone_core___init___py
     n_src_simulator_clone_trading_ta_engine_py["src/simulator/clone/trading/ta_engine.py"] --> n_src_simulator_clone_core___init___py
     n_src_simulator_clone_trading_value_record_py["src/simulator/clone/trading/value_record.py"] --> n_src_simulator_clone_core___init___py
+    n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_clone_core___init___py
 ```
 
 ### src/simulator/clone/core/contrast.py
@@ -171,7 +172,7 @@ flowchart LR
 
 ### src/simulator/clone/core/log_paths.py
 
-Imported by 11. Imports 4.
+Imported by 12. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -187,6 +188,7 @@ flowchart LR
     n_src_simulator_clone_trading_live_log_reader_py["src/simulator/clone/trading/live_log_reader.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_clone_trading_scrumming_restart_restore_py["src/simulator/clone/trading/scrumming/restart_restore.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_clone_trading_value_record_py["src/simulator/clone/trading/value_record.py"] --> n_src_simulator_clone_core_log_paths_py
+    n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_clone_core_log_paths_py --> n_src___init___py["src/__init__.py"]
     n_src_simulator_clone_core_log_paths_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_simulator_clone_core_log_paths_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]

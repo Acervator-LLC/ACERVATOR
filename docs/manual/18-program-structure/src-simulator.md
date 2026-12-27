@@ -141,9 +141,9 @@ flowchart LR
     n_src_simulator_fleet_source_py --> n_src_core_state_manager_py["src/core/state_manager.py"]
     n_src_simulator_fleet_source_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_simulator_fleet_source_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
-    n_src_simulator_fleet_source_py --> n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"]
     n_src_simulator_fleet_source_py --> n_src_simulator_sim_wire_py["src/simulator/sim_wire.py"]
     n_src_simulator_fleet_source_py --> n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"]
+    n_src_simulator_fleet_source_py --> n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"]
     n_src_simulator_fleet_source_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_simulator_fleet_source_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_simulator_fleet_source_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
@@ -424,7 +424,7 @@ flowchart LR
 
 ### src/simulator/tablet_source.py
 
-Imported by 17. Imports 4.
+Imported by 16. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -444,7 +444,6 @@ flowchart LR
     n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_tablet_source_py
     n_src_simulator_sim_api_log_py["src/simulator/sim_api_log.py"] --> n_src_simulator_tablet_source_py
     n_src_simulator_sim_bot_view_py["src/simulator/sim_bot_view.py"] --> n_src_simulator_tablet_source_py
-    n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_tablet_source_py
     n_unreached_gui_react_simulator_tab_py["unreached/gui/react_simulator_tab.py"] --> n_src_simulator_tablet_source_py
     n_src_simulator_tablet_source_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_simulator_tablet_source_py --> n_src_trading_stone_tablets___init___py["src/trading/stone_tablets/__init__.py"]
@@ -491,7 +490,7 @@ flowchart LR
 
 ### src/simulator/ytd_trade_source.py
 
-Imported by 4. Imports 5.
+Imported by 5. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -500,9 +499,10 @@ flowchart LR
     n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_simulator_ytd_trade_source_py
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_simulator_ytd_trade_source_py
     n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"] --> n_src_simulator_ytd_trade_source_py
-    n_src_simulator_ytd_trade_source_py --> n_src_core___init___py["src/core/__init__.py"]
-    n_src_simulator_ytd_trade_source_py --> n_src_core_log_paths_py["src/core/log_paths.py"]
-    n_src_simulator_ytd_trade_source_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
-    n_src_simulator_ytd_trade_source_py --> n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"]
-    n_src_simulator_ytd_trade_source_py --> n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"]
+    n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_simulator_ytd_trade_source_py
+    n_src_simulator_ytd_trade_source_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
+    n_src_simulator_ytd_trade_source_py --> n_src_simulator_clone_core___init___py["src/simulator/clone/core/__init__.py"]
+    n_src_simulator_ytd_trade_source_py --> n_src_simulator_clone_core_log_paths_py["src/simulator/clone/core/log_paths.py"]
+    n_src_simulator_ytd_trade_source_py --> n_src_simulator_clone_exchange___init___py["src/simulator/clone/exchange/__init__.py"]
+    n_src_simulator_ytd_trade_source_py --> n_src_simulator_clone_exchange_history_store_py["src/simulator/clone/exchange/history_store.py"]
 ```

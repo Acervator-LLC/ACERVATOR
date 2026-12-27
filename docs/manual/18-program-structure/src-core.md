@@ -4,7 +4,7 @@ Reference. One chart for each of the 28 Python modules in `src/core/`, read as [
 
 ### src/core/__init__.py
 
-Imported by 151. Imports 0.
+Imported by 150. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -110,7 +110,6 @@ flowchart LR
     n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_core___init___py
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_core___init___py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_core___init___py
-    n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_core___init___py
     n_src_stocks_robinhood_broker_py["src/stocks/robinhood_broker.py"] --> n_src_core___init___py
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_core___init___py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_core___init___py
@@ -454,7 +453,7 @@ flowchart LR
 
 ### src/core/log_paths.py
 
-Imported by 33. Imports 0.
+Imported by 32. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -484,7 +483,6 @@ flowchart LR
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_core_log_paths_py
     n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_core_log_paths_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_core_log_paths_py
-    n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_core_log_paths_py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_core_log_paths_py
     n_src_trading_live_log_reader_py["src/trading/live_log_reader.py"] --> n_src_core_log_paths_py
     n_src_trading_scrumming_restart_restore_py["src/trading/scrumming/restart_restore.py"] --> n_src_core_log_paths_py
