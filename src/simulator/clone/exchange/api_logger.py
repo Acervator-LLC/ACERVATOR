@@ -14,12 +14,13 @@ from __future__ import annotations
 
 import logging
 import re
-import time
+from src.simulator.clone.bubble import clock_time as time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import Context, ContextVar, copy_context
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import timezone
+from src.simulator.clone.bubble import ClockDatetime as datetime
 from pathlib import Path
 from typing import Callable, Optional
 from src.simulator.clone.bubble import SimulatorRefusal

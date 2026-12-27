@@ -7,8 +7,9 @@ import logging
 import math
 import os
 import threading
-import time
-from datetime import date, datetime
+from src.simulator.clone.bubble import clock_time as time
+from datetime import date
+from src.simulator.clone.bubble import ClockDatetime as datetime
 from pathlib import Path
 from typing import Iterator, Optional
 

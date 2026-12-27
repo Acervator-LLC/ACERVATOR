@@ -2007,7 +2007,7 @@ if _HAS_QT:
 
             # About 6 ticks; each line spans every pane above the label band.
             if n >= 2:
-                import time as _t
+                from src.simulator.clone.bubble import clock_time as _t
 
                 tick_stride = max(1, n // 6)
                 span_sec = max(1, visible_candles[-1].time - visible_candles[0].time)

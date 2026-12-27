@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
-import time
+from src.simulator.clone.bubble import clock_time as time
 from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Optional, TypeVar, Awaitable

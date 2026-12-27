@@ -491,13 +491,13 @@ A line that cannot be read moves to a file beside it, and every other line loads
 
 Code: `src/exchange/history_store.py, in HistoryStore._load`; `src/exchange/history_store.py, in DAMAGED_SUFFIX`
 
-The year of trades the Simulator needs is kept apart, on disk, in the exchange history folder. One file holds one exchange, one market and one year, and each file names its exchange inside itself. [The Simulator tab](simulator.md#the-ytd-trade-files) gives the file format and the reader.
+The Simulator reads this record and the gate logs as its YTD data, and writes neither. [The Simulator tab](simulator.md#the-ytd-trade-files) says what it reads from them.
 
-Code: `src/core/log_paths.py, in get_exchange_history_dir`; `src/exchange/ytd_trade_store.py, in YtdTrade`
+Code: `src/simulator/ytd_trade_source.py, in YtdTradeSource`
 
-An import that fills those files from an exchange's transactions export is kept in the tree, outside the running program. Nothing in the running program calls it.
+The exchange history folder holds an older format, one file for each exchange, market and year. An import kept in the tree, outside the running program, fills it from an exchange's transactions export. Nothing in the running program calls the import, and the Simulator reads none of those files.
 
-Code: `unreached/exchange/ytd_csv_import.py, in import_ytd_csv`
+Code: `src/core/log_paths.py, in get_exchange_history_dir`; `src/exchange/ytd_trade_store.py, in YtdTrade`; `unreached/exchange/ytd_csv_import.py, in import_ytd_csv`
 
 ### The orders the Exchanges window lists
 

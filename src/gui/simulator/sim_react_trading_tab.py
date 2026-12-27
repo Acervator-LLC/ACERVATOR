@@ -69,32 +69,32 @@ file is missing, the generation line and the no-target line, and fires
 ``fleet_changed``; ``_run_battery`` opens ``SimPortfolioChoiceDialog``, holds
 the ``plan_run`` bots through ``FleetSource.hold_battery_fleet`` under Run
 Portfolio and none under Run Every Portfolio, fires
-``fleet_changed`` and runs ``_compute_battery`` on a daemon thread, whose
+``fleet_changed`` and starts a ``run_process.RunProcess``, whose
 ``battery_line``, ``battery_trade`` and ``battery_finished`` signals reach
-``log``, ``log_trade`` and ``_take_battery`` on the GUI thread; the thread
+``log``, ``log_trade`` and ``_take_battery`` on the GUI thread; the process
 walks one portfolio at a time, ``battery_portfolio_started`` reaching
 ``_battery_portfolio_started``, which holds that portfolio's bots through
 ``FleetSource.hold_battery_fleet`` and fires ``fleet_changed``, and
 ``battery_portfolio_finished`` reaching ``_battery_portfolio_finished``, which
 writes the portfolio's report line and, under Run Every Portfolio, holds an
 empty fleet and fires ``fleet_changed`` so every venue unseats before the
-next; Stop on a Battery row reaches ``_stop_battery``, which sets the event
-the walk reads before each tick; Start Run at
+next; Stop on a Battery row reaches ``_stop_battery``, which asks the process
+to stop before the walk's next tick; Start Run at
 the corner reaches ``_start_run_pressed``, which refuses with the in-flight
 line while a run or a Battery is in flight, runs ``_run_battery`` under Run
 Portfolio's chooser in Portfolio Battery mode, and in Validation or Back Test
 mode reaches ``_start_run`` over the venue on show, which moves every
 scrumming bot on that exchange to ``running``
 through ``SimBotManager.start``, fires ``fleet_changed``, writes the started
-line and runs ``_compute_run`` on a daemon thread, ``validation.run`` or
-``back_test.run`` over the tab's sources, a Back Test run carrying the mode's
+line and starts a ``run_process.RunProcess``, ``validation.run`` or
+``back_test.run`` over the tab's tablets, a Back Test run carrying the mode's
 ``wire_manager`` so a fold routes its share to another sim bot as the tape
 walks, each fill crossing on ``run_trade``
 to ``log_trade`` and the outcome on ``run_finished`` to ``_take_run``, which
 moves the run's bots to ``stopped``, writes the run's wire rows and ledgers
 back through ``_hold_run_wires`` and writes the run's lines and the report
-line, and Stop on a run row reaches ``_stop_run``, which sets the event the
-runner reads, each Start Run press emitting ``START_PRESSED_SIGNAL`` through
+line, and Stop on a run row reaches ``_stop_run``, which asks the process to
+stop, each Start Run press emitting ``START_PRESSED_SIGNAL`` through
 ``signal_contract``; a venue sub-tab press reaches
 ``run_action`` as the ``exchange`` ask and ``show_tab`` makes that venue
 current. A flip ask from either page module carries the pressed button's
@@ -125,7 +125,7 @@ from typing import Any, Optional
 from ...core.signal_contract import emit as _pin_emit
 from ...core.signal_contract import get_sink as _pin_sink
 from ...core.sound_engine import get_sound_engine
-from ...simulator import back_test, portfolio_battery, tablet_retrieval, validation
+from ...simulator import back_test, portfolio_battery, run_process, tablet_retrieval
 from ...simulator.back_test import SimTrade
 from ...simulator.fleet_source import (
     EXTRACTOR_MODE,
@@ -135,17 +135,11 @@ from ...simulator.fleet_source import (
     SimBot,
     exchange_choice,
 )
-from ...simulator.gate_log_source import GateLogSource
 from ...simulator.parity_report import ParityReport, report_line
 from ...simulator.portfolios import PORTFOLIOS
 from ...simulator.read_only_connector import ReadOnlyConnector, VenueCall
 from ...simulator.sim_api_log import SimApiLog
-from ...simulator.sim_bus import (
-    RETRIEVAL_RUN,
-    new_sim_bus,
-    routed_run,
-    sim_log_manager,
-)
+from ...simulator.sim_bus import RETRIEVAL_RUN, routed_run
 from ...simulator.sim_bot_manager import SimBotManager
 from ...simulator.sim_bot_view import SimBotView
 from ...simulator.tablet_source import TabletSource, tablet_key
@@ -959,32 +953,31 @@ if _HAS_WEBENGINE:
 
         #: Fired by whatever loads a fleet; the venue sub-tabs re-seat on it.
         fleet_changed = Signal()
-        #: One Trading Gate Activity line and its level from the Battery's worker
-        #: thread.
+        #: One Trading Gate Activity line and its level from the Battery's
+        #: ``RunProcess``.
         battery_line = Signal(str, str)
-        #: One ``SimTrade`` the Battery's walk filled on the worker thread.
+        #: One ``SimTrade`` the Battery's walk filled in its ``RunProcess``.
         battery_trade = Signal(object)
-        #: The ``BatteryRun`` the Battery's worker thread finished with.
+        #: The ``BatteryRun`` the Battery's ``RunProcess`` finished with.
         battery_finished = Signal(object)
         #: One portfolio's name and its ``SimBot`` list, as the Battery's
-        #: worker thread reaches it; the slot holds them as the fleet.
+        #: ``RunProcess`` reaches it; the slot holds them as the fleet.
         battery_portfolio_started = Signal(str, object)
         #: One portfolio's name and its own ``BatteryRun``, its report
-        #: written, as the worker thread leaves it; the slot writes the report
+        #: written, as the ``RunProcess`` leaves it; the slot writes the report
         #: line and clears.
         battery_portfolio_finished = Signal(str, object)
         #: One Trading Gate Activity line and its level from a Validation or Back Test
-        #: run's worker thread.
+        #: ``RunProcess``.
         run_line = Signal(str, str)
-        #: One ``SimTrade`` a Validation or Back Test run filled on its worker
-        #: thread.
+        #: One ``SimTrade`` a Validation or Back Test run filled in its
+        #: ``RunProcess``.
         run_trade = Signal(object)
-        #: The ``ValidationRun`` or ``BackTestRun`` the worker thread finished
-        #: with, or None when it raised.
+        #: The ``ValidationRun`` or ``BackTestRun`` the ``RunProcess`` finished
+        #: with, or None when it failed or ended early.
         run_finished = Signal(object)
-        #: One ``BotStatsSnapshot`` a walk emitted on the tab's bus under
-        #: ``STATS_TOPIC``, re-emitted off the worker thread so the record is
-        #: written on the GUI thread.
+        #: One ``BotStatsSnapshot`` a ``RunProcess`` sent through ``StatsRelay``,
+        #: so the record is written on the GUI thread.
         bot_stats = Signal(object)
         #: One Trading Gate Activity line and its level from a retrieval's worker
         #: thread.
@@ -1024,11 +1017,9 @@ if _HAS_WEBENGINE:
                 if battery_tablet_source is not None
                 else TabletSource(sim.BATTERY_TABLET_ROOT)
             )
-            self._battery_thread: Optional[threading.Thread] = None
-            self._battery_stop = threading.Event()
+            self._battery_process: Optional[run_process.RunProcess] = None
             self._battery: dict = {}
-            self._run_thread: Optional[threading.Thread] = None
-            self._run_stop = threading.Event()
+            self._run_process: Optional[run_process.RunProcess] = None
             self._run: dict = {}
             self._fleet_source = (
                 fleet_source if fleet_source is not None else FleetSource()
@@ -1039,9 +1030,6 @@ if _HAS_WEBENGINE:
                 if connector is not None
                 else ReadOnlyConnector(on_call=self._on_venue_call)
             )
-            # The Simulator's own bus, not the process-wide one; every run emits on it.
-            self._bus = new_sim_bus()
-            self._log_manager = sim_log_manager(self._bus, self._symbol_of)
             self._retrieval_thread: Optional[threading.Thread] = None
             self._retrieval: dict = {}
             self._tablet_key: str = ""
@@ -1083,7 +1071,6 @@ if _HAS_WEBENGINE:
             self.run_trade.connect(self.log_trade)
             self.run_finished.connect(self._take_run)
             self.bot_stats.connect(self._take_bot_stats)
-            self._bus.subscribe(back_test.STATS_TOPIC, self._on_bus_stats)
             self._stats_dirty = False
             self._stats_redraw_timer = QTimer(self)
             self._stats_redraw_timer.setSingleShot(True)
@@ -1163,21 +1150,6 @@ if _HAS_WEBENGINE:
             """A copy of the payload each venue last published."""
             return dict(self._venue_models)
 
-        def bus(self) -> Any:
-            """The tab's private bus from ``new_sim_bus``; every run's rows
-            are emitted on it."""
-            return self._bus
-
-        def log_manager(self) -> Any:
-            """Live's ``LogManager`` over the sim bucket from
-            ``sim_log_manager``, attached to ``bus``."""
-            return self._log_manager
-
-        def _symbol_of(self, bot_id: str) -> str:
-            """The symbol ``FleetSource.bot_for`` holds for ``bot_id``, or empty."""
-            bot = self._fleet_source.bot_for(bot_id)
-            return bot.symbol if bot is not None else ""
-
         def tablet_source(self) -> TabletSource:
             """The tablet reader the panel is fed from."""
             return self._tablet_source
@@ -1187,14 +1159,14 @@ if _HAS_WEBENGINE:
             return self._battery_tablet_source
 
         def battery_running(self) -> bool:
-            """True while a Battery worker thread is alive."""
-            thread = self._battery_thread
-            return thread is not None and thread.is_alive()
+            """True while the Battery's ``RunProcess`` is still read."""
+            held = self._battery_process
+            return held is not None and held.running()
 
         def run_running(self) -> bool:
-            """True while a Validation or Back Test worker thread is alive."""
-            thread = self._run_thread
-            return thread is not None and thread.is_alive()
+            """True while a Validation or Back Test ``RunProcess`` is still read."""
+            held = self._run_process
+            return held is not None and held.running()
 
         def run_state(self) -> dict:
             """The run in flight or last finished: ``mode``, ``exchange_id``,
@@ -1423,10 +1395,11 @@ if _HAS_WEBENGINE:
             held fleet, ``FleetSource.hold_battery_fleet`` on the plan's bots
             under Run Portfolio and on nothing under Run Every Portfolio,
             whose fleets ``_battery_portfolio_started`` holds one at a time,
-            ``fleet_changed``, the started line, and ``_compute_battery`` on a
-            daemon thread; a cancelled chooser writes one line and moves
-            nothing. Answers the outcome: ``START_OUTCOME_IN_FLIGHT``,
-            ``START_OUTCOME_CANCELLED`` or ``START_OUTCOME_STARTED``."""
+            ``fleet_changed``, the started line, and a ``run_process.RunProcess``
+            running ``portfolio_battery.run_battery``; a cancelled chooser
+            writes one line and moves nothing. Answers the outcome:
+            ``START_OUTCOME_IN_FLIGHT``, ``START_OUTCOME_CANCELLED`` or
+            ``START_OUTCOME_STARTED``."""
             if self.battery_running():
                 self.log(tab_surface.BATTERY_RUNNING_TEXT, "warning")
                 return tab_surface.START_OUTCOME_IN_FLIGHT
@@ -1461,58 +1434,33 @@ if _HAS_WEBENGINE:
                 ),
                 "success",
             )
-            self._battery_thread = threading.Thread(
-                target=self._compute_battery,
-                args=(plan, span),
-                name="sim-portfolio-battery",
-                daemon=True,
+            self._battery = {
+                "bot_ids": [bot.bot_id for bot in plan.bots],
+                "every": len(plan.names) > 1,
+                "stopper": "",
+            }
+            self._battery_process = run_process.RunProcess(
+                run_process.RunJob(
+                    runner=run_process.BATTERY_RUNNER,
+                    run=sim.MODE_PORTFOLIO_BATTERY,
+                    tablet_root=str(self._battery_tablet_source.root()),
+                    plan=plan,
+                    span=span,
+                    stats_every_s=tab_surface.STATS_REDRAW_MS / 1000.0,
+                ),
+                run_process.battery_handlers(
+                    self.battery_line.emit,
+                    self.battery_trade.emit,
+                    self.bot_stats.emit,
+                    self.battery_portfolio_started.emit,
+                    self.battery_portfolio_finished.emit,
+                    self.retrieval_call.emit,
+                    self.battery_finished.emit,
+                    tab_surface.battery_failed_line,
+                ),
             )
-            self._battery_thread.start()
+            self._battery_process.start()
             return tab_surface.START_OUTCOME_STARTED
-
-        def _compute_battery(self, plan, span: str) -> None:
-            """Run ``portfolio_battery.run_battery`` over
-            ``battery_tablet_source`` on ``plan``, its retrieval through the
-            tab's own ``connector`` so each venue call reaches
-            ``_record_venue_call``, one portfolio at a time through
-            ``battery_portfolio_started`` and ``battery_portfolio_finished``,
-            ``stop`` the event ``_stop_battery`` sets, and hand the
-            ``BatteryRun`` to the GUI thread through ``battery_finished``, each
-            walk's and each portfolio's line through ``battery_line`` and each
-            ``SimTrade`` through ``battery_trade``, the thread routed to the
-            sim signal sink by ``routed_run`` for the run's length; a run that
-            raises writes one failed line instead."""
-            with routed_run(
-                sim.MODE_PORTFOLIO_BATTERY,
-                lambda line: self.battery_line.emit(line, "info"),
-            ):
-                self._battery_stop.clear()
-                self._battery = {
-                    "bot_ids": [bot.bot_id for bot in plan.bots],
-                    "every": len(plan.names) > 1,
-                    "stopper": "",
-                }
-                try:
-                    outcome = portfolio_battery.run_battery(
-                        self._battery_tablet_source,
-                        names=plan.names,
-                        span=span,
-                        plan=plan,
-                        progress=lambda line: self.battery_line.emit(line, "info"),
-                        on_trade=self.battery_trade.emit,
-                        bus=self._bus,
-                        connector=self._connector,
-                        stop=self._battery_stop.is_set,
-                        on_portfolio_started=self.battery_portfolio_started.emit,
-                        on_portfolio_finished=self.battery_portfolio_finished.emit,
-                    )
-                except Exception as exc:  # noqa: BLE001 - the run runs off-thread
-                    logger.exception("Portfolio Battery failed: %s", exc)
-                    self.battery_line.emit(
-                        tab_surface.battery_failed_line(exc), "error"
-                    )
-                    return
-                self.battery_finished.emit(outcome)
 
         def _battery_portfolio_started(self, name: str, bots) -> None:
             """Empty the held fills through ``_begin_fills`` so the replay
@@ -1546,12 +1494,13 @@ if _HAS_WEBENGINE:
 
         def _stop_battery(self, bot_id: str) -> None:
             """Stop on ``bot_id``, a row of the Battery in flight: Live's
-            stopping line, ``battery_stopping_line``, and the event the walk
-            reads before each tick."""
+            stopping line, ``battery_stopping_line``, and ``RunProcess.stop``
+            on its process."""
             self.log(f"Stopping bot {bot_id}...", "info")
             self._battery["stopper"] = bot_id
             self.log(tab_surface.battery_stopping_line(bot_id), "warning")
-            self._battery_stop.set()
+            if self._battery_process is not None:
+                self._battery_process.stop()
 
         def _take_battery(self, outcome) -> None:
             """Write Live's stopped line for the bot Stop was pressed on, the
@@ -1801,9 +1750,10 @@ if _HAS_WEBENGINE:
             root line when Validation's YTD directory is not ready, the
             started line (under Back Test carrying ``back_test.fleet_cost``
             over the tab's tablets: the candles, the files, the evaluations
-            and the minutes) and ``_compute_run`` on a daemon thread; a venue
-            holding no scrumming bot writes one line and starts nothing.
-            Answers ``START_OUTCOME_NO_BOT`` or ``START_OUTCOME_STARTED``.
+            and the minutes) and a ``run_process.RunProcess`` running the
+            mode's runner; a venue holding no scrumming bot writes one line
+            and starts nothing. Answers ``START_OUTCOME_NO_BOT`` or
+            ``START_OUTCOME_STARTED``.
 
             A Back Test run is handed ``wire_manager``, the mode's saved wire
             topology and ledgers, so a fold on one sim bot routes its share to
@@ -1813,7 +1763,6 @@ if _HAS_WEBENGINE:
             if not bots:
                 self.log(tab_surface.run_no_bot_line(mode, exchange_id), "warning")
                 return tab_surface.START_OUTCOME_NO_BOT
-            self._run_stop.clear()
             wires = (
                 self._fleet_source.wire_manager()
                 if mode == sim.MODE_BACK_TEST
@@ -1844,70 +1793,46 @@ if _HAS_WEBENGINE:
                 ),
                 "success",
             )
-            self._run_thread = threading.Thread(
-                target=self._compute_run,
-                args=(mode, bots, exchange_id, wires),
-                name=tab_surface.RUN_THREAD_NAME,
-                daemon=True,
+            runner = (
+                run_process.VALIDATION_RUNNER
+                if mode == sim.MODE_VALIDATION
+                else run_process.BACK_TEST_RUNNER
             )
-            self._run_thread.start()
+            self._run_process = run_process.RunProcess(
+                run_process.RunJob(
+                    runner=runner,
+                    run=mode,
+                    tablet_root=str(self._tablet_source.root()),
+                    bots=tuple(bots),
+                    exchange_id=exchange_id,
+                    funding=sim.funding_for(mode),
+                    limit=sim.VALIDATION_RERUN_LIMIT,
+                    wires=wires,
+                    stats_every_s=tab_surface.STATS_REDRAW_MS / 1000.0,
+                ),
+                run_process.run_handlers(
+                    self._run,
+                    self.run_line.emit,
+                    self.run_trade.emit,
+                    self.bot_stats.emit,
+                    self.run_finished.emit,
+                    lambda text: tab_surface.run_failed_line(mode, text),
+                ),
+            )
+            self._run_process.start()
             return tab_surface.START_OUTCOME_STARTED
-
-        def _compute_run(
-            self, mode: str, bots: list, exchange_id: str, wires: Any = None
-        ) -> None:
-            """Run ``validation.run`` or ``back_test.run`` over ``bots`` and
-            the tab's sources on the worker thread, each fill through
-            ``run_trade``, each Back Test walk's lines through ``run_line``
-            and the outcome through ``run_finished``, the thread routed to the
-            sim signal sink by ``routed_run`` for the run's length; a run that
-            raises writes the failed line and hands None to ``run_finished``.
-
-            ``wires`` is the ``SimWireManager`` ``back_test.run`` routes each
-            fold's growth over; None walks the tape with no wire."""
-            with routed_run(mode, lambda line: self.run_line.emit(line, "info")):
-                try:
-                    if mode == sim.MODE_VALIDATION:
-                        outcome = validation.run(
-                            bots,
-                            self._tablet_source,
-                            YtdTradeSource(),
-                            GateLogSource(),
-                            exchange_id=exchange_id,
-                            limit=sim.VALIDATION_RERUN_LIMIT,
-                            on_trade=self.run_trade.emit,
-                            stop=self._run_stop.is_set,
-                            bus=self._bus,
-                        )
-                    else:
-                        outcome = back_test.run(
-                            bots,
-                            self._tablet_source,
-                            exchange_id=exchange_id,
-                            funding=sim.funding_for(mode),
-                            on_trade=self.run_trade.emit,
-                            stop=self._run_stop.is_set,
-                            bus=self._bus,
-                            progress=lambda line: self.run_line.emit(line, "info"),
-                            wires=wires,
-                        )
-                except Exception as exc:
-                    logger.exception("%s run failed: %s", mode, exc)
-                    self.run_line.emit(tab_surface.run_failed_line(mode, exc), "error")
-                    self.run_finished.emit(None)
-                    return
-                self.run_finished.emit(outcome)
 
         def _stop_run(self, bot_id: str) -> None:
             """Stop on ``bot_id``, a row of the run in flight: Live's stopping
-            line, the run's stopping line, and the event the runner reads."""
+            line, the run's stopping line, and ``RunProcess.stop`` on its process."""
             self.log(f"Stopping bot {bot_id}...", "info")
             self._run["stopper"] = bot_id
             self.log(
                 tab_surface.run_stopping_line(self._run.get("mode", ""), bot_id),
                 "warning",
             )
-            self._run_stop.set()
+            if self._run_process is not None:
+                self._run_process.stop()
 
         def _take_run(self, outcome) -> None:
             """Move every run bot to ``stopped`` through ``SimBotManager.stop``
@@ -1972,14 +1897,6 @@ if _HAS_WEBENGINE:
             )
             if not self._trade_push_timer.isActive():
                 self._trade_push_timer.start()
-
-        def _on_bus_stats(self, event: Any) -> None:
-            """The bus subscriber for ``STATS_TOPIC``, called on the walk's
-            thread: re-emit the event's ``snapshot`` through ``bot_stats`` so
-            ``_take_bot_stats`` runs on the GUI thread."""
-            snapshot = (getattr(event, "data", None) or {}).get("snapshot")
-            if snapshot is not None:
-                self.bot_stats.emit(snapshot)
 
         def _take_bot_stats(self, snapshot: Any) -> None:
             """Write one ``BotStatsSnapshot`` into the held record through

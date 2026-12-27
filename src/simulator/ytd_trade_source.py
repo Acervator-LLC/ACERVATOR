@@ -1,154 +1,407 @@
-"""The Simulator's YTD trade path: the trade files on disk, read only.
-
-``YtdTradeSource`` answers ``root``, ``root_state``, ``entries``, ``entry_for``,
-``symbols``, ``trades``, ``trade_path`` and ``gaps`` from the files under
-``ytd_root_path``, the directory ``get_ytd_root`` resolves. It holds no venue
-and defines no write, and ``__getattr__`` raises ``SendRefused`` for every other
-name, so an order, a cancellation or a venue write cannot be expressed through
-it. ``root_state`` reads the directory itself, so a missing directory is read
-before the store's readers create it.
-"""
+"""``YtdTradeSource`` reads Live's History data, ``HISTORY_STORE_DIR_NAME`` market files and ``gate_log_files`` rows, and writes nothing."""
 
 from __future__ import annotations
 
+import json
+import logging
+import math
 import os
+import re
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Any, Iterator, Optional
 
-from ..core.log_paths import get_log_root
-from ..exchange.ytd_trade_store import (
-    MANIFEST_NAME,
-    YTD_TRADES_ROOT_ENV,
-    TradeGap,
-    YtdFileEntry,
-    YtdTrade,
-    read_gaps,
-    read_manifest,
-    read_trade_file,
+from .clone.core.log_paths import (
+    HISTORY_STORE_DIR_NAME,
+    LOG_ROOT_ENV,
+    UNNAMED_SEGMENT,
+    gate_log_files,
 )
-from .tablet_source import SendRefused
+from .clone.exchange.history_store import RECORDS_SUFFIX, MarketRecord, read_lines
 
-#: Every name ``YtdTradeSource`` answers. ``__getattr__`` refuses the rest.
-READ_NAMES = (
-    "root",
-    "root_state",
-    "entries",
-    "entry_for",
-    "symbols",
-    "trades",
-    "trade_path",
-    "gaps",
-)
+logger = logging.getLogger("acervator.simulator.ytd")
 
-#: The bucket ``get_exchange_history_dir`` names under ``get_log_root``.
-EXCHANGE_HISTORY_BUCKET = "exchange_history"
+#: The home folder's subfolder Live's ``resolve_log_root`` names while ``LOG_ROOT_ENV`` is unset.
+LIVE_LOG_DIR_NAME = ".acervator_logs"
 
-#: What ``root_state`` answers: no directory, a directory holding nothing, a
-#: directory holding files but no ``MANIFEST_NAME``, or a manifest to read.
+#: The log folder's subfolder holding ``HISTORY_STORE_DIR_NAME`` and the folder ``gate_log_files`` lists.
+TRADE_DIR_NAME = "trade"
+
+#: What ``root_state`` answers: no folder, no market file, or market files to read.
 ROOT_MISSING = "missing"
 ROOT_EMPTY = "empty"
-ROOT_NO_MANIFEST = "no_manifest"
 ROOT_READY = "ready"
 
+#: The ``mode`` of a bot with ``gate_log_files`` rows, which only ``SnapshotEmitterMixin`` writes.
+SCRUMMING_KIND = "scrumming"
 
-def ytd_root_path() -> Path:
-    """The directory ``get_ytd_root`` resolves, without creating it: the
-    ``YTD_TRADES_ROOT_ENV`` override when set, else ``EXCHANGE_HISTORY_BUCKET``
-    under ``get_log_root``."""
-    override = os.environ.get(YTD_TRADES_ROOT_ENV)
-    if override:
-        return Path(override)
-    return get_log_root() / EXCHANGE_HISTORY_BUCKET
+#: Each flag setting a row carries: the setting, its block under ``data`` and its field.
+ROW_FLAGS = (
+    ("scrum_require_ta_bullish", "scrum_fixture", "flag_require_ta_bullish"),
+    ("scrum_hold_in_uptrend", "scrum_fixture", "flag_hold_in_uptrend"),
+    ("scrum_defer_to_htf", "scrum_fixture", "flag_defer_to_htf"),
+    ("fold_require_ta_bearish", "fold_fixture", "flag_fold_require_ta_bearish"),
+    ("fold_defer_to_htf", "fold_fixture", "flag_fold_defer_to_htf"),
+    ("profit_folding_active", "compounding_snapshot", "profit_folding_active"),
+)
+
+#: Each figure setting a row carries: the setting, its block, its field, and whether zero is refused.
+ROW_FIGURES = (
+    ("target_balance", "compounding_snapshot", "anchor_target_balance", True),
+    ("max_target_growth_pct", "compounding_snapshot", "max_target_growth_pct", False),
+)
+
+#: The interval ``BELOW_INTERVAL_EXIT_FORMAT`` writes into a quiet tick's ``tick_exit`` and blockers.
+INTERVAL_TEXT = re.compile(r"below-interval\([^()%]*% of target < ([0-9.eE+-]+)%\)")
+
+#: The field ``row_settings`` names for the interval ``INTERVAL_TEXT`` reads.
+INTERVAL_FIELD = "gate.tick_exit"
+
+#: Milliseconds in one second, for ``HistoryFill.ts_ms``.
+MS_PER_S = 1000.0
+
+BOT_MARK = b'"bot_id":"'
+EXCHANGE_MARK = b'"exchange":"'
+TIME_MARK = b'"timestamp":"'
+SECTOR_MARK = b'"asset_class":"'
+UNNAMED_SECTOR_MARK = SECTOR_MARK + UNNAMED_SEGMENT.encode() + b'"'
+INTERVAL_MARK = b"% of target < "
+
+#: The name ``newest_rows`` keys each bot's newest line under, beside each ``ROW_MARKS`` name.
+ANY_ROW = "row"
+
+#: Each mark ``newest_rows`` looks for in a line, by the name ``row_settings`` reads it under.
+ROW_MARKS = (
+    ("asset_class", SECTOR_MARK),
+    ("interval", INTERVAL_MARK),
+    *((name, b'"' + field.encode() + b'":') for name, _block, field in ROW_FLAGS),
+    *(
+        (name, b'"' + field.encode() + b'":')
+        for name, _block, field, _zero in ROW_FIGURES
+    ),
+)
+
+
+@dataclass(frozen=True)
+class HistoryMarket:
+    """One market file under ``root``: the exchange and symbol it names, and its ``file`` path."""
+
+    exchange_id: str
+    symbol: str
+    file: str
+
+
+@dataclass(frozen=True)
+class HistoryFill:
+    """One venue fill a market file holds, its ``ts_ms`` in milliseconds."""
+
+    id: str
+    ts_ms: int
+    side: str
+    amount: float
+    price: float
+    cost: float
+    fee: float
+    fee_currency: str
+
+
+@dataclass(frozen=True)
+class RecordedBot:
+    """One bot a piece line books, and each ``settings`` entry as setting, value and record field."""
+
+    bot_id: str
+    exchange_id: str
+    symbol: str
+    settings: tuple[tuple[str, Any, str], ...]
+
+
+@dataclass(frozen=True)
+class RecordedFleet:
+    """What ``recorded_bots`` read on one exchange: its bots, files, unread markets, fills, kindless bots, unbooked files."""
+
+    bots: tuple[RecordedBot, ...] = ()
+    files: tuple[str, ...] = ()
+    unread: tuple[HistoryMarket, ...] = ()
+    fills: int = 0
+    kindless: tuple[str, ...] = ()
+    unbooked: tuple[str, ...] = ()
+
+
+def live_trade_dir() -> Path:
+    """``TRADE_DIR_NAME`` under ``LOG_ROOT_ENV`` when set, else under ``LIVE_LOG_DIR_NAME`` in the home folder."""
+    override = os.environ.get(LOG_ROOT_ENV)
+    root = Path(override) if override else Path.home() / LIVE_LOG_DIR_NAME
+    return root / TRADE_DIR_NAME
+
+
+def _quoted_after(line: bytes, mark: bytes) -> bytes:
+    """The bytes between the first ``mark`` in ``line`` and the next quote, empty without ``mark``."""
+    start = line.find(mark)
+    if start < 0:
+        return b""
+    start += len(mark)
+    end = line.find(b'"', start)
+    return line[start:end] if end >= 0 else b""
+
+
+def _market_named(path: Path) -> Optional[tuple[str, str]]:
+    """The ``exchange`` and ``symbol`` the first readable line of ``path`` names, else None."""
+    try:
+        with open(path, "rb") as handle:
+            for line in handle:
+                try:
+                    held = json.loads(line)
+                except ValueError:
+                    continue
+                if (
+                    isinstance(held, dict)
+                    and held.get("exchange")
+                    and held.get("symbol")
+                ):
+                    return str(held["exchange"]), str(held["symbol"])
+    except OSError as exc:
+        logger.warning("History data: %s could not be read (%s)", path.name, exc)
+    return None
+
+
+def _fill(row: dict) -> HistoryFill:
+    """The ``HistoryFill`` of one ``read_lines`` fill row, its ``timestamp`` seconds as ``ts_ms``."""
+    return HistoryFill(
+        id=str(row["id"]),
+        ts_ms=int(round(float(row["timestamp"]) * MS_PER_S)),
+        side=str(row["side"]),
+        amount=float(row["amount"]),
+        price=float(row["price"]),
+        cost=float(row["cost"]),
+        fee=float(row["fee"]),
+        fee_currency=str(row["fee_currency"]),
+    )
+
+
+def newest_rows(trade_dir: Path, wanted: dict[str, str]) -> dict[str, dict[str, bytes]]:
+    """Per ``wanted`` bot, its exchange's newest ``gate_log_files`` line overall and per ``ROW_MARKS`` mark."""
+    marks = {bot.encode(): exchange.encode() for bot, exchange in wanted.items()}
+    newest: dict[bytes, dict[str, tuple[bytes, bytes]]] = {}
+    for path in gate_log_files(trade_dir):
+        try:
+            with open(path, "rb") as handle:
+                for line in handle:
+                    bot = _quoted_after(line, BOT_MARK)
+                    if (
+                        bot not in marks
+                        or _quoted_after(line, EXCHANGE_MARK) != marks[bot]
+                    ):
+                        continue
+                    stamp = _quoted_after(line, TIME_MARK)
+                    held = newest.setdefault(bot, {})
+                    found = [ANY_ROW] + [
+                        name for name, mark in ROW_MARKS if mark in line
+                    ]
+                    if UNNAMED_SECTOR_MARK in line:
+                        found.remove("asset_class")
+                    for name in found:
+                        if name not in held or stamp >= held[name][0]:
+                            held[name] = (stamp, line)
+        except OSError as exc:
+            logger.warning("History data: %s could not be read (%s)", path.name, exc)
+    return {
+        bot.decode(): {name: line for name, (_stamp, line) in held.items()}
+        for bot, held in newest.items()
+    }
+
+
+def _row_data(line: Optional[bytes]) -> dict:
+    """The ``data`` map of one ``gate_log_files`` line, empty where ``line`` is None or unreadable."""
+    if line is None:
+        return {}
+    try:
+        row = json.loads(line)
+    except ValueError:
+        return {}
+    data = row.get("data") if isinstance(row, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
+def _block_value(line: Optional[bytes], block: str, field: str) -> Any:
+    """The ``field`` of ``block`` under ``line``'s ``data``, None where either is absent."""
+    held = _row_data(line).get(block)
+    return held.get(field) if isinstance(held, dict) else None
+
+
+def _figure(value: Any, zero_refused: bool) -> Optional[float]:
+    """``value`` as a finite float at or above zero, above it while ``zero_refused``, else None."""
+    if type(value) not in (int, float):
+        return None
+    figure = float(value)
+    if not math.isfinite(figure) or figure < 0.0 or (zero_refused and figure == 0.0):
+        return None
+    return figure
+
+
+def _interval(data: dict) -> Optional[float]:
+    """The first positive interval ``INTERVAL_TEXT`` reads in ``data``'s ``tick_exit`` or blockers, else None."""
+    texts = [data.get("tick_exit")]
+    for key in ("scrum_blockers", "fold_blockers"):
+        held = data.get(key)
+        texts.extend(held if isinstance(held, list) else [])
+    for text in texts:
+        found = INTERVAL_TEXT.search(str(text or ""))
+        if found is None:
+            continue
+        try:
+            interval = float(found.group(1))
+        except ValueError:
+            continue
+        if math.isfinite(interval) and interval > 0.0:
+            return interval
+    return None
+
+
+def row_settings(
+    entry: HistoryMarket, held: dict[str, bytes]
+) -> tuple[tuple[str, Any, str], ...]:
+    """Each setting ``entry`` and the ``newest_rows`` lines ``held`` carry, as setting, value and record field."""
+    base, _slash, quote = entry.symbol.partition("/")
+    found: list[tuple[str, Any, str]] = [
+        ("exchange_id", entry.exchange_id, "piece.exchange"),
+        ("symbol", entry.symbol, "piece.symbol"),
+        ("target_asset", base, "piece.symbol"),
+        ("base_currency", quote, "piece.symbol"),
+        ("mode", SCRUMMING_KIND, "gate.bot_id"),
+    ]
+    sector = _row_data(held.get("asset_class")).get("asset_class")
+    if isinstance(sector, str) and sector and sector != UNNAMED_SEGMENT:
+        found.append(("asset_class", sector, "gate.asset_class"))
+    for name, block, field in ROW_FLAGS:
+        flag = _block_value(held.get(name), block, field)
+        if type(flag) is bool:
+            found.append((name, flag, f"gate.{block}.{field}"))
+    for name, block, field, zero_refused in ROW_FIGURES:
+        figure = _figure(_block_value(held.get(name), block, field), zero_refused)
+        if figure is not None:
+            found.append((name, figure, f"gate.{block}.{field}"))
+    interval = _interval(_row_data(held.get("interval")))
+    if interval is not None:
+        found.append(("scrumming_interval_pct", interval, INTERVAL_FIELD))
+    return tuple(found)
 
 
 class YtdTradeSource:
-    """The YTD trade files on disk, as MANIFEST rows and ``YtdTrade`` rows."""
+    """The History data under one trade folder: its market files, their fills, and the bots its rows show."""
 
-    def __init__(self, root: Optional[Path] = None) -> None:
-        """Read from ``root``, or from ``ytd_root_path()`` when it is None;
-        neither is created here."""
-        self._root = Path(root) if root is not None else ytd_root_path()
+    def __init__(self, trade_dir: Optional[Path] = None) -> None:
+        """Read under ``trade_dir``, else under ``live_trade_dir``; nothing is created."""
+        self._trade_dir = Path(trade_dir) if trade_dir is not None else live_trade_dir()
 
     def root(self) -> Path:
-        """The directory ``entries``, ``trades`` and ``gaps`` read."""
-        return self._root
+        """The History store's folder, ``HISTORY_STORE_DIR_NAME`` under the trade folder."""
+        return self._trade_dir / HISTORY_STORE_DIR_NAME
+
+    def _market_paths(self) -> Iterator[Path]:
+        """Each ``RECORDS_SUFFIX`` file one folder under ``root``, by path."""
+        return iter(sorted(self.root().glob("*/*" + RECORDS_SUFFIX)))
 
     def root_state(self) -> str:
-        """``ROOT_MISSING`` with no directory at ``root``, ``ROOT_EMPTY`` when
-        it holds nothing, ``ROOT_NO_MANIFEST`` when it holds files but no
-        ``MANIFEST_NAME``, else ``ROOT_READY``; nothing is created."""
-        if not self._root.is_dir():
+        """``ROOT_MISSING`` with no folder at ``root``, ``ROOT_EMPTY`` with no market file, else ``ROOT_READY``."""
+        if not self.root().is_dir():
             return ROOT_MISSING
-        if not any(self._root.iterdir()):
+        if next(self._market_paths(), None) is None:
             return ROOT_EMPTY
-        if not (self._root / MANIFEST_NAME).is_file():
-            return ROOT_NO_MANIFEST
         return ROOT_READY
 
-    def entries(self) -> list[YtdFileEntry]:
-        """Every MANIFEST row under ``root``, by exchange_id, symbol then
-        year."""
-        return sorted(
-            read_manifest(self._root),
-            key=lambda entry: (entry.exchange_id, entry.symbol, entry.year),
-        )
+    def entries(self) -> list[HistoryMarket]:
+        """Each market file under ``root`` whose lines name its market, by exchange then symbol."""
+        found = []
+        for path in self._market_paths():
+            named = _market_named(path)
+            if named is not None:
+                relative = path.relative_to(self.root()).as_posix()
+                found.append(HistoryMarket(named[0], named[1], relative))
+        return sorted(found, key=lambda one: (one.exchange_id, one.symbol))
 
-    def entry_for(
-        self, exchange_id: str, symbol: str, year: int
-    ) -> Optional[YtdFileEntry]:
-        """The entry for ``exchange_id``, ``symbol`` and ``year``, or None."""
+    def _record(self, entry: HistoryMarket) -> Optional[MarketRecord]:
+        """The ``read_lines`` record of ``entry``'s file, None where the file cannot be read."""
+        try:
+            raw = (self.root() / entry.file).read_bytes()
+        except OSError as exc:
+            logger.warning("History data: %s could not be read (%s)", entry.file, exc)
+            return None
+        record, _kept, _damaged = read_lines(raw, entry.exchange_id, entry.symbol)
+        return record
+
+    def trades(self, entry: HistoryMarket) -> list[HistoryFill]:
+        """``entry``'s venue fills, oldest first; an unreadable file answers none."""
+        record = self._record(entry)
+        if record is None:
+            return []
+        fills = (_fill(row) for row in record.fills.values())
+        return sorted(fills, key=lambda one: (one.ts_ms, one.id))
+
+    def recorded_bots(self, exchange_id: str) -> RecordedFleet:
+        """Each bot a piece line on ``exchange_id`` books, with ``row_settings``; a bot no row names is ``kindless``."""
+        booked: dict[str, Counter] = {}
+        files: list[str] = []
+        unread: list[HistoryMarket] = []
+        unbooked: list[str] = []
+        fills = 0
         for entry in self.entries():
-            if (entry.exchange_id, entry.symbol, entry.year) == (
-                exchange_id,
-                symbol,
-                int(year),
-            ):
-                return entry
-        return None
-
-    def symbols(self, exchange_id: Optional[str] = None) -> list[str]:
-        """The symbols the entries name, narrowed to ``exchange_id`` when
-        given."""
-        return sorted(
-            {
-                entry.symbol
-                for entry in self.entries()
-                if exchange_id is None or entry.exchange_id == exchange_id
-            }
+            if entry.exchange_id != exchange_id:
+                continue
+            record = self._record(entry)
+            if record is None:
+                unread.append(entry)
+                continue
+            files.append(entry.file)
+            fills += len(record.fills)
+            if record.fills and not record.pieces:
+                unbooked.append(entry.file)
+            for piece in record.pieces:
+                booked.setdefault(piece["bot_id"], Counter())[entry] += 1
+        markets = {bot_id: held.most_common(1)[0][0] for bot_id, held in booked.items()}
+        rows = newest_rows(
+            self._trade_dir,
+            {bot_id: entry.exchange_id for bot_id, entry in markets.items()},
         )
-
-    def trades(self, entry: YtdFileEntry) -> list[YtdTrade]:
-        """``entry``'s trade rows, oldest first; an absent file answers an empty
-        list."""
-        trade_file = read_trade_file(self._root / entry.file)
-        return list(trade_file.trades) if trade_file is not None else []
-
-    def trade_path(self, entry: YtdFileEntry) -> Optional[Path]:
-        """The file ``entry`` names under ``root`` when it lies on disk, else
-        None."""
-        path = self._root / entry.file
-        return path if path.is_file() else None
-
-    def gaps(self) -> list[TradeGap]:
-        """Every period under ``root`` that no trade file covers."""
-        return read_gaps(self._root)
-
-    def __getattr__(self, name: str):
-        """Refuse every name outside ``READ_NAMES``."""
-        raise SendRefused(
-            f"YtdTradeSource answers {READ_NAMES} and cannot {name!r}. "
-            "The Simulator receives and asks; it sends nothing."
+        bots: list[RecordedBot] = []
+        kindless: list[str] = []
+        for bot_id in sorted(markets):
+            entry = markets[bot_id]
+            held = rows.get(bot_id)
+            if held is None:
+                kindless.append(bot_id)
+                continue
+            bots.append(
+                RecordedBot(
+                    bot_id, entry.exchange_id, entry.symbol, row_settings(entry, held)
+                )
+            )
+        return RecordedFleet(
+            bots=tuple(bots),
+            files=tuple(files),
+            unread=tuple(unread),
+            fills=fills,
+            kindless=tuple(kindless),
+            unbooked=tuple(unbooked),
         )
 
 
 __all__ = [
-    "EXCHANGE_HISTORY_BUCKET",
-    "READ_NAMES",
+    "INTERVAL_FIELD",
+    "LIVE_LOG_DIR_NAME",
     "ROOT_EMPTY",
     "ROOT_MISSING",
-    "ROOT_NO_MANIFEST",
     "ROOT_READY",
-    "SendRefused",
+    "ROW_FIGURES",
+    "ROW_FLAGS",
+    "SCRUMMING_KIND",
+    "TRADE_DIR_NAME",
+    "HistoryFill",
+    "HistoryMarket",
+    "RecordedBot",
+    "RecordedFleet",
     "YtdTradeSource",
-    "ytd_root_path",
+    "live_trade_dir",
+    "newest_rows",
+    "row_settings",
 ]

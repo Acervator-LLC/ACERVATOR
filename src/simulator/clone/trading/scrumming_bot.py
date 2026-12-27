@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 import math
-import time
+from src.simulator.clone.bubble import clock_time as time
 from typing import Any, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -5356,7 +5356,7 @@ class ScrummingBot(
             logger.warning("Bot %s stack open failed: %s", self.bot_id, e)
             return 0
 
-        import time as _t
+        from src.simulator.clone.bubble import clock_time as _t
 
         now = _t.time()
         try:
@@ -6083,7 +6083,7 @@ class ScrummingBot(
         if not (current_price and current_price > 0):
             return 0
 
-        import time as _t
+        from src.simulator.clone.bubble import clock_time as _t
 
         activated = 0
         for t in self._stack_tranches:

@@ -27,7 +27,7 @@ artillery buy), and ``TASignalProvider`` in
 from __future__ import annotations
 
 import logging
-import time
+from src.simulator.clone.bubble import clock_time as time
 from dataclasses import dataclass
 from typing import Optional, TYPE_CHECKING
 

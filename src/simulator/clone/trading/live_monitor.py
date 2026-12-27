@@ -8,8 +8,10 @@ Acervator(TM) is a trademark of Anthony L. Brown.
 
 from __future__ import annotations
 import importlib.util
-import json, hashlib, logging, math, time, platform
-from datetime import datetime, timezone
+import json, hashlib, logging, math, platform
+from src.simulator.clone.bubble import clock_time as time
+from datetime import timezone
+from src.simulator.clone.bubble import ClockDatetime as datetime
 from dataclasses import dataclass, asdict
 from pathlib import Path
 

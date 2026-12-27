@@ -67,9 +67,12 @@ from tools.spec_common import (  # noqa: E402
     read_acervator_version,
     reachable_only,
     report_unreachable,
+    runtime_hooks_for,
 )
 
 block_cipher = None
+
+RUNTIME_HOOKS = runtime_hooks_for(PROJECT_ROOT)
 
 ACERVATOR_VERSION = read_acervator_version(PROJECT_ROOT)
 ACERVATOR_VARIANT = requested_variant()
@@ -129,7 +132,7 @@ a = Analysis(
     ),
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=RUNTIME_HOOKS,
     excludes=excludes_for(PROJECT_ROOT),
     win_no_prefer_redirects=False,
     win_private_assemblies=False,

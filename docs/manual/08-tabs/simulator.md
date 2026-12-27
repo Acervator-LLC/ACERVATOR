@@ -46,7 +46,7 @@ Code: `src/trading/stone_tablets/storage.py, in _tablet_root`; `src/simulator/ba
 
 | Mode | What a run does | Code |
 | --- | --- | --- |
-| Validation | Takes each trade in the [YTD trade files](#the-ytd-trade-files) and finds its candle on the bot's tablet. It runs the gate chains again on that candle. Then it sets the new gate lights beside the lights Live recorded. A trade is checked only when it has a tablet and a recorded gate row within five minutes of it. Where a pair has trade files for two years, only the newest file is read. One press checks up to 400 trades. Then each bot is replayed over the newest 288 candles of its tablet, as [The replay with a holding](#the-replay-with-a-holding) says. | `src/simulator/validation.py, in _validate`; `src/gui/main_tabs/simulator_tab_surface.py, in VALIDATION_RERUN_LIMIT`; `src/simulator/holding_replay.py, in tab_replays` |
+| Validation | Takes each fill of the bot's market in the [YTD data](#the-ytd-trade-files), which is the History data, and finds its candle on the bot's tablet. It runs the gate chains again on that candle. Then it sets the new gate lights beside the lights Live recorded. A trade is checked only when it has a tablet and a recorded gate row within five minutes of it. One press checks up to 400 trades. Then each bot is replayed over the newest 288 candles of its tablet, as [The replay with a holding](#the-replay-with-a-holding) says. | `src/simulator/validation.py, in _validate`; `src/simulator/ytd_trade_source.py, in YtdTradeSource.trades`; `src/gui/main_tabs/simulator_tab_surface.py, in VALIDATION_RERUN_LIMIT`; `src/simulator/holding_replay.py, in tab_replays` |
 | Back Test | Walks each bot over every stored candle of its asset on its own exchange. The 5-minute tablet is joined into candles of the bot's TA Timeframe. A bot at 1 minute or 1 week reads a tablet of that size. A bot whose exchange offers no candle at its TA Timeframe walks nothing, and its line says why. So does a bot that names no exchange. The bot starts worth its Target Balance at the 30th candle. Each candle's vote clears the floor a live bot's vote clears on each side, eased by that side's position boost and by the bot's hunger count. Each fold spends only that bot's own sale money. After each fill, the walk removes the bot's oldest Fold Tranches while their dollars add up to more than the bot's cash. | `src/simulator/back_test.py, in walk`; `src/simulator/back_test.py, in no_tablet_line`; `src/simulator/back_test.py, in ta_direction` |
 | Portfolio Battery | Walks a named portfolio from history over one period. Then it sets each Harvest-Fold result beside the result of just holding, or HODL. No cash limit holds a fold back, but an exchange's settlement delay can. The budget is the sum of the Target Balances, and the run only reports it. After each fill, a walk removes its bot's oldest Fold Tranches while their dollars add up to more than that budget. A crypto bot walks its own timeframe and 1 day. Any other bot walks 1 day, 1 week and 1 month. | `src/simulator/portfolio_battery.py, in bot_timeframes`; `src/simulator/back_test.py, in apply_fold`; `src/simulator/back_test.py, in walk_spendable_usd` |
 
@@ -62,8 +62,8 @@ Code: `src/gui/simulator/sim_trading_tab_surface.py, in way_in_buttons`
 
 | Button | What it does | Code |
 | --- | --- | --- |
-| Import Live Fleet (Validation, Back Test) | Copies the saved live bots of one exchange into this mode's fleet. Each keeps its own id, and each is idle. It reads the live fleet file and writes nothing to it. With two or more exchanges saved, a chooser asks which one. When the live fleet file is sealed and this session holds no key for it, the press finds no bot. | `src/simulator/fleet_source.py, in FleetSource.import_live_fleet`; `src/simulator/fleet_source.py, in FleetSource.stored_records` |
-| Generate From YTD (Validation) | Adds one idle bot for each pair traded in one exchange's YTD trade files. Each bot takes the built-in bot settings, with Phantom Bots off. Its Target Balance is the units bought less the units sold, priced at the last fill. A pair that sold as much as it bought gets no Target Balance, and one line counts those pairs. A pair with a listed file missing gets no bot, and one line names the file. | `src/simulator/fleet_source.py, in FleetSource.generate_from_ytd`; `src/simulator/fleet_source.py, in ytd_record` |
+| Import Live Fleet (Validation, Back Test) | Copies the saved live bots of one exchange into this mode's fleet. Each keeps its own id, and each is idle. It reads the live fleet file and writes nothing to it. With two or more exchanges saved, a chooser asks which one. When the live fleet file is sealed and this session holds no key for it, the press finds no bot. Under Validation the press holds no bot, because Validation seats its bots from the History data alone. | `src/simulator/fleet_source.py, in FleetSource.import_live_fleet`; `src/simulator/fleet_source.py, in FleetSource.stored_records` |
+| Generate From YTD (Validation) | Adds one idle bot for each bot that the History data shows on one exchange, and each bot keeps its own id. Each bot takes its kind, its sector, its market, its exchange and each setting that the record carries, as [The YTD trade files](#the-ytd-trade-files) lists. Every other setting takes the built-in value, and the bot's record names each one. Under Validation, the press first removes every bot that the History data did not seat. A bot with no gate row gets no bot, because its kind is not known. The API Interaction Log entry counts the built-in settings, those bots and each market whose fills no bot booked. | `src/simulator/fleet_source.py, in FleetSource.generate_from_ytd`; `src/simulator/fleet_source.py, in history_record`; `src/gui/simulator/sim_trading_tab_surface.py, in ytd_api_entry` |
 | Create New Bots (Back Test) | Opens the [Bot Wizard](#how-to-use-the-bot-wizard-on-this-tab). | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._create_bot` |
 | Run Portfolio (Portfolio Battery) | Opens a chooser for one portfolio, one period and one crypto exchange, then walks that portfolio. Each crypto asset reads its tablets on the chosen exchange and fetches its missing candles there. With No venue chosen, no crypto tablet is read. The loaded fleet walks when it holds a Scrumming bot with a Target Balance for each asset, on that asset's exchange. Otherwise the press makes one bot for each asset, at the size the portfolio records. With no recorded size, each asset gets $500. Where the portfolio names a mix, that mix shares out $500 for each asset. Either way, a loaded bot that is not part of the run leaves the fleet. | `src/simulator/portfolio_battery.py, in plan_run`; `src/simulator/portfolio_battery.py, in symbol_targets`; `src/simulator/fleet_source.py, in FleetSource.hold_battery_fleet` |
 | Run Every Portfolio (Portfolio Battery) | Opens the chooser with only the period and the exchange. The press empties the loaded fleet. The run then loads one portfolio's bots, walks them, writes their report and clears them. Then it takes the next portfolio. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._run_battery`; `src/simulator/portfolio_battery.py, in run_battery` |
@@ -79,7 +79,7 @@ Code: `src/gui/simulator/sim_trading_tab_surface.py, in run_in_flight_line`; `sr
 
 | Row | What it does | Code |
 | --- | --- | --- |
-| Exchange (the exchanges that the live fleet file or the YTD files name; the first) | Picks the exchange for Import Live Fleet or Generate From YTD. The chooser shows only when there are two or more to pick from. | `src/gui/simulator/sim_exchange_choice.py, in SimExchangeChoiceDialog`; `src/simulator/fleet_source.py, in exchange_choice` |
+| Exchange (the exchanges that the live fleet file or the History data name; the first) | Picks the exchange for Import Live Fleet or Generate From YTD. The chooser shows only when there are two or more to pick from. | `src/gui/simulator/sim_exchange_choice.py, in SimExchangeChoiceDialog`; `src/simulator/fleet_source.py, in exchange_choice` |
 | Portfolio (35 portfolios by name; the first) | Picks the portfolio. Each entry shows its number of assets and its description. Run Every Portfolio draws no such row. | `src/gui/simulator/sim_exchange_choice.py, in SimPortfolioChoiceDialog`; `src/simulator/portfolios.py, in PORTFOLIOS` |
 | Span (All and seven periods; All) | Picks the candles a walk covers. The periods are the years 2020, 2021 and 2022, three years from April to April between 2023 and 2026, and the 2026 test run up to today. | `src/simulator/portfolio_battery.py, in SPANS`; `src/simulator/portfolios.py, in PERIODS` |
 | Venue (No venue, then each exchange that serves crypto; the exchange where most loaded crypto bots sit, else No venue) | Picks the exchange where each crypto asset reads its tablets and fetches its missing candles. | `src/gui/simulator/sim_trading_tab_surface.py, in battery_venue_options`; `src/gui/simulator/sim_trading_tab_surface.py, in held_venue` |
@@ -108,7 +108,7 @@ Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.add_exchange_tab`;
 | --- | --- | --- |
 | Venue sub-tabs (the exchanges the fleet names; the first shown) | A press shows that exchange, in both builds. On the React page that can be an empty page, as [the asset class group](#the-asset-class-group-on-this-tab) says. The Qt build shows an exchange on one class page: Stock for a broker, and Crypto for the rest. The React build shows it on each class page it serves, so Coinbase shows on all six. See [Live's row](../06-trading-tab.md#one-sub-tab-per-exchange). | `src/gui/main_tabs/asset_class_surface.py, in EQUITY_VENUES`; `src/gui/main_tabs/trading_tab_surface.py, in layer_exchanges` |
 | Validation, Back Test, Portfolio Battery (the saved mode, else Validation) | Pick the run mode. The lit button names the mode in force. | `src/gui/simulator/sim_exchange_tab_surface.py, in mode_style` |
-| + New Bot | Opens the [Bot Wizard](#how-to-use-the-bot-wizard-on-this-tab) in any mode, in both builds. Finish adds one idle record to this mode's fleet. Neither of [Live's refusals](../06-trading-tab.md#one-sub-tab-per-exchange) applies here. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._create_bot`; `src/simulator/fleet_source.py, in FleetSource.create` |
+| + New Bot | Opens the [Bot Wizard](#how-to-use-the-bot-wizard-on-this-tab) in any mode, in both builds. Finish adds one idle record to this mode's fleet. Under Validation, Finish adds nothing and writes one line, because Validation seats its bots from the History data alone. Neither of [Live's refusals](../06-trading-tab.md#one-sub-tab-per-exchange) applies here. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._create_bot`; `src/simulator/fleet_source.py, in FleetSource.create` |
 | Data pool row | Holds nothing. It keeps the height of [Live's line](../06-trading-tab.md#one-sub-tab-per-exchange). | `src/gui/simulator/sim_exchange_tab_surface.py, in DATA_POOL_ROW_TEXT` |
 | Splitter handles | A drag shares the space between two panes, in both builds. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._build`; `src/gui/web/sim_trading_tab.js, in Splitter` |
 
@@ -342,9 +342,35 @@ Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`
 | Trading Gate Activity | One line for each fill that a walk makes or a Validation reruns, and the run's start and end lines. A walk adds progress lines, and a Validation adds none. A Validation's end adds one replay line for each bot. | `src/gui/simulator/sim_trading_tab_surface.py, in trade_line`; `src/simulator/validation.py, in ValidationRun.lines` |
 | The bot rows | A walk writes each bot's figures into its record, and the screen redraws them once every two seconds. Validation and Back Test leave their bots stopped. Under Portfolio Battery, a walk's end stops its bot, and a bot that walked nothing keeps its state. Run Every Portfolio clears each fleet. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._take_bot_stats`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._battery_portfolio_finished` |
 | Trade parity report | One Markdown file and one JSON file under `reports/simulator` in the log folder. Their names give the mode, the subject, the period and the time. The Trading Gate Activity names the report. Run Every Portfolio writes one pair for each portfolio and one summary pair. A run that fails part way writes a partial report where it can. Then the Trading Gate Activity shows the failed line in place of the report's name. | `src/simulator/parity_report.py, in report_name`; `src/simulator/parity_report.py, in write_partial` |
-| The sim bucket | `trade.log`, `voting.log`, `diagnostics.log` and one `gate.log` for each exchange and asset class, under `sim` in the log folder. | `src/simulator/sim_bus.py, in sim_log_paths` |
-| The sim signal file | `signals/session.jsonl` under `sim`. A run sends its signals here. The Trading Gate Activity names the file at the start, and the main signal file gains one row at the end. | `src/simulator/sim_bus.py, in routed_run` |
+| The sim bucket | `trade.log`, `voting.log`, `diagnostics.log` and one `gate.log` for each exchange and asset class, under `sim` in the log folder. The run's process writes its own `system.log` there too. | `src/simulator/sim_bus.py, in sim_log_paths`; `src/simulator/sim_bus.py, in sim_log_manager` |
+| The sim signal file | `signals/session.jsonl` under `sim`. A run sends its signals here. The Trading Gate Activity names the file at the start, and the file gains one row at the end. | `src/simulator/sim_bus.py, in routed_run`; `src/simulator/run_process.py, in run_job` |
 | The sim fleet file | `sim_fleet.json` under `sim`. It holds each mode's fleet, Smart Wires and wire records. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._hold_run_wires`; `src/simulator/fleet_source.py, in FleetSource.save` |
+
+### Each run in its own process
+
+In both builds, Start Run and Run Portfolio start each run in an operating-system process of its own. The process runs the mode's walk, so no walk runs in the program that draws the tab.
+
+Code: `src/simulator/run_process.py, in RunProcess.start`
+
+The process starts with no environment setting whose name begins with ACERVATOR_. A setting that moves one of Live's folders, such as the log root, therefore does not reach it.
+
+Code: `src/simulator/run_process.py, in run_environment`
+
+The process builds its own Stone Tablet reader, its own bus and its own log writer over the sim bucket. It sends each line, fill, portfolio start and end, tablet call and the run's end back to the tab. It sends a bot's figures at most once every two seconds, and each walk's start and end at once.
+
+Code: `src/simulator/run_process.py, in run_job`; `src/simulator/run_process.py, in StatsRelay`
+
+Stop on a bot of the run tells the process to stop. The walk ends at the candle it reached, and the process sends its report and ends. When the program that started it closes, the process stops in the same way.
+
+Code: `src/simulator/run_process.py, in RunProcess.stop`; `src/simulator/run_process.py, in serve`
+
+The process holds no signed-in connection. A Portfolio Battery fetch from a broker that needs one therefore refuses, and its line says why.
+
+Code: `src/simulator/run_process.py, in run_job`; `src/simulator/read_only_connector.py, in ReadOnlyConnector`
+
+In a downloaded build, the process is the same program, started with one argument. A start-up hook reads that argument before the program's main file runs, and runs the process's work in its place.
+
+Code: `src/simulator/frozen_run_hook.py`; `tools/spec_common.py, in runtime_hooks_for`
 
 ### Where the data comes from
 
@@ -352,15 +378,16 @@ Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`
 | --- | --- | --- |
 | Stone Tablets | Stored candles, filed by asset, candle size, year and exchange, in the `stone_tablets` folder that comes with the program. The 5-minute tablets make every candle size from 5 minutes to 1 day. 1-minute and 1-week candles keep tablets of their own. A downloaded build reads `.acervator/stone_tablets` in your home folder instead. Validation and Back Test read these. | `src/trading/stone_tablets/storage.py, in _tablet_root`; `src/trading/stone_tablets/registry.py, in OWN_TIMEFRAMES` |
 | RA-StoneTablets | The portfolios' own history, in `.acervator_ra_tablets` in your home folder: 5-minute candles for crypto and daily candles for the rest. Portfolio Battery reads these. First it fetches missing crypto candles from the chosen exchange. | `src/trading/stone_tablets/ra_paths.py, in RA_STONE_TABLETS_DIR`; `src/simulator/portfolio_battery.py, in retrieve_tablets` |
+| The History data | Live's trade record, one file for each market, and Live's gate logs, read only. Generate From YTD seats Validation's bots from them, and a Validation run reads the record's fills. | `src/simulator/ytd_trade_source.py, in YtdTradeSource` |
 | The recorded gate log | Live's gate rows, read only. Validation compares against them. | `src/simulator/gate_log_source.py, in GateLogSource` |
 | The recorded trade log | Live's trade log, read only. Validation's replay takes each bot's recorded trades from it. | `src/simulator/holding_replay.py, in recorded_trades` |
 | Saved live fleet | The live fleet file, read only, for Import Live Fleet. | `src/simulator/fleet_source.py, in FleetSource.stored_records` |
 
-### The Simulator's own copy of Live's bot
+### The Simulator's own copy of all Live's bots and variants
 
-The Simulator holds its own copy of Live's Scrumming bot, and of each module the bot imports, in the clone folder of the Simulator's section. The folder is laid out as the program's source folder is. Nothing runs the copy yet.
+The Simulator holds its own copy of all Live's bots and variants, and of each module they import, in the clone folder of the Simulator's section. The folder is laid out as the program's source folder is. No run mode runs the copy yet.
 
-Code: `src/simulator/clone/trading/scrumming_bot.py, in ScrummingBot`
+Code: `src/simulator/clone/trading/scrumming_bot.py, in ScrummingBot`; `src/simulator/clone/trading/extractor_bot.py, in ExtractorBot`
 
 One command makes the copy from Live's files. After a change to Live, the same command makes the copy again. Its check mode exits 1 while the copy is behind Live.
 
@@ -371,7 +398,7 @@ python -m tools.simulator_clone --check    exits 0 when the copy is current, 1 w
 
 Code: `tools/simulator_clone.py, in main`
 
-The command starts from a list of entry modules and copies each module they import, in turn. The list holds Live's Scrumming bot. The copy already holds Live's Extractor bot and the bot variants' module, because the Scrumming bot's code imports them. A later run with more entries on the list copies what those entries import as well.
+The command starts from a list of entry modules and copies each module they import, in turn. The list holds Live's Scrumming bot, Live's Extractor bot and the bot variants' module. A later run with more entries on the list copies what those entries import as well.
 
 Code: `tools/simulator_clone.py, in ENTRY_MODULES`
 
@@ -380,6 +407,8 @@ Most files in the copy are Live's files with only their imports changed, so that
 ```
 home folder   each home folder the copy names is .acervator_logs/sim/clone in
               your home folder, so every file the copy writes lies there
+clock         each clock the copy reads is the run's clock, each id it draws
+              comes from the run, and each system log line carries the run's time
 exchanges     the calls that reach an exchange refuse
 messages      the calls that send a text message, an email or a Telegram message refuse
 sounds        the calls that write or play a sound refuse
@@ -387,9 +416,29 @@ credentials   the calls that read the credentials or the system key store refuse
 browser       the call that opens a browser refuses
 ```
 
-A refused call raises the Simulator's refusal, which names what it refuses.
+A refused call raises the Simulator's refusal, which names what it refuses. The command refuses to write a copy that reads a clock in a way it does not change.
 
 Code: `tools/simulator_clone.py, in REFUSALS`; `src/simulator/clone/bubble.py, in SimulatorRefusal`
+
+Two files in the clone folder are the Simulator's own, and the command keeps them when it runs. The bubble module holds the refusal and the run's clock. The venue module holds the venue.
+
+Code: `tools/simulator_clone.py, in OWN_FILES`; `src/simulator/clone/bubble.py, in RunClock`
+
+### The Simulator's venue and the run's clock
+
+The venue answers the copy's bots as an exchange does. It serves each 5-minute candle of a Stone Tablet once the run's clock passes the candle's close. It makes each larger candle size from the 5-minute candles. It fills each order at the close of the newest candle closed at the run's clock. It refuses an amount off the market's size step, under its minimum or under its minimum cost. Each fill pays the bot's own trading fee, as a share of the fill's cost.
+
+Code: `src/simulator/clone/venue.py, in TabletVenue`; `src/simulator/clone/venue.py, in TabletMarket`
+
+The venue reads each market's size step and minimum from the Simulator's own record of market rules. The record is `.acervator_logs/sim/clone/.acervator/market_rules.json` in your home folder. The venue opens no market that the record holds no row for. Nothing writes that record yet.
+
+Code: `src/simulator/clone/venue.py, in TabletAccount.open_market`
+
+The copy's bots check on the run's clock. Each bot checks once in each 5-second block of the run's clock, as Live's bot checks once in each 5-second block of the wall clock. Each wait passes in run time, so a run does not wait on the wall clock. The bots of one exchange share one account.
+
+Code: `src/simulator/clone/venue.py, in RunLoop`; `src/simulator/clone/venue.py, in run_window`
+
+The copy's bots write Live's logs under `.acervator_logs/sim/clone/.acervator_logs` in your home folder: the trade, order, gate, diagnostics and system logs.
 
 ### The Stone Tablets kept current
 
@@ -476,21 +525,40 @@ return run_catch_up(TABLETS_DIR, frozenset(labels))
 
 ### The YTD trade files
 
-Each file holds the trades of one exchange, one symbol and one year. A manifest beside the files lists them. Each row holds a fill's id, time, side, amount, price, cost, fee and fee currency.
+YTD is the History data: Live's trade record, one file for each market, and Live's gate logs. The Sim tab reads both through one reader of its own, which writes no file. [Where the trade record is kept](history.md#where-the-trade-record-is-kept) describes the trade record.
 
-Code: `src/exchange/ytd_trade_store.py, in YtdTrade`
+Code: `src/simulator/ytd_trade_source.py, in YtdTradeSource`; `src/simulator/ytd_trade_source.py, in live_trade_dir`
 
-A gap record marks a year that the exchange's trade export covers with no trade for a symbol. It also marks the covered days before that symbol's first row and after its last row. A quiet stretch between two trades writes no gap.
+The reader parses the files with the Simulator's own copy of Live's code. So it imports nothing from Live's folders.
 
-Code: `unreached/exchange/ytd_csv_import.py, in _store_year`; `unreached/exchange/ytd_csv_import.py, in _edge_gaps`
+Code: `src/simulator/clone/exchange/history_store.py, in read_lines`; `src/simulator/clone/core/log_paths.py, in gate_log_files`
 
-The import reads an exchange's export through a map of that exchange's columns. A map exists for Coinbase, and the import refuses an exchange with no map by name. Nothing in the running program calls the import.
+A piece line names the bot that booked it, its market and its exchange. Generate From YTD seats one bot for each bot that the piece lines name. Only the Scrumming bot writes gate rows. So a bot with gate rows is a Scrumming bot, and a bot with none is not seated.
 
-Code: `unreached/exchange/ytd_csv_import.py, in export_map_for`; `unreached/exchange/ytd_csv_import.py, in import_ytd_csv`
+Code: `src/simulator/ytd_trade_source.py, in YtdTradeSource.recorded_bots`; `src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin`
 
-The Sim tab reads the files through one reader, which writes no trade file.
+Each setting below takes its value from the newest gate row that carries it.
 
-Code: `src/simulator/ytd_trade_source.py, in YtdTradeSource`
+| Setting | Where the History data holds it | Code |
+| --- | --- | --- |
+| Exchange, market | The piece line's exchange and market. | `src/simulator/ytd_trade_source.py, in row_settings` |
+| Sector | The gate row's asset class. | `src/simulator/ytd_trade_source.py, in row_settings` |
+| Kind | A gate row, which makes the bot a Scrumming bot. | `src/simulator/ytd_trade_source.py, in SCRUMMING_KIND` |
+| Target Balance, the growth cap, Profit Folding | The gate row's compounding snapshot: its anchor target, its growth cap and its Profit Folding flag. | `src/simulator/ytd_trade_source.py, in ROW_FIGURES`; `src/simulator/ytd_trade_source.py, in ROW_FLAGS` |
+| The five TA flags of the scrum and fold chains | The gate row's scrum and fold records. | `src/simulator/ytd_trade_source.py, in ROW_FLAGS` |
+| Scrumming Interval | The interval in a quiet tick's below-interval exit. | `src/simulator/ytd_trade_source.py, in INTERVAL_TEXT` |
+
+Every other setting takes the built-in value. The bot's record names where each of its settings came from.
+
+Code: `src/simulator/fleet_source.py, in history_record`; `src/simulator/fleet_source.py, in HISTORY_SEAT_KEY`
+
+Each seated bot's row carries the sector from its record, so the row shows on that sector's page.
+
+Code: `src/simulator/fleet_source.py, in row_status`; `src/gui/main_tabs/class_filter_surface.py, in bot_class`
+
+The exchange history folder keeps an older format, one file for each exchange, market and year. An import kept outside the running program fills it from an exchange's transactions export. The Sim tab reads none of those files.
+
+Code: `src/exchange/ytd_trade_store.py, in YtdTrade`; `unreached/exchange/ytd_csv_import.py, in import_ytd_csv`
 
 ## How to use the Bot Wizard on this tab
 

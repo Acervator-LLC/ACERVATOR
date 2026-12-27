@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-import time
+from src.simulator.clone.bubble import clock_time as time
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
@@ -2059,7 +2059,7 @@ class TickPhaseMixin:
             )
             if _below_min_cost_sc or _below_min_amt_sc:
                 _scrum_skipped_below_min = True
-                import time as _t_sc
+                from src.simulator.clone.bubble import clock_time as _t_sc
 
                 _now_ts = _t_sc.time()
                 if (_now_ts - self._below_min_scrum_log_ts) >= 300.0:

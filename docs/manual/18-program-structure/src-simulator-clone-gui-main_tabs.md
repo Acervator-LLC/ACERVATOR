@@ -14,7 +14,7 @@ flowchart LR
 
 ### src/simulator/clone/gui/main_tabs/native_chart_surface.py
 
-Imported by 1. Imports 13.
+Imported by 1. Imports 14.
 
 ```mermaid
 flowchart LR
@@ -23,6 +23,7 @@ flowchart LR
     n_src_simulator_clone_gui_main_tabs_native_chart_surface_py --> n_src___init___py["src/__init__.py"]
     n_src_simulator_clone_gui_main_tabs_native_chart_surface_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_simulator_clone_gui_main_tabs_native_chart_surface_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
+    n_src_simulator_clone_gui_main_tabs_native_chart_surface_py --> n_src_simulator_clone_bubble_py["src/simulator/clone/bubble.py"]
     n_src_simulator_clone_gui_main_tabs_native_chart_surface_py --> n_src_simulator_clone_exchange___init___py["src/simulator/clone/exchange/__init__.py"]
     n_src_simulator_clone_gui_main_tabs_native_chart_surface_py --> n_src_simulator_clone_exchange_timeframes_py["src/simulator/clone/exchange/timeframes.py"]
     n_src_simulator_clone_gui_main_tabs_native_chart_surface_py --> n_src_simulator_clone_gui___init___py["src/simulator/clone/gui/__init__.py"]

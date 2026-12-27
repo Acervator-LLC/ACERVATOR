@@ -742,7 +742,7 @@ class StateSerializerMixin:
             for _e in (data.get("pending_wire_ledger", []) or [])
             if isinstance(_e, dict)
         ]
-        import time as _clock
+        from src.simulator.clone.bubble import clock_time as _clock
 
         from .reconciliation import kept_uncounted_fills
         from .sizing import kept_sale_settlements

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
-import time
+from src.simulator.clone.bubble import clock_time as time
 from pathlib import Path
 from typing import Any, Optional
 from src.simulator.clone.bubble import simulator_home

@@ -11,7 +11,7 @@ and ``TradeGrade.rationale`` with no sub-score of its own.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from src.simulator.clone.bubble import ClockDatetime as datetime
 from typing import Optional
 
 #: Slippage at which ``_score_execution`` reaches 0.0; past it the score clamps.

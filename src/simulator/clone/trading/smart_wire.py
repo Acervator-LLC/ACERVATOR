@@ -11,7 +11,7 @@ compute_safe_outflow_pct, booked in whole cents by wire_booking.
 from __future__ import annotations
 import logging
 import math
-import time
+from src.simulator.clone.bubble import clock_time as time
 from dataclasses import dataclass, field
 from decimal import ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
 from typing import TYPE_CHECKING, Optional

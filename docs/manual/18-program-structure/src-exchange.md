@@ -4,7 +4,7 @@ Reference. One chart for each of the 36 Python modules in `src/exchange/`, read 
 
 ### src/exchange/__init__.py
 
-Imported by 121. Imports 0.
+Imported by 120. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -89,7 +89,6 @@ flowchart LR
     n_src_simulator_portfolios_py["src/simulator/portfolios.py"] --> n_src_exchange___init___py
     n_src_simulator_sim_api_log_py["src/simulator/sim_api_log.py"] --> n_src_exchange___init___py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_exchange___init___py
-    n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_exchange___init___py
     n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_exchange___init___py
     n_src_stocks_broker_base_py["src/stocks/broker_base.py"] --> n_src_exchange___init___py
     n_src_stocks_broker_exchange_py["src/stocks/broker_exchange.py"] --> n_src_exchange___init___py
@@ -943,16 +942,13 @@ flowchart LR
 
 ### src/exchange/ytd_trade_store.py
 
-Imported by 6. Imports 4.
+Imported by 3. Imports 4.
 
 ```mermaid
 flowchart LR
     n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"]
-    n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"] --> n_src_exchange_ytd_trade_store_py
     n_src_paper_paper_log_py["src/paper/paper_log.py"] --> n_src_exchange_ytd_trade_store_py
-    n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_exchange_ytd_trade_store_py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_exchange_ytd_trade_store_py
-    n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_exchange_ytd_trade_store_py
     n_unreached_exchange_ytd_csv_import_py["unreached/exchange/ytd_csv_import.py"] --> n_src_exchange_ytd_trade_store_py
     n_src_exchange_ytd_trade_store_py --> n_src___init___py["src/__init__.py"]
     n_src_exchange_ytd_trade_store_py --> n_src_core___init___py["src/core/__init__.py"]

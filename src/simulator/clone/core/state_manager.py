@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
-import time
+from src.simulator.clone.bubble import clock_time as time
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -205,7 +205,7 @@ class StateManager:
         ``smart_wires`` and ``smart_wire_ledgers`` replace the stored topology
         and ledger totals, and None for either writes an empty list.
         """
-        from datetime import datetime
+        from src.simulator.clone.bubble import ClockDatetime as datetime
 
         state = {
             "version": "1.9.5",
@@ -614,7 +614,7 @@ class StateManager:
 
     def _preflight_stamp(self) -> str:
         """Timestamp for a ``preflight_snapshot`` filename, to 1-second resolution."""
-        from datetime import datetime
+        from src.simulator.clone.bubble import ClockDatetime as datetime
 
         return datetime.now().strftime("%Y%m%d_%H%M%S")
 

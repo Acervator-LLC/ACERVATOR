@@ -28,7 +28,7 @@ imports Qt, and nothing runs at import time.
 from __future__ import annotations
 
 import math
-import time
+from src.simulator.clone.bubble import clock_time as time
 from typing import Any, Optional, Protocol, Sequence
 
 from .. import design_system as ds
