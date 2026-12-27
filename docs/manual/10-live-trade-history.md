@@ -662,9 +662,9 @@ In both decks, the Acervator Precision Examples of a base come directly after th
 
 Code: `tools/build_product_manual.py, in capture_slides`; `tools/build_product_manual.py, in _deck_capture`; `tools/build_product_manual.py, in capture_frame`
 
-The build reads the examples from the `precision` folder of the evidence folder, through the `index.csv` file in it. The index gives the ticker of each example, and the build puts the example after the slide that carries the label of that ticker. No ticker goes on a slide. With no such folder or index, the decks hold no capture slide. The build prints how many examples it read, and for each deck how many it placed.
+Each example's picture is a file in the [precision examples folder](../prototyping-evidence/precision-examples/) beside the slide show, and the build reads the pictures from there only. The pairing of each example with its ticker is the `index.csv` file in the `precision` folder of the evidence folder. The repository does not hold that file. The build puts each example after the slide that carries the label of its ticker. No ticker goes on a slide. Without the index, the decks hold no capture slide. The build prints how many examples it read, and for each deck how many it placed.
 
-Code: `tools/build_product_manual.py, in read_precision`; `tools/build_product_manual.py, in write_evidence`
+Code: `tools/build_product_manual.py, in read_precision`; `tools/build_product_manual.py, in PRECISION_EXAMPLES_DIR`; `tools/build_product_manual.py, in write_evidence`
 
 An example whose base has no chart slide goes into no deck. The build prints its number.
 

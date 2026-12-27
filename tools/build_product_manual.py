@@ -3155,6 +3155,7 @@ PORTFOLIO_NAMED = ("A01", "A03", "A14", "A15")
 PORTFOLIO_NAMED_FIGURE = "portfolio_named.png"
 PRECISION_FOLDER = "precision"
 PRECISION_INDEX = "index.csv"
+PRECISION_EXAMPLES_DIR = DEFAULT_DECK.parent / "precision-examples"
 PRECISION_NAME = re.compile(
     r"Acervator Precision Example (?P<number>\d+)(?P<letter>[a-z]?)(?: [^/\\]+)?\.png"
 )
@@ -3890,11 +3891,12 @@ def read_portfolio(evidence_dir: Path) -> PortfolioChart | None:
     )
 
 
-def read_precision(evidence_dir: Path) -> list[PrecisionCapture]:
-    """Return each ``PRECISION_INDEX`` row whose file in ``PRECISION_FOLDER`` matches
-    ``PRECISION_NAME``, or none without the index."""
-    folder = evidence_dir / PRECISION_FOLDER
-    index = folder / PRECISION_INDEX
+def read_precision(
+    evidence_dir: Path, examples_dir: Path = PRECISION_EXAMPLES_DIR
+) -> list[PrecisionCapture]:
+    """Return each ``PRECISION_INDEX`` row whose ``PRECISION_NAME`` picture is in
+    ``examples_dir``, or none without the index."""
+    index = evidence_dir / PRECISION_FOLDER / PRECISION_INDEX
     if not index.is_file():
         return []
     with index.open(encoding="utf-8-sig", newline="") as handle:
@@ -3903,7 +3905,7 @@ def read_precision(evidence_dir: Path) -> list[PrecisionCapture]:
     for row in rows:
         name = row.get("treated_file") or ""
         named = PRECISION_NAME.fullmatch(name)
-        path = folder / name
+        path = examples_dir / name
         if named is None or not path.is_file():
             continue
         png = path.read_bytes()
@@ -7096,11 +7098,12 @@ def _deck_provenance(
 ) -> None:
     """Add the slide naming where every figure and ``captures`` came from, and the
     rebuilding command."""
+    folder = PRECISION_EXAMPLES_DIR.relative_to(REPO_ROOT).as_posix()
     examples = (
-        f"{captures} Coinbase captures, tickers hidden, each after its base's chart"
-        " slide"
+        f"{captures} Coinbase captures, tickers hidden, from {folder}, each after its"
+        " base's chart slide"
         if captures
-        else "none in the evidence folder"
+        else "none paired in the evidence folder"
     )
     slide = blank(prs)
     heading(slide, "Where every figure came from")
