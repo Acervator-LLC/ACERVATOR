@@ -30,9 +30,9 @@ record forked from the live bot's config, its stats and its saved state, never
 a ``ScrummingBot``; ``row_status`` answers one as the status dict the Scrumming
 Bots table and the Extractor Bots table read; ``aggregate_stats`` answers the
 header strip's figures over a list of them with ``get_aggregate_stats``'s
-arithmetic; ``live_fleet`` builds one per stored bot, ``ytd_fleet`` one per YTD
-trade file, and ``wizard_record`` the stored-record shape from the bot
-wizard's config, its phantom keys from ``wizard_phantom_timeframes``.
+arithmetic; ``live_fleet`` builds one per stored bot, and ``wizard_record``
+the stored-record shape from the bot wizard's config, its phantom keys from
+``wizard_phantom_timeframes``.
 """
 
 from __future__ import annotations
@@ -1636,34 +1636,6 @@ def live_fleet(source: FleetSource, exchange_id: str = "") -> list[SimBot]:
     return sorted(out, key=lambda one: (one.exchange_id, one.symbol, one.bot_id))
 
 
-def ytd_fleet(source, exchange_id: str = "") -> list[SimBot]:
-    """One ``SimBot`` per symbol in ``source``, narrowed to ``exchange_id``.
-
-    A YTD file names no bot, so ``bot_id`` is its symbol and exchange, and
-    ``target_usd`` stays None.
-    """
-    out: list[SimBot] = []
-    seen: set[tuple[str, str]] = set()
-    for entry in source.entries():
-        if exchange_id and entry.exchange_id != exchange_id:
-            continue
-        key = (entry.exchange_id, entry.symbol)
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append(
-            SimBot(
-                bot_id=f"{entry.symbol}@{entry.exchange_id}",
-                symbol=entry.symbol,
-                exchange_id=entry.exchange_id,
-                base_currency=entry.symbol.split("/")[-1],
-                origin=YTD_ORIGIN,
-                target_usd=None,
-            )
-        )
-    return sorted(out, key=lambda one: (one.exchange_id, one.symbol))
-
-
 __all__ = [
     "BATTERY_ORIGIN",
     "BOT_ID_LENGTH",
@@ -1717,5 +1689,4 @@ __all__ = [
     "saved_settings",
     "wizard_phantom_timeframes",
     "wizard_record",
-    "ytd_fleet",
 ]

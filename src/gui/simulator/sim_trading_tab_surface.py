@@ -826,8 +826,8 @@ RUN_MODES = (sim.MODE_VALIDATION, sim.MODE_BACK_TEST)
 RUN_STARTED_FORMAT = "{mode} started on {exchange} over {bots} bot(s); {funding}."
 RUN_FUNDING_TEXT = {
     sim.MODE_VALIDATION: (
-        "budget ${budget:,.2f}, the sum of the held Target Balances; no rerun "
-        "fill is refused for cash"
+        "budget ${budget:,.2f}, the sum of the held Target Balances; each bot "
+        "opens at its first recorded fill holding its Target Balance in units"
     ),
     sim.MODE_BACK_TEST: "each fold spends its own scrum proceeds",
 }

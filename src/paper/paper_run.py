@@ -31,7 +31,9 @@ from ..simulator.back_test import (
     STOPPED_STATE,
     WINDOW_CANDLES,
     BotStatsSnapshot,
+    bb_reading,
     grow_target,
+    latch,
     paid_fold_plan,
     reset_growth_cycle,
     signal_detail,
@@ -45,7 +47,6 @@ from ..simulator.back_test import (
 )
 from ..exchange.base import MarketRules
 from ..exchange.market_rules_store import recorded_rules
-from ..simulator.validation import bb_reading, latch
 from ..trading.container.config import BotState
 from ..trading.gate_chain import GateContext, effective_gate_flags
 from ..trading.otd_math import BAND_TRAVEL_OFF_PCT, DistanceSettings

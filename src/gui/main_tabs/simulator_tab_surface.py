@@ -5,8 +5,9 @@ Trading-tab clone: the Privacy Mode row, the bot list under
 ``bot_status_table_surface.COLUMN_LABELS``, the panel
 ``indicator_panel_surface`` describes, and the second layer holding the VWAP
 window over the tablet playback window. ``reserved_rows`` names what the crypto
-news ticker and data-pool rows carry in each of ``MODES``, and ``run_validation``,
-``run_back_test`` and ``run_battery`` fill the pane each mode draws.
+news ticker and data-pool rows carry in each of ``MODES``, ``empty_validation``
+is the Validation pane, and ``run_back_test`` and ``run_battery`` fill the pane
+each of the other modes draws.
 ``tablet_choices``, ``default_tablet_key`` and ``replay_feed`` are the forked
 tab's replay layer as data: the chooser's items, the item the selected bot
 names, and the two windows' payloads over one tablet, the playback carrying
@@ -251,13 +252,6 @@ def reserved_rows(mode: str) -> tuple[dict[str, Any], ...]:
 VALIDATION_TITLE = "Validation"
 VALIDATION_IDLE_TEXT = "No validation run yet. Import Live Fleet or Generate From YTD."
 EXCHANGE_PROMPT_FORMAT = "More than one exchange is active. Choose one: {options}"
-
-#: How many compared rows the Validation table lists.
-VALIDATION_ROW_LIMIT = 200
-
-#: How many trades one press reruns. A whole-fleet pass reads the gate log
-#: once.
-VALIDATION_RERUN_LIMIT = 400
 
 BACK_TEST_TITLE = "Back Test"
 BACK_TEST_IDLE_TEXT = "No back test yet. Import Live Fleet or Create New Bots."
@@ -1079,87 +1073,18 @@ def replay_lines(entry, candles: Sequence[Sequence[float]], refusal: str) -> lis
     return read
 
 
-def label_row(seen) -> dict:
-    """One compared trade as the Validation table lists it."""
-    return {
-        "bot_id": seen.bot_id,
-        "symbol": seen.symbol,
-        "trade_at": validation.iso_stamp(seen.trade_ts_ms),
-        "candle_at": validation.iso_stamp(seen.candle_ts_ms),
-        "gate_at": validation.iso_stamp(seen.gate_ts_ms),
-        "agreed": seen.agreed,
-        "light_count": len(seen.labels),
-        "latches_identically": seen.latches_identically,
-        "lights": [
-            {
-                "bank": one.bank,
-                "label": one.label,
-                "recorded": one.recorded,
-                "rerun": one.rerun,
-                "driven_by": one.driven_by,
-                "agrees": one.agrees,
-            }
-            for one in seen.labels
-        ],
-    }
-
-
 def empty_validation() -> dict:
     """The Validation pane before any run, naming the two ways in."""
     return {
         "title": VALIDATION_TITLE,
         "ran": False,
         "origin": "",
-        "match_key": "",
         "bot_count": 0,
         "exchange": {"options": [], "chosen": "", "prompt": False, "count": 0},
         "prompt_text": "",
         "lines": [VALIDATION_IDLE_TEXT],
-        "summary": validation.summarise([]),
-        "coverage": {
-            "total": 0,
-            "snapped": 0,
-            "unsnapped": 0,
-            "by_reason": {},
-            "uncovered_since": "",
-            "uncovered_until": "",
-            "newest_candle": "",
-        },
         "rows": [],
         "row_count": 0,
-        "buttons": [dict(one) for one in RESERVED_ROWS],
-    }
-
-
-def validation_payload(outcome, origin: str, choice: dict) -> dict:
-    """One ``ValidationRun`` as the Validation pane draws it."""
-    cover = outcome.coverage
-    listed = list(outcome.comparisons)[:VALIDATION_ROW_LIMIT]
-    return {
-        "title": VALIDATION_TITLE,
-        "ran": True,
-        "origin": origin,
-        "match_key": outcome.match_key,
-        "bot_count": len(outcome.bots),
-        "exchange": dict(choice),
-        "prompt_text": (
-            EXCHANGE_PROMPT_FORMAT.format(options=", ".join(choice["options"]))
-            if choice["prompt"]
-            else ""
-        ),
-        "lines": list(outcome.lines),
-        "summary": outcome.summary,
-        "coverage": {
-            "total": cover.total,
-            "snapped": cover.snapped,
-            "unsnapped": cover.unsnapped,
-            "by_reason": dict(cover.by_reason),
-            "uncovered_since": validation.iso_stamp(cover.uncovered_since_ms),
-            "uncovered_until": validation.iso_stamp(cover.uncovered_until_ms),
-            "newest_candle": validation.iso_stamp(cover.tablet_last_ts_ms),
-        },
-        "rows": [label_row(one) for one in listed],
-        "row_count": len(outcome.comparisons),
         "buttons": [dict(one) for one in RESERVED_ROWS],
     }
 
@@ -1468,70 +1393,6 @@ def run_back_test(
                 "position_usd": one.end_units * one.end_price,
             }
             for one in outcome.results
-        },
-    )
-    return payload
-
-
-def build_fleet(origin: str, exchange_id: str = "") -> tuple:
-    """The fleet one button asks for, and the exchange choice it resolved.
-
-    ``IMPORT_LIVE_FLEET_ACTION`` reads ``bot_state.json`` through
-    ``stored_exchanges`` and ``live_fleet``; ``GENERATE_FROM_YTD_ACTION`` reads
-    the YTD trade files.
-    """
-    from ...simulator.fleet_source import (
-        FleetSource,
-        exchange_choice,
-        live_fleet,
-        ytd_fleet,
-    )
-    from ...simulator.ytd_trade_source import YtdTradeSource
-
-    if origin == GENERATE_FROM_YTD_ACTION:
-        ytd = YtdTradeSource()
-        choice = exchange_choice(
-            sorted({one.exchange_id for one in ytd.entries()}), exchange_id
-        )
-        return ytd_fleet(ytd, choice["chosen"]), choice
-    fleet = FleetSource()
-    choice = exchange_choice(fleet.stored_exchanges(), exchange_id)
-    return live_fleet(fleet, choice["chosen"]), choice
-
-
-def run_validation(origin: str, exchange_id: str = "") -> dict:
-    """Build the fleet ``origin`` names and validate it against the record.
-
-    An exchange choice still awaiting the operator returns the prompt and
-    runs nothing.
-    """
-    from ...simulator.gate_log_source import GateLogSource
-    from ...simulator.ytd_trade_source import YtdTradeSource
-
-    bots, choice = build_fleet(origin, exchange_id)
-    if choice["prompt"]:
-        idle = empty_validation()
-        idle["origin"] = origin
-        idle["exchange"] = dict(choice)
-        idle["prompt_text"] = EXCHANGE_PROMPT_FORMAT.format(
-            options=", ".join(choice["options"])
-        )
-        idle["lines"] = [idle["prompt_text"]]
-        return idle
-    outcome = validation.run(
-        bots,
-        TabletSource(TABLET_ROOT),
-        YtdTradeSource(),
-        GateLogSource(),
-        exchange_id=choice["chosen"],
-        limit=VALIDATION_RERUN_LIMIT,
-    )
-    payload = validation_payload(outcome, origin, choice)
-    payload["fleet"] = fleet_model(
-        bots,
-        {
-            bot_id: {"trades": counts.get("snapped", 0)}
-            for bot_id, counts in outcome.by_bot.items()
         },
     )
     return payload
