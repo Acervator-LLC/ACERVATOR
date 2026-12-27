@@ -341,11 +341,46 @@ Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`
 | --- | --- | --- |
 | Trading Gate Activity | One line for each fill that a walk makes or a Validation reruns, and the run's start and end lines. A walk adds progress lines, and a Validation adds none. A Validation's end adds one replay line for each bot. | `src/gui/simulator/sim_trading_tab_surface.py, in trade_line`; `src/simulator/validation.py, in ValidationRun.lines` |
 | The bot rows | A walk writes each bot's figures into its record, and the screen redraws them once every two seconds. Validation and Back Test leave their bots stopped. Under Portfolio Battery, a walk's end stops its bot, and a bot that walked nothing keeps its state. Run Every Portfolio clears each fleet. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._take_bot_stats`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._battery_portfolio_finished` |
-| Trade parity report | One Markdown file and one JSON file under `reports/simulator` in the log folder. Their names give the mode, the subject, the period and the time. The Trading Gate Activity names the report. Run Every Portfolio writes one pair for each portfolio and one summary pair. A run that fails part way writes a partial report where it can. Then the Trading Gate Activity shows the failed line in place of the report's name. | `src/simulator/parity_report.py, in report_name`; `src/simulator/parity_report.py, in write_partial` |
-| The sim bucket | `trade.log`, `voting.log`, `diagnostics.log` and one `gate.log` for each exchange and asset class, under `sim` in the log folder. The run's process writes its own `system.log` there too. | `src/simulator/sim_bus.py, in sim_log_paths`; `src/simulator/sim_bus.py, in sim_log_manager` |
-| The sim signal file | `signals/session.jsonl` under `sim`. A run sends its signals here. The Trading Gate Activity names the file at the start, and the file gains one row at the end. | `src/simulator/sim_bus.py, in routed_run`; `src/simulator/run_process.py, in run_job` |
+| Trade parity report | One Markdown file and one JSON file in the `simulator` folder of the run's folder. Their names give the mode, the subject, the period and the time. The Trading Gate Activity names the report. Run Every Portfolio writes one pair for each portfolio and one summary pair. A run that fails part way writes a partial report where it can. Then the Trading Gate Activity shows the failed line in place of the report's name. | `src/simulator/parity_report.py, in reports_dir`; `src/simulator/parity_report.py, in write_partial` |
+| The run's folder | A new folder for each run, under `sim/runs` in the log folder. It holds the run's own copy of each of Live's logs, laid out as Live lays them out. The Trading Gate Activity names the folder at the run's start. | `src/simulator/sim_bus.py, in held_run`; `src/simulator/clone/bubble.py, in held_run_folder` |
+| The run's signal file | `signals/session.jsonl` in the run's folder. The run sends its signals here. | `src/simulator/sim_bus.py, in held_run`; `src/simulator/run_process.py, in run_job` |
+| The run's own log | `simulator/run.log` in the run's folder. It holds each line the run sends to the Trading Gate Activity, each exchange call of a Portfolio Battery fetch, and the Simulator's own log lines. | `src/simulator/run_process.py, in logged`; `src/simulator/sim_bus.py, in RUN_LOG_FILE` |
 | The Simulator's tablets | Each tablet a Validation run reads, with its own MANIFEST, under `sim/clone/stone_tablets`. A run adds candles to a tablet and changes none it holds. | `src/simulator/tablet_check.py, in bring_current` |
 | The sim fleet file | `sim_fleet.json` under `sim`. It holds each mode's fleet, Smart Wires and wire records. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._hold_run_wires`; `src/simulator/fleet_source.py, in FleetSource.save` |
+
+### Each run's own folder
+
+Each run writes into a new folder of its own, under `sim/runs` in the log folder. The folder's name is the run's mode and the moment it started. A second run makes a second folder. No run writes into another run's folder or into Live's folders.
+
+Code: `src/simulator/clone/bubble.py, in held_run_folder`; `src/simulator/parity_report.py, in new_run_id`
+
+While the run lasts, the folder is the log root of the Simulator's copy of Live's code. So the copy's own log writers lay out Live's files in it, with each line in Live's form. The Simulator's own logs sit beside them, in the folder's `simulator` folder.
+
+```
+console/system.log                        Live's system log
+trade/trade.log                           one row for each fill
+trade/orders.log                          one row for each step of an order
+trade/voting.log                          one row for each vote the run records
+trade/diagnostics.log                     one row for each bot line
+trade/gate/<exchange>/<sector>/gate.log   one row for each gate decision
+signals/session.jsonl                     the run's signals
+simulator/run.log                         the run's own lines
+simulator/<report>.md and <report>.json   the trade parity report
+```
+
+Code: `src/simulator/sim_bus.py, in held_run`; `tools/simulator_clone.py, in log_root_edits`
+
+Each row that names a candle carries that candle's time, which is the run's clock. A line written between two rows carries the time of the newer row. A line written before the run's first row carries the first candle of the tablets the run reads. The run's own log carries the computer's time, because each of its lines records when the process did something.
+
+Code: `src/simulator/sim_bus.py, in RunEmitter._hold_moment`; `src/simulator/run_process.py, in tape_start_s`
+
+A walk and a Validation rerun make no order steps and no profit and loss events, so their folders hold no `orders.log` and no daily profit and loss file. The copy refuses each exchange call, so no run writes Live's exchange call log.
+
+Code: `src/simulator/sim_bus.py, in RunEmitter`; `tools/simulator_clone.py, in REFUSALS`
+
+Each file in a run's folder rotates at Live's sizes. Nothing removes a run's folder, so each run adds one folder.
+
+Code: `src/simulator/clone/core/logging_engine.py, in NDJSONWriter`
 
 ### Each run in its own process
 
@@ -357,7 +392,7 @@ The process starts with no environment setting whose name begins with ACERVATOR_
 
 Code: `src/simulator/run_process.py, in run_environment`
 
-The process builds its own Stone Tablet reader, its own bus and its own log writer over the sim bucket. It sends each line, fill, portfolio start and end, tablet call and the run's end back to the tab. It sends a bot's figures at most once every two seconds, and each walk's start and end at once.
+The process builds its own Stone Tablet reader and its own bus, and it writes into the run's own folder. It sends each line, fill, portfolio start and end, tablet call and the run's end back to the tab. It sends a bot's figures at most once every two seconds, and each walk's start and end at once.
 
 Code: `src/simulator/run_process.py, in run_job`; `src/simulator/run_process.py, in StatsRelay`
 
@@ -434,7 +469,9 @@ Most files in the copy are Live's files with only their imports changed, so that
 
 ```
 home folder   each home folder the copy names is .acervator_logs/sim/clone in
-              your home folder, so every file the copy writes lies there
+              your home folder, so each file the copy writes lies there, but its logs
+logs          the copy's log root is the folder of the run in progress, under
+              .acervator_logs/sim/runs in your home folder
 clock         each clock the copy reads is the run's clock, each id it draws
               comes from the run, and each system log line carries the run's time
 exchanges     the calls that reach an exchange refuse
@@ -448,7 +485,7 @@ A refused call raises the Simulator's refusal, which names what it refuses. The 
 
 Code: `tools/simulator_clone.py, in REFUSALS`; `src/simulator/clone/bubble.py, in SimulatorRefusal`
 
-Two files in the clone folder are the Simulator's own, and the command keeps them when it runs. The bubble module holds the refusal and the run's clock. The venue module holds the venue.
+Two files in the clone folder are the Simulator's own, and the command keeps them when it runs. The bubble module holds the refusal, the run's folder and the run's clock. The venue module holds the venue.
 
 Code: `tools/simulator_clone.py, in OWN_FILES`; `src/simulator/clone/bubble.py, in RunClock`
 

@@ -4,7 +4,7 @@ Reference. One chart for each of the 5 Python modules in `src/simulator/clone/`,
 
 ### src/simulator/clone/__init__.py
 
-Imported by 80. Imports 1.
+Imported by 82. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -87,6 +87,8 @@ flowchart LR
     n_src_simulator_clone_trading_trade_grader_py["src/simulator/clone/trading/trade_grader.py"] --> n_src_simulator_clone___init___py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_simulator_clone___init___py
     n_src_simulator_market_rules_reader_py["src/simulator/market_rules_reader.py"] --> n_src_simulator_clone___init___py
+    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_clone___init___py
+    n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_clone___init___py
     n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"] --> n_src_simulator_clone___init___py
     n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_clone___init___py
     n_src_simulator_clone___init___py --> n_src_simulator_clone__version_py["src/simulator/clone/_version.py"]
@@ -125,7 +127,7 @@ flowchart LR
 
 ### src/simulator/clone/bubble.py
 
-Imported by 77. Imports 0.
+Imported by 79. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -206,6 +208,8 @@ flowchart LR
     n_src_simulator_clone_trading_trade_grader_py["src/simulator/clone/trading/trade_grader.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_market_rules_reader_py["src/simulator/market_rules_reader.py"] --> n_src_simulator_clone_bubble_py
+    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_clone_bubble_py
+    n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"] --> n_src_simulator_clone_bubble_py
 ```
 

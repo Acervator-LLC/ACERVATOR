@@ -421,28 +421,78 @@ def _outcome(
     )
 
 
+#: The ``logging`` level of each tab line level the run's log writes; any other level reads ``logging.INFO``.
+LINE_LEVELS = {"warning": logging.WARNING, "error": logging.ERROR}
+#: The run's log line for one ``VENUE_CALL`` message.
+VENUE_CALL_FORMAT = "venue call: %s"
+
+
+def logged(send: Callable[..., None]) -> Callable[..., None]:
+    """``send``, writing each ``LINE`` message's text at its ``LINE_LEVELS`` level, and each ``VENUE_CALL`` under ``VENUE_CALL_FORMAT``, to the run's log first."""
+
+    def sender(*message: Any) -> None:
+        if message[:1] == (LINE,):
+            level = LINE_LEVELS.get(str(message[2]), logging.INFO)
+            logger.log(level, "%s", message[1])
+        elif message[:1] == (VENUE_CALL,):
+            logger.info(VENUE_CALL_FORMAT, message[1])
+        send(*message)
+
+    return sender
+
+
+def tape_start_s(job: RunJob) -> Optional[float]:
+    """The first candle, in epoch seconds, of the tablets under ``job.tablet_root`` that ``job``'s bots and plan bots read; None where they read none."""
+    from .sim_bus import MS_PER_S
+    from .tablet_source import TabletSource
+
+    plan_bots = tuple(getattr(job.plan, "bots", ()) or ())
+    wanted = {
+        (str(bot.asset).upper(), str(bot.exchange_id))
+        for bot in (*job.bots, *plan_bots)
+    }
+    firsts = [
+        int(entry.first_ts_ms)
+        for entry in TabletSource(Path(job.tablet_root)).entries()
+        if (str(entry.asset).upper(), str(entry.exchange_id)) in wanted
+        and int(entry.first_ts_ms) > 0
+    ]
+    return min(firsts) / MS_PER_S if firsts else None
+
+
 def run_job(job: RunJob, send: Callable[..., None], stop: threading.Event) -> None:
-    """Run ``job`` with its own bus, Live's log writer over the sim bucket and the sim signal sink."""
+    """Run ``job`` on its own copy ``EventBus`` inside the folder ``held_run`` opens, named by ``new_run_id``, its clock starting at ``tape_start_s``.
+
+    Live's ``set_sink`` hands the runners' signals to the run's own signal sink for the run.
+    """
     from ..core.signal_contract import set_sink
     from .back_test import STATS_TOPIC
-    from .sim_bus import new_sim_bus, routed_run, sim_log_manager, sim_signal_sink
+    from .parity_report import BACK_TEST, PORTFOLIO_BATTERY, VALIDATION, new_run_id
+    from .sim_bus import FOLDER_LINE_FORMAT, held_run, new_sim_bus
 
-    set_sink(sim_signal_sink())
+    modes = {VALIDATION_RUNNER: VALIDATION, BACK_TEST_RUNNER: BACK_TEST}
     symbols = job_symbols(job)
     bus = new_sim_bus()
-    sim_log_manager(bus, lambda bot_id: symbols.get(str(bot_id), ""))
-    relay = StatsRelay(send, job.stats_every_s)
-    bus.subscribe(STATS_TOPIC, relay.take)
-    with routed_run(job.run, lambda text: send(LINE, text, LINE_LEVEL)):
+    tell = logged(send)
+    name = new_run_id(modes.get(job.runner, PORTFOLIO_BATTERY))
+    with held_run(
+        name, bus, lambda bot_id: symbols.get(str(bot_id), ""), tape_start_s(job)
+    ) as run:
+        set_sink(run.sink)
+        tell(LINE, FOLDER_LINE_FORMAT.format(run=job.run, path=run.folder), LINE_LEVEL)
+        relay = StatsRelay(tell, job.stats_every_s)
+        bus.subscribe(STATS_TOPIC, relay.take)
         try:
-            outcome = _outcome(job, bus, send, stop, symbols)
+            outcome = _outcome(job, bus, tell, stop, symbols)
         except Exception as exc:
             logger.exception("%s run failed: %s", job.run, exc)
             relay.flush()
-            send(FAILED, str(exc), job.wires)
+            tell(FAILED, str(exc), job.wires)
             return
+        finally:
+            set_sink(None)
         relay.flush()
-        send(FINISHED, outcome, job.wires)
+        tell(FINISHED, outcome, job.wires)
 
 
 def _watch_stop(control: Any, stop: threading.Event) -> None:

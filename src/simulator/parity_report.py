@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Callable, Optional, Sequence
 
 from .. import __version__
-from ..core.log_paths import get_reports_dir
 from .back_test import (
     BACK_TESTED,
     BackTestRun,
@@ -41,7 +40,7 @@ from .portfolio_battery import (
     TimeframeResult,
 )
 from .portfolios import PORTFOLIOS
-from .sim_bus import sim_log_paths
+from .sim_bus import SIMULATOR_DIR, run_log_paths
 from .tablet_source import TabletSource, tablet_key
 from .validation import (
     CAUSES,
@@ -71,8 +70,6 @@ MODE_TITLE = {
     PORTFOLIO_BATTERY: "Portfolio Battery",
 }
 
-#: The directory under ``get_reports_dir`` every report lands in.
-REPORTS_SUBDIR = "simulator"
 MARKDOWN_SUFFIX = ".md"
 JSON_SUFFIX = ".json"
 STAMP_FORMAT = "%Y%m%dT%H%M%S%fZ"
@@ -162,8 +159,14 @@ class ParityReport:
 
 
 def reports_dir() -> Path:
-    """``get_reports_dir() / REPORTS_SUBDIR``, created."""
-    path = get_reports_dir() / REPORTS_SUBDIR
+    """``SIMULATOR_DIR`` of the run's folder, created; ``SimulatorRefusal``
+    with ``NO_RUN_FOLDER`` while no run holds a folder."""
+    from .clone.bubble import NO_RUN_FOLDER, SimulatorRefusal, run_folder
+
+    held = run_folder()
+    if held is None:
+        raise SimulatorRefusal(NO_RUN_FOLDER)
+    path = held / SIMULATOR_DIR
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -175,17 +178,21 @@ def utc_stamp(moment: Optional[datetime] = None) -> str:
 
 
 def new_run_id(mode: str) -> str:
-    """``<mode>-<utc_stamp()>``, taken when a run starts, before its first row."""
-    return f"{safe_name(mode)}-{utc_stamp()}"
+    """The name of the run's folder while a run holds one, else
+    ``<mode>-<utc_stamp()>``, taken when a run starts, before its first row."""
+    from .clone.bubble import run_folder
+
+    held = run_folder()
+    return held.name if held is not None else f"{safe_name(mode)}-{utc_stamp()}"
 
 
 def rows_section(run_id: str, emitted: dict) -> dict:
-    """The report's ``rows`` figures: ``run_id``, the ``sim_log_paths`` files,
+    """The report's ``rows`` figures: ``run_id``, the ``run_log_paths`` files,
     what the run emitted per topic, and the ``EmitObserver`` reading."""
     observer = dict(emitted.get("observer") or {})
     return {
         "run_id": run_id,
-        "files": sim_log_paths(),
+        "files": run_log_paths(),
         "emitted": dict(emitted.get("emitted") or {}),
         "topics_declared": int(observer.get("topics_declared", 0) or 0),
         "topics_seen": int(observer.get("topics_seen", 0) or 0),
@@ -1217,8 +1224,8 @@ def render_header(figures: dict) -> list[str]:
 
 
 def render_rows(rows: dict) -> list[str]:
-    """The ``Run`` lines naming the run's sim log rows: the run id, the four
-    files, the rows emitted per topic and the ``EmitObserver`` reading."""
+    """The ``Run`` lines naming the run's log rows: the run id, the files of
+    the run's folder, the rows emitted per topic and the ``EmitObserver`` reading."""
     run_id = rows.get("run_id") or ""
     if not run_id:
         return [
@@ -1898,7 +1905,6 @@ __all__ = [
     "MODE_TITLE",
     "NOT_COMPUTED",
     "PORTFOLIO_BATTERY",
-    "REPORTS_SUBDIR",
     "REPORT_LINE_FORMAT",
     "STAMP_FORMAT",
     "STOPPED_NOTE",
