@@ -3153,6 +3153,12 @@ PORTFOLIO_RISE_SHARE = 0.05
 PORTFOLIO_LINE_PT = 1.8
 PORTFOLIO_NAMED = ("A01", "A03", "A14", "A15")
 PORTFOLIO_NAMED_FIGURE = "portfolio_named.png"
+PRECISION_FOLDER = "precision"
+PRECISION_INDEX = "index.csv"
+PRECISION_NAME = re.compile(
+    r"Acervator Precision Example (?P<number>\d+)(?P<letter>[a-z]?)(?: [^/\\]+)?\.png"
+)
+CAPTURE_AREA = Box(SLIDE_MARGIN, Inches(1.1), BODY_W, Inches(5.84))
 NEIGHBOUR_STEPS = ((0, 1), (1, -1), (1, 0), (1, 1))
 
 
@@ -3507,6 +3513,23 @@ class BandBar:
     middle: float
     lower: float
     flat: bool
+
+
+@dataclass(frozen=True)
+class PrecisionCapture:
+    """One ``PRECISION_INDEX`` row's example number, letter, ticker, picture bytes and
+    ``picture_pixels``."""
+
+    number: int
+    letter: str
+    ticker: str
+    png: bytes
+    size_px: tuple[int, int]
+
+    @property
+    def example(self) -> str:
+        """Return the example's ``number`` with its ``letter``, such as ``26b``."""
+        return f"{self.number}{self.letter}"
 
 
 @dataclass(frozen=True)
@@ -3865,6 +3888,35 @@ def read_portfolio(evidence_dir: Path) -> PortfolioChart | None:
         month_names=month_centres(pixels, bottom),
         first_rise=first_rise(cells, top, bottom),
     )
+
+
+def read_precision(evidence_dir: Path) -> list[PrecisionCapture]:
+    """Return each ``PRECISION_INDEX`` row whose file in ``PRECISION_FOLDER`` matches
+    ``PRECISION_NAME``, or none without the index."""
+    folder = evidence_dir / PRECISION_FOLDER
+    index = folder / PRECISION_INDEX
+    if not index.is_file():
+        return []
+    with index.open(encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    captures: list[PrecisionCapture] = []
+    for row in rows:
+        name = row.get("treated_file") or ""
+        named = PRECISION_NAME.fullmatch(name)
+        path = folder / name
+        if named is None or not path.is_file():
+            continue
+        png = path.read_bytes()
+        captures.append(
+            PrecisionCapture(
+                int(named["number"]),
+                named["letter"],
+                (row.get("ticker") or "").strip().upper(),
+                png,
+                picture_pixels(png),
+            )
+        )
+    return captures
 
 
 def portfolio_span(chart: PortfolioChart) -> timedelta:
@@ -6713,6 +6765,23 @@ def _deck_base(
     )
 
 
+def _deck_capture(
+    prs: Presentation, label: str, capture: PrecisionCapture, ledger: Ledger
+) -> None:
+    """Add one slide carrying ``capture`` over its ``capture_frame``, headed by
+    ``label`` and its example."""
+    slide = blank(prs)
+    heading(slide, f"{label} — Acervator Precision Example {capture.example}")
+    framed_picture(
+        slide,
+        capture.png,
+        capture_frame(capture.size_px),
+        f"precision_{capture.example}.png",
+        ledger,
+    )
+    source_note(slide, "tools/build_product_manual.py, in read_precision")
+
+
 def _deck_hodl(prs: Presentation, source: DeckSource, dollars: bool = False) -> None:
     """Add the slide carrying ``hodl_portfolio_statement`` and how HODL counts the money
     in."""
@@ -7022,8 +7091,17 @@ def _deck_limits(prs: Presentation, source: DeckSource) -> None:
     source_note(slide, "tools/build_product_manual.py, in sell_over_buy")
 
 
-def _deck_provenance(prs: Presentation, source: DeckSource, ledger: Ledger) -> None:
-    """Add the slide naming where every figure came from and the rebuilding command."""
+def _deck_provenance(
+    prs: Presentation, source: DeckSource, ledger: Ledger, captures: int = 0
+) -> None:
+    """Add the slide naming where every figure and ``captures`` came from, and the
+    rebuilding command."""
+    examples = (
+        f"{captures} Coinbase captures, tickers hidden, each after its base's chart"
+        " slide"
+        if captures
+        else "none in the evidence folder"
+    )
     slide = blank(prs)
     heading(slide, "Where every figure came from")
     table(
@@ -7032,6 +7110,7 @@ def _deck_provenance(prs: Presentation, source: DeckSource, ledger: Ledger) -> N
         [
             ["The builder", "tools/build_product_manual.py"],
             ["The slide pictures", "drawn by this run at the slide frame's size"],
+            ["The Acervator Precision Examples", examples],
             ["Pictures on these slides", str(ledger.embedded())],
             ["Absences stated rather than drawn", ledger.absences()],
             ["The record these slides read", _deck_window(source.evidence.reading)],
@@ -7481,28 +7560,77 @@ def frame_pixels(frame: Box) -> tuple[int, int]:
     )
 
 
-def deck_frame_faults(prs: Presentation, frame: Box = DECK_FRAME) -> list[str]:
-    """Return one line per picture of ``prs`` whose pixels or placed size differ from
-    ``frame`` at ``FIGURE_DPI``."""
+def capture_frame(size_px: tuple[int, int]) -> Box:
+    """Return the largest box centred in ``CAPTURE_AREA`` that keeps the proportions of
+    ``size_px``."""
+    width_px, height_px = size_px
+    scale = min(CAPTURE_AREA.width / width_px, CAPTURE_AREA.height / height_px)
+    width = round(width_px * scale)
+    height = round(height_px * scale)
+    return Box(
+        emu(CAPTURE_AREA.left + (CAPTURE_AREA.width - width) // 2),
+        emu(CAPTURE_AREA.top + (CAPTURE_AREA.height - height) // 2),
+        emu(width),
+        emu(height),
+    )
+
+
+def deck_frame_faults(
+    prs: Presentation,
+    frame: Box = DECK_FRAME,
+    captures: Mapping[int, tuple[int, int]] | None = None,
+) -> list[str]:
+    """Return one line per picture of ``prs`` whose pixels, crop or box differ from
+    ``frame``, or ``capture_frame`` on ``captures`` slides."""
+    from pptx.shapes.picture import Picture
+
     want = frame_pixels(frame)
+    sizes = captures or {}
     faults: list[str] = []
     for number, slide in enumerate(prs.slides, 1):
+        capture_px = sizes.get(number)
+        size_px = want if capture_px is None else capture_px
+        box = frame if capture_px is None else capture_frame(capture_px)
         for shape in slide.shapes:
-            image = getattr(shape, "image", None)
-            if image is None:
+            if not isinstance(shape, Picture):
                 continue
-            width_px, height_px = image.size
+            width_px, height_px = shape.image.size
             placed = Box(shape.left, shape.top, shape.width, shape.height)
-            if (width_px, height_px) == want and placed == frame:
+            crop = (
+                shape.crop_left,
+                shape.crop_right,
+                shape.crop_top,
+                shape.crop_bottom,
+            )
+            if (width_px, height_px) == size_px and placed == box and not any(crop):
                 continue
             faults.append(
                 f"slide {number}: a picture of {width_px} by {height_px} pixels in a"
                 f" frame of {shape.width / EMU_PER_INCH:.3f} by"
-                f" {shape.height / EMU_PER_INCH:.3f} inches, against {want[0]} by"
-                f" {want[1]} pixels in {frame.width / EMU_PER_INCH:.3f} by"
-                f" {frame.height / EMU_PER_INCH:.3f} inches"
+                f" {shape.height / EMU_PER_INCH:.3f} inches, cropped {any(crop)},"
+                f" against {size_px[0]} by {size_px[1]} pixels in"
+                f" {box.width / EMU_PER_INCH:.3f} by {box.height / EMU_PER_INCH:.3f}"
+                " inches"
             )
     return faults
+
+
+def capture_slides(
+    captures: Sequence[PrecisionCapture],
+    labels: Mapping[str, str],
+    charted: Mapping[str, Sequence[Fill]],
+) -> tuple[dict[str, list[PrecisionCapture]], list[PrecisionCapture]]:
+    """Return the ``captures`` whose ticker's label in ``labels`` is ``charted``, by
+    label in example order, and the rest."""
+    placed: dict[str, list[PrecisionCapture]] = {}
+    unplaced: list[PrecisionCapture] = []
+    for capture in sorted(captures, key=lambda one: (one.number, one.letter)):
+        label = labels.get(capture.ticker)
+        if label is not None and label in charted:
+            placed.setdefault(label, []).append(capture)
+        else:
+            unplaced.append(capture)
+    return placed, unplaced
 
 
 def write_evidence_deck(
@@ -7513,9 +7641,10 @@ def write_evidence_deck(
     account_dollars: bool = False,
     ta_page: Path | None = None,
     portfolio: PortfolioChart | None = None,
+    captures: Sequence[PrecisionCapture] = (),
 ) -> str:
-    """Write the evidence slides, and the TA report from ``ta_page``, to ``deck`` once
-    ``deck_frame_faults`` reads none."""
+    """Write the evidence slides, ``captures`` and the TA report from ``ta_page`` to
+    ``deck`` once ``deck_frame_faults`` reads none."""
     if evidence is None:
         return "absent - no fill in the History store or the newest export"
     if account_dollars and inside_repository(deck):
@@ -7524,6 +7653,7 @@ def write_evidence_deck(
     rows = {row.label: row for row in base_rows(evidence.fills, evidence.labels)}
     chart = portfolio if account_dollars else None
     source = DeckSource(evidence, dict(pictures), groups, rows, chart)
+    placed, unplaced = capture_slides(captures, evidence.labels, groups)
     prs = pptx.Presentation()
     prs.slide_width = SLIDE_W
     prs.slide_height = SLIDE_H
@@ -7535,8 +7665,12 @@ def write_evidence_deck(
     _deck_line_ends(prs, source)
     _deck_two_readings(prs)
     _deck_ratio(prs, source)
+    capture_sizes: dict[int, tuple[int, int]] = {}
     for label in sorted(groups):
         _deck_base(prs, source, label, ledger, account_dollars)
+        for capture in placed.get(label, ()):
+            _deck_capture(prs, label, capture, ledger)
+            capture_sizes[len(prs.slides)] = capture.size_px
         if account_dollars:
             _deck_pair_dollars(prs, source, label)
             _deck_portfolio(prs, source, label, ledger)
@@ -7549,19 +7683,26 @@ def write_evidence_deck(
     _deck_band_edges(prs, source)
     _deck_grader(prs)
     _deck_limits(prs, source)
-    _deck_provenance(prs, source, ledger)
+    _deck_provenance(prs, source, ledger, len(capture_sizes))
     if ta_page is not None:
         _deck_ta_report(prs, ta_page)
     prs.core_properties.title = title
     written = BytesIO()
     prs.save(written)
-    faults = deck_frame_faults(pptx.Presentation(BytesIO(written.getvalue())))
+    faults = deck_frame_faults(
+        pptx.Presentation(BytesIO(written.getvalue())), captures=capture_sizes
+    )
     if faults:
         raise DeckFrameError(faults)
     deck.parent.mkdir(parents=True, exist_ok=True)
     deck.write_bytes(written.getvalue())
     absent = ledger.absences()
-    return f"{len(prs.slides)} slides, {ledger.embedded()} figures, absent {absent}"
+    unshown = ", ".join(capture.example for capture in unplaced) or "none"
+    return (
+        f"{len(prs.slides)} slides, {ledger.embedded()} figures,"
+        f" {len(capture_sizes)} of {len(captures)} captures placed, captures with no"
+        f" chart slide {unshown}, absent {absent}"
+    )
 
 
 def build(
@@ -7856,6 +7997,8 @@ def write_evidence(args: argparse.Namespace) -> list[tuple[str, str]] | None:
     ):
         print(console_safe(f"figure {figure}: {outcome}"))
     pictures = slide_pictures(evidence)
+    captures = read_precision(args.evidence_dir)
+    print(console_safe(f"precision captures: {len(captures)} read"))
     chart = read_portfolio(args.evidence_dir)
     for line in portfolio_lines(chart, evidence, args.evidence_dir):
         print(console_safe(line))
@@ -7875,6 +8018,7 @@ def write_evidence(args: argparse.Namespace) -> list[tuple[str, str]] | None:
                 account_dollars=dollars,
                 ta_page=ta_page,
                 portfolio=chart,
+                captures=captures,
             )
         except DeckFrameError as refusal:
             for fault in refusal.faults:

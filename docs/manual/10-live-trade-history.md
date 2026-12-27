@@ -646,7 +646,7 @@ The same run writes [the evidence slide show](../prototyping-evidence/Prototypin
 
 Code: `tools/build_product_manual.py, in write_evidence`; `tools/build_product_manual.py, in DEFAULT_DECK`
 
-Every figure on the slides before the TA report comes from the record. Every chart on a slide is one that this run drew for the slide. The `--deck` flag writes the slides to another file.
+Every figure on the slides before the TA report comes from the record, except on the slides of the Acervator Precision Examples. Every chart on the other slides is one that this run drew for the slide. The `--deck` flag writes the slides to another file.
 
 Code: `tools/build_product_manual.py, in write_evidence_deck`; `tools/build_product_manual.py, in main`
 
@@ -657,6 +657,18 @@ Code: `tools/build_product_manual.py, in _deck_title`; `tools/build_product_manu
 Next comes one slide for each base, with its chart and its HODL statement. One slide setting HODL against the bots for the whole portfolio follows them. Then come the band, the grader, what the deck does not claim, and where every figure came from.
 
 Code: `tools/build_product_manual.py, in _deck_base`; `tools/build_product_manual.py, in _deck_hodl`; `tools/build_product_manual.py, in _deck_provenance`
+
+In both decks, the Acervator Precision Examples of a base come directly after the slide of that base. Each example has a slide of its own, and the examples follow the order of their numbers. Examples that share a number follow the order of their letters. Each example is a Coinbase capture of yours, with every ticker and asset name hidden. Its slide names the label of the base and the number of the example. The capture keeps its shape, at the largest size that fits below that heading.
+
+Code: `tools/build_product_manual.py, in capture_slides`; `tools/build_product_manual.py, in _deck_capture`; `tools/build_product_manual.py, in capture_frame`
+
+The build reads the examples from the `precision` folder of the evidence folder, through the `index.csv` file in it. The index gives the ticker of each example, and the build puts the example after the slide that carries the label of that ticker. No ticker goes on a slide. With no such folder or index, the decks hold no capture slide. The build prints how many examples it read, and for each deck how many it placed.
+
+Code: `tools/build_product_manual.py, in read_precision`; `tools/build_product_manual.py, in write_evidence`
+
+An example whose base has no chart slide goes into no deck. The build prints its number.
+
+Code: `tools/build_product_manual.py, in write_evidence_deck`
 
 The deck closes on the TA report. The build draws it from [the TA report page](20-ta-report.md) at every run, so no slide is added by hand. One slide carries the page's opening. Then one slide carries each section of the page, in page order: its first table, or its text where it has no table. The Department Leads' readings become table slides, as many Leads to a slide as fit, and the themes across the ten follow them. Each text takes the largest type size at which it fits inside its slide.
 
@@ -687,6 +699,10 @@ Code: `tools/build_product_manual.py, in DECK_FRAME`; `tools/build_product_manua
 Before the build writes a deck, it reads the deck back. A picture of another size in pixels, or one in another frame, stops that deck. The build names the slide and the size of the picture, and exits with code 1. The file at the deck path stays as it was.
 
 Code: `tools/build_product_manual.py, in deck_frame_faults`; `tools/build_product_manual.py, in write_evidence_deck`; `tools/build_product_manual.py, in write_evidence`
+
+On a capture slide, the read-back holds the picture to the size in pixels of its capture. It also holds the picture to the largest frame that keeps its shape. A stretched or cut capture stops the deck in the same way.
+
+Code: `tools/build_product_manual.py, in deck_frame_faults`; `tools/build_product_manual.py, in capture_frame`
 
 ### The dates and the second deck
 
