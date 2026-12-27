@@ -472,12 +472,8 @@ def check_tablets(
                 fill_from_venue(check, registry, reads, since, closed_ms)
         check.last_after_ms = market_last(registry, exchange_id, asset)
         result.checks.append(check)
-        text, level = check.line()
-        logger.log(logging.WARNING if level == WARNING else logging.INFO, "%s", text)
-        report(text, level)
-    text, level = result.end_line()
-    logger.info("%s", text)
-    report(text, level)
+        report(*check.line())
+    report(*result.end_line())
     return result
 
 

@@ -481,7 +481,7 @@ class CopyProgress:
 def copy_end_lines(
     seats: Sequence[Any], bots: Sequence[Any], end_ms: int, stamp: Callable[[int], str]
 ) -> list[str]:
-    """One line for each of ``bots``: its sales, buys and refused orders off its venue handle, or ``COPY_UNSTARTED_FORMAT``."""
+    """One line for each of ``bots``: its span from its seat's ``start_ms`` to the earlier of its seat's ``end_ms`` and ``end_ms``, with its sales, buys and refused orders off its venue handle, or ``COPY_UNSTARTED_FORMAT``."""
     from .clone.exchange.base import OrderSide
 
     by_id = {seat.bot_id: seat for seat in seats}
@@ -492,7 +492,7 @@ def copy_end_lines(
             "bot_id": seat.bot_id,
             "symbol": seat.config.symbol,
             "start": stamp(seat.start_ms),
-            "end": stamp(end_ms),
+            "end": stamp(min(end_ms, seat.end_ms)),
         }
         if end_ms < seat.start_ms:
             lines.append(COPY_UNSTARTED_FORMAT.format(**named))
