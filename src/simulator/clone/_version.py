@@ -13,7 +13,8 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import timezone
+from src.simulator.clone.bubble import ClockDatetime as datetime
 from pathlib import Path
 
 RELEASE = "0.2.0"

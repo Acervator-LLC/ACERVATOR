@@ -15,7 +15,8 @@ import json
 import logging
 import sys
 from dataclasses import dataclass, field, asdict
-from datetime import datetime, timezone
+from datetime import timezone
+from src.simulator.clone.bubble import ClockDatetime as datetime
 from enum import Enum
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -33,6 +34,7 @@ from ..core.log_paths import (
     legacy_gate_logs,
     path_segment,
 )
+from src.simulator.clone.bubble import RunClockFormatter
 
 
 def _emergency_stderr(text: str) -> bool:
@@ -413,7 +415,7 @@ class LogManager:
                 errors="replace",
             )
             handler.setFormatter(
-                logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
+                RunClockFormatter("%(asctime)s [%(levelname)s] %(message)s")
             )
             self._sys_logger.addHandler(handler)
 

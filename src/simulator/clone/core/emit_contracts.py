@@ -10,7 +10,7 @@ collects one ``Violation`` per breach without raising into the producer.
 from __future__ import annotations
 
 import logging
-import time
+from src.simulator.clone.bubble import clock_time as time
 from dataclasses import dataclass, field, fields
 from typing import Any, Optional
 

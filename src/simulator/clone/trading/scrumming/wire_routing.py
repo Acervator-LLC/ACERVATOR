@@ -333,7 +333,7 @@ class WireRoutingMixin(_Host):
         if _txns is not None:
             try:
                 from ..smart_wire import WireTransaction
-                import time as _wt_time
+                from src.simulator.clone.bubble import clock_time as _wt_time
 
                 _txns.append(
                     WireTransaction(
@@ -472,7 +472,7 @@ class WireRoutingMixin(_Host):
 
         src = str(source or "?")
         rf = str(ref or "")
-        import time as _t
+        from src.simulator.clone.bubble import clock_time as _t
 
         credit = {"ts": _t.time(), "source": src, "usd": u, "ref": rf}
 
@@ -525,7 +525,7 @@ class WireRoutingMixin(_Host):
 
     def take_back_wire_carry(self, usd: float, target_id: str) -> float:
         """Land ``usd`` that this bot's removed wire to ``target_id`` carried through ``_spread_wire_usd_over_fold_queue``, else park it, as wire credit."""
-        import time as _t
+        from src.simulator.clone.bubble import clock_time as _t
 
         amount = float(usd)
         credit = {

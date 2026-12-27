@@ -1,4 +1,4 @@
-"""Write the Simulator's copy of Live's Scrumming bot under ``CLONE_ROOT``; ``--check`` exits 1 while it is stale."""
+"""Write the Simulator's copy of Live's bots and variants under ``CLONE_ROOT``; ``--check`` exits 1 while it is stale."""
 
 from __future__ import annotations
 
@@ -14,10 +14,25 @@ SRC_ROOT = REPO_ROOT / "src"
 CLONE_ROOT = SRC_ROOT / "simulator" / "clone"
 CLONE_PACKAGE = "src.simulator.clone"
 BUBBLE_MODULE = CLONE_PACKAGE + ".bubble"
-OWN_FILES = frozenset({CLONE_ROOT / "bubble.py"})
+BUBBLE_FILE = CLONE_ROOT / "bubble.py"
+OWN_FILES = frozenset({BUBBLE_FILE, CLONE_ROOT / "venue.py"})
 ROOT_PACKAGE = "src"
-ENTRY_MODULES = ["src.trading.scrumming_bot"]
+ENTRY_MODULES = [
+    "src.trading.scrumming_bot",
+    "src.trading.extractor_bot",
+    "src.trading.bot_variants",
+]
 VERSION_MODULE = "src._version"
+
+CLOCK_STAND_INS = {
+    "time": "clock_time",
+    "uuid": "run_ids",
+    "datetime.datetime": "ClockDatetime",
+}
+CLOCK_MODULE_ROOTS = ("time", "datetime", "uuid")
+BASE_CLOCK_READERS = frozenset({"now", "today", "utcnow"})
+FORMATTER_CHAIN = "logging.Formatter"
+FORMATTER_STAND_IN = "RunClockFormatter"
 
 NO_VENUE = "the Simulator reaches no venue"
 NO_VENUE_CALL = "the copy reaches no venue, so it records no venue call"
@@ -58,6 +73,7 @@ REFUSALS: dict[str, dict[str, str]] = {
         "NotificationManager._send_telegram",
         "NotificationManager._send_sms",
         "NotificationManager._send_sound",
+        "NotificationManager._deliver_queued",
     ),
     "src.core.sound_engine": _refused(
         NO_SOUND, "SoundEngine._ensure_sounds", "SoundEngine.play"
@@ -326,6 +342,215 @@ def refusal_edits(source: Source, name: str) -> list[Edit]:
     return edits
 
 
+def class_members(node: ast.ClassDef) -> set[str]:
+    """The names ``node``'s body defines, and each stdlib ``datetime`` base's names but ``BASE_CLOCK_READERS``."""
+    import datetime as stdlib_datetime
+
+    names: set[str] = set()
+    for item in node.body:
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            names.add(item.name)
+        elif isinstance(item, ast.Assign):
+            names.update(t.id for t in item.targets if isinstance(t, ast.Name))
+    for base in node.bases:
+        held = getattr(stdlib_datetime, chain_of(base), None)
+        if isinstance(held, type):
+            names.update(set(dir(held)) - BASE_CLOCK_READERS)
+            names.add("__call__")
+    return names
+
+
+def stand_in_members() -> dict[str, frozenset[str]]:
+    """Each stand-in ``BUBBLE_FILE`` binds, a class or an instance, mapped to the member names it answers."""
+    tree = ast.parse(BUBBLE_FILE.read_bytes())
+    classes = {n.name: n for n in tree.body if isinstance(n, ast.ClassDef)}
+    members = {
+        name: frozenset(class_members(node))
+        for name, node in classes.items()
+        if node.bases and "__call__" in class_members(node)
+    }
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Call):
+            continue
+        held = classes.get(chain_of(node.value.func))
+        if held is None:
+            continue
+        for target in node.targets:
+            if isinstance(target, ast.Name):
+                members[target.id] = frozenset(class_members(held))
+    return members
+
+
+def clock_import(stand_in: str, bound: str) -> str:
+    """The import that binds ``bound`` to ``stand_in`` from ``BUBBLE_MODULE``."""
+    return f"from {BUBBLE_MODULE} import {stand_in} as {bound}"
+
+
+def clock_import_edits(source: Source, name: str) -> list[Edit]:
+    """Rebind each ``CLOCK_STAND_INS`` import of the copy of ``name`` to its stand-in."""
+    edits: list[Edit] = []
+    for node in ast.walk(source.tree):
+        if isinstance(node, ast.Import):
+            hits = [a for a in node.names if a.name.split(".")[0] in CLOCK_MODULE_ROOTS]
+            if not hits:
+                continue
+            if any(a.name not in CLOCK_STAND_INS for a in hits):
+                raise CloneError(f"{name} line {node.lineno}: a clock import form")
+            lines = [
+                clock_import(CLOCK_STAND_INS[a.name], a.asname or a.name) for a in hits
+            ]
+            pad = " " * node.col_offset
+            if len(hits) == len(node.names):
+                start, end = source.span(node)
+                edits.append(Edit(start, end, f"\n{pad}".join(lines).encode()))
+            else:
+                edits += [alias_edit(source, alias) for alias in hits]
+                at = source.line_end(node.end_lineno or node.lineno)
+                text = "".join(f"{pad}{line}\n" for line in lines)
+                edits.append(Edit(at, at, text.encode()))
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            if node.module not in CLOCK_MODULE_ROOTS:
+                continue
+            if node.module != "datetime":
+                raise CloneError(f"{name} line {node.lineno}: a clock import form")
+            hits = [a for a in node.names if f"datetime.{a.name}" in CLOCK_STAND_INS]
+            lines = [
+                clock_import(CLOCK_STAND_INS[f"datetime.{a.name}"], a.asname or a.name)
+                for a in hits
+            ]
+            pad = " " * node.col_offset
+            if hits and len(hits) == len(node.names):
+                start, end = source.span(node)
+                edits.append(Edit(start, end, f"\n{pad}".join(lines).encode()))
+            elif hits:
+                edits += [alias_edit(source, alias) for alias in hits]
+                at = source.line_end(node.end_lineno or node.lineno)
+                text = "".join(f"{pad}{line}\n" for line in lines)
+                edits.append(Edit(at, at, text.encode()))
+    return edits
+
+
+def formatter_edits(source: Source) -> list[Edit]:
+    """Point each ``FORMATTER_CHAIN`` the stdlib ``logging`` names at ``FORMATTER_STAND_IN``."""
+    logging_names = {
+        bound_name(node, alias)
+        for node in ast.walk(source.tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+        if alias.name == "logging"
+    }
+    edits: list[Edit] = []
+    for node in ast.walk(source.tree):
+        if not isinstance(node, ast.Attribute) or node.attr != "Formatter":
+            continue
+        if isinstance(node.value, ast.Name) and node.value.id in logging_names:
+            start, end = source.span(node)
+            edits.append(Edit(start, end, FORMATTER_STAND_IN.encode()))
+    return edits
+
+
+SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
+
+
+def scope_of(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> ast.AST | None:
+    """The innermost function, lambda or class holding ``node``, None at module level."""
+    current = parents.get(node)
+    while current is not None and not isinstance(current, SCOPES):
+        current = parents.get(current)
+    return current
+
+
+def own_nodes(scope: ast.AST) -> list[ast.AST]:
+    """Every node inside ``scope`` that no nested function, lambda or class holds."""
+    found: list[ast.AST] = []
+    pending = list(ast.iter_child_nodes(scope))
+    while pending:
+        node = pending.pop()
+        found.append(node)
+        if not isinstance(node, SCOPES):
+            pending.extend(ast.iter_child_nodes(node))
+    return found
+
+
+def binds(scope: ast.AST, name: str) -> bool:
+    """True where ``scope`` itself assigns, imports or takes ``name`` as an argument."""
+    args = getattr(scope, "args", None)
+    if args is not None:
+        every = [*args.posonlyargs, *args.args, *args.kwonlyargs]
+        every += [a for a in (args.vararg, args.kwarg) if a is not None]
+        if any(a.arg == name for a in every):
+            return True
+    for node in own_nodes(scope):
+        if isinstance(node, ast.Name) and node.id == name:
+            if isinstance(node.ctx, ast.Store):
+                return True
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            if any(bound_name(node, a) == name for a in node.names):
+                return True
+    return False
+
+
+def clock_findings(tree: ast.Module, members: dict[str, frozenset[str]]) -> list[str]:
+    """Each use of a name bound to a ``BUBBLE_FILE`` stand-in that the stand-in does not answer."""
+    typed = annotation_nodes(tree)
+    parents = {c: p for p in ast.walk(tree) for c in ast.iter_child_nodes(p)}
+    findings: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom) or node.module != BUBBLE_MODULE:
+            continue
+        for alias in node.names:
+            held = alias.asname or alias.name
+            if alias.name not in members:
+                continue
+            home = scope_of(node, parents)
+            for one in ast.walk(tree if home is None else home):
+                if not isinstance(one, ast.Name) or one.id != held:
+                    continue
+                if id(one) in typed:
+                    continue
+                outer = scope_of(one, parents)
+                in_class = isinstance(outer, ast.ClassDef)
+                while outer is not home and outer is not None:
+                    if (in_class or not isinstance(outer, ast.ClassDef)) and binds(
+                        outer, held
+                    ):
+                        break
+                    in_class = False
+                    outer = scope_of(outer, parents)
+                if outer is not home:
+                    continue
+                parent = parents.get(one)
+                if (
+                    isinstance(parent, ast.Attribute)
+                    and parent.attr in members[alias.name]
+                ):
+                    continue
+                if isinstance(parent, ast.Call) and parent.func is one:
+                    if "__call__" in members[alias.name]:
+                        continue
+                findings.append(f"line {one.lineno}: {held} as {alias.name} reads")
+    return findings
+
+
+def date_clock_findings(tree: ast.Module) -> list[str]:
+    """Each ``BASE_CLOCK_READERS`` read of the stdlib ``date`` class, which no stand-in answers."""
+    names = {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "datetime"
+        for alias in node.names
+        if not node.level and alias.name == "date"
+    }
+    return [
+        f"line {node.lineno}: {node.value.id}.{node.attr} reads the wall clock"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id in names
+        and node.attr in BASE_CLOCK_READERS
+    ]
+
+
 def apply_edits(data: bytes, edits: list[Edit]) -> bytes:
     """``data`` with ``edits`` applied; an edit inside a larger one is dropped."""
     kept: list[Edit] = []
@@ -531,8 +756,8 @@ class Copied:
     modified: bool
 
 
-def generate(name: str) -> Copied:
-    """The copy of Live module ``name``, as ``REFUSALS`` and the home and import rules write it."""
+def generate(name: str, members: dict[str, frozenset[str]]) -> Copied:
+    """The copy of Live module ``name``, as ``REFUSALS``, the clock ``members`` and the home and import rules write it."""
     live_path = module_file(name)
     if live_path is None:
         raise CloneError(f"{name}: no Live file")
@@ -542,23 +767,32 @@ def generate(name: str) -> Copied:
     package = name if live_path.name == "__init__.py" else name.rsplit(".", 1)[0]
     refusals = refusal_edits(live, name)
     homes = home_edits(live, name)
+    clocks = clock_import_edits(live, name)
+    formatters = formatter_edits(live)
     edits = import_edits(live, package.count(".")) + homes + refusals
-    first = Source.parse(apply_edits(data, edits), label)
+    first = Source.parse(apply_edits(data, edits + clocks + formatters), label)
     final = Source.parse(apply_edits(first.data, orphan_edits(live.tree, first)), label)
-    names = (["SimulatorRefusal"] if refusals else []) + (
-        ["simulator_home"] if homes else []
+    names = (
+        (["SimulatorRefusal"] if refusals else [])
+        + (["simulator_home"] if homes else [])
+        + ([FORMATTER_STAND_IN] if formatters else [])
     )
     if names:
         final = Source.parse(
             apply_edits(final.data, [bubble_edit(final, names)]), label
         )
     findings = guard_findings(final.tree, name)
+    findings += [f"{name} {one}" for one in clock_findings(final.tree, members)]
+    findings += [f"{name} {one}" for one in date_clock_findings(final.tree)]
     if findings:
         raise CloneError("the copy still reaches outside:\n  " + "\n  ".join(findings))
     imports = copied_imports(final.tree, CLONE_PACKAGE + package[len("src") :], label)
     out = final.data.replace(b"\n", b"\r\n") if crlf else final.data
     return Copied(
-        CLONE_ROOT / live_path.relative_to(SRC_ROOT), out, imports, bool(names)
+        CLONE_ROOT / live_path.relative_to(SRC_ROOT),
+        out,
+        imports,
+        bool(names or clocks),
     )
 
 
@@ -567,13 +801,17 @@ def build() -> tuple[dict[Path, bytes], list[str]]:
     files: dict[Path, bytes] = {}
     modified: list[str] = []
     seen: set[str] = set()
+    members = stand_in_members()
+    missing_stand_ins = sorted(set(CLOCK_STAND_INS.values()) - set(members))
+    if missing_stand_ins:
+        raise CloneError(f"{BUBBLE_FILE.name} binds no {missing_stand_ins}")
     queue = [ROOT_PACKAGE, *ENTRY_MODULES]
     while queue:
         name = queue.pop()
         if name in seen:
             continue
         seen.add(name)
-        copied = generate(name)
+        copied = generate(name, members)
         files[copied.path] = copied.data
         if copied.modified:
             modified.append(name)

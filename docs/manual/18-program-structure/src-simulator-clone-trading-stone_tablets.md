@@ -4,25 +4,30 @@ Reference. One chart for each of the 7 Python modules in `src/simulator/clone/tr
 
 ### src/simulator/clone/trading/stone_tablets/__init__.py
 
-Imported by 2. Imports 1.
+Imported by 3. Imports 1.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_trading_stone_tablets___init___py["src/simulator/clone/trading/stone_tablets/__init__.py"]
     n_src_simulator_clone_exchange_market_inspector_fetcher_py["src/simulator/clone/exchange/market_inspector_fetcher.py"] --> n_src_simulator_clone_trading_stone_tablets___init___py
     n_src_simulator_clone_trading_market_cycles_py["src/simulator/clone/trading/market_cycles.py"] --> n_src_simulator_clone_trading_stone_tablets___init___py
+    n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_trading_stone_tablets___init___py
     n_src_simulator_clone_trading_stone_tablets___init___py --> n_src_simulator_clone_trading_stone_tablets_registry_py["src/simulator/clone/trading/stone_tablets/registry.py"]
 ```
 
 ### src/simulator/clone/trading/stone_tablets/catch_up.py
 
-Imported by 2. Imports 5.
+Imported by 2. Imports 9.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_trading_stone_tablets_catch_up_py["src/simulator/clone/trading/stone_tablets/catch_up.py"]
     n_src_simulator_clone_trading_market_cycles_py["src/simulator/clone/trading/market_cycles.py"] --> n_src_simulator_clone_trading_stone_tablets_catch_up_py
     n_src_simulator_clone_trading_stone_tablets_fetcher_py["src/simulator/clone/trading/stone_tablets/fetcher.py"] --> n_src_simulator_clone_trading_stone_tablets_catch_up_py
+    n_src_simulator_clone_trading_stone_tablets_catch_up_py --> n_src___init___py["src/__init__.py"]
+    n_src_simulator_clone_trading_stone_tablets_catch_up_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
+    n_src_simulator_clone_trading_stone_tablets_catch_up_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
+    n_src_simulator_clone_trading_stone_tablets_catch_up_py --> n_src_simulator_clone_bubble_py["src/simulator/clone/bubble.py"]
     n_src_simulator_clone_trading_stone_tablets_catch_up_py --> n_src_simulator_clone_exchange___init___py["src/simulator/clone/exchange/__init__.py"]
     n_src_simulator_clone_trading_stone_tablets_catch_up_py --> n_src_simulator_clone_exchange_api_logger_py["src/simulator/clone/exchange/api_logger.py"]
     n_src_simulator_clone_trading_stone_tablets_catch_up_py --> n_src_simulator_clone_trading_stone_tablets_fetcher_py["src/simulator/clone/trading/stone_tablets/fetcher.py"]
@@ -54,12 +59,16 @@ flowchart LR
 
 ### src/simulator/clone/trading/stone_tablets/ra_fetcher.py
 
-Imported by 1. Imports 7.
+Imported by 1. Imports 11.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_trading_stone_tablets_ra_fetcher_py["src/simulator/clone/trading/stone_tablets/ra_fetcher.py"]
     n_src_simulator_clone_exchange_market_inspector_fetcher_py["src/simulator/clone/exchange/market_inspector_fetcher.py"] --> n_src_simulator_clone_trading_stone_tablets_ra_fetcher_py
+    n_src_simulator_clone_trading_stone_tablets_ra_fetcher_py --> n_src___init___py["src/__init__.py"]
+    n_src_simulator_clone_trading_stone_tablets_ra_fetcher_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
+    n_src_simulator_clone_trading_stone_tablets_ra_fetcher_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
+    n_src_simulator_clone_trading_stone_tablets_ra_fetcher_py --> n_src_simulator_clone_bubble_py["src/simulator/clone/bubble.py"]
     n_src_simulator_clone_trading_stone_tablets_ra_fetcher_py --> n_src_simulator_clone_core___init___py["src/simulator/clone/core/__init__.py"]
     n_src_simulator_clone_trading_stone_tablets_ra_fetcher_py --> n_src_simulator_clone_core_io_utils_py["src/simulator/clone/core/io_utils.py"]
     n_src_simulator_clone_trading_stone_tablets_ra_fetcher_py --> n_src_simulator_clone_core_retry_py["src/simulator/clone/core/retry.py"]
@@ -85,7 +94,7 @@ flowchart LR
 
 ### src/simulator/clone/trading/stone_tablets/registry.py
 
-Imported by 5. Imports 3.
+Imported by 6. Imports 7.
 
 ```mermaid
 flowchart LR
@@ -95,6 +104,11 @@ flowchart LR
     n_src_simulator_clone_trading_stone_tablets___init___py["src/simulator/clone/trading/stone_tablets/__init__.py"] --> n_src_simulator_clone_trading_stone_tablets_registry_py
     n_src_simulator_clone_trading_stone_tablets_catch_up_py["src/simulator/clone/trading/stone_tablets/catch_up.py"] --> n_src_simulator_clone_trading_stone_tablets_registry_py
     n_src_simulator_clone_trading_stone_tablets_fetcher_py["src/simulator/clone/trading/stone_tablets/fetcher.py"] --> n_src_simulator_clone_trading_stone_tablets_registry_py
+    n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_trading_stone_tablets_registry_py
+    n_src_simulator_clone_trading_stone_tablets_registry_py --> n_src___init___py["src/__init__.py"]
+    n_src_simulator_clone_trading_stone_tablets_registry_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
+    n_src_simulator_clone_trading_stone_tablets_registry_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
+    n_src_simulator_clone_trading_stone_tablets_registry_py --> n_src_simulator_clone_bubble_py["src/simulator/clone/bubble.py"]
     n_src_simulator_clone_trading_stone_tablets_registry_py --> n_src_simulator_clone_core___init___py["src/simulator/clone/core/__init__.py"]
     n_src_simulator_clone_trading_stone_tablets_registry_py --> n_src_simulator_clone_core_io_utils_py["src/simulator/clone/core/io_utils.py"]
     n_src_simulator_clone_trading_stone_tablets_registry_py --> n_src_simulator_clone_trading_stone_tablets_storage_py["src/simulator/clone/trading/stone_tablets/storage.py"]
@@ -102,7 +116,7 @@ flowchart LR
 
 ### src/simulator/clone/trading/stone_tablets/storage.py
 
-Imported by 4. Imports 7.
+Imported by 5. Imports 7.
 
 ```mermaid
 flowchart LR
@@ -111,6 +125,7 @@ flowchart LR
     n_src_simulator_clone_trading_stone_tablets_catch_up_py["src/simulator/clone/trading/stone_tablets/catch_up.py"] --> n_src_simulator_clone_trading_stone_tablets_storage_py
     n_src_simulator_clone_trading_stone_tablets_ra_fetcher_py["src/simulator/clone/trading/stone_tablets/ra_fetcher.py"] --> n_src_simulator_clone_trading_stone_tablets_storage_py
     n_src_simulator_clone_trading_stone_tablets_registry_py["src/simulator/clone/trading/stone_tablets/registry.py"] --> n_src_simulator_clone_trading_stone_tablets_storage_py
+    n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_trading_stone_tablets_storage_py
     n_src_simulator_clone_trading_stone_tablets_storage_py --> n_src___init___py["src/__init__.py"]
     n_src_simulator_clone_trading_stone_tablets_storage_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_simulator_clone_trading_stone_tablets_storage_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]

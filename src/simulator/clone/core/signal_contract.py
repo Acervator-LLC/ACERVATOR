@@ -16,11 +16,12 @@ import json
 import math
 import sys
 import threading
-import time
+from src.simulator.clone.bubble import clock_time as time
 from collections import deque
 from types import MappingProxyType
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import timezone
+from src.simulator.clone.bubble import ClockDatetime as datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
