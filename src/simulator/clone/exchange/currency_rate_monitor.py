@@ -20,7 +20,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-import time
+from src.simulator.clone.bubble import clock_time as time
 from dataclasses import dataclass, replace
 from typing import Optional
 

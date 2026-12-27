@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import queue
 import threading
-import time
+from src.simulator.clone.bubble import clock_time as time
 from dataclasses import dataclass, field, replace
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Any, Optional
@@ -561,14 +561,7 @@ class NotificationManager:
 
     def _deliver_queued(self) -> None:
         """Run each ``_deliveries`` entry's channels, oldest first, for the life of the process."""
-        while True:
-            notification, channels = self._deliveries.get()
-            try:
-                self._deliver(notification, channels)
-            except Exception as exc:
-                logger.error("alert %s not delivered: %s", notification.event, exc)
-            finally:
-                self._deliveries.task_done()
+        raise SimulatorRefusal("no message leaves the Simulator")
 
     def _deliver(self, notification: Notification, channels: list) -> None:
         """Hand ``notification`` to the handler of each of ``channels``, logging a handler's fault."""

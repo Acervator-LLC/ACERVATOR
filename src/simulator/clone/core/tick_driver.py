@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
-import time
+from src.simulator.clone.bubble import clock_time as time
 from typing import Optional, Protocol, runtime_checkable
 
 # The resolution of every ``asyncio.sleep`` in the trading path.

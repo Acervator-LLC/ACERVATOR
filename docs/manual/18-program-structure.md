@@ -41,7 +41,7 @@ It does not read a module that another loads by a name built while the program r
 | [src-simulator-clone-trading-scrumming.md](18-program-structure/src-simulator-clone-trading-scrumming.md) | 15 modules |
 | [src-simulator-clone-trading-stone_tablets.md](18-program-structure/src-simulator-clone-trading-stone_tablets.md) | 7 modules |
 | [src-simulator-clone-trading.md](18-program-structure/src-simulator-clone-trading.md) | 35 modules |
-| [src-simulator-clone.md](18-program-structure/src-simulator-clone.md) | 4 modules |
+| [src-simulator-clone.md](18-program-structure/src-simulator-clone.md) | 5 modules |
 | [src-simulator.md](18-program-structure/src-simulator.md) | 18 modules |
 | [src-stocks.md](18-program-structure/src-stocks.md) | 12 modules |
 | [src-trading-container.md](18-program-structure/src-trading-container.md) | 8 modules |
@@ -52,12 +52,12 @@ It does not read a module that another loads by a name built while the program r
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 95 scripts |
 
-The pages draw 620 Python modules and 95 scripts.
+The pages draw 621 Python modules and 95 scripts.
 
 ## Cycle Groups
 
 A cycle group is two or more modules that import each other round a loop.
-pydeps reads 14 of them.
+pydeps reads 15 of them.
 
 ### Group 1, 90 Modules
 
@@ -1021,4 +1021,12 @@ flowchart LR
 flowchart LR
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_gui_market_inspector_topologies_py["src/gui/market_inspector_topologies.py"]
     n_src_gui_market_inspector_topologies_py["src/gui/market_inspector_topologies.py"] --> n_src_gui_market_inspector_py["src/gui/market_inspector.py"]
+```
+
+### Group 15, 2 Modules
+
+```mermaid
+flowchart LR
+    n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"] --> n_src_simulator_clone__version_py["src/simulator/clone/_version.py"]
+    n_src_simulator_clone__version_py["src/simulator/clone/_version.py"] --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
 ```

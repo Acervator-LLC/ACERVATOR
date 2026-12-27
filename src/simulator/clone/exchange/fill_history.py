@@ -11,8 +11,9 @@ feeds ``FillHistory.trades`` to ``compute_position_health``.
 from __future__ import annotations
 
 import logging
-import time
-from datetime import datetime, timezone
+from src.simulator.clone.bubble import clock_time as time
+from datetime import timezone
+from src.simulator.clone.bubble import ClockDatetime as datetime
 from typing import Any, Optional
 
 from .base import Trade

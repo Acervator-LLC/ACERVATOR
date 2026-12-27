@@ -8,7 +8,7 @@ hold the OHLCV rows every indicator reads.
 from __future__ import annotations
 
 import math
-import time
+from src.simulator.clone.bubble import clock_time as time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import Enum

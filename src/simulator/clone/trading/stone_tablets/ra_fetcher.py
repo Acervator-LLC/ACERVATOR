@@ -14,7 +14,8 @@ import json
 import logging
 import urllib.parse
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import timezone
+from src.simulator.clone.bubble import ClockDatetime as datetime
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 from urllib.error import HTTPError, URLError
@@ -193,7 +194,7 @@ class CoinbasePublicCandles:
         ``since`` is epoch milliseconds, or None for the newest ``limit`` candles, and
         ``limit`` counts candles, clamped to ``RA_CHUNK_DAYS``.
         """
-        import time
+        from src.simulator.clone.bubble import clock_time as time
 
         granularity = self.GRANULARITY_S.get(timeframe)
         if granularity is None:
