@@ -1,4 +1,4 @@
-"""``SimulatorRefusal``, ``simulator_home``, the run's folder and the run's clock, which each modified file in the Simulator's copy imports."""
+"""``SimulatorRefusal``, ``simulator_home``, the run's name and the run's clock, which each modified file in the Simulator's copy imports."""
 
 import hashlib
 import logging
@@ -11,12 +11,15 @@ from pathlib import Path
 from typing import Any, Optional, Self
 
 NO_RUN_CLOCK = "the copy reads the run's clock, and no run holds one"
-NO_RUN_FOLDER = "a run's files go into the run's own folder, and no run holds one"
+NO_RUN = "a run's files go into the Simulator's logs, and no run is held"
 MS_PER_S = 1000
 NS_PER_S = 1_000_000_000
 UUID_BYTES = 16
-RUNS_DIR_NAME = "runs"
 LOG_ROOT_NAME = ".acervator_logs"
+#: The key ``run_stamped`` adds to each JSON line the copy writes.
+RUN_KEY = "run_id"
+#: What ``run_named`` adds to the end of each text line.
+RUN_SUFFIX = " (run {name})"
 
 
 class SimulatorRefusal(RuntimeError):
@@ -39,38 +42,42 @@ def simulator_home() -> Path:
     return simulator_folder() / "clone"
 
 
-_RUN_FOLDERS: list[Path] = []
+_RUN_NAMES: list[str] = []
 
 
-def run_folder() -> Optional[Path]:
-    """The folder ``held_run_folder`` holds, None while no run holds one."""
-    return _RUN_FOLDERS[-1] if _RUN_FOLDERS else None
-
-
-def simulator_logs() -> Path:
-    """The copy's log root: ``run_folder`` while a run holds one, else ``LOG_ROOT_NAME`` under ``simulator_home``."""
-    held = run_folder()
-    return held if held is not None else simulator_home() / LOG_ROOT_NAME
+def run_name() -> Optional[str]:
+    """The name ``held_run_name`` holds, None while no run is held."""
+    return _RUN_NAMES[-1] if _RUN_NAMES else None
 
 
 @contextmanager
-def held_run_folder(name: str) -> Iterator[Path]:
-    """Make ``name`` a new folder under ``RUNS_DIR_NAME`` of ``simulator_folder`` and hold it; a taken name gains ``-2``, ``-3`` and on."""
-    runs = simulator_folder() / RUNS_DIR_NAME
-    runs.mkdir(parents=True, exist_ok=True)
-    folder, taken = runs / name, 1
-    while True:
-        try:
-            folder.mkdir()
-            break
-        except FileExistsError:
-            taken += 1
-            folder = runs / f"{name}-{taken}"
-    _RUN_FOLDERS.append(folder)
+def held_run_name(name: str) -> Iterator[str]:
+    """Hold ``name`` as the name ``run_name`` answers inside the ``with`` block."""
+    _RUN_NAMES.append(name)
     try:
-        yield folder
+        yield name
     finally:
-        _RUN_FOLDERS.remove(folder)
+        _RUN_NAMES.remove(name)
+
+
+def run_stamped(record: dict) -> dict:
+    """``record`` with ``RUN_KEY`` set to ``run_name``, or ``record`` itself while no run is held."""
+    name = run_name()
+    return record if name is None else {**record, RUN_KEY: name}
+
+
+def run_seen(record: Any) -> Any:
+    """``record``, or an empty dict where ``record`` holds a ``RUN_KEY`` naming a run other than ``run_name``."""
+    name = run_name()
+    if name is None or not isinstance(record, dict):
+        return record
+    return record if record.get(RUN_KEY) in (None, name) else {}
+
+
+def run_named(line: str) -> str:
+    """``line`` with ``RUN_SUFFIX`` naming ``run_name`` after it, or ``line`` itself while no run is held."""
+    name = run_name()
+    return line if name is None else line + RUN_SUFFIX.format(name=name)
 
 
 class RunClock:
@@ -186,8 +193,16 @@ class RunIds:
         return run_clock().next_id()
 
 
+class RunNamedFormatter(logging.Formatter):
+    """A ``logging.Formatter`` whose each line ``run_named`` ends with the held run's name."""
+
+    def formatMessage(self, record: logging.LogRecord) -> str:
+        """``run_named`` of the line ``logging.Formatter`` makes of ``record``."""
+        return run_named(super().formatMessage(record))
+
+
 class RunClockFormatter(logging.Formatter):
-    """A ``logging.Formatter`` whose ``asctime`` reads ``run_clock``, never the record's wall clock."""
+    """A ``logging.Formatter`` whose ``asctime`` reads ``run_clock`` and whose each line ``run_named`` ends with the held run's name."""
 
     def formatTime(
         self, record: logging.LogRecord, datefmt: Optional[str] = None
@@ -201,6 +216,10 @@ class RunClockFormatter(logging.Formatter):
         if datefmt:
             return stamp
         return self.default_msec_format % (stamp, int(moment_s * MS_PER_S) % MS_PER_S)
+
+    def formatMessage(self, record: logging.LogRecord) -> str:
+        """``run_named`` of the line ``logging.Formatter`` makes of ``record``."""
+        return run_named(super().formatMessage(record))
 
 
 clock_time = ClockTime()
