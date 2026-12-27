@@ -8,7 +8,8 @@ US equity session at a moment, its next regular open and its next regular close.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, time as dt_time, date, timedelta, timezone
+from datetime import time as dt_time, date, timedelta, timezone
+from src.simulator.clone.bubble import ClockDatetime as datetime
 from enum import Enum
 from typing import Optional
 
@@ -389,7 +390,7 @@ class MarketHours:
 
     def _detect_et_offset(self) -> float:
         """Detect offset from local time to ET."""
-        import time as _time
+        from src.simulator.clone.bubble import clock_time as _time
 
         # UTC offset of local time
         local_offset = (

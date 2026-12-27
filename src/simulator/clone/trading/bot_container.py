@@ -10,8 +10,8 @@ import asyncio
 import inspect
 import logging
 import math
-import time
-import uuid
+from src.simulator.clone.bubble import clock_time as time
+from src.simulator.clone.bubble import run_ids as uuid
 import weakref
 from dataclasses import replace
 from functools import partial

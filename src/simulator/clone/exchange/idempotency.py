@@ -17,8 +17,8 @@ import hashlib
 import logging
 import re
 import threading
-import time
-import uuid
+from src.simulator.clone.bubble import clock_time as time
+from src.simulator.clone.bubble import run_ids as uuid
 from dataclasses import dataclass
 from typing import Optional
 

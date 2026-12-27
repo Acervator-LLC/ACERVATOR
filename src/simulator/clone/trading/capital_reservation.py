@@ -19,8 +19,8 @@ import json
 import logging
 import os
 import threading
-import time
-import uuid
+from src.simulator.clone.bubble import clock_time as time
+from src.simulator.clone.bubble import run_ids as uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 

@@ -17,9 +17,9 @@ from __future__ import annotations
 import logging
 import math
 import threading
-import time
+from src.simulator.clone.bubble import clock_time as time
 from dataclasses import dataclass, fields, replace
-from datetime import datetime
+from src.simulator.clone.bubble import ClockDatetime as datetime
 from typing import Optional
 
 from ..exchange.timeframes import CHART_TIMEFRAMES

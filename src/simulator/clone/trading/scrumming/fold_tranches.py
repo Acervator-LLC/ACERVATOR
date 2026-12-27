@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import math
-import time
+from src.simulator.clone.bubble import clock_time as time
 from typing import Any, Callable, Optional
 
 from ..bot_container import as_finite_float, despawn_threshold_days
