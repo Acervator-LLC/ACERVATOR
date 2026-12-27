@@ -1,9 +1,9 @@
 """One trade parity report per Simulator run: a Markdown file and a JSON
 sidecar of the same ``figures`` under ``reports_dir``.
 
-``write_report`` builds the figures of a finished ``ValidationRun``,
-``BackTestRun`` or ``BatteryRun`` through ``validation_figures``,
-``back_test_figures`` or ``battery_figures`` and writes both files;
+``write_report`` builds the figures of a finished ``BackTestRun`` or
+``BatteryRun`` through ``back_test_figures`` or ``battery_figures`` and
+writes both files;
 ``write_partial`` writes what a run that raised had, with the exception named.
 ``report_line`` is the Trading Gate Activity line the two Sim hosts write when
 ``run`` hands back a ``ParityReport``.
@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Callable, Optional, Sequence
 
 from .. import __version__
-from ..core.log_paths import get_reports_dir
 from .back_test import (
     BACK_TESTED,
     BackTestRun,
@@ -41,29 +40,22 @@ from .portfolio_battery import (
     TimeframeResult,
 )
 from .portfolios import PORTFOLIOS
-from .sim_bus import sim_log_paths
-from .tablet_source import TabletSource, tablet_key
-from .validation import (
-    CAUSES,
-    CHAIN_CAUSE,
-    FIXTURE_CAUSE,
-    MIN_RERUN_CANDLES,
-    NO_BOT_TABLET,
-    NO_YTD_FILE,
-    TAPE_CAUSE,
-    VALIDATED,
-    RowComparison,
-    ValidationRun,
-    bot_outcome_line,
-    iso_stamp,
-    summarise,
+from .sim_bus import (
+    BACK_TEST,
+    PORTFOLIO_BATTERY,
+    SIMULATOR_DIR,
+    VALIDATION,
+    new_run_id,
+    run_log_paths,
+    run_logs,
+    safe_name,
+    utc_stamp,
 )
+from .tablet_source import TabletSource, tablet_key
+from .validation import iso_stamp
 
 logger = logging.getLogger("acervator.simulator.parity_report")
 
-VALIDATION = "validation"
-BACK_TEST = "back_test"
-PORTFOLIO_BATTERY = "portfolio_battery"
 MODES = (VALIDATION, BACK_TEST, PORTFOLIO_BATTERY)
 MODE_TITLE = {
     VALIDATION: "Validation",
@@ -71,55 +63,13 @@ MODE_TITLE = {
     PORTFOLIO_BATTERY: "Portfolio Battery",
 }
 
-#: The directory under ``get_reports_dir`` every report lands in.
-REPORTS_SUBDIR = "simulator"
 MARKDOWN_SUFFIX = ".md"
 JSON_SUFFIX = ".json"
-STAMP_FORMAT = "%Y%m%dT%H%M%S%fZ"
 SUBJECT_LIMIT = 40
 EVERY_PORTFOLIO = "every-portfolio"
 NOT_COMPUTED = "not computed"
 
-MISSING = "missing"
-EXTRA = "extra"
-DIFFERS = "differs"
-VARIANT_DIFFERS = "variant_differs"
-COUNT_NAMES = (MISSING, EXTRA, DIFFERS, VARIANT_DIFFERS)
-BY_CAUSE = "by_cause"
-
-#: What each cause of a differing light reads, from the row's own fields.
-CAUSE_DEFINITIONS = {
-    TAPE_CAUSE: (
-        "the tablet candle the rerun read differs from the reading the bot "
-        "recorded: the recorded bb_pos, or the bank's recorded band flag, "
-        "does not match the rerun's"
-    ),
-    FIXTURE_CAUSE: (
-        "a recorded field the light reads is absent from the row's fixture, "
-        "or the phantom lock could not be recovered from the recorded row"
-    ),
-    CHAIN_CAUSE: (
-        "the same inputs on both sides and a different light: the gate chain"
-    ),
-}
 STOPPED_NOTE = "the operator pressed Stop before every bot and row was reached"
-
-#: What each of the four counts reads, over the record Live wrote and the
-#: rerun the Simulator latched.
-COUNT_DEFINITIONS = {
-    MISSING: (
-        "a blocker the recorded row names that maps to no gate light "
-        "(unknown_recorded_blockers)"
-    ),
-    EXTRA: (
-        "a blocker the rerun raised that maps to no gate light "
-        "(unknown_rerun_blockers)"
-    ),
-    DIFFERS: "a light in both whose recorded and rerun states differ (disagreed)",
-    VARIANT_DIFFERS: (
-        "a row whose eighteen lights all agree and whose armed flags differ"
-    ),
-}
 
 FUNDING_RULE = {
     FUNDED_BY_TARGETS: (
@@ -162,45 +112,31 @@ class ParityReport:
 
 
 def reports_dir() -> Path:
-    """``get_reports_dir() / REPORTS_SUBDIR``, created."""
-    path = get_reports_dir() / REPORTS_SUBDIR
+    """``SIMULATOR_DIR`` of the held run's ``RunLogs.root``, created;
+    ``SimulatorRefusal`` with ``NO_RUN`` while no run is held."""
+    from .clone.bubble import NO_RUN, SimulatorRefusal
+
+    held = run_logs()
+    if held is None:
+        raise SimulatorRefusal(NO_RUN)
+    path = held.root / SIMULATOR_DIR
     path.mkdir(parents=True, exist_ok=True)
     return path
 
 
-def utc_stamp(moment: Optional[datetime] = None) -> str:
-    """``moment`` in UTC as ``STAMP_FORMAT``; now when None."""
-    when = moment if moment is not None else datetime.now(timezone.utc)
-    return when.astimezone(timezone.utc).strftime(STAMP_FORMAT)
-
-
-def new_run_id(mode: str) -> str:
-    """``<mode>-<utc_stamp()>``, taken when a run starts, before its first row."""
-    return f"{safe_name(mode)}-{utc_stamp()}"
-
-
 def rows_section(run_id: str, emitted: dict) -> dict:
-    """The report's ``rows`` figures: ``run_id``, the ``sim_log_paths`` files,
+    """The report's ``rows`` figures: ``run_id``, the ``run_log_paths`` files,
     what the run emitted per topic, and the ``EmitObserver`` reading."""
     observer = dict(emitted.get("observer") or {})
     return {
         "run_id": run_id,
-        "files": sim_log_paths(),
+        "files": run_log_paths(),
         "emitted": dict(emitted.get("emitted") or {}),
         "topics_declared": int(observer.get("topics_declared", 0) or 0),
         "topics_seen": int(observer.get("topics_seen", 0) or 0),
         "observed": dict(observer.get("emissions") or {}),
         "violations": list(observer.get("violations") or []),
     }
-
-
-def safe_name(text: object) -> str:
-    """``text`` with every character outside letters, digits, dot, dash and
-    underscore replaced by a dash."""
-    return (
-        "".join(ch if ch.isalnum() or ch in "._-" else "-" for ch in str(text or ""))
-        or "none"
-    )
 
 
 def report_name(mode: str, subject: str, span: str, stamp: str) -> str:
@@ -352,197 +288,6 @@ def header(
         "budget": budget_section(funding, bots),
         "run_id": run_id,
         "rows": rows_section(run_id, emitted or {}),
-    }
-
-
-def comparison_counts(rows: Sequence[RowComparison]) -> dict:
-    """``summarise`` over ``rows`` and the four ``COUNT_NAMES``."""
-    counts = dict(summarise(rows))
-    counts[MISSING] = sum(len(one.unknown_recorded_blockers) for one in rows)
-    counts[EXTRA] = sum(len(one.unknown_rerun_blockers) for one in rows)
-    counts[DIFFERS] = sum(len(one.disagreed) for one in rows)
-    counts[VARIANT_DIFFERS] = sum(
-        1 for one in rows if not one.disagreed and not one.latches_identically
-    )
-    counts[BY_CAUSE] = {
-        name: sum(one.causes.get(name, 0) for one in rows) for name in CAUSES
-    }
-    return counts
-
-
-def comparison_row(row: RowComparison) -> dict:
-    """One ``RowComparison`` as the report carries it."""
-    return {
-        "trade_id": row.trade_id,
-        "bot_id": row.bot_id,
-        "symbol": row.symbol,
-        "trade_at": iso_stamp(row.trade_ts_ms),
-        "candle_at": iso_stamp(row.candle_ts_ms),
-        "gate_row_at": iso_stamp(row.gate_ts_ms),
-        "latches_identically": bool(row.latches_identically),
-        "agreed": int(row.agreed),
-        "lights": len(row.labels),
-        "recorded_armed": {
-            "scrum": row.recorded_scrum_armed,
-            "fold": row.recorded_fold_armed,
-        },
-        "rerun_armed": {"scrum": row.rerun_scrum_armed, "fold": row.rerun_fold_armed},
-        "phantom_locked_known": bool(row.phantom_locked_known),
-        "disagreed": [
-            {
-                "bank": one.bank,
-                "label": one.label,
-                "recorded": one.recorded,
-                "rerun": one.rerun,
-                "driven_by": one.driven_by,
-                "cause": one.cause,
-            }
-            for one in row.disagreed
-        ],
-        "causes": dict(row.causes),
-        "recorded_bb_pos": row.recorded_bb_pos,
-        "rerun_bb_pos": row.rerun_bb_pos,
-        "missing_fixture_fields": list(row.missing_fixture_fields),
-        "unknown_recorded_blockers": list(row.unknown_recorded_blockers),
-        "unknown_rerun_blockers": list(row.unknown_rerun_blockers),
-    }
-
-
-def validation_bots(run: ValidationRun) -> list[dict]:
-    """One row per held bot: the pair's rule row and its ``by_bot`` counts."""
-    rows = []
-    for bot in run.bots:
-        counts = run.by_bot.get(bot.bot_id, {})
-        row = {
-            "bot_id": bot.bot_id,
-            "symbol": bot.symbol,
-            "exchange_id": bot.exchange_id,
-            "origin": bot.origin,
-            "target_usd": bot.target_usd,
-            "outcome": counts.get("outcome", "not reached"),
-            "snapped": int(counts.get("snapped", 0)),
-            "unsnapped": int(counts.get("unsnapped", 0)),
-            "compared": int(counts.get("compared", 0)),
-            "latching": int(counts.get("latching", 0)),
-            "gate_rows": int(counts.get("gate_rows", 0)),
-        }
-        row.update(rule_row(bot.asset, bot.exchange_id))
-        rows.append(row)
-    return rows
-
-
-def validation_not_verified(run: ValidationRun, bots: Sequence[dict]) -> list[str]:
-    """What the Validation run could not verify, one line each: the stop line
-    first when ``run.stopped``, then each bot with no YTD file, no tablet or no
-    recorded gate row, then the coverage and rerun gaps; the two lines counting
-    snapped rows against matched and rerun rows are left out of a stopped run,
-    whose stop line states the rows rerun."""
-    out = []
-    if run.stopped:
-        out.append(run.stopped_line)
-    for row in bots:
-        if row["outcome"] in (NO_YTD_FILE, NO_BOT_TABLET) or (
-            row["outcome"] == VALIDATED and not row["gate_rows"]
-        ):
-            out.append(
-                bot_outcome_line(
-                    row["bot_id"], row["symbol"], row["outcome"], row["snapped"]
-                )
-            )
-    cover = run.coverage
-    for reason, count in sorted(cover.by_reason.items()):
-        out.append(f"{count} YTD entries not snapped: {reason}.")
-    if cover.has_uncovered_span:
-        out.append(
-            f"uncovered span {iso_stamp(cover.uncovered_since_ms)} to "
-            f"{iso_stamp(cover.uncovered_until_ms)}; the newest candle is "
-            f"{iso_stamp(cover.tablet_last_ts_ms)}."
-        )
-    unmatched = cover.snapped - run.rows_matched
-    if unmatched > 0 and not run.stopped:
-        out.append(f"{unmatched} snapped trades matched no recorded gate row.")
-    if run.rows_without_fixture:
-        out.append(
-            f"{run.rows_without_fixture} matched gate rows carry no fixture "
-            "and were not rerun."
-        )
-    short = run.rows_matched - run.rows_without_fixture - len(run.comparisons)
-    if short > 0 and not run.stopped:
-        out.append(
-            f"{short} matched rows were not rerun: over the rerun limit or a window "
-            f"under {MIN_RERUN_CANDLES} candles."
-        )
-    unknown_lock = sum(1 for one in run.comparisons if not one.phantom_locked_known)
-    if unknown_lock:
-        out.append(
-            f"{unknown_lock} reruns could not recover the phantom lock from "
-            "the recorded row."
-        )
-    blockers = sum(
-        len(one.unknown_recorded_blockers) + len(one.unknown_rerun_blockers)
-        for one in run.comparisons
-    )
-    if blockers:
-        out.append(
-            f"{blockers} blocker phrases map to no gate light and were not compared."
-        )
-    not_reproduced = run.lag_checked - len(run.lag_offsets)
-    if not_reproduced > 0:
-        out.append(
-            f"{not_reproduced} of {run.lag_checked} recorded readings were not "
-            "reproduced "
-            "from the tablet."
-        )
-    return out or [NOTHING_UNVERIFIED]
-
-
-def validation_figures(
-    run: ValidationRun, tablets: Optional[TabletSource], stamp: str
-) -> dict:
-    """The figures of one ``ValidationRun``."""
-    wanted = {(one.asset, one.exchange_id) for one in run.bots}
-    tablet_section = tablet_rows(tablets, wanted)
-    first_ms, last_ms = tablet_span(tablet_section)
-    bots = validation_bots(run)
-    subject = (
-        f"{run.exchange_id or 'fleet'}-{'-'.join(fleet_origins(run.bots)) or 'none'}"
-    )
-    head = header(
-        VALIDATION,
-        stamp,
-        run.bots,
-        run.exchange_id,
-        first_ms,
-        last_ms,
-        span_label(first_ms, last_ms),
-        FUNDED_BY_TARGETS,
-        subject,
-        run.run_id,
-        run.emitted,
-    )
-    head["budget"][
-        "note"
-    ] = "Validation reruns gates and sizes no trade; no buy was refused for cash."
-    head["match_key"] = run.match_key
-    head["gate_rows_read"] = int(run.gate_rows_read)
-    head["stopped"] = bool(run.stopped)
-    head["bots_reached"] = len(run.bots) - len(run.unreached)
-    return {
-        "mode": VALIDATION,
-        "partial": bool(run.stopped),
-        "stopped": bool(run.stopped),
-        "error": None,
-        "header": head,
-        "tablets": tablet_section,
-        "bots": bots,
-        "comparison": {
-            "definitions": dict(COUNT_DEFINITIONS),
-            "cause_definitions": dict(CAUSE_DEFINITIONS),
-            "counts": comparison_counts(run.comparisons),
-            "rows": [comparison_row(one) for one in run.comparisons],
-        },
-        "not_verified": validation_not_verified(run, bots),
-        "lines": list(run.lines),
     }
 
 
@@ -1099,7 +844,6 @@ def battery_figures(
 
 
 FIGURES: dict[str, Callable[..., dict]] = {
-    VALIDATION: validation_figures,
     BACK_TEST: back_test_figures,
     PORTFOLIO_BATTERY: battery_figures,
 }
@@ -1217,8 +961,9 @@ def render_header(figures: dict) -> list[str]:
 
 
 def render_rows(rows: dict) -> list[str]:
-    """The ``Run`` lines naming the run's sim log rows: the run id, the four
-    files, the rows emitted per topic and the ``EmitObserver`` reading."""
+    """The ``Run`` lines naming the run's log rows: the run id, the files of
+    the Simulator's logs the run wrote, the rows emitted per topic and the
+    ``EmitObserver`` reading."""
     run_id = rows.get("run_id") or ""
     if not run_id:
         return [
@@ -1331,21 +1076,6 @@ TABLET_RETRIEVAL_COLUMNS = (
 
 
 BOT_COLUMNS = {
-    VALIDATION: (
-        ("bot_id", "bot"),
-        ("symbol", "symbol"),
-        ("target_usd", "target"),
-        ("origin", "origin"),
-        ("asset_class", "class"),
-        ("venue", "venue"),
-        ("unit_rule", "unit rule"),
-        ("rule_cited", "cited"),
-        ("outcome", "outcome"),
-        ("snapped", "snapped"),
-        ("unsnapped", "unsnapped"),
-        ("compared", "compared"),
-        ("latching", "latching"),
-    ),
     BACK_TEST: (
         ("bot_id", "bot"),
         ("symbol", "symbol"),
@@ -1411,81 +1141,6 @@ def render_bots(figures: dict) -> list[str]:
     return ["## Bots", ""] + table(
         BOT_COLUMNS[figures["mode"]], figures.get("bots") or []
     )
-
-
-COMPARISON_COLUMNS = (
-    ("trade_id", "trade"),
-    ("bot_id", "bot"),
-    ("symbol", "symbol"),
-    ("trade_at", "trade at"),
-    ("candle_at", "candle"),
-    ("gate_row_at", "gate row"),
-    ("latches_identically", "latches identically"),
-    ("agreed", "agreed"),
-    ("lights", "lights"),
-    ("armed", "armed recorded / rerun"),
-    ("disagreed_text", "disagreeing lights (recorded > rerun, driver)"),
-    ("unknown_text", "blockers with no light (recorded / rerun)"),
-)
-
-
-def render_comparison(figures: dict) -> list[str]:
-    """The ``Gate-light comparison`` section."""
-    section = figures.get("comparison")
-    if section is None:
-        return []
-    counts = section["counts"]
-    out = ["## Gate-light comparison", ""]
-    out += [
-        f"- rows compared: {counts['rows_compared']}",
-        f"- rows latching identically: {counts['rows_latching_identically']}",
-        f"- rows disagreeing: {counts['rows_disagreeing']}",
-        f"- lights compared: {counts['lights_compared']}",
-        f"- lights agreeing: {counts['lights_agreeing']}",
-        f"- lights disagreeing: {counts['lights_disagreeing']}",
-        "",
-        "| count | value | definition |",
-        "|---|---|---|",
-    ]
-    for name in COUNT_NAMES:
-        out.append(
-            f"| {name.replace('_', ' ')} | {counts[name]} | "
-            f"{section['definitions'][name]} |"
-        )
-    out.append("")
-    by_cause = counts.get(BY_CAUSE) or {}
-    cause_words = section.get("cause_definitions") or {}
-    if by_cause:
-        out.append(
-            "- differs by cause: "
-            + ", ".join(f"{name} {by_cause.get(name, 0)}" for name in CAUSES)
-        )
-        out += ["", "| cause | definition |", "|---|---|"]
-        for name in CAUSES:
-            out.append(f"| {name} | {cause_words.get(name, '')} |")
-        out.append("")
-    rows = []
-    for row in section["rows"]:
-        shown = dict(row)
-        shown["armed"] = (
-            f"S {cell(row['recorded_armed']['scrum'])}/"
-            f"{cell(row['rerun_armed']['scrum'])}, "
-            f"F {cell(row['recorded_armed']['fold'])}/"
-            f"{cell(row['rerun_armed']['fold'])}"
-        )
-        shown["disagreed_text"] = "; ".join(
-            f"{one['bank']}/{one['label']} {one['recorded']} > {one['rerun']} "
-            f"({one['driven_by']}, {one.get('cause') or 'agrees'})"
-            for one in row["disagreed"]
-        )
-        shown["unknown_text"] = (
-            (", ".join(row["unknown_recorded_blockers"]) or "none")
-            + " / "
-            + (", ".join(row["unknown_rerun_blockers"]) or "none")
-        )
-        rows.append(shown)
-    out += table(COMPARISON_COLUMNS, rows)
-    return out
 
 
 REPORT_COLUMNS = (
@@ -1759,7 +1414,6 @@ def render_markdown(figures: dict) -> str:
         + render_bots(figures)
         + render_compounding(figures)
         + render_htf(figures)
-        + render_comparison(figures)
         + render_battery(figures)
         + render_summary(figures)
         + render_not_verified(figures)
@@ -1886,32 +1540,20 @@ __all__ = [
     "BACK_TEST",
     "BATTERY_COMPARISON_RULE",
     "BATTERY_STOPPED_NOTE",
-    "BY_CAUSE",
-    "CAUSE_DEFINITIONS",
-    "COUNT_DEFINITIONS",
-    "COUNT_NAMES",
-    "DIFFERS",
-    "EXTRA",
     "FUNDING_RULE",
-    "MISSING",
     "MODES",
     "MODE_TITLE",
     "NOT_COMPUTED",
     "PORTFOLIO_BATTERY",
-    "REPORTS_SUBDIR",
     "REPORT_LINE_FORMAT",
-    "STAMP_FORMAT",
     "STOPPED_NOTE",
     "VALIDATION",
-    "VARIANT_DIFFERS",
     "ParityReport",
     "back_test_figures",
     "battery_figures",
     "battery_comparison",
     "battery_reports",
     "battery_tablets_by_bot",
-    "comparison_counts",
-    "comparison_row",
     "create_pair",
     "partial_figures",
     "new_run_id",
@@ -1925,7 +1567,6 @@ __all__ = [
     "span_label",
     "tablet_rows",
     "utc_stamp",
-    "validation_figures",
     "write_figures",
     "write_partial",
     "write_report",

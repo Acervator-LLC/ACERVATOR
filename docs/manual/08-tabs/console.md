@@ -114,7 +114,7 @@ The place is the file name and the line number of the code that sent the record.
 
 Code: `src/core/signal_contract.py, in _caller_site`
 
-The drain reads the record store that the window's own thread writes to, which is the store of the whole program. A Simulator run sends the records of its own thread to the Simulator's store instead, and those records do not reach this pane. The Simulator's presses on the window's thread do reach it. The one "sim.sink.routed" record that each run leaves at its end reaches it too. [The Simulator page](simulator.md#what-a-run-writes) says what a run writes.
+The drain reads the record store that the window's own thread writes to, which is the store of the whole program. A Simulator run writes its records into the record file of the Simulator's logs. The Simulator's tablet fetch sends its records to the Simulator's store. Neither reaches this pane. The Simulator's presses on the window's thread do reach it. [The Simulator page](simulator.md#what-a-run-writes) says what a run writes.
 
 Code: `src/core/signal_contract.py, in get_sink`; `src/simulator/sim_bus.py, in routed_run`
 

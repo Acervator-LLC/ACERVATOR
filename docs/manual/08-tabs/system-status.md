@@ -163,9 +163,9 @@ The program does more than one job at once, each on its own thread. Each record 
 
 Code: `src/core/signal_contract.py, in get_sink`; `src/core/signal_contract.py, in route_thread`
 
-The Simulator gives each run's worker thread a store of its own. So a run's records stay out of the program's own record file. [The Simulator page](simulator.md#what-a-run-writes) says what a run writes.
+Each Simulator run writes its records into the record file of the Simulator's logs, and each record names the run. The Simulator's tablet fetch sends the records of its thread to the Simulator's own store. Neither reaches the program's own record file. [The Simulator page](simulator.md#what-a-run-writes) says what a run writes.
 
-Code: `src/simulator/sim_bus.py, in routed_run`; `src/simulator/sim_bus.py, in sim_signal_sink`
+Code: `src/simulator/sim_bus.py, in held_run`; `src/simulator/sim_bus.py, in routed_run`
 
 ### The register
 

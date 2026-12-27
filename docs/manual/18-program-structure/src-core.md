@@ -4,7 +4,7 @@ Reference. One chart for each of the 28 Python modules in `src/core/`, read as [
 
 ### src/core/__init__.py
 
-Imported by 151. Imports 0.
+Imported by 150. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -107,7 +107,6 @@ flowchart LR
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_core___init___py
     n_src_simulator_gate_log_source_py["src/simulator/gate_log_source.py"] --> n_src_core___init___py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_core___init___py
-    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_core___init___py
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_core___init___py
     n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_core___init___py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_core___init___py
@@ -322,7 +321,7 @@ flowchart LR
 
 ### src/core/event_bus.py
 
-Imported by 21. Imports 0.
+Imported by 20. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -340,7 +339,6 @@ flowchart LR
     n_src_gui_react_bot_swarm_tab_py["src/gui/react_bot_swarm_tab.py"] --> n_src_core_event_bus_py
     n_src_gui_start_all_progress_dialog_py["src/gui/start_all_progress_dialog.py"] --> n_src_core_event_bus_py
     n_src_gui_visualizer_quick_routing_py["src/gui/visualizer/quick_routing.py"] --> n_src_core_event_bus_py
-    n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_core_event_bus_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_core_event_bus_py
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_core_event_bus_py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_core_event_bus_py
@@ -454,7 +452,7 @@ flowchart LR
 
 ### src/core/log_paths.py
 
-Imported by 32. Imports 0.
+Imported by 31. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -482,7 +480,6 @@ flowchart LR
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_core_log_paths_py
     n_src_simulator_gate_log_source_py["src/simulator/gate_log_source.py"] --> n_src_core_log_paths_py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_core_log_paths_py
-    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_core_log_paths_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_core_log_paths_py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_core_log_paths_py
     n_src_trading_live_log_reader_py["src/trading/live_log_reader.py"] --> n_src_core_log_paths_py
@@ -495,14 +492,13 @@ flowchart LR
 
 ### src/core/logging_engine.py
 
-Imported by 3. Imports 7.
+Imported by 2. Imports 7.
 
 ```mermaid
 flowchart LR
     n_src_core_logging_engine_py["src/core/logging_engine.py"]
     n_main_py["main.py"] --> n_src_core_logging_engine_py
     n_src_exchange_api_logger_py["src/exchange/api_logger.py"] --> n_src_core_logging_engine_py
-    n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_core_logging_engine_py
     n_src_core_logging_engine_py --> n_src___init___py["src/__init__.py"]
     n_src_core_logging_engine_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_core_logging_engine_py --> n_src_core_emit_contracts_py["src/core/emit_contracts.py"]

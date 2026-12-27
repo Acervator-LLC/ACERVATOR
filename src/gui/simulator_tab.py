@@ -256,7 +256,6 @@ class SimulatorTabQt(QWidget):
         self._mode = surface.MODE_VALIDATION
         self._tablet_key = ""
         self._model: dict = {}
-        self._validation: Optional[dict] = None
         self._back_test: Optional[dict] = None
         self._battery: Optional[dict] = None
         self._portfolio = surface.DEFAULT_PORTFOLIO
@@ -621,8 +620,8 @@ class SimulatorTabQt(QWidget):
         return pane
 
     def first_way_in(self) -> dict:
-        """Clone the live fleet from bot_state and run the showing mode on
-        it."""
+        """Run the showing mode's first way in through ``run_mode``: Run
+        Portfolio, else ``IMPORT_LIVE_FLEET_ACTION``."""
         if self._mode == surface.MODE_PORTFOLIO_BATTERY:
             return self.run_mode(surface.RUN_PORTFOLIO_ACTION)
         return self.run_mode(surface.IMPORT_LIVE_FLEET_ACTION)
@@ -645,11 +644,11 @@ class SimulatorTabQt(QWidget):
         return self.run_validation(origin, exchange_id)
 
     def import_live_fleet(self) -> dict:
-        """Clone the live fleet from bot_state and validate it."""
+        """``run_validation`` of ``IMPORT_LIVE_FLEET_ACTION``."""
         return self.run_validation(surface.IMPORT_LIVE_FLEET_ACTION)
 
     def generate_from_ytd(self) -> dict:
-        """Build a fleet from the YTD trade files and validate it."""
+        """``run_validation`` of ``GENERATE_FROM_YTD_ACTION``."""
         return self.run_validation(surface.GENERATE_FROM_YTD_ACTION)
 
     def create_new_bots(self) -> dict:
@@ -657,10 +656,10 @@ class SimulatorTabQt(QWidget):
         return self.run_back_test(surface.CREATE_NEW_BOTS_ACTION)
 
     def run_validation(self, origin: str, exchange_id: str = "") -> dict:
-        """Run ``origin``'s fleet against the record and redraw the pane."""
-        self._validation = surface.run_validation(origin, exchange_id)
+        """Redraw the idle Validation pane for ``origin`` and ``exchange_id``: ``SimTradingTab._start_run`` runs Validation in its run process."""
+        del origin, exchange_id
         self.refresh()
-        return dict(self._validation)
+        return dict(self._model["validation"])
 
     def run_back_test(self, origin: str, exchange_id: str = "") -> dict:
         """Walk ``origin``'s fleet over the Stone Tablets and redraw the pane."""
@@ -765,7 +764,6 @@ class SimulatorTabQt(QWidget):
             self._source,
             self._tablet_key,
             self._layer,
-            self._validation,
             self._mode,
             self._back_test,
             self._battery,

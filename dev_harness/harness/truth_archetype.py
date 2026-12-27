@@ -2,14 +2,14 @@
 
 `review` reads one Markdown or text target and reports `T001` through `T007`
 for a citation, a count, a runtime claim, a proxy claim or a subject outside
-the item, where the tree contradicts what the text says.
-`T000` records a claim this archetype identified and could not decide, so an
-undecided claim is never silent.
-`T008` reports a machine path or an asset name in public text, and `T009`
-reports each hollow part of a `test-statement` block and a `record_*.md` that
-plans runs without one.
-`T010` reports a statistics word, a figure naming no data, or a replay's figure
-not called a replay.
+the item, where the tree contradicts what the text says, and `T000` for a claim
+it identified and could not decide.
+`T008` reports a machine path or an asset name in public text, `T009` a hollow
+part of a `test-statement` block or a `record_*.md` that plans runs without
+one, and `T010` a statistics word, a figure naming no data, or a replay's
+figure not called a replay.
+`T011` reports a backticked citation of a path and a symbol whose path does not
+exist or whose file defines no such symbol.
 """
 
 from __future__ import annotations
@@ -1782,10 +1782,251 @@ def grounding_findings(path: Path, text: str) -> list[Finding]:
     return findings
 
 
+_CITATION_RULE = "T011"
+_CITED_SUFFIX = re.compile(r"\.(?:" + _FILE_EXTENSIONS + r")$", re.IGNORECASE)
+_ONE_SPAN_CITATION = re.compile(r"^(?P<path>[^\s,`]+?)\s*,\s*in\s+(?P<symbol>\S.*)$")
+_SPLIT_CITATION = re.compile(r"`(?P<path>[^`\s,]+)`\s*,\s*in\s+`(?P<symbol>[^`]+)`")
+_SYMBOL_PART = re.compile(r"[A-Za-z_$][\w$]*")
+_KEY_PART = re.compile(r"[A-Za-z_$][\w$-]*")
+_CALL_TAIL = re.compile(r"\(.*\)$")
+_PYTHON_KINDS = frozenset({".py", ".pyi", ".pyw", ".spec"})
+_SCRIPT_KINDS = frozenset({".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"})
+_PAGE_KINDS = frozenset({".md", ".markdown"})
+_DEF_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+_SCRIPT_FORMS = (
+    r"\bfunction\s*\*?\s*NAME\s*\(",
+    r"\bclass\s+NAME\b",
+    r"\b(?:const|let|var)\s+NAME\b",
+    r"\b(?:const|let|var)\s*[{\[][^=;]*(?<![\w$])NAME(?![\w$])[^=;]*[}\]]\s*=",
+    r"(?<![\w$.])[\"']?NAME[\"']?\s*:\s*(?:async\s+)?(?:function\b|\(|[\w$]+\s*=>)",
+    r"^[ \t]*(?:(?:static|async|get|set)\s+|\*\s*)*NAME\s*\([^)\n]*\)\s*\{",
+    r"(?<![\w$])[\w$]+\.NAME\s*=(?!=)",
+    r"^[ \t]*NAME\s*=(?!=)",
+)
+_YAML_FORMS = (r"^\s*(?:-\s+)?[\"']?NAME[\"']?\s*:", r"^\s*NAME\s*=(?!=)")
+_KEY_FORMS = {".yml": _YAML_FORMS, ".yaml": _YAML_FORMS, ".json": (r"\"NAME\"\s*:",)}
+_CITED_OUTSIDE = "is not a path under the tree"
+_CITED_FOLDER = "names a folder"
+_CITED_MISSING = "does not exist under the tree"
+_CITED_CASE = "differs in letter case from the file on disk"
+_CITED_UNMATCHED = "ends no file's path under the tree"
+_CITED_REFUSED = frozenset({_CITED_MISSING, _CITED_CASE})
+
+
+@dataclass
+class _PythonFile:
+    """One parsed `ast.Module`, its `_DEF_NODES` by name, and its module-level names."""
+
+    tree: ast.Module
+    owners: dict[str, list[ast.AST]]
+    module_names: set[str]
+
+
+def _scope_statements(node: ast.AST) -> Iterator[ast.stmt]:
+    """Yield each statement in `node`'s scope, never entering a `_DEF_NODES` body."""
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.stmt):
+            yield child
+        if not isinstance(child, _DEF_NODES):
+            yield from _scope_statements(child)
+
+
+def _bound_names(stmt: ast.stmt) -> set[str]:
+    """Return the names `stmt` binds as a `_DEF_NODES` name or an assignment target."""
+    if isinstance(stmt, _DEF_NODES):
+        return {stmt.name}
+    targets: list[ast.expr]
+    if isinstance(stmt, ast.Assign):
+        targets = list(stmt.targets)
+    elif isinstance(stmt, (ast.AnnAssign, ast.AugAssign)):
+        targets = [stmt.target]
+    else:
+        return set()
+    return {
+        node.id
+        for target in targets
+        for node in ast.walk(target)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+    }
+
+
+def _self_names(cls: ast.ClassDef) -> set[str]:
+    """Return each attribute a method of `cls` stores on its first argument."""
+    names: set[str] = set()
+    for method in cls.body:
+        if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if not method.args.args:
+            continue
+        owner = method.args.args[0].arg
+        names.update(
+            node.attr
+            for node in ast.walk(method)
+            if isinstance(node, ast.Attribute)
+            and isinstance(node.ctx, ast.Store)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == owner
+        )
+    return names
+
+
+def _python_file(tree: ast.Module) -> _PythonFile:
+    """Return the `_PythonFile` of `tree`, each `_DEF_NODES` node indexed by name."""
+    owners: dict[str, list[ast.AST]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, _DEF_NODES):
+            owners.setdefault(node.name, []).append(node)
+    names: set[str] = set()
+    for stmt in _scope_statements(tree):
+        names |= _bound_names(stmt)
+    return _PythonFile(tree, owners, names)
+
+
+def _same_file_bases(cls: ast.ClassDef, source: _PythonFile) -> list[ast.AST]:
+    """Return each `ast.ClassDef` in `source` that `cls` names as a base."""
+    named = [
+        base.id if isinstance(base, ast.Name) else base.attr
+        for base in cls.bases
+        if isinstance(base, (ast.Name, ast.Attribute))
+    ]
+    return [
+        node
+        for name in named
+        for node in source.owners.get(name, [])
+        if isinstance(node, ast.ClassDef) and node is not cls
+    ]
+
+
+def _member_defined(
+    node: ast.AST, parts: list[str], source: _PythonFile, seen: frozenset[int]
+) -> bool:
+    """Report whether `parts` is a member chain of `node` or its bases in `source`."""
+    head, rest = parts[0], parts[1:]
+    for stmt in _scope_statements(node):
+        if isinstance(stmt, _DEF_NODES) and stmt.name == head:
+            if not rest or _member_defined(stmt, rest, source, seen):
+                return True
+        elif not rest and isinstance(node, ast.ClassDef) and head in _bound_names(stmt):
+            return True
+    if not isinstance(node, ast.ClassDef) or id(node) in seen:
+        return False
+    if not rest and head in _self_names(node):
+        return True
+    bases = _same_file_bases(node, source)
+    return any(
+        _member_defined(base, parts, source, seen | {id(node)}) for base in bases
+    )
+
+
+def _python_defines(source: _PythonFile, parts: list[str]) -> bool | None:
+    """Return whether `source` defines `parts`, or None when its head is a value."""
+    head = parts[0]
+    owners = source.owners.get(head, [])
+    if len(parts) == 1:
+        if owners or head in source.module_names:
+            return True
+        classes = [
+            node
+            for nodes in source.owners.values()
+            for node in nodes
+            if isinstance(node, ast.ClassDef)
+        ]
+        return any(
+            _member_defined(node, parts, source, frozenset()) for node in classes
+        )
+    if any(_member_defined(owner, parts[1:], source, frozenset()) for owner in owners):
+        return True
+    return None if not owners and head in source.module_names else False
+
+
+def _holds_name(text: str, name: str, word: str) -> bool:
+    """Report whether `text` holds `name` with no `word` character on either side."""
+    return re.search(rf"(?<!{word}){re.escape(name)}(?!{word})", text) is not None
+
+
+def _text_defines(
+    text: str, parts: list[str], forms: tuple[str, ...], word: str
+) -> bool | None:
+    """Return False if `text` lacks a part, True if `forms` binds it, else None."""
+    if not all(_holds_name(text, part, word) for part in parts):
+        return False
+    name = re.escape(parts[-1])
+    if any(re.search(form.replace("NAME", name), text, re.MULTILINE) for form in forms):
+        return True
+    return None
+
+
+def _heading_key(text: str) -> str:
+    """Return `text` without `_EMPHASIS_MARK` or backticks, one-spaced, case folded."""
+    return " ".join(_EMPHASIS_MARK.sub("", text.replace("`", "")).split()).casefold()
+
+
+def _page_defines(text: str, heading: str) -> bool | None:
+    """Return True if a `_MANUAL_HEADING` holds `heading`, None if only prose does."""
+    want = _heading_key(heading)
+    if not want:
+        return None
+    pattern = re.compile(rf"(?<!\w){re.escape(want)}(?!\w)")
+    fenced = _fenced_lines(text)
+    for lineno, raw in enumerate(text.split("\n"), start=1):
+        found = None if lineno in fenced else _MANUAL_HEADING.match(raw.strip())
+        if found and pattern.search(_heading_key(found.group(1))):
+            return True
+    return None if pattern.search(_heading_key(text)) else False
+
+
+def _cited_name(symbol: str, kind: str) -> list[str] | None:
+    """Return `symbol` split into parts for `kind`, or None when it is not a name."""
+    text = symbol.strip().rstrip(".,;:")
+    if kind in _PAGE_KINDS:
+        text = text.strip("\"'\u201c\u201d")
+        return [text] if text else None
+    parts = _CALL_TAIL.sub("", text).split(".")
+    shape = _SYMBOL_PART if kind in _PYTHON_KINDS | _SCRIPT_KINDS else _KEY_PART
+    return parts if all(shape.fullmatch(part) for part in parts) else None
+
+
+def _quoted_ranges(raw: str) -> list[tuple[int, int]]:
+    """Return `_QUOTED_SPAN` ranges of `raw` with `_INLINE_CODE_RE` spans blanked."""
+    blanked = _INLINE_CODE_RE.sub(lambda span: " " * len(span.group(0)), raw)
+    return [found.span() for found in _QUOTED_SPAN.finditer(blanked)]
+
+
+def citation_spans(text: str) -> list[tuple[int, str, str]]:
+    """Return line, path and symbol per `T011` citation outside fences and quotes."""
+    fenced = _fenced_lines(text)
+    found: list[tuple[int, str, str]] = []
+    for lineno, raw in enumerate(text.split("\n"), start=1):
+        if lineno in fenced or raw.lstrip().startswith(">"):
+            continue
+        cited: list[tuple[int, str, str]] = []
+        for pair in _SPLIT_CITATION.finditer(raw):
+            symbol = pair.group("symbol").strip()
+            parts = _CALL_TAIL.sub("", symbol).split(".")
+            if _CITED_SUFFIX.search(pair.group("path")) and all(
+                _KEY_PART.fullmatch(part) for part in parts
+            ):
+                cited.append((pair.start(), pair.group("path"), symbol))
+        for span in _INLINE_CODE_RE.finditer(raw):
+            one = _ONE_SPAN_CITATION.match(span.group(1).strip())
+            if one and (
+                _CITED_SUFFIX.search(one.group("path"))
+                or one.group("path").endswith("/")
+            ):
+                cited.append((span.start(), one.group("path"), one.group("symbol")))
+        quoted = _quoted_ranges(raw)
+        found.extend(
+            (lineno, path, symbol.strip())
+            for start, path, symbol in cited
+            if not any(low <= start < high for low, high in quoted)
+        )
+    return found
+
+
 class TruthArchetype:
     """Resolves a text's claims against the tree, and names the undecidable.
 
-    `review` runs the ten analyzers named in `tools` over one Markdown or text
+    `review` runs the eleven analyzers named in `tools` over one Markdown or text
     target.
     """
 
@@ -1794,6 +2035,7 @@ class TruthArchetype:
     tools = (
         "paths",
         "symbols",
+        "file_symbols",
         "issues",
         "counts",
         "runtime_claims",
@@ -1817,6 +2059,9 @@ class TruthArchetype:
         self._subjects: re.Pattern[str] | None = None
         self._subjects_built = False
         self._views: dict[int, tuple[dict[str, str], str]] = {}
+        self._parsed: dict[Path, _PythonFile | None] = {}
+        self._listings: dict[Path, set[str]] = {}
+        self._files: list[str] | None = None
 
     def index(self) -> _TreeIndex:
         """Return the tree index, building it on first use."""
@@ -1857,6 +2102,7 @@ class TruthArchetype:
         for tool_name, runner in (
             ("paths", self._run_paths),
             ("symbols", self._run_symbols),
+            ("file_symbols", self._run_file_symbols),
             ("issues", self._run_issues),
             ("counts", self._run_counts),
             ("runtime_claims", self._run_runtime_claims),
@@ -1888,7 +2134,9 @@ class TruthArchetype:
         newest = max(exports, key=lambda path: path.stat().st_mtime)
         with newest.open(encoding="utf-8", errors="replace", newline="") as handle:
             sheet = list(csv.reader(handle))
-        top = next((at for at, cells in enumerate(sheet) if _ASSET_COLUMN in cells), None)
+        top = next(
+            (at for at, cells in enumerate(sheet) if _ASSET_COLUMN in cells), None
+        )
         if top is None:
             return set()
         column = sheet[top].index(_ASSET_COLUMN)
@@ -1900,14 +2148,23 @@ class TruthArchetype:
         names = self._export_names()
         pattern = None
         if names:
-            words = "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+            words = "|".join(
+                re.escape(name) for name in sorted(names, key=len, reverse=True)
+            )
             pattern = re.compile(rf"(?<![A-Za-z0-9])(?:{words})(?![A-Za-z0-9])")
         findings: list[Finding] = []
         for path in files:
             if pattern is None:
-                findings.append(self._undecided(path, 1, "T008", "no export to read asset names from."))
+                findings.append(
+                    self._undecided(
+                        path, 1, "T008", "no export to read asset names from."
+                    )
+                )
             for line, text in enumerate(self._read(path).splitlines(), 1):
-                for found in (_MACHINE_PATH.search(text), pattern.search(text) if pattern else None):
+                for found in (
+                    _MACHINE_PATH.search(text),
+                    pattern.search(text) if pattern else None,
+                ):
                     if found:
                         findings.append(
                             Finding(
@@ -2076,6 +2333,168 @@ class TruthArchetype:
                     )
                 )
         return findings, "ok"
+
+    def _run_file_symbols(self, files: list[Path]) -> tuple[list[Finding], str]:
+        """Report `T011` for each `citation_spans` citation left unresolved."""
+        findings: list[Finding] = []
+        for path in files:
+            for line, raw, symbol in dict.fromkeys(citation_spans(self._read(path))):
+                severity, message = self._cited_verdict(raw, symbol)
+                if severity == "info":
+                    findings.append(
+                        self._undecided(path, line, _CITATION_RULE, message)
+                    )
+                elif severity:
+                    findings.append(
+                        Finding(
+                            tool="truth",
+                            severity=severity,
+                            file=str(path),
+                            line=line,
+                            rule_id=_CITATION_RULE,
+                            message=message,
+                        )
+                    )
+        return findings, "ok"
+
+    def _cited_verdict(self, raw: str, symbol: str) -> tuple[str, str]:
+        """Return no severity if `raw` defines `symbol`, else the `T011` verdict."""
+        files, reason = self._cited_files(raw)
+        if not files and reason in _CITED_REFUSED:
+            return (
+                "high",
+                f"cited path {raw!r} {reason}, so no file there defines {symbol!r}.",
+            )
+        if not files:
+            return (
+                "info",
+                f"cited path {raw!r} {reason}, so {symbol!r} was not looked up.",
+            )
+        kind = Path(raw).suffix.lower()
+        parts = _cited_name(symbol, kind)
+        if parts is None:
+            return "info", f"{symbol!r} after {raw!r} is not a name this rule looks up."
+        verdicts = [self._defines(path, kind, parts) for path in files]
+        if any(verdict is True for verdict in verdicts):
+            return "", ""
+        if any(verdict is None for verdict in verdicts):
+            return (
+                "info",
+                f"{raw!r} holds {symbol!r} in no form this rule reads as defining it.",
+            )
+        return "high", self._undefined_message(raw, kind, parts, files)
+
+    def _cited_files(self, raw: str) -> tuple[list[Path], str]:
+        """Return the files `raw` names under `root`, or none and the reason."""
+        norm = raw.replace("\\", "/")
+        parts = [part for part in norm.split("/") if part not in ("", ".")]
+        if "://" in norm or norm.startswith(("/", "~")) or _DRIVE_PREFIX.match(norm):
+            return [], _CITED_OUTSIDE
+        if not parts or ".." in parts:
+            return [], _CITED_OUTSIDE
+        if norm.endswith("/"):
+            return [], _CITED_FOLDER
+        if parts[0].casefold() in {name.casefold() for name in self.top_level()}:
+            found, reason = self._exact_file(parts)
+            return ([found], "") if found is not None else ([], reason)
+        tail = "/".join(parts)
+        matches = [
+            self.root / rel
+            for rel in self._tree_files()
+            if rel == tail or rel.endswith("/" + tail)
+        ]
+        return (matches, "") if matches else ([], _CITED_UNMATCHED)
+
+    def _exact_file(self, parts: list[str]) -> tuple[Path | None, str]:
+        """Return the file `parts` names under `root` in exact case, or the reason."""
+        here = self.root
+        differs = False
+        for part in parts:
+            names = self._listing(here)
+            step = part
+            if part not in names:
+                folded = sorted(
+                    name for name in names if name.casefold() == part.casefold()
+                )
+                if not folded:
+                    return None, _CITED_MISSING
+                step, differs = folded[0], True
+            here = here / step
+        if not here.is_file():
+            return None, _CITED_MISSING
+        return (None, _CITED_CASE) if differs else (here, "")
+
+    def _listing(self, folder: Path) -> set[str]:
+        """Return the cached entry names under `folder`, empty when unreadable."""
+        if folder not in self._listings:
+            try:
+                self._listings[folder] = {entry.name for entry in folder.iterdir()}
+            except OSError:
+                self._listings[folder] = set()
+        return self._listings[folder]
+
+    def _tree_files(self) -> list[str]:
+        """Return each `_iter_sources` file under `root` as a slash path, once."""
+        if self._files is None:
+            ignored = _excluded_top_level(self.root)
+            self._files = [
+                path.relative_to(self.root).as_posix()
+                for path in _iter_sources(self.root, ignored)
+            ]
+        return self._files
+
+    def _python_source(self, path: Path) -> _PythonFile | None:
+        """Return the cached `_PythonFile` of `path`, or None if it cannot parse."""
+        if path not in self._parsed:
+            try:
+                tree = ast.parse(self._read(path), filename=str(path))
+            except (OSError, SyntaxError, ValueError, RecursionError):
+                self._parsed[path] = None
+            else:
+                self._parsed[path] = _python_file(tree)
+        return self._parsed[path]
+
+    def _defines(self, path: Path, kind: str, parts: list[str]) -> bool | None:
+        """Return whether `path` defines `parts` by the reader for `kind`, or None."""
+        if kind in _PYTHON_KINDS:
+            source = self._python_source(path)
+            if source is None:
+                return None
+            found = _python_defines(source, parts)
+            if found is False and len(parts) > 1 and parts[0] == path.stem:
+                return _python_defines(source, parts[1:])
+            return found
+        try:
+            text = self._read(path)
+        except OSError:
+            return None
+        if kind in _PAGE_KINDS:
+            return _page_defines(text, parts[0])
+        if kind in _SCRIPT_KINDS:
+            return _text_defines(text, parts, _SCRIPT_FORMS, r"[\w$]")
+        return _text_defines(text, parts, _KEY_FORMS.get(kind, ()), r"[\w$-]")
+
+    def _undefined_message(
+        self, raw: str, kind: str, parts: list[str], files: list[Path]
+    ) -> str:
+        """Return the high `T011` message for `raw`, naming where `parts` sits."""
+        symbol = ".".join(parts)
+        if kind in _PAGE_KINDS:
+            return f"{raw!r} has no heading and no text reading {symbol!r}."
+        if kind not in _PYTHON_KINDS:
+            return f"{raw!r} never holds {symbol!r} as a name, so it cannot define it."
+        if len(parts) > 1 and any(
+            self._defines(path, kind, parts[:1]) for path in files
+        ):
+            member = ".".join(parts[1:])
+            return (
+                f"{raw!r} defines {parts[0]!r}, and {parts[0]!r} holds no {member!r}."
+            )
+        if parts[-1] in self.index().definitions:
+            where = "a def or class of that name sits elsewhere in the tree"
+        else:
+            where = "no def or class of that name exists anywhere in the tree"
+        return f"{raw!r} defines no {symbol!r}; {where}."
 
     def _issue_states(self) -> tuple[dict[int, str], str, bool]:
         """Return `states`, an explanation for an empty one, and truncation.
@@ -2496,6 +2915,21 @@ class TruthArchetype:
             "its statistics words."
         )
 
+    @staticmethod
+    def _falsification_of_citations() -> str:
+        return (
+            "(l) T011 read only a citation in backticks written as a path, a "
+            "comma, in and a symbol, in one code span or as a path span then a "
+            "symbol span, outside fences, block quotes and double quotes. A path "
+            "whose first folder sits at the root resolves in exact letter case; "
+            "any other path resolves to the tree's files ending with it, and one "
+            "ending none stays T000. Python is read with ast through the bases "
+            "the same file defines, so a member taken from a base in another "
+            "file or bound at runtime reads as undefined. JavaScript, YAML, JSON "
+            "and markdown headings are read by text forms: a name the file never "
+            "holds is reported, and one held in a form they miss stays T000."
+        )
+
     def _gh_issue_view(self, number: int) -> tuple[dict[str, str], str]:
         """Return the `gh issue view` row for `number`, or why there is none."""
         if number in self._views:
@@ -2706,6 +3140,7 @@ class TruthArchetype:
             self._falsification_of_scope(),
             self._falsification_of_statements(),
             self._falsification_of_grounding(),
+            self._falsification_of_citations(),
         ]
         if index is not None:
             parts.append(

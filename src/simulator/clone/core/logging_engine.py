@@ -34,7 +34,7 @@ from ..core.log_paths import (
     legacy_gate_logs,
     path_segment,
 )
-from src.simulator.clone.bubble import RunClockFormatter
+from src.simulator.clone.bubble import RunClockFormatter, run_stamped
 
 
 def _emergency_stderr(text: str) -> bool:
@@ -79,7 +79,7 @@ class LogEntry:
             self.timestamp = datetime.now(timezone.utc).isoformat()
 
     def to_json(self) -> str:
-        return json.dumps(asdict(self), separators=(",", ":"))
+        return json.dumps(run_stamped(asdict(self)), separators=(",", ":"))
 
 
 class NDJSONWriter:

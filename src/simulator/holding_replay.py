@@ -1,4 +1,4 @@
-"""Each bot's scrum and fold chains replayed at every candle close with a ``Holding``, for ``validation.run`` and ``main``."""
+"""Each bot's scrum and fold chains replayed at every candle close with a ``Holding``, for ``main``."""
 
 from __future__ import annotations
 
@@ -48,7 +48,10 @@ from ..trading.trade_calculator import trade_line, trade_log_files
 from .back_test import (
     DEFAULT_TIMEFRAME,
     FOLD,
+    MIN_CANDLES,
     SCRUM,
+    WINDOW_CANDLES,
+    bb_reading,
     higher_tf_bias,
     phantom_tapes,
     phantom_timeframes_for,
@@ -59,14 +62,7 @@ from ..trading.vote_floor import HungerCount, hunger_skew, next_hunger
 from .fleet_source import LIVE_ORIGIN, SimBot
 from .gate_log_source import TRADE_DIR_NAME, GateLogSource, parse_ts_ms
 from .tablet_source import TabletSource
-from .validation import (
-    MIN_RERUN_CANDLES,
-    RERUN_WINDOW_CANDLES,
-    bb_reading,
-    candle_interval_ms,
-    snap_index,
-    tablet_for,
-)
+from .validation import candle_interval_ms, snap_index, tablet_for
 
 SIDES = (SCRUM, FOLD)
 
@@ -98,9 +94,6 @@ LOGGED_SIDES = {"SELL": SCRUM, "BUY": FOLD}
 
 #: The ``IntervalGate`` name, which the fold side's below-interval exit also carries.
 INTERVAL_HOLD = IntervalGate.name
-
-#: The reads ``tab_replays`` takes off each tablet's end: one day of 5m candles.
-TAB_REPLAY_READS = 288
 
 #: A recorded trade's own candle and this many reads either side.
 NEAR_READS = 1
@@ -494,8 +487,6 @@ class BotReplay:
     mode: str
     target_usd: float = 0.0
     interval_usd: float = 0.0
-    start_units: float = 0.0
-    start_price: float = 0.0
     opening: Optional[RecordedTrade] = None
     stamps: list[int] = field(default_factory=list)
     verdicts: bytearray = field(default_factory=bytearray)
@@ -515,11 +506,6 @@ class BotReplay:
         """How many reads fired ``side``."""
         bit = FIRED_BITS[side]
         return sum(1 for one in self.verdicts if one & bit)
-
-    def hits(self, side: str) -> tuple[int, int]:
-        """``(hits, recorded)`` over the ``checks`` of ``side``."""
-        held = [one for one in self.checks if one.trade.side == side]
-        return sum(1 for one in held if one.hit), len(held)
 
 
 def side_of(delta: float) -> str:
@@ -675,7 +661,7 @@ def tape_reads(
         (at for at, one in enumerate(candles) if one.timestamp >= start_ms),
         len(candles),
     )
-    first = max(first, MIN_RERUN_CANDLES - 1)
+    first = max(first, MIN_CANDLES - 1)
     turns = ChartTurns()
     if first > 0:
         ZScoreIndicator().compute(history_candles(rows[:first]), timeframe, turns)
@@ -692,7 +678,7 @@ def tape_reads(
     for index in range(first, len(candles)):
         if candles[index].timestamp >= end_ms:
             break
-        window = list(candles[max(0, index + 1 - RERUN_WINDOW_CANDLES) : index + 1])
+        window = list(candles[max(0, index + 1 - WINDOW_CANDLES) : index + 1])
         summary = engine.compute_all(
             window,
             timeframe,
@@ -772,7 +758,6 @@ def replay_bot(
     start_price = float(candles[reads[0].index].close)
     holding = opening_holding(bot, start_price, opening)
     result.target_usd, result.opening = holding.target_usd, opening
-    result.start_units, result.start_price = holding.units, start_price
     result.interval_usd = scrumming_interval_usd(
         holding.target_usd, float(bot.scrumming_interval_pct)
     )
@@ -781,7 +766,7 @@ def replay_bot(
     record = [one for one in record if one.ts_ms >= first_ms]
     cursor = 0
     for read in reads:
-        window = candles[max(0, read.index + 1 - RERUN_WINDOW_CANDLES) : read.index + 1]
+        window = candles[max(0, read.index + 1 - WINDOW_CANDLES) : read.index + 1]
         stamp = int(window[-1].timestamp)
         if mode == FOLLOWING:
             cursor = follow_record(holding, record, stamp, cursor)
@@ -1267,58 +1252,6 @@ def readings_summary(readings: Sequence[TradeReading]) -> dict[str, Any]:
         tides = reading_counts(held, [one.tide for one in held], side)
         out[TIDE_FIELD][side] = {**tides, "live": live_agreement(held)}
     return out
-
-
-def count_text(count: int, noun: str) -> str:
-    """``count`` beside ``noun``, with an ``s`` on ``noun`` unless ``count`` is 1."""
-    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
-
-
-def replay_line(one: BotReplay) -> str:
-    """What a Validation run writes for ``one``: the holding it opened with, its fills and its hits."""
-    opening = (
-        f"after its last trade, a {one.opening.side} at ${one.opening.price:.8g}"
-        if one.opening is not None
-        else "with no recorded trade before it"
-    )
-    sales, recorded_sales = one.hits(SCRUM)
-    buys, recorded_buys = one.hits(FOLD)
-    made = f"{count_text(one.fired(SCRUM), 'sale')} and {count_text(one.fired(FOLD), 'buy')}"
-    return (
-        f"{one.bot_id} ({one.symbol}): the replay's holding opened at its Target "
-        f"Balance, ${one.target_usd:,.2f}, {one.start_units:.8g} units at "
-        f"${one.start_price:.8g}, {opening}. Over {len(one.stamps)} reads it made "
-        f"{made}, and fired within one candle of {sales} of {recorded_sales} recorded "
-        f"sales and {buys} of {recorded_buys} recorded buys."
-    )
-
-
-def tab_replays(
-    bots: Sequence[SimBot],
-    tablets: TabletSource,
-    log_root: Path,
-    stop: Optional[Callable[[], bool]] = None,
-) -> tuple[tuple[BotReplay, ...], bool]:
-    """Each bot's ``tape_rows`` over its last ``TAB_REPLAY_READS`` reads; True beside them when ``stop`` ended the pass."""
-    from ..trading.ta_engine import weights_in_force
-
-    trades = recorded_trades(log_root)
-    weights = weights_in_force()
-    found: list[BotReplay] = []
-    for bot in bots:
-        if stop is not None and stop():
-            return tuple(found), True
-        rows = tape_rows(tablets, bot, None)
-        if len(rows) < MIN_RERUN_CANDLES or not float(bot.target_usd or 0.0) > 0.0:
-            continue
-        candles = candles_from_raw(rows)
-        start_ms = float(candles[max(0, len(candles) - TAB_REPLAY_READS)].timestamp)
-        reads = tape_reads(bot, candles, rows, start_ms, math.inf, weights)
-        record = bot_trades(bot, trades)
-        replay = replay_bot(bot, candles, reads, record)
-        replay.checks = checks_for(replay, bot, trades, candles, reads)
-        found.append(replay)
-    return tuple(found), False
 
 
 def logged_fleet(gates: GateLogSource, near_ms: float) -> list[SimBot]:

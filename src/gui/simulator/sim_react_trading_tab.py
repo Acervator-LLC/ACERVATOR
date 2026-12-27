@@ -39,9 +39,9 @@ draws; a venue page's mode press or the card's reaches ``set_mode``, which
 moves ``FleetSource.set_mode`` and fires ``fleet_changed``, so the venues
 re-seat from that mode's fleet with the active sheet on their headers and the
 tab redraws: the way-in row above each layer's exchange tab bar
-offers Clear Fleet then that mode's two ways in then Start Run while a fleet
+offers Clear Fleet then that mode's ways in then Start Run while a fleet
 is held and nothing otherwise, the corner holding nothing, and the card the
-three mode buttons and the mode's two, with Clear Fleet above them while a
+three mode buttons and the mode's ways in, with Clear Fleet above them while a
 fleet is held;
 ``show_tab`` reads ``held`` and ``mode`` off ``FleetSource`` on every call; a
 row or card press reaches ``_way_in``, which runs ``_clear_fleet`` for
@@ -86,7 +86,7 @@ Portfolio's chooser in Portfolio Battery mode, and in Validation or Back Test
 mode reaches ``_start_run`` over the venue on show, which moves every
 scrumming bot on that exchange to ``running``
 through ``SimBotManager.start``, fires ``fleet_changed``, writes the started
-line and starts a ``run_process.RunProcess``, ``validation.run`` or
+line and starts a ``run_process.RunProcess``, ``run_process.validate`` or
 ``back_test.run`` over the tab's tablets, a Back Test run carrying the mode's
 ``wire_manager`` so a fold routes its share to another sim bot as the tape
 walks, each fill crossing on ``run_trade``
@@ -970,8 +970,7 @@ if _HAS_WEBENGINE:
         #: One Trading Gate Activity line and its level from a Validation or Back Test
         #: ``RunProcess``.
         run_line = Signal(str, str)
-        #: One ``SimTrade`` a Validation or Back Test run filled in its
-        #: ``RunProcess``.
+        #: One ``SimTrade`` a Back Test run filled in its ``RunProcess``.
         run_trade = Signal(object)
         #: The ``ValidationRun`` or ``BackTestRun`` the ``RunProcess`` finished
         #: with, or None when it failed or ended early.
@@ -1744,7 +1743,7 @@ if _HAS_WEBENGINE:
             """Start the run ``mode`` names over ``_run_bots`` of
             ``exchange_id``: under Validation each bot to ``running`` through
             ``SimBotManager.start`` and ``fleet_changed`` at the press, the
-            rerun being one pass over the fleet; under Back Test nothing
+            copy's run being one pass over the fleet; under Back Test nothing
             moves at the press, each row reading ``running`` when its own
             walk's opening snapshot reaches ``_take_bot_stats``; then the YTD
             root line when Validation's YTD directory is not ready, the
@@ -1806,9 +1805,11 @@ if _HAS_WEBENGINE:
                     bots=tuple(bots),
                     exchange_id=exchange_id,
                     funding=sim.funding_for(mode),
-                    limit=sim.VALIDATION_RERUN_LIMIT,
                     wires=wires,
                     stats_every_s=tab_surface.STATS_REDRAW_MS / 1000.0,
+                    records=tuple(
+                        self._fleet_source.record_for(one.bot_id) for one in bots
+                    ),
                 ),
                 run_process.run_handlers(
                     self._run,

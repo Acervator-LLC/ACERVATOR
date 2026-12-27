@@ -33,6 +33,8 @@ CLOCK_MODULE_ROOTS = ("time", "datetime", "uuid")
 BASE_CLOCK_READERS = frozenset({"now", "today", "utcnow"})
 FORMATTER_CHAIN = "logging.Formatter"
 FORMATTER_STAND_IN = "RunClockFormatter"
+RUN_STAMP_STAND_IN = "run_stamped"
+RUN_SEEN_STAND_IN = "run_seen"
 
 NO_VENUE = "the Simulator reaches no venue"
 NO_VENUE_CALL = "the copy reaches no venue, so it records no venue call"
@@ -110,6 +112,23 @@ REFUSALS: dict[str, dict[str, str]] = {
     ),
     "src.trading.ata_spm_push": _refused(NO_BROWSER, "open_path"),
     "src.trading.live_monitor": _refused(NO_MESSAGE, "LiveMonitor._call"),
+}
+
+#: Each function, the call it writes a line with, and that call's argument ``RUN_STAMP_STAND_IN`` wraps.
+RUN_WRITERS: dict[str, tuple[tuple[str, str, int], ...]] = {
+    "src.core.logging_engine": (("LogEntry.to_json", "json.dumps", 0),),
+    "src.core.signal_contract": (("Signal.to_json", "json.dumps", 0),),
+    "src.exchange.history_store": (
+        ("stored_line", "json.dumps", 0),
+        ("HistoryStore._write_spans", "atomic_write_json", 1),
+    ),
+}
+#: Each function and the call it reads a line back with, which ``RUN_SEEN_STAND_IN`` wraps.
+RUN_READERS: dict[str, tuple[tuple[str, str], ...]] = {
+    "src.exchange.history_store": (
+        ("read_lines", "json.loads"),
+        ("HistoryStore._read_spans", "json.loads"),
+    ),
 }
 
 GUARDED_ROOTS = (
@@ -292,6 +311,80 @@ def home_edits(source: Source, name: str) -> list[Edit]:
         if text:
             start, end = source.span(node)
             edits.append(Edit(start, end, text.encode()))
+    return edits
+
+
+def statement_of(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> ast.stmt:
+    """The innermost statement ``parents`` names as holding ``node``."""
+    current = parents.get(node)
+    while current is not None:
+        if isinstance(current, ast.stmt):
+            return current
+        current = parents.get(current)
+    raise CloneError("a call no statement holds")
+
+
+def one_call(function: DefNode, chain: str, label: str) -> ast.Call:
+    """The one call in ``function`` whose callee spells ``chain``; ``CloneError`` for none or several."""
+    calls = [
+        node
+        for node in ast.walk(function)
+        if isinstance(node, ast.Call) and chain_of(node.func) == chain
+    ]
+    if len(calls) != 1:
+        raise CloneError(f"{label} holds {len(calls)} {chain} calls, not one")
+    return calls[0]
+
+
+def wrapped_edit(source: Source, node: ast.expr, stand_in: str, label: str) -> Edit:
+    """Wrap ``node``, on one line, in a call of ``stand_in``; ``CloneError`` past ``BLACK_LINE_LENGTH``."""
+    if node.lineno != node.end_lineno:
+        raise CloneError(f"{label}: the expression to wrap spans lines")
+    start, end = source.span(node)
+    line = source.data[source.starts[node.lineno] : source.line_end(node.lineno)]
+    text = stand_in.encode() + b"(" + source.data[start:end] + b")"
+    if len(line.rstrip(b"\n")) + len(text) - (end - start) > BLACK_LINE_LENGTH:
+        raise CloneError(f"{label}: a wrapped line longer than black lays out")
+    return Edit(start, end, text)
+
+
+def rebound_edit(
+    source: Source, function: DefNode, call: ast.Call, name: str, label: str
+) -> Edit:
+    """Insert ``name = RUN_STAMP_STAND_IN(name)`` on its own line before the statement of ``function`` holding ``call``."""
+    parents = {c: p for p in ast.walk(function) for c in ast.iter_child_nodes(p)}
+    statement = statement_of(call, parents)
+    at = source.starts[statement.lineno]
+    if source.data[at : source.at(statement.lineno, statement.col_offset)].strip():
+        raise CloneError(f"{label}: the statement to stamp shares its line")
+    text = f"{' ' * statement.col_offset}{name} = {RUN_STAMP_STAND_IN}({name})"
+    if len(text) > BLACK_LINE_LENGTH:
+        raise CloneError(f"{label}: a rebinding line longer than black lays out")
+    return Edit(at, at, f"{text}\n".encode())
+
+
+def stamp_edits(source: Source, name: str) -> list[Edit]:
+    """The ``RUN_WRITERS`` and ``RUN_READERS`` edits of module ``name``: each writer's argument stamped, each reader's call seen."""
+    found, counts = definitions(source.tree)
+    edits: list[Edit] = []
+    for qualname, chain, index in RUN_WRITERS.get(name, ()):
+        if counts.get(qualname) != 1:
+            raise CloneError(f"{name}: {qualname} is not defined once in Live's file")
+        label = f"{name}: {qualname}"
+        call = one_call(found[qualname], chain, label)
+        if len(call.args) <= index:
+            raise CloneError(f"{label}: its {chain} call takes no argument {index}")
+        arg = call.args[index]
+        if isinstance(arg, ast.Name):
+            edits.append(rebound_edit(source, found[qualname], call, arg.id, label))
+        else:
+            edits.append(wrapped_edit(source, arg, RUN_STAMP_STAND_IN, label))
+    for qualname, chain in RUN_READERS.get(name, ()):
+        if counts.get(qualname) != 1:
+            raise CloneError(f"{name}: {qualname} is not defined once in Live's file")
+        label = f"{name}: {qualname}"
+        call = one_call(found[qualname], chain, label)
+        edits.append(wrapped_edit(source, call, RUN_SEEN_STAND_IN, label))
     return edits
 
 
@@ -757,7 +850,7 @@ class Copied:
 
 
 def generate(name: str, members: dict[str, frozenset[str]]) -> Copied:
-    """The copy of Live module ``name``, as ``REFUSALS``, the clock ``members`` and the home and import rules write it."""
+    """The copy of Live module ``name``, as ``REFUSALS``, ``RUN_STAMPED``, the clock ``members`` and the home and import rules write it."""
     live_path = module_file(name)
     if live_path is None:
         raise CloneError(f"{name}: no Live file")
@@ -767,15 +860,18 @@ def generate(name: str, members: dict[str, frozenset[str]]) -> Copied:
     package = name if live_path.name == "__init__.py" else name.rsplit(".", 1)[0]
     refusals = refusal_edits(live, name)
     homes = home_edits(live, name)
+    stamps = stamp_edits(live, name)
     clocks = clock_import_edits(live, name)
     formatters = formatter_edits(live)
-    edits = import_edits(live, package.count(".")) + homes + refusals
+    edits = import_edits(live, package.count(".")) + homes + refusals + stamps
     first = Source.parse(apply_edits(data, edits + clocks + formatters), label)
     final = Source.parse(apply_edits(first.data, orphan_edits(live.tree, first)), label)
     names = (
         (["SimulatorRefusal"] if refusals else [])
         + (["simulator_home"] if homes else [])
         + ([FORMATTER_STAND_IN] if formatters else [])
+        + ([RUN_STAMP_STAND_IN] if name in RUN_WRITERS else [])
+        + ([RUN_SEEN_STAND_IN] if name in RUN_READERS else [])
     )
     if names:
         final = Source.parse(
@@ -816,9 +912,11 @@ def build() -> tuple[dict[Path, bytes], list[str]]:
         if copied.modified:
             modified.append(name)
         queue.extend(sorted(copied.imports - seen))
-    missing = sorted(set(REFUSALS) - seen)
+    missing = sorted((set(REFUSALS) | set(RUN_WRITERS) | set(RUN_READERS)) - seen)
     if missing:
-        raise CloneError(f"REFUSALS names modules the copy does not hold: {missing}")
+        raise CloneError(
+            f"REFUSALS, RUN_WRITERS or RUN_READERS name modules the copy does not hold: {missing}"
+        )
     return files, sorted(modified)
 
 

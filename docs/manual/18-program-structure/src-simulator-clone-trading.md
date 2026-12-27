@@ -4,7 +4,7 @@ Reference. One chart for each of the 35 Python modules in `src/simulator/clone/t
 
 ### src/simulator/clone/trading/__init__.py
 
-Imported by 18. Imports 0.
+Imported by 22. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -27,6 +27,10 @@ flowchart LR
     n_src_simulator_clone_trading_scrumming_bot_py["src/simulator/clone/trading/scrumming_bot.py"] --> n_src_simulator_clone_trading___init___py
     n_src_simulator_clone_trading_ta_engine_py["src/simulator/clone/trading/ta_engine.py"] --> n_src_simulator_clone_trading___init___py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_trading___init___py
+    n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_simulator_clone_trading___init___py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_trading___init___py
+    n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"] --> n_src_simulator_clone_trading___init___py
+    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_clone_trading___init___py
 ```
 
 ### src/simulator/clone/trading/ata_gate_scan.py
@@ -297,7 +301,7 @@ flowchart LR
 
 ### src/simulator/clone/trading/capital_reservation.py
 
-Imported by 3. Imports 6.
+Imported by 4. Imports 6.
 
 ```mermaid
 flowchart LR
@@ -305,6 +309,7 @@ flowchart LR
     n_src_simulator_clone_trading_container_restore_py["src/simulator/clone/trading/container/restore.py"] --> n_src_simulator_clone_trading_capital_reservation_py
     n_src_simulator_clone_trading_extractor_bot_py["src/simulator/clone/trading/extractor_bot.py"] --> n_src_simulator_clone_trading_capital_reservation_py
     n_src_simulator_clone_trading_scrumming_capital_reservation_mixin_py["src/simulator/clone/trading/scrumming/capital_reservation_mixin.py"] --> n_src_simulator_clone_trading_capital_reservation_py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_trading_capital_reservation_py
     n_src_simulator_clone_trading_capital_reservation_py --> n_src___init___py["src/__init__.py"]
     n_src_simulator_clone_trading_capital_reservation_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_simulator_clone_trading_capital_reservation_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
@@ -366,7 +371,7 @@ flowchart LR
 
 ### src/simulator/clone/trading/gate_vocabulary.py
 
-Imported by 7. Imports 4.
+Imported by 8. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -378,6 +383,7 @@ flowchart LR
     n_src_simulator_clone_trading_scrumming_snapshots_py["src/simulator/clone/trading/scrumming/snapshots.py"] --> n_src_simulator_clone_trading_gate_vocabulary_py
     n_src_simulator_clone_trading_scrumming_tick_phases_py["src/simulator/clone/trading/scrumming/tick_phases.py"] --> n_src_simulator_clone_trading_gate_vocabulary_py
     n_src_simulator_clone_trading_scrumming_bot_py["src/simulator/clone/trading/scrumming_bot.py"] --> n_src_simulator_clone_trading_gate_vocabulary_py
+    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_clone_trading_gate_vocabulary_py
     n_src_simulator_clone_trading_gate_vocabulary_py --> n_src_simulator_clone_trading_container___init___py["src/simulator/clone/trading/container/__init__.py"]
     n_src_simulator_clone_trading_gate_vocabulary_py --> n_src_simulator_clone_trading_container_order_path_py["src/simulator/clone/trading/container/order_path.py"]
     n_src_simulator_clone_trading_gate_vocabulary_py --> n_src_simulator_clone_trading_container_press_outcome_py["src/simulator/clone/trading/container/press_outcome.py"]

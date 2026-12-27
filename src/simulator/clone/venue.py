@@ -1,4 +1,4 @@
-"""The Simulator's venue: Stone Tablet candles served at ``RunClock``, fills at their closes, and ``RunLoop``."""
+"""The Simulator's venue: Stone Tablet candles served at ``RunClock``, a ``path_price`` inside each forming candle, fills at it or at a ``RecordFill``'s price, and ``RunLoop``."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import asyncio
 import math
 from bisect import bisect_left, bisect_right
 from concurrent.futures import Executor
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from itertools import accumulate
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence, TypeVar, TypeVarTuple, Unpack
@@ -31,6 +31,7 @@ from .exchange.base import (
     Trade,
     no_order_hold,
 )
+from .exchange.fleet_clock import BLOCK_S as PRICE_STEP_S
 from .exchange.market_rules_store import base_currency, quote_currency, recorded_rules
 from .exchange.timeframes import available_timeframes, refuse_unserved
 from .trading.container.config import BotMode
@@ -42,7 +43,7 @@ from .trading.scrumming.sizing import (
     rule_published,
 )
 from .trading.scrumming_bot import ScrummingBot
-from .trading.stone_tablets.registry import _rollup, stored_timeframe
+from .trading.stone_tablets.registry import NATIVE_TIMEFRAME, _rollup, stored_timeframe
 from .trading.stone_tablets.registry import step_ms as candle_ms
 from .trading.stone_tablets.storage import read_tablet, tablet_path
 
@@ -51,8 +52,13 @@ _Ts = TypeVarTuple("_Ts")
 
 MS_PER_S = 1000
 DAY_S = 86_400
+PRICE_STEP_MS = int(PRICE_STEP_S * MS_PER_S)
+#: Legs of ``candle_path`` between a candle's open, its two extremes and its close.
+PATH_LEGS = 3
 STEP_TOLERANCE = 1e-9
 ORDER_ID_PREFIX = "sim-"
+#: Seconds the run's clock moves between two reads of ``run_window``'s ``stop`` and ``progress``.
+BLOCK_S = 300.0
 
 OFF_STEP = "the amount is off the venue's size step"
 UNDER_MINIMUM = "the amount is under the venue's minimum"
@@ -67,17 +73,84 @@ NO_TABLET_FORMAT = "no {timeframe} Stone Tablet of {asset} for {year} on {venue}
 NO_MARKET_FORMAT = "the Simulator's venue holds no market {symbol}"
 NO_ORDER_FORMAT = "the Simulator's venue holds no order {order_id}"
 UNBUILT_SIZE_FORMAT = "the Stone Tablet's {native} candles build no {timeframe} candle"
+NO_RECORDED_FILL = (
+    "the History data holds no fill of this bot on this side in this candle"
+)
+NO_TARGET_TEXT = (
+    "an overlaid handle books a recorded fill only after run_window sets target_of"
+)
+FILLED_AT_RECORD_FORMAT = "filled at the recorded price {price:.8g}"
+RECORD_ORDER_PREFIX = "record-"
+BUY_SIDE = "BUY"
+SELL_SIDE = "SELL"
 
 
-def marketable(side: OrderSide, price: Optional[float], close: float) -> bool:
-    """True where a limit at ``price`` meets ``close``: a buy at or above it, a sale at or below it."""
+def marketable(side: OrderSide, price: Optional[float], market_price: float) -> bool:
+    """True where a limit at ``price`` meets ``market_price``: a buy at or above it, a sale at or below it."""
     if price is None:
         return True
-    return float(price) >= close if side == OrderSide.BUY else float(price) <= close
+    if side == OrderSide.BUY:
+        return float(price) >= market_price
+    return float(price) <= market_price
+
+
+def candle_path(row: Sequence[float]) -> tuple[float, float, float, float]:
+    """``row``'s open, the extreme nearer it, the other extreme and close; a tie goes high first when ``close`` falls."""
+    open_, high, low, close = (float(value) for value in row[1:5])
+    rise, fall = high - open_, open_ - low
+    if rise < fall or (rise == fall and close < open_):
+        return open_, high, low, close
+    return open_, low, high, close
+
+
+def path_price(row: Sequence[float], step: int, steps: int) -> float:
+    """The price at ``step`` of ``steps``: ``candle_path``'s four prices at even steps, joined by straight lines."""
+    points = candle_path(row)
+    last = steps - 1
+    marks = [round(last * leg / PATH_LEGS) for leg in range(PATH_LEGS + 1)]
+    for leg in range(PATH_LEGS):
+        if step == marks[leg]:
+            return points[leg]
+        if step < marks[leg + 1]:
+            share = (step - marks[leg]) / (marks[leg + 1] - marks[leg])
+            return points[leg] + (points[leg + 1] - points[leg]) * share
+    return points[PATH_LEGS]
+
+
+def side_name(side: OrderSide) -> str:
+    """``BUY_SIDE`` for ``OrderSide.BUY``, ``SELL_SIDE`` otherwise, as the History data names a side."""
+    return BUY_SIDE if side == OrderSide.BUY else SELL_SIDE
+
+
+@dataclass(frozen=True)
+class RecordFill:
+    """One fill the History data books to a seat's bot: its time, its candle's start, side, units, price and fee."""
+
+    ts_ms: int
+    candle_ms: int
+    side: str
+    units: float
+    price: float
+    fee: float
+
+
+@dataclass
+class OrderAsk:
+    """One order a bot sent an overlaid ``TabletVenue``: the run's clock, side, units and limit price, and the venue's answer."""
+
+    at_ms: int
+    side: str
+    units: float
+    price: Optional[float]
+    answer: str = ""
 
 
 def tablet_rows(
-    root: Path, asset: str, year: int, exchange_id: str, timeframe: str = "5m"
+    root: Path,
+    asset: str,
+    year: int,
+    exchange_id: str,
+    timeframe: str = NATIVE_TIMEFRAME,
 ) -> list:
     """Every candle of one Stone Tablet under ``root``, read by the copy's ``read_tablet``."""
     held = read_tablet(
@@ -118,7 +191,7 @@ class TabletMarket:
             accumulate((row[5] for row in self._rows), initial=0.0)
         )
         self._rolled: dict[str, tuple[list, list]] = {}
-        self._settled_index = self.closed_index()
+        self._moved_ms = self.now_ms()
 
     def now_ms(self) -> int:
         """``clock`` in epoch milliseconds."""
@@ -128,32 +201,59 @@ class TabletMarket:
         """The index of the newest row closed at ``clock``, -1 before the first."""
         return bisect_right(self._ts, self.now_ms() - self.step_ms) - 1
 
-    def close(self) -> float:
-        """The newest closed row's close; ``ValueError`` of ``NO_CANDLE_YET`` before the first."""
-        index = self.closed_index()
-        if index < 0:
+    def _step_price(self, index: int, at_ms: int) -> float:
+        """Row ``index``'s ``path_price`` at ``at_ms`` while it forms, its close after it closes."""
+        row = self._rows[index]
+        offset_ms = at_ms - self._ts[index]
+        if offset_ms >= self.step_ms:
+            return row[4]
+        steps = self.step_ms // PRICE_STEP_MS
+        return path_price(row, offset_ms // PRICE_STEP_MS, steps)
+
+    def price(self) -> float:
+        """``_step_price`` of the newest row opened at ``clock``; ``ValueError`` of ``NO_CANDLE_YET`` before the first close."""
+        if self.closed_index() < 0:
             raise ValueError(NO_CANDLE_YET)
-        return self._rows[index][4]
+        now_ms = self.now_ms()
+        return self._step_price(bisect_right(self._ts, now_ms) - 1, now_ms)
+
+    def moves(self) -> list[tuple[float, float]]:
+        """Each step's price begun after the last call and by ``clock``, with its start in epoch seconds."""
+        since_ms, now_ms = self._moved_ms, self.now_ms()
+        self._moved_ms = max(since_ms, now_ms)
+        moved: list[tuple[float, float]] = []
+        index = bisect_right(self._ts, since_ms - self.step_ms)
+        while index < len(self._ts) and self._ts[index] <= now_ms:
+            start_ms = self._ts[index]
+            skipped = max(since_ms - start_ms, -1) // PRICE_STEP_MS + 1
+            first_ms = start_ms + skipped * PRICE_STEP_MS
+            end_ms = min(start_ms + self.step_ms, now_ms + 1)
+            moved.extend(
+                (self._step_price(index, at_ms), at_ms / MS_PER_S)
+                for at_ms in range(first_ms, end_ms, PRICE_STEP_MS)
+            )
+            index += 1
+        return moved
 
     def ticker(self) -> Ticker:
-        """The newest closed row as a ``Ticker``: its close as bid, ask and last, and ``DAY_S`` of volume."""
+        """``price`` as bid, ask and last, with ``DAY_S`` of the closed rows' volume."""
+        price = self.price()
         index = self.closed_index()
-        close = self.close()
         first = bisect_left(self._ts, self._ts[index] - DAY_S * MS_PER_S + self.step_ms)
         now_s = self._clock.now_s
         return Ticker(
             symbol=self.symbol,
-            bid=close,
-            ask=close,
-            last=close,
+            bid=price,
+            ask=price,
+            last=price,
             volume_24h=self._volume_sums[index + 1] - self._volume_sums[first],
             timestamp=now_s,
             read_at=ReadMoment(now_s, now_s),
         )
 
     def orderbook(self) -> OrderBook:
-        """One level each side at the newest close, sized at that row's volume."""
-        level = [(self.close(), self._rows[self.closed_index()][5])]
+        """One level each side at ``price``, sized at the newest closed row's volume."""
+        level = [(self.price(), self._rows[self.closed_index()][5])]
         return OrderBook(
             symbol=self.symbol,
             bids=list(level),
@@ -191,16 +291,6 @@ class TabletMarket:
             self._rows[first : index + 1], bucket_ms // self.step_ms, bucket_ms
         )
         return whole + forming
-
-    def newly_closed(self) -> list[tuple[list, float]]:
-        """Each row closed since the last call, with its close in epoch seconds."""
-        index = self.closed_index()
-        closed = [
-            (self._rows[at], (self._rows[at][0] + self.step_ms) / MS_PER_S)
-            for at in range(self._settled_index + 1, index + 1)
-        ]
-        self._settled_index = max(self._settled_index, index)
-        return closed
 
 
 class TabletAccount:
@@ -340,6 +430,27 @@ class TabletAccount:
         owner.take_fill(trade)
         return filled
 
+    def book_record(
+        self, fill: RecordFill, market: TabletMarket, target_usd: float
+    ) -> Trade:
+        """Re-zero ``market``'s holding to ``target_usd`` at the recorded ``fill``'s price, paying its fee, and keep the move as a trade of the account."""
+        held_after = target_usd / fill.price
+        bought = held_after - self._totals[market.base]
+        self._totals[market.base] = held_after
+        self._totals[market.quote] -= bought * fill.price + fill.fee
+        trade = Trade(
+            id=f"{RECORD_ORDER_PREFIX}{len(self._trades) + 1}",
+            symbol=market.symbol,
+            side=OrderSide.BUY if bought >= 0.0 else OrderSide.SELL,
+            amount=abs(bought),
+            price=fill.price,
+            fee=fill.fee,
+            fee_currency=market.quote,
+            timestamp=fill.ts_ms / MS_PER_S,
+        )
+        self._trades.append(trade)
+        return trade
+
     def take(
         self,
         order: Order,
@@ -355,19 +466,25 @@ class TabletAccount:
             self._client_ids[str(client_order_id)] = order.id
 
     def settle(self) -> int:
-        """Fill each resting order a newly closed row traded through, at its own price; answer how many filled."""
+        """Fill each resting order a price of ``moves`` traded through, at its own price; answer how many filled."""
         filled = 0
         for market in self.markets():
-            for row, at_s in market.newly_closed():
-                for order_id, order in list(self._orders.items()):
+            moved = market.moves()
+            resting = [
+                order_id
+                for order_id, order in self._orders.items()
+                if order.status == OrderStatus.OPEN
+                and self._order_markets.get(order_id) is market
+            ]
+            for price, at_s in moved if resting else ():
+                for order_id in resting:
+                    order = self._orders[order_id]
                     if order.status != OrderStatus.OPEN:
                         continue
-                    if self._order_markets.get(order_id) is not market:
-                        continue
                     if order.side == OrderSide.SELL:
-                        crossed = row[2] > order.price
+                        crossed = price > order.price
                     else:
-                        crossed = row[3] < order.price
+                        crossed = price < order.price
                     if crossed:
                         owner = self._owners[order_id]
                         self.hold(order, market, owner, release=True)
@@ -411,14 +528,56 @@ class TabletAccount:
 
 
 class TabletVenue(ExchangeInterface):
-    """One bot's handle on ``account``: each call answers the account at ``fee_pct``, and its fills and refusals stay here."""
+    """One bot's handle on ``account`` at ``fee_pct``, keeping its fills and refusals; with a ``record``, ``_place_on_record`` answers each order and ``_book_closed_record`` books each recorded fill no order took."""
 
-    def __init__(self, *, account: TabletAccount, fee_pct: float) -> None:
-        """``fee_pct`` is the percentage of each fill's cost ``estimated_fee_usd`` charges."""
+    def __init__(
+        self,
+        *,
+        account: TabletAccount,
+        fee_pct: float,
+        record: Sequence[RecordFill] = (),
+        record_symbol: str = "",
+    ) -> None:
+        """``fee_pct`` is the percentage of each fill's cost ``estimated_fee_usd`` charges; ``record`` holds ``record_symbol``'s recorded fills."""
         self._account = account
         self._fee_pct = float(fee_pct)
         self.fills: list[Trade] = []
         self.refusals: dict[str, int] = {}
+        self.record = tuple(record)
+        self.record_symbol = str(record_symbol)
+        self.asks: list[OrderAsk] = []
+        self.booked: list[RecordFill] = []
+        self.target_of: Optional[Callable[[], float]] = None
+        self._taken: set[int] = set()
+
+    def _settled(self) -> None:
+        """``settle`` the account, then ``_book_closed_record``."""
+        self._account.settle()
+        self._book_closed_record()
+
+    def _book_closed_record(self) -> None:
+        """Book each recorded fill whose candle has closed at the run's clock and no order took, re-zeroing the holding to ``target_of`` through ``book_record``."""
+        if not self.record:
+            return
+        if self.target_of is None:
+            raise ValueError(NO_TARGET_TEXT)
+        market = self._account.market_of(self.record_symbol)
+        now_ms = market.now_ms()
+        for index, fill in enumerate(self.record):
+            if index in self._taken or fill.candle_ms + market.step_ms > now_ms:
+                continue
+            self._taken.add(index)
+            self._account.book_record(fill, market, float(self.target_of()))
+            self.booked.append(fill)
+
+    def _record_match(self, ask: OrderAsk, step_ms: int) -> Optional[int]:
+        """The index of the first recorded fill no order took, on ``ask``'s side, whose ``step_ms`` candle holds ``ask``; None with none."""
+        for index, fill in enumerate(self.record):
+            if index in self._taken or fill.side != ask.side:
+                continue
+            if fill.candle_ms <= ask.at_ms < fill.candle_ms + step_ms:
+                return index
+        return None
 
     @property
     def exchange_id(self) -> str:
@@ -454,8 +613,8 @@ class TabletVenue(ExchangeInterface):
         self.fills.append(trade)
 
     def _market(self, symbol: str) -> TabletMarket:
-        """The market of ``symbol``, after ``settle`` fills each resting order a closed row reached."""
-        self._account.settle()
+        """The market of ``symbol``, after ``_settled`` fills each resting order a price of ``moves`` reached."""
+        self._settled()
         return self._account.market_of(symbol)
 
     async def get_ticker(self, symbol: str) -> Ticker:
@@ -493,12 +652,12 @@ class TabletVenue(ExchangeInterface):
 
     async def get_balances(self) -> dict[str, Balance]:
         """The account's ``balances``."""
-        self._account.settle()
+        self._settled()
         return self._account.balances()
 
     async def get_balance(self, currency: str) -> Balance:
         """The account's ``balance`` of ``currency``."""
-        self._account.settle()
+        self._settled()
         return self._account.balance(currency)
 
     def _refuse(self, reason: str) -> None:
@@ -524,6 +683,59 @@ class TabletVenue(ExchangeInterface):
             return UNDER_MINIMUM_COST
         return ""
 
+    def _place_on_record(
+        self,
+        market: TabletMarket,
+        side: OrderSide,
+        order_type: OrderType,
+        amount: float,
+        price: Optional[float],
+        client_order_id: Optional[str],
+    ) -> Order:
+        """Keep the order as an ``OrderAsk``, then fill ``amount`` at the price of the recorded fill ``_record_match`` names, or refuse it with ``OrderRefused``."""
+        account = self._account
+        units = float(amount)
+        ask = OrderAsk(
+            market.now_ms(),
+            side_name(side),
+            units,
+            None if price is None else float(price),
+        )
+        self.asks.append(ask)
+        index = self._record_match(ask, market.step_ms)
+        fill_price = self.record[index].price if index is not None else market.price()
+        reason = (
+            self.size_refusal(units, fill_price, market.rules)
+            if index is not None
+            else NO_RECORDED_FILL
+        )
+        need = units * fill_price + self.fee(units, fill_price)
+        if not reason and side == OrderSide.BUY and need > account.free(market.quote):
+            reason = SHORT_OF_CASH
+        if not reason and side == OrderSide.SELL and units > account.free(market.base):
+            reason = SHORT_OF_UNITS
+        ask.answer = reason
+        if reason:
+            self._refuse(reason)
+        if index is not None:
+            self._taken.add(index)
+        now_s = account.clock.now_s
+        order = Order(
+            id=account.next_order_id(),
+            symbol=market.symbol,
+            side=side,
+            type=order_type,
+            amount=units,
+            price=fill_price,
+            remaining=units,
+            timestamp=now_s,
+            raw={"client_order_id": client_order_id or ""},
+        )
+        order = account.book(order, market, self, fill_price, now_s)
+        account.take(order, market, self, client_order_id)
+        ask.answer = FILLED_AT_RECORD_FORMAT.format(price=fill_price)
+        return replace(order)
+
     async def place_order(
         self,
         symbol: str,
@@ -535,15 +747,20 @@ class TabletVenue(ExchangeInterface):
         hold_reason: Callable[[], str] = no_order_hold,
         margin: Optional[ContractMargin] = None,
     ) -> Order:
-        """Fill ``amount`` at the newest close, rest a limit that close does not meet, or refuse with ``OrderRefused``."""
+        """Fill ``amount`` at the market's ``price``, rest a limit that price does not meet, or refuse with ``OrderRefused``; an overlaid handle answers through ``_place_on_record``."""
         del hold_reason, margin
         account = self._account
         market = self._market(symbol)
-        close = market.close()
+        if self.record:
+            return self._place_on_record(
+                market, side, order_type, amount, price, client_order_id
+            )
+        market_price = market.price()
         units = float(amount)
-        rests = order_type == OrderType.LIMIT and not marketable(side, price, close)
+        meets = marketable(side, price, market_price)
+        rests = order_type == OrderType.LIMIT and not meets
         reason = self.size_refusal(
-            units, float(price or 0.0) if rests else close, market.rules
+            units, float(price or 0.0) if rests else market_price, market.rules
         )
         if reason:
             self._refuse(reason)
@@ -554,7 +771,7 @@ class TabletVenue(ExchangeInterface):
             side=side,
             type=order_type,
             amount=units,
-            price=float(price) if rests and price is not None else close,
+            price=float(price) if rests and price is not None else market_price,
             remaining=units,
             timestamp=now_s,
             raw={"client_order_id": client_order_id or ""},
@@ -564,19 +781,19 @@ class TabletVenue(ExchangeInterface):
             self._refuse(SHORT_OF_CASH)
         if side == OrderSide.SELL and units > account.free(market.base):
             self._refuse(SHORT_OF_UNITS)
-        if order_type == OrderType.IOC_LIMIT and not marketable(side, price, close):
+        if order_type == OrderType.IOC_LIMIT and not meets:
             order = replace(order, status=OrderStatus.CANCELLED)
         elif rests:
             account.hold(order, market, self)
         else:
-            order = account.book(order, market, self, close, now_s)
+            order = account.book(order, market, self, market_price, now_s)
         account.take(order, market, self, client_order_id)
         return replace(order)
 
     async def get_order(self, order_id: str, symbol: str) -> Order:
         """The account's order ``order_id``."""
         del symbol
-        self._account.settle()
+        self._settled()
         return replace(self._account.order(order_id))
 
     async def get_order_by_client_id(
@@ -584,7 +801,7 @@ class TabletVenue(ExchangeInterface):
     ) -> Order:
         """The account's order sent under ``client_order_id``."""
         del symbol, sent_at
-        self._account.settle()
+        self._settled()
         return replace(self._account.order_by_client(client_order_id))
 
     async def cancel_order(self, order_id: str, symbol: str) -> Order:
@@ -594,7 +811,7 @@ class TabletVenue(ExchangeInterface):
 
     async def get_open_orders(self, symbol: Optional[str] = None) -> list[Order]:
         """The account's ``open_orders``."""
-        self._account.settle()
+        self._settled()
         return [replace(one) for one in self._account.open_orders(symbol)]
 
     async def get_my_trades(
@@ -605,7 +822,7 @@ class TabletVenue(ExchangeInterface):
         params: Optional[dict] = None,
     ) -> list:
         """The account's fills of ``symbol`` from ``since`` seconds, before the ``until`` milliseconds ``params`` names."""
-        self._account.settle()
+        self._settled()
         until_ms = (params or {}).get("until")
         trades = [
             one
@@ -689,59 +906,169 @@ class RunLoop(asyncio.BaseEventLoop):
         return future
 
 
-async def _ticked(bots: Sequence[Any], clock: RunClock, end_s: float) -> None:
-    """Start each of ``bots``, let ``clock`` reach ``end_s``, then stop each bot."""
-    for bot in bots:
-        await bot.start()
-    await asyncio.sleep(max(0.0, end_s - clock.now_s))
-    for bot in bots:
-        await bot.stop()
+@dataclass(frozen=True)
+class Seat:
+    """One bot ``run_window`` runs: its ``bot_id``, the copy's ``config``, its market's ``rows``, its constructor ``kwargs``, and the ``record`` laid over its venue from ``open_ms``, at ``open_price``, to ``close_ms``."""
+
+    bot_id: str
+    config: Any
+    rows: list
+    kwargs: dict = field(default_factory=dict)
+    record: tuple[RecordFill, ...] = ()
+    open_ms: int = 0
+    close_ms: int = 0
+    open_price: float = 0.0
+
+    @property
+    def start_ms(self) -> int:
+        """``open_ms`` where set, else the epoch millisecond the first of ``rows`` closes, when the bot starts."""
+        return self.open_ms or int(self.rows[0][0]) + candle_ms(NATIVE_TIMEFRAME)
+
+    @property
+    def end_ms(self) -> int:
+        """``close_ms`` where set, else the epoch millisecond the last of ``rows`` closes."""
+        return self.close_ms or int(self.rows[-1][0]) + candle_ms(NATIVE_TIMEFRAME)
 
 
-def tick_window(bots: Sequence[Any], clock: RunClock, end_s: float) -> None:
-    """Tick ``bots`` on a ``RunLoop`` over ``clock`` until ``clock`` reaches ``end_s``."""
+@dataclass(frozen=True)
+class SeatRun:
+    """One opened ``seat``: its ``account``, its ``market``, its venue ``handle`` and the copy's ``bot`` on it."""
+
+    seat: Seat
+    account: TabletAccount
+    market: TabletMarket
+    handle: TabletVenue
+    bot: Any
+
+    def fund(self) -> None:
+        """Deposit the seat's Target Balance in units at its ``open_price``, else at the ``market``'s ``price``, and as much in its quote currency."""
+        target_usd = float(self.seat.config.target_balance or 0.0)
+        price = self.seat.open_price or self.market.price()
+        self.account.deposit(self.market.base, target_usd / price)
+        self.account.deposit(self.market.quote, target_usd)
+
+    def target_usd(self) -> float:
+        """The Target Balance the copy's ``bot`` trades to now, its seat's where the bot holds none."""
+        held = getattr(self.bot, "_target_balance", None)
+        return float(self.seat.config.target_balance if held is None else held)
+
+
+def reached(clock: RunClock, moment_ms: int) -> bool:
+    """True once ``clock``, rounded to milliseconds as ``TabletMarket.now_ms`` rounds it, reaches ``moment_ms``."""
+    return int(round(clock.now_s * MS_PER_S)) >= moment_ms
+
+
+async def _ticked(
+    runs: Sequence[SeatRun],
+    clock: RunClock,
+    end_ms: int,
+    stop: Callable[[], bool],
+    progress: Callable[[float, int], None],
+) -> None:
+    """Fund and start each of ``runs`` at its ``start_ms``, stop each at its ``end_ms``, read ``stop`` and ``progress`` each ``BLOCK_S``, then stop each bot still running."""
+    waiting = sorted(runs, key=lambda one: one.seat.start_ms)
+    started: list[SeatRun] = []
+    ended: list[SeatRun] = []
+    while not stop():
+        while waiting and reached(clock, waiting[0].seat.start_ms):
+            run = waiting.pop(0)
+            run.fund()
+            await run.bot.start()
+            started.append(run)
+        for run in [one for one in started if reached(clock, one.seat.end_ms)]:
+            await run.bot.stop()
+            started.remove(run)
+            ended.append(run)
+        if reached(clock, end_ms):
+            break
+        wake_ms = min(end_ms, waiting[0].seat.start_ms) if waiting else end_ms
+        await asyncio.sleep(min(BLOCK_S, wake_ms / MS_PER_S - clock.now_s))
+        progress(clock.now_s, sum(len(one.handle.fills) for one in (*started, *ended)))
+    for run in started:
+        await run.bot.stop()
+
+
+def tick_window(
+    runs: Sequence[SeatRun],
+    clock: RunClock,
+    end_ms: int,
+    stop: Callable[[], bool],
+    progress: Callable[[float, int], None],
+) -> None:
+    """Run ``_ticked`` over ``runs`` on a ``RunLoop`` over ``clock`` until ``end_ms`` or ``stop``."""
     loop = RunLoop(clock)
     try:
-        loop.run_until_complete(_ticked(bots, clock, end_s))
+        loop.run_until_complete(_ticked(runs, clock, end_ms, stop, progress))
         loop.run_until_complete(loop.shutdown_asyncgens())
     finally:
         loop.close()
 
 
-def copy_bot(config: Any, handle: TabletVenue) -> Any:
-    """The copy's ``ExtractorBot`` for an Extractor ``config``, else its ``ScrummingBot``, on ``handle``."""
-    if config.mode == BotMode.EXTRACTOR:
-        return ExtractorBot(config, handle)
-    return ScrummingBot(config, handle)
+def copy_bot(seat: Seat, handle: TabletVenue) -> Any:
+    """The copy's ``ExtractorBot`` or ``ScrummingBot`` of ``seat.config`` on ``handle``, with ``seat.kwargs``, under ``seat.bot_id``."""
+    kind = ExtractorBot if seat.config.mode == BotMode.EXTRACTOR else ScrummingBot
+    bot = kind(seat.config, handle, **seat.kwargs)
+    bot.bot_id = seat.bot_id
+    return bot
 
 
 def run_window(
-    configs: Sequence[Any],
-    rows: list,
-    start_s: float,
-    end_s: float,
+    seats: Sequence[Seat],
     record: Optional[Path] = None,
+    *,
+    line: Callable[[str], None],
+    stop: Callable[[], bool],
+    progress: Callable[[float, int], None],
 ) -> list:
-    """Tick the copy's bot of each of ``configs`` over ``rows``, one account per exchange, from ``start_s`` to ``end_s``."""
-    clock = RunClock(start_s)
+    """Tick each seat's copy bot over its own ``rows`` whose market ``fill_record`` leaves readable, until the newest close or ``stop``; ``line`` takes each unread market's line."""
+    from src.simulator.market_rules_reader import fill_record
+
+    if not seats:
+        return []
+    unread = fill_record(
+        [
+            (seat.config.exchange_id, seat.config.symbol, seat.config.asset_class)
+            for seat in seats
+        ],
+        record,
+    )
+    opened = [
+        seat
+        for seat in seats
+        if (seat.config.exchange_id, seat.config.symbol) not in unread
+    ]
+    clock = RunClock(min(seat.start_ms for seat in seats) / MS_PER_S)
+    end_ms = max((seat.end_ms for seat in opened), default=0)
+    symbols = {seat.bot_id: str(seat.config.symbol) for seat in seats}
     with held_clock(clock):
-        LogManager().attach_to_bus(get_event_bus())
+        logs = LogManager()
+        logs.set_symbol_resolver(lambda bot_id: symbols.get(str(bot_id), ""))
+        logs.attach_to_bus(get_event_bus())
+        for text in unread.values():
+            logs.warning("%s", text)
+            line(text)
         accounts: dict[str, TabletAccount] = {}
-        bots = []
-        for config in configs:
+        runs = []
+        for seat in opened:
             account = accounts.setdefault(
-                config.exchange_id,
-                TabletAccount(exchange_id=config.exchange_id, clock=clock),
+                seat.config.exchange_id,
+                TabletAccount(exchange_id=seat.config.exchange_id, clock=clock),
             )
             market = account.open_market(
-                config.symbol, rows, "5m", config.asset_class, record
+                seat.config.symbol,
+                seat.rows,
+                NATIVE_TIMEFRAME,
+                seat.config.asset_class,
+                record,
             )
-            target_usd = float(config.target_balance or 0.0)
-            account.deposit(market.base, target_usd / market.close())
-            account.deposit(market.quote, target_usd)
             handle = TabletVenue(
-                account=account, fee_pct=trading_fee_pct_from_config(config)
+                account=account,
+                fee_pct=trading_fee_pct_from_config(seat.config),
+                record=seat.record,
+                record_symbol=str(seat.config.symbol),
             )
-            bots.append(copy_bot(config, handle))
-        tick_window(bots, clock, end_s)
-    return bots
+            run = SeatRun(seat, account, market, handle, copy_bot(seat, handle))
+            handle.target_of = run.target_usd
+            runs.append(run)
+        tick_window(runs, clock, end_ms, stop, progress)
+    return [one.bot for one in runs]

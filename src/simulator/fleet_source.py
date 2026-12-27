@@ -30,9 +30,9 @@ record forked from the live bot's config, its stats and its saved state, never
 a ``ScrummingBot``; ``row_status`` answers one as the status dict the Scrumming
 Bots table and the Extractor Bots table read; ``aggregate_stats`` answers the
 header strip's figures over a list of them with ``get_aggregate_stats``'s
-arithmetic; ``live_fleet`` builds one per stored bot, ``ytd_fleet`` one per YTD
-trade file, and ``wizard_record`` the stored-record shape from the bot
-wizard's config, its phantom keys from ``wizard_phantom_timeframes``.
+arithmetic; ``live_fleet`` builds one per stored bot, and ``wizard_record``
+the stored-record shape from the bot wizard's config, its phantom keys from
+``wizard_phantom_timeframes``.
 """
 
 from __future__ import annotations
@@ -148,13 +148,21 @@ YTD_ORIGIN = "ytd"
 NEW_ORIGIN = "new"
 BATTERY_ORIGIN = "battery"
 
-#: The record key holding ``SEAT_FROM_RECORD`` and ``SEAT_BUILT_IN`` for one History-seated bot.
+#: The record key holding one History-seated bot's setting names under each ``SEAT_SOURCES`` source.
 HISTORY_SEAT_KEY = "history_seat"
 SEAT_FROM_RECORD = "from_record"
+SEAT_SAVED = "saved"
+SEAT_SAVED_MAJORITY = "saved_majority"
 SEAT_BUILT_IN = "built_in"
 
-#: The settings ``wizard_record`` writes beside ``config``, which ``SEAT_BUILT_IN`` names too.
+#: The sources ``history_record`` names, in the order ``YtdGeneration.seat_counts`` counts them.
+SEAT_SOURCES = (SEAT_FROM_RECORD, SEAT_SAVED, SEAT_SAVED_MAJORITY, SEAT_BUILT_IN)
+
+#: The settings ``wizard_record`` writes beside ``config``; ``history_record`` names a source for each.
 RECORD_SETTINGS = ("phantoms_enabled", "phantom_timeframes", "lock_candle_count")
+
+#: The ``wizard_record`` input name of each ``RECORD_SETTINGS`` name that differs from it.
+WIZARD_NAMES = {"phantoms_enabled": "enable_phantoms"}
 
 #: Why ``create`` refuses and ``import_live_fleet`` holds nothing under ``MODE_VALIDATION``.
 VALIDATION_SEAT_ONLY = (
@@ -610,16 +618,141 @@ def wizard_phantom_timeframes(
     return active
 
 
-def history_record(bot: RecordedBot) -> dict:
-    """``wizard_record`` of ``bot.settings``, with its own id and ``HISTORY_SEAT_KEY`` naming each setting's source."""
+def saved_settings(record: Any) -> Optional[dict[str, Any]]:
+    """Each setting a saved ``record``'s bot holds once the Simulator's copy of ``restored_config`` loads it, else None."""
+    from .clone.core.settings import DEFAULT_LOCK_CANDLE_COUNT
+    from .clone.trading.container.config import BotMode as CloneMode
+    from .clone.trading.container.config import phantom_restore_kwargs
+    from .clone.trading.container.restore import restored_config, restored_mode
+
+    config = record.get("config") if isinstance(record, dict) else None
+    if not isinstance(config, dict):
+        return None
+    mode = restored_mode(config)
+    if mode is None:
+        return None
+    try:
+        restored = restored_config(mode, config)
+    except (ValueError, TypeError):
+        return None
+    held = asdict(restored)
+    held["mode"] = restored.mode.value
+    if mode is CloneMode.SCRUMMING:
+        phantom = phantom_restore_kwargs(dict(record))
+        lock_candles = phantom["lock_candle_count"]
+        held["phantoms_enabled"] = phantom["enable_phantoms"]
+        held["phantom_timeframes"] = list(phantom["phantom_timeframes"] or [])
+        held["lock_candle_count"] = (
+            DEFAULT_LOCK_CANDLE_COUNT if lock_candles is None else lock_candles
+        )
+    return held
+
+
+def _vote_key(value: Any) -> str:
+    """``value`` as key-sorted JSON, an ``int`` read as its float, one key per distinct value."""
+    held = float(value) if type(value) is int else value
+    return json.dumps(held, sort_keys=True, default=str)
+
+
+@dataclass(frozen=True)
+class SavedVote:
+    """One setting across saved bots: the ``_vote_key`` keys ``tied`` at the top count, and each key's ``first`` value."""
+
+    tied: tuple[str, ...]
+    first: dict[str, Any]
+
+    @classmethod
+    def of(cls, values: Sequence[Any]) -> SavedVote:
+        """The ``SavedVote`` of ``values``, read in their order."""
+        counts: dict[str, int] = {}
+        first: dict[str, Any] = {}
+        for value in values:
+            key = _vote_key(value)
+            counts[key] = counts.get(key, 0) + 1
+            first.setdefault(key, value)
+        top = max(counts.values(), default=0)
+        return cls(tuple(key for key, count in counts.items() if count == top), first)
+
+    def winner(self, default: Any) -> Any:
+        """The value most saved bots hold; ``default`` with no value or a tie holding it, else the tied value read first."""
+        if not self.tied:
+            return default
+        if len(self.tied) > 1 and _vote_key(default) in self.tied:
+            return default
+        return self.first[self.tied[0]]
+
+
+@dataclass(frozen=True)
+class SavedFleet:
+    """One read of the saved fleet file: each ``saved_settings`` by ``bot_id``, and per kind each setting's ``SavedVote``."""
+
+    held: dict[str, dict[str, Any]]
+    votes: dict[str, dict[str, SavedVote]]
+
+
+def read_saved_fleet(records: dict[str, dict]) -> SavedFleet:
+    """The ``SavedFleet`` of ``records``, a ``FleetSource.stored_records`` map, keeping each record ``saved_settings`` loads."""
+    held = {
+        bot_id: settings
+        for bot_id, record in records.items()
+        if (settings := saved_settings(record)) is not None
+    }
+    kinds: dict[str, list[dict[str, Any]]] = {}
+    for settings in held.values():
+        kinds.setdefault(str(settings["mode"]), []).append(settings)
+    votes = {
+        kind: {
+            name: SavedVote.of([one[name] for one in bots if name in one])
+            for name in dict.fromkeys(name for one in bots for name in one)
+        }
+        for kind, bots in kinds.items()
+    }
+    return SavedFleet(held=held, votes=votes)
+
+
+def history_record(bot: RecordedBot, saved: SavedFleet) -> dict:
+    """``wizard_record`` of ``bot.settings`` and ``saved`` for the rest, its own id, ``HISTORY_SEAT_KEY`` naming each source."""
     from_record = {name: field for name, _value, field in bot.settings}
-    record = wizard_record({name: value for name, value, _field in bot.settings})
+    recorded = {name: value for name, value, _field in bot.settings}
+    bare = wizard_record(recorded)
+    kind = str(bare["config"]["mode"])
+    own = saved.held.get(bot.bot_id)
+    if own is not None and own.get("mode") != kind:
+        own = None
+    votes = saved.votes.get(kind, {})
+    taken: dict[str, Any] = {}
+    named: dict[str, list[str]] = {
+        SEAT_SAVED: [],
+        SEAT_SAVED_MAJORITY: [],
+        SEAT_BUILT_IN: [],
+    }
+    for name in (*bare["config"], *RECORD_SETTINGS):
+        if name in from_record:
+            continue
+        if own is not None and name in own:
+            taken[name] = own[name]
+            named[SEAT_SAVED].append(name)
+        elif name in votes:
+            default = bare["config"][name] if name in bare["config"] else bare.get(name)
+            taken[name] = votes[name].winner(default)
+            named[SEAT_SAVED_MAJORITY].append(name)
+        else:
+            named[SEAT_BUILT_IN].append(name)
+    record = wizard_record(
+        {
+            **{WIZARD_NAMES.get(name, name): value for name, value in taken.items()},
+            **recorded,
+        }
+    )
     record["bot_id"] = bot.bot_id
     record["origin"] = YTD_ORIGIN
-    held = [*record["config"], *(key for key in RECORD_SETTINGS if key in record)]
+    held = {*record["config"], *(key for key in RECORD_SETTINGS if key in record)}
     record[HISTORY_SEAT_KEY] = {
         SEAT_FROM_RECORD: from_record,
-        SEAT_BUILT_IN: sorted(name for name in held if name not in from_record),
+        **{
+            source: sorted(name for name in names if name in held)
+            for source, names in named.items()
+        },
     }
     return record
 
@@ -656,14 +789,14 @@ def battery_record(bot: SimBot) -> dict:
 
 @dataclass(frozen=True)
 class YtdGeneration:
-    """What one ``generate_from_ytd`` held, read and left out, from one ``recorded_bots`` read."""
+    """What one ``generate_from_ytd`` held, read and left out; ``seat_counts`` counts its seated settings per ``SEAT_SOURCES`` source."""
 
     bots: tuple[SimBot, ...] = ()
     files_read: int = 0
     missing: tuple[HistoryMarket, ...] = ()
     files: tuple[str, ...] = ()
     trades_read: int = 0
-    built_in: tuple[str, ...] = ()
+    seat_counts: tuple[tuple[str, int], ...] = ()
     kindless: tuple[str, ...] = ()
     unbooked: tuple[str, ...] = ()
 
@@ -1047,8 +1180,8 @@ def _seated_only(records: dict[str, dict], path: Path) -> dict[str, dict]:
 class FleetSource:
     """The records the sim fleet file holds, one fleet per mode of ``MODES``
     as ``SimBot`` records, and the read of ``bot_state.json`` that
-    ``import_live_fleet`` copies them from; every act and reader works on the
-    fleet of ``mode``."""
+    ``import_live_fleet`` copies them from and ``generate_from_ytd`` seats
+    settings from; every act and reader works on the fleet of ``mode``."""
 
     def __init__(
         self, root: Optional[Path] = None, sim_dir: Optional[Path] = None
@@ -1187,11 +1320,12 @@ class FleetSource:
         return sorted(imported, key=lambda one: (one.symbol, one.bot_id))
 
     def generate_from_ytd(self, source: Any, exchange_id: str) -> YtdGeneration:
-        """Hold ``history_record`` of each bot ``source.recorded_bots`` reads on ``exchange_id``, keeping only ``_seated_elsewhere`` others under ``MODE_VALIDATION``."""
+        """Hold ``history_record`` over one ``read_saved_fleet`` for each bot ``source.recorded_bots`` reads on ``exchange_id``, keeping ``_seated_elsewhere`` others."""
         wanted = str(exchange_id or "")
         if not wanted:
             return YtdGeneration()
         read = source.recorded_bots(wanted)
+        saved = read_saved_fleet(self.stored_records())
         records = self._records
         if self._mode == MODE_VALIDATION:
             records = {
@@ -1201,11 +1335,12 @@ class FleetSource:
             }
             self._fleets[self._mode] = records
         held: list[SimBot] = []
-        built_in: set[str] = set()
+        seat_counts = dict.fromkeys(SEAT_SOURCES, 0)
         for bot in read.bots:
-            record = history_record(bot)
+            record = history_record(bot, saved)
             records[bot.bot_id] = record
-            built_in.update(record[HISTORY_SEAT_KEY][SEAT_BUILT_IN])
+            for source_name in SEAT_SOURCES:
+                seat_counts[source_name] += len(record[HISTORY_SEAT_KEY][source_name])
             made = _held_bot(bot.bot_id, record)
             if made is not None:
                 held.append(made)
@@ -1215,7 +1350,7 @@ class FleetSource:
             missing=tuple(read.unread),
             files=tuple(sorted(read.files)),
             trades_read=int(read.fills),
-            built_in=tuple(sorted(built_in)),
+            seat_counts=tuple(seat_counts.items()),
             kindless=tuple(read.kindless),
             unbooked=tuple(read.unbooked),
         )
@@ -1501,34 +1636,6 @@ def live_fleet(source: FleetSource, exchange_id: str = "") -> list[SimBot]:
     return sorted(out, key=lambda one: (one.exchange_id, one.symbol, one.bot_id))
 
 
-def ytd_fleet(source, exchange_id: str = "") -> list[SimBot]:
-    """One ``SimBot`` per symbol in ``source``, narrowed to ``exchange_id``.
-
-    A YTD file names no bot, so ``bot_id`` is its symbol and exchange, and
-    ``target_usd`` stays None.
-    """
-    out: list[SimBot] = []
-    seen: set[tuple[str, str]] = set()
-    for entry in source.entries():
-        if exchange_id and entry.exchange_id != exchange_id:
-            continue
-        key = (entry.exchange_id, entry.symbol)
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append(
-            SimBot(
-                bot_id=f"{entry.symbol}@{entry.exchange_id}",
-                symbol=entry.symbol,
-                exchange_id=entry.exchange_id,
-                base_currency=entry.symbol.split("/")[-1],
-                origin=YTD_ORIGIN,
-                target_usd=None,
-            )
-        )
-    return sorted(out, key=lambda one: (one.exchange_id, one.symbol))
-
-
 __all__ = [
     "BATTERY_ORIGIN",
     "BOT_ID_LENGTH",
@@ -1555,12 +1662,17 @@ __all__ = [
     "SCRUMMING_MODE",
     "SEAT_BUILT_IN",
     "SEAT_FROM_RECORD",
+    "SEAT_SAVED",
+    "SEAT_SAVED_MAJORITY",
+    "SEAT_SOURCES",
     "SIM_FLEET_NAME",
     "VALIDATION_SEAT_ONLY",
     "WIRES_KEY",
     "WIRE_LEDGERS_KEY",
     "YTD_ORIGIN",
     "FleetSource",
+    "SavedFleet",
+    "SavedVote",
     "SendRefused",
     "SimBot",
     "YtdGeneration",
@@ -1572,8 +1684,9 @@ __all__ = [
     "live_fleet",
     "loaded_idle",
     "pushed_config",
+    "read_saved_fleet",
     "row_status",
+    "saved_settings",
     "wizard_phantom_timeframes",
     "wizard_record",
-    "ytd_fleet",
 ]
