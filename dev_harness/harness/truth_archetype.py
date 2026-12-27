@@ -1823,7 +1823,7 @@ class _PythonFile:
 
 
 def _scope_statements(node: ast.AST) -> Iterator[ast.stmt]:
-    """Yield each statement in the scope of `node`, never entering a `_DEF_NODES` body."""
+    """Yield each statement in `node`'s scope, never entering a `_DEF_NODES` body."""
     for child in ast.iter_child_nodes(node):
         if isinstance(child, ast.stmt):
             yield child
@@ -1900,7 +1900,7 @@ def _same_file_bases(cls: ast.ClassDef, source: _PythonFile) -> list[ast.AST]:
 def _member_defined(
     node: ast.AST, parts: list[str], source: _PythonFile, seen: frozenset[int]
 ) -> bool:
-    """Report whether `parts` names a member chain in `node`, through bases in `source`."""
+    """Report whether `parts` is a member chain of `node` or its bases in `source`."""
     head, rest = parts[0], parts[1:]
     for stmt in _scope_statements(node):
         if isinstance(stmt, _DEF_NODES) and stmt.name == head:
@@ -1919,7 +1919,7 @@ def _member_defined(
 
 
 def _python_defines(source: _PythonFile, parts: list[str]) -> bool | None:
-    """Return whether `source` defines `parts`, or None when its head is a module value."""
+    """Return whether `source` defines `parts`, or None when its head is a value."""
     head = parts[0]
     owners = source.owners.get(head, [])
     if len(parts) == 1:
@@ -1947,7 +1947,7 @@ def _holds_name(text: str, name: str, word: str) -> bool:
 def _text_defines(
     text: str, parts: list[str], forms: tuple[str, ...], word: str
 ) -> bool | None:
-    """Return False when `text` lacks a part, True when `forms` binds the last, else None."""
+    """Return False if `text` lacks a part, True if `forms` binds it, else None."""
     if not all(_holds_name(text, part, word) for part in parts):
         return False
     name = re.escape(parts[-1])
@@ -1957,12 +1957,12 @@ def _text_defines(
 
 
 def _heading_key(text: str) -> str:
-    """Return `text` without backticks or `_EMPHASIS_MARK` runs, spaces collapsed, folded."""
+    """Return `text` without `_EMPHASIS_MARK` or backticks, one-spaced, case folded."""
     return " ".join(_EMPHASIS_MARK.sub("", text.replace("`", "")).split()).casefold()
 
 
 def _page_defines(text: str, heading: str) -> bool | None:
-    """Return True when a `_MANUAL_HEADING` holds `heading`, None when only prose does."""
+    """Return True if a `_MANUAL_HEADING` holds `heading`, None if only prose does."""
     want = _heading_key(heading)
     if not want:
         return None
@@ -1976,7 +1976,7 @@ def _page_defines(text: str, heading: str) -> bool | None:
 
 
 def _cited_name(symbol: str, kind: str) -> list[str] | None:
-    """Return `symbol` split into the parts read for `kind`, or None when it is no name."""
+    """Return `symbol` split into parts for `kind`, or None when it is not a name."""
     text = symbol.strip().rstrip(".,;:")
     if kind in _PAGE_KINDS:
         text = text.strip("\"'\u201c\u201d")
@@ -1987,13 +1987,13 @@ def _cited_name(symbol: str, kind: str) -> list[str] | None:
 
 
 def _quoted_ranges(raw: str) -> list[tuple[int, int]]:
-    """Return each `_QUOTED_SPAN` range of `raw` with its `_INLINE_CODE_RE` spans blanked."""
+    """Return `_QUOTED_SPAN` ranges of `raw` with `_INLINE_CODE_RE` spans blanked."""
     blanked = _INLINE_CODE_RE.sub(lambda span: " " * len(span.group(0)), raw)
     return [found.span() for found in _QUOTED_SPAN.finditer(blanked)]
 
 
 def citation_spans(text: str) -> list[tuple[int, str, str]]:
-    """Return line, path and symbol of each `T011` citation outside fences and quotes."""
+    """Return line, path and symbol per `T011` citation outside fences and quotes."""
     fenced = _fenced_lines(text)
     found: list[tuple[int, str, str]] = []
     for lineno, raw in enumerate(text.split("\n"), start=1):
@@ -2335,7 +2335,7 @@ class TruthArchetype:
         return findings, "ok"
 
     def _run_file_symbols(self, files: list[Path]) -> tuple[list[Finding], str]:
-        """Report `T011` for each `citation_spans` citation `_cited_verdict` does not resolve."""
+        """Report `T011` for each `citation_spans` citation left unresolved."""
         findings: list[Finding] = []
         for path in files:
             for line, raw, symbol in dict.fromkeys(citation_spans(self._read(path))):
@@ -2358,7 +2358,7 @@ class TruthArchetype:
         return findings, "ok"
 
     def _cited_verdict(self, raw: str, symbol: str) -> tuple[str, str]:
-        """Return no severity when `raw` defines `symbol`, else the `T011` severity and message."""
+        """Return no severity if `raw` defines `symbol`, else the `T011` verdict."""
         files, reason = self._cited_files(raw)
         if not files and reason in _CITED_REFUSED:
             return (
@@ -2385,7 +2385,7 @@ class TruthArchetype:
         return "high", self._undefined_message(raw, kind, parts, files)
 
     def _cited_files(self, raw: str) -> tuple[list[Path], str]:
-        """Return the files `raw` names under `root`, or no file and the `_CITED_*` reason."""
+        """Return the files `raw` names under `root`, or none and the reason."""
         norm = raw.replace("\\", "/")
         parts = [part for part in norm.split("/") if part not in ("", ".")]
         if "://" in norm or norm.startswith(("/", "~")) or _DRIVE_PREFIX.match(norm):
@@ -2406,7 +2406,7 @@ class TruthArchetype:
         return (matches, "") if matches else ([], _CITED_UNMATCHED)
 
     def _exact_file(self, parts: list[str]) -> tuple[Path | None, str]:
-        """Return the file `parts` names under `root` in exact letter case, or the reason."""
+        """Return the file `parts` names under `root` in exact case, or the reason."""
         here = self.root
         differs = False
         for part in parts:
@@ -2425,7 +2425,7 @@ class TruthArchetype:
         return (None, _CITED_CASE) if differs else (here, "")
 
     def _listing(self, folder: Path) -> set[str]:
-        """Return the cached entry names directly under `folder`, empty when unreadable."""
+        """Return the cached entry names under `folder`, empty when unreadable."""
         if folder not in self._listings:
             try:
                 self._listings[folder] = {entry.name for entry in folder.iterdir()}
@@ -2434,7 +2434,7 @@ class TruthArchetype:
         return self._listings[folder]
 
     def _tree_files(self) -> list[str]:
-        """Return each `_iter_sources` file under `root` as a forward-slash path, once."""
+        """Return each `_iter_sources` file under `root` as a slash path, once."""
         if self._files is None:
             ignored = _excluded_top_level(self.root)
             self._files = [
@@ -2444,7 +2444,7 @@ class TruthArchetype:
         return self._files
 
     def _python_source(self, path: Path) -> _PythonFile | None:
-        """Return the cached `_PythonFile` of `path`, or None when it cannot be parsed."""
+        """Return the cached `_PythonFile` of `path`, or None if it cannot parse."""
         if path not in self._parsed:
             try:
                 tree = ast.parse(self._read(path), filename=str(path))
@@ -2477,7 +2477,7 @@ class TruthArchetype:
     def _undefined_message(
         self, raw: str, kind: str, parts: list[str], files: list[Path]
     ) -> str:
-        """Return the high `T011` message for `raw`, naming where `parts` sits instead."""
+        """Return the high `T011` message for `raw`, naming where `parts` sits."""
         symbol = ".".join(parts)
         if kind in _PAGE_KINDS:
             return f"{raw!r} has no heading and no text reading {symbol!r}."
