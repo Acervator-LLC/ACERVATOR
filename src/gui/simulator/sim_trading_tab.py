@@ -1178,6 +1178,9 @@ class SimTradingTab(QWidget):
                 limit=surface.VALIDATION_RERUN_LIMIT,
                 wires=wires,
                 stats_every_s=tab_surface.STATS_REDRAW_MS / 1000.0,
+                records=tuple(
+                    self._fleet_source.record_for(one.bot_id) for one in bots
+                ),
             ),
             run_process.run_handlers(
                 self._run,

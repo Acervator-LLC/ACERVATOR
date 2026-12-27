@@ -6,7 +6,7 @@ import asyncio
 import math
 from bisect import bisect_left, bisect_right
 from concurrent.futures import Executor
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from itertools import accumulate
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence, TypeVar, TypeVarTuple, Unpack
@@ -42,7 +42,7 @@ from .trading.scrumming.sizing import (
     rule_published,
 )
 from .trading.scrumming_bot import ScrummingBot
-from .trading.stone_tablets.registry import _rollup, stored_timeframe
+from .trading.stone_tablets.registry import NATIVE_TIMEFRAME, _rollup, stored_timeframe
 from .trading.stone_tablets.registry import step_ms as candle_ms
 from .trading.stone_tablets.storage import read_tablet, tablet_path
 
@@ -53,6 +53,8 @@ MS_PER_S = 1000
 DAY_S = 86_400
 STEP_TOLERANCE = 1e-9
 ORDER_ID_PREFIX = "sim-"
+#: Seconds the run's clock moves between two reads of ``run_window``'s ``stop`` and ``progress``.
+BLOCK_S = 300.0
 
 OFF_STEP = "the amount is off the venue's size step"
 UNDER_MINIMUM = "the amount is under the venue's minimum"
@@ -77,7 +79,11 @@ def marketable(side: OrderSide, price: Optional[float], close: float) -> bool:
 
 
 def tablet_rows(
-    root: Path, asset: str, year: int, exchange_id: str, timeframe: str = "5m"
+    root: Path,
+    asset: str,
+    year: int,
+    exchange_id: str,
+    timeframe: str = NATIVE_TIMEFRAME,
 ) -> list:
     """Every candle of one Stone Tablet under ``root``, read by the copy's ``read_tablet``."""
     held = read_tablet(
@@ -689,73 +695,149 @@ class RunLoop(asyncio.BaseEventLoop):
         return future
 
 
-async def _ticked(bots: Sequence[Any], clock: RunClock, end_s: float) -> None:
-    """Start each of ``bots``, let ``clock`` reach ``end_s``, then stop each bot."""
-    for bot in bots:
-        await bot.start()
-    await asyncio.sleep(max(0.0, end_s - clock.now_s))
-    for bot in bots:
-        await bot.stop()
+@dataclass(frozen=True)
+class Seat:
+    """One bot ``run_window`` runs: its ``bot_id``, the copy's ``config``, its market's ``rows`` and its constructor ``kwargs``."""
+
+    bot_id: str
+    config: Any
+    rows: list
+    kwargs: dict = field(default_factory=dict)
+
+    @property
+    def start_ms(self) -> int:
+        """The epoch millisecond the first of ``rows`` closes, when the bot starts."""
+        return int(self.rows[0][0]) + candle_ms(NATIVE_TIMEFRAME)
+
+    @property
+    def end_ms(self) -> int:
+        """The epoch millisecond the last of ``rows`` closes."""
+        return int(self.rows[-1][0]) + candle_ms(NATIVE_TIMEFRAME)
 
 
-def tick_window(bots: Sequence[Any], clock: RunClock, end_s: float) -> None:
-    """Tick ``bots`` on a ``RunLoop`` over ``clock`` until ``clock`` reaches ``end_s``."""
+@dataclass(frozen=True)
+class SeatRun:
+    """One opened ``seat``: its ``account``, its ``market``, its venue ``handle`` and the copy's ``bot`` on it."""
+
+    seat: Seat
+    account: TabletAccount
+    market: TabletMarket
+    handle: TabletVenue
+    bot: Any
+
+    def fund(self) -> None:
+        """Deposit the seat's Target Balance in units at the ``market`` close, and as much in its quote currency."""
+        target_usd = float(self.seat.config.target_balance or 0.0)
+        self.account.deposit(self.market.base, target_usd / self.market.close())
+        self.account.deposit(self.market.quote, target_usd)
+
+
+def reached(clock: RunClock, moment_ms: int) -> bool:
+    """True once ``clock``, rounded to milliseconds as ``TabletMarket.now_ms`` rounds it, reaches ``moment_ms``."""
+    return int(round(clock.now_s * MS_PER_S)) >= moment_ms
+
+
+async def _ticked(
+    runs: Sequence[SeatRun],
+    clock: RunClock,
+    end_ms: int,
+    stop: Callable[[], bool],
+    progress: Callable[[float, int], None],
+) -> None:
+    """Fund and start each of ``runs`` at its ``start_ms``, read ``stop`` and ``progress`` each ``BLOCK_S``, then stop each started bot."""
+    waiting = sorted(runs, key=lambda one: one.seat.start_ms)
+    started: list[SeatRun] = []
+    while not stop():
+        while waiting and reached(clock, waiting[0].seat.start_ms):
+            run = waiting.pop(0)
+            run.fund()
+            await run.bot.start()
+            started.append(run)
+        if reached(clock, end_ms):
+            break
+        wake_ms = min(end_ms, waiting[0].seat.start_ms) if waiting else end_ms
+        await asyncio.sleep(min(BLOCK_S, wake_ms / MS_PER_S - clock.now_s))
+        progress(clock.now_s, sum(len(one.handle.fills) for one in started))
+    for run in started:
+        await run.bot.stop()
+
+
+def tick_window(
+    runs: Sequence[SeatRun],
+    clock: RunClock,
+    end_ms: int,
+    stop: Callable[[], bool],
+    progress: Callable[[float, int], None],
+) -> None:
+    """Run ``_ticked`` over ``runs`` on a ``RunLoop`` over ``clock`` until ``end_ms`` or ``stop``."""
     loop = RunLoop(clock)
     try:
-        loop.run_until_complete(_ticked(bots, clock, end_s))
+        loop.run_until_complete(_ticked(runs, clock, end_ms, stop, progress))
         loop.run_until_complete(loop.shutdown_asyncgens())
     finally:
         loop.close()
 
 
-def copy_bot(config: Any, handle: TabletVenue) -> Any:
-    """The copy's ``ExtractorBot`` for an Extractor ``config``, else its ``ScrummingBot``, on ``handle``."""
-    if config.mode == BotMode.EXTRACTOR:
-        return ExtractorBot(config, handle)
-    return ScrummingBot(config, handle)
+def copy_bot(seat: Seat, handle: TabletVenue) -> Any:
+    """The copy's ``ExtractorBot`` or ``ScrummingBot`` of ``seat.config`` on ``handle``, with ``seat.kwargs``, under ``seat.bot_id``."""
+    kind = ExtractorBot if seat.config.mode == BotMode.EXTRACTOR else ScrummingBot
+    bot = kind(seat.config, handle, **seat.kwargs)
+    bot.bot_id = seat.bot_id
+    return bot
 
 
 def run_window(
-    configs: Sequence[Any],
-    rows: list,
-    start_s: float,
-    end_s: float,
+    seats: Sequence[Seat],
     record: Optional[Path] = None,
     *,
     line: Callable[[str], None],
+    stop: Callable[[], bool],
+    progress: Callable[[float, int], None],
 ) -> list:
-    """Tick the copy's bot of each of ``configs`` whose market ``fill_record`` leaves readable, handing ``line`` each unread market's line."""
+    """Tick each seat's copy bot over its own ``rows`` whose market ``fill_record`` leaves readable, until the newest close or ``stop``; ``line`` takes each unread market's line."""
     from src.simulator.market_rules_reader import fill_record
 
+    if not seats:
+        return []
     unread = fill_record(
-        [(config.exchange_id, config.symbol, config.asset_class) for config in configs],
+        [
+            (seat.config.exchange_id, seat.config.symbol, seat.config.asset_class)
+            for seat in seats
+        ],
         record,
     )
-    clock = RunClock(start_s)
+    opened = [
+        seat
+        for seat in seats
+        if (seat.config.exchange_id, seat.config.symbol) not in unread
+    ]
+    clock = RunClock(min(seat.start_ms for seat in seats) / MS_PER_S)
+    end_ms = max((seat.end_ms for seat in opened), default=0)
+    symbols = {seat.bot_id: str(seat.config.symbol) for seat in seats}
     with held_clock(clock):
         logs = LogManager()
+        logs.set_symbol_resolver(lambda bot_id: symbols.get(str(bot_id), ""))
         logs.attach_to_bus(get_event_bus())
         for text in unread.values():
             logs.warning("%s", text)
             line(text)
         accounts: dict[str, TabletAccount] = {}
-        bots = []
-        for config in configs:
-            if (config.exchange_id, config.symbol) in unread:
-                continue
+        runs = []
+        for seat in opened:
             account = accounts.setdefault(
-                config.exchange_id,
-                TabletAccount(exchange_id=config.exchange_id, clock=clock),
+                seat.config.exchange_id,
+                TabletAccount(exchange_id=seat.config.exchange_id, clock=clock),
             )
             market = account.open_market(
-                config.symbol, rows, "5m", config.asset_class, record
+                seat.config.symbol,
+                seat.rows,
+                NATIVE_TIMEFRAME,
+                seat.config.asset_class,
+                record,
             )
-            target_usd = float(config.target_balance or 0.0)
-            account.deposit(market.base, target_usd / market.close())
-            account.deposit(market.quote, target_usd)
             handle = TabletVenue(
-                account=account, fee_pct=trading_fee_pct_from_config(config)
+                account=account, fee_pct=trading_fee_pct_from_config(seat.config)
             )
-            bots.append(copy_bot(config, handle))
-        tick_window(bots, clock, end_s)
-    return bots
+            runs.append(SeatRun(seat, account, market, handle, copy_bot(seat, handle)))
+        tick_window(runs, clock, end_ms, stop, progress)
+    return [one.bot for one in runs]
