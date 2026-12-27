@@ -444,6 +444,7 @@ Code: `src/gui/main_tabs/simulator_tab_surface.py, in TABLET_ROOT`
 | The recorded gate log | Live's gate rows, read only. Validation compares against them. | `src/simulator/gate_log_source.py, in GateLogSource` |
 | The recorded trade log | Live's trade log, read only. Validation's replay takes each bot's recorded trades from it. | `src/simulator/holding_replay.py, in recorded_trades` |
 | Saved live fleet | The live fleet file, read only, for Import Live Fleet. | `src/simulator/fleet_source.py, in FleetSource.stored_records` |
+| Public product data | Each market's size step, price step and minimum order value, read from the exchange's public page for that product with no key. A run of the copy reads it into the Simulator's own record of market rules before its first candle. | `src/simulator/market_rules_reader.py, in fill_record` |
 
 ### The Simulator's own copy of all Live's bots and variants
 
@@ -494,9 +495,27 @@ The venue answers the copy's bots as an exchange does. It serves each 5-minute c
 
 Code: `src/simulator/clone/venue.py, in TabletVenue`; `src/simulator/clone/venue.py, in TabletMarket`
 
-The venue reads each market's size step and minimum from the Simulator's own record of market rules. The record is `.acervator_logs/sim/clone/.acervator/market_rules.json` in your home folder. The venue opens no market that the record holds no row for. Nothing writes that record yet.
+The venue reads each market's size step and minimum from the Simulator's own record of market rules. The record is `.acervator_logs/sim/clone/.acervator/market_rules.json` in your home folder. The venue opens no market that the record holds no row for.
 
 Code: `src/simulator/clone/venue.py, in TabletAccount.open_market`
+
+Before a run's first candle, the run fills the record from the exchange's public product data. For each market that the run needs and the record does not hold, it asks the exchange for that one product's public page. It asks with no key, and it sends no order. A market that the record already holds sends no request. Only Coinbase has a public product source, the host that the Stone Tablets read their candles from. The exchange takes 10 requests a second from one address, and the reader waits at least a tenth of a second between two requests.
+
+Code: `src/simulator/market_rules_reader.py, in fill_record`; `src/simulator/market_rules_reader.py, in ProductReader`
+
+Each new row holds three figures from the exchange's answer, and the exchange's product id. The exchange publishes no minimum amount, so the row holds none.
+
+| The row's rule | The exchange's figure |
+| --- | --- |
+| Size step | `base_increment`, in units of the asset |
+| Price step | `quote_increment`, in units of the quote currency |
+| Minimum cost | `min_market_funds`, in units of the quote currency |
+
+Code: `src/simulator/market_rules_reader.py, in product_rules`
+
+A market that the exchange does not answer gets no row, and it does not open. The run writes a line to its system log that names the market and what the exchange answered. The rest of the run goes on. The run also hands that line to the program that started it. A market on an exchange with no public product source does not open either, and the run names it in the same way.
+
+Code: `src/simulator/clone/venue.py, in run_window`; `src/simulator/market_rules_reader.py, in read_product`
 
 The copy's bots check on the run's clock. Each bot checks once in each 5-second block of the run's clock, as Live's bot checks once in each 5-second block of the wall clock. Each wait passes in run time, so a run does not wait on the wall clock. The bots of one exchange share one account.
 
