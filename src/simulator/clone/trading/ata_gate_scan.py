@@ -1,0 +1,706 @@
+"""ata_gate_scan.py -- the live trade gates run over scanned price data.
+
+``build_context`` fills one side's ``GateContext`` from one market's candles and
+its ``VotingSummary``, reading the zone, the ramp and the timing through
+``side_zone`` as ``ScrummingBot.tick`` reads them. ``scan_gates`` hands each
+side's context to the chain ``build_scrumming_scrum_chain`` or
+``build_scrumming_fold_chain`` builds, and answers a ``GateScan`` of
+``GateReading`` rows that ``GateScan.would_fire`` reads as one verdict.
+``timeframe_gates`` runs both chains over one timeframe at a bot's own settings,
+which is how ``PhantomBot._tick`` reads its higher timeframe.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Optional
+
+from .container.config import BotConfig
+from .gate_chain import (
+    OVERRIDE_APPLIED_FORMAT,
+    GateContext,
+    build_scrumming_fold_chain,
+    build_scrumming_scrum_chain,
+    effective_gate_flags,
+)
+from .gate_vocabulary import FOLD_BANK, SCRUM_BANK, LightReading, light_reading
+from .indicators.types import SignalDirection
+from .otd_math import distance_settings, minimum_opposing_trade_distance_pct
+from .scrumming.circuit_breakers import breaker_figures, breaker_move
+from .scrumming.target_ramp import RAMP_FIRE, zone_ramp_mode
+from .ta_engine import MIN_CANDLES_FOR_TA, vote_sides
+from .vote_boost import ZoneRead, boost_figures, read_zone, timing_fields
+
+#: The keys ``BollingerBands.compute`` publishes in ``Signal.details``.
+BAND_POSITION_KEY = "bb_position"
+BAND_UPPER_KEY = "upper"
+BAND_MIDDLE_KEY = "middle"
+BAND_LOWER_KEY = "lower"
+
+SCAN_EXCHANGE = "ata_smp_scan"
+SCAN_QUOTE = "USD"
+SYMBOL_SPLIT = "/"
+
+STATE_LATCHED = "latched"
+STATE_BLOCKED = "blocked"
+STATE_NOT_RUN = "did not run"
+STATE_HYPOTHETICAL = "hypothetical"
+STATE_OVERRIDDEN = "overridden"
+
+#: The two states a chain fires through: a gate that latched, and a gate whose
+#: refusal an override replaced. ``GateChain.evaluate`` fires on both.
+FIRING_STATES = (STATE_LATCHED, STATE_OVERRIDDEN)
+
+#: Every state in which a gate decided, whichever way it went.
+DECIDED_STATES = (STATE_LATCHED, STATE_BLOCKED, STATE_OVERRIDDEN)
+
+SIDE_SCRUM = "scrum"
+SIDE_FOLD = "fold"
+
+#: The two chains a scan reads, in the order a verdict tries them.
+SIDES = (SIDE_SCRUM, SIDE_FOLD)
+NO_SIDE = ""
+
+#: The three gates a scan stands down; no hypothetical stands in for a
+#: holding without inventing one.
+NOT_APPLICABLE_GATES = (
+    "delta_positive",
+    "interval",
+    "smart_ceiling",
+)
+
+#: The two gates a scan runs against an entry at the scanned price and
+#: publishes as a distance.
+HYPOTHETICAL_GATES = ("hysteresis_scrum", "hysteresis_fold")
+
+POSITION_BOUND_GATES = NOT_APPLICABLE_GATES + HYPOTHETICAL_GATES
+
+NOT_APPLICABLE_REASONS = {
+    "delta_positive": "a scan holds nothing, and no surplus exists to test",
+    "interval": "the same surplus, and a scan holds none of it",
+    "smart_ceiling": "a scan holds nothing, and any ceiling test passes",
+}
+
+HYPOTHETICAL_FORMAT = (
+    "entry at ${price:.8f} would need ${required:.8f}, "
+    "{distance:.2f}% away; no gate ran"
+)
+
+#: What a scan holds of a position: nothing on either side.
+NO_DELTA = 0.0
+NO_DELTA_PCT = 0.0
+NO_CEILING_USD = 0.0
+NO_POSITION_USD = 0.0
+BELOW_INTERVAL = True
+
+#: The Target Delta sign each chain reads the zone on; ``band_zone`` reads the sign alone.
+SIDE_DELTA = {SIDE_SCRUM: 1.0, SIDE_FOLD: -1.0}
+
+#: A scan holds no position, so its cartridge scale is 0 and Max Cartridge Size is never reached.
+NO_CARTRIDGE = 0.0
+CARTRIDGE_NOT_REACHED = False
+
+#: ``MidlineGate`` holds on the phantom lock alone, and a scan holds no lock.
+PHANTOM_LOCKED = False
+
+#: The ``bb_upper_dt`` and ``bb_lower_dt`` ``ScrummingBot.tick`` passes where a band reading carries none.
+UPPER_BAND_POSITION = 1.0
+LOWER_BAND_POSITION = 0.0
+
+MIDLINE_POSITION = 0.5
+PERCENT_PER_RATIO_UNIT = 100.0
+NO_BAND_VALUE = 0.0
+
+#: The reading a scan publishes for the hard breaker, which no gate of either
+#: chain carries. ``NO_SIDE`` keeps it out of every chain verdict.
+HARD_BREAKER_GATE = "circuit_breaker_hard"
+HARD_BREAKER_FORMAT = (
+    "single-candle move {move:.2f}% against your hard {hard:.2f}% "
+    "and soft {soft:.2f}% (cooldown {cooldown} candles, soft side {side})"
+)
+HARD_BREAKER_NO_CANDLE = "the window carried no candle the move reader could read"
+NO_SOFT_SIDE_TEXT = "none"
+
+#: ``ScrummingBot.tick`` reads the trend from the last 20 candles.
+TREND_CANDLES = 20
+TREND_MIN_BULL_CANDLES = 13
+TREND_MIN_BULL_SHARE = TREND_MIN_BULL_CANDLES / TREND_CANDLES
+
+#: The band-touch tolerances ``ScrummingBot.tick`` spells inline.
+BAND_TOUCH_TOLERANCE = 0.005
+BAND_WICK_TOLERANCE = 0.002
+
+HTF_MIN_CONFIDENCE = 0.30
+NO_WEIGHT = 0.0
+
+DIRECTION_NAMES = {
+    SignalDirection.BULLISH: "BULLISH",
+    SignalDirection.BEARISH: "BEARISH",
+    SignalDirection.NEUTRAL: "NEUTRAL",
+}
+BULLISH_NAME = DIRECTION_NAMES[SignalDirection.BULLISH]
+BEARISH_NAME = DIRECTION_NAMES[SignalDirection.BEARISH]
+
+
+@dataclass
+class GateReading:
+    """One gate as a scan read it: its side, its state and its evidence."""
+
+    name: str
+    side: str
+    state: str
+    detail: str = ""
+
+    @property
+    def ran(self) -> bool:
+        """True while ``state`` is one of ``DECIDED_STATES``."""
+        return self.state in DECIDED_STATES
+
+
+@dataclass
+class GateScan:
+    """Every gate of both chains, as one market's scan read them."""
+
+    symbol: str = ""
+    timeframe: str = ""
+    readings: list = field(default_factory=list)
+    landing_strip_side: str = ""
+
+    def named(self, state: Any) -> list:
+        """The ``GateReading`` names in one state, in chain order."""
+        return [one.name for one in self.readings if one.state == state]
+
+    @property
+    def latched(self) -> list:
+        """The gates the chain passed, in chain order.
+
+        A gate whose refusal an override replaced is one of them, because the
+        chain moved it into ``ChainResult.passed``. ``overridden`` names that
+        subset, so a count of these plus ``blocked`` plus ``not_run`` still
+        covers every reading.
+        """
+        return [one.name for one in self.readings if one.state in FIRING_STATES]
+
+    @property
+    def blocked(self) -> list:
+        """The gates whose ``state`` is ``STATE_BLOCKED``."""
+        return self.named(STATE_BLOCKED)
+
+    @property
+    def overridden(self) -> list:
+        """The gates whose refusal an override replaced."""
+        return self.named(STATE_OVERRIDDEN)
+
+    @property
+    def not_run(self) -> list:
+        """Every gate whose ``GateReading.ran`` is False."""
+        return [one.name for one in self.readings if not one.ran]
+
+    @property
+    def ran(self) -> int:
+        """How many ``GateReading`` rows decided."""
+        return sum(1 for one in self.readings if one.ran)
+
+    def side_readings(self, side: Any) -> list:
+        """One chain's ``GateReading`` rows, in chain order."""
+        return [one for one in self.readings if one.side == str(side)]
+
+    def side_fires(self, side: Any) -> bool:
+        """True while one chain ran at least one gate and every one is in a
+        ``FIRING_STATES`` state.
+
+        The states are the ones ``ChainResult`` answered, so no gate is
+        re-tested here. A gate whose refusal an override replaced fires, which
+        is the verdict the chain itself reached.
+        """
+        decided = [one for one in self.side_readings(side) if one.ran]
+        return bool(decided) and all(one.state in FIRING_STATES for one in decided)
+
+    @property
+    def firing_side(self) -> str:
+        """The chain this market would fire, or ``NO_SIDE`` for neither."""
+        for side in SIDES:
+            if self.side_fires(side):
+                return side
+        return NO_SIDE
+
+    @property
+    def would_fire(self) -> bool:
+        """True while either chain would fire, which is what a post needs."""
+        return self.firing_side != NO_SIDE
+
+
+def scan_settings(symbol: Any) -> BotConfig:
+    """The ``BotConfig`` one scanned market is gated with.
+
+    ``SCAN_EXCHANGE`` names the scan, and every threshold is the
+    ``BotConfig`` default.
+    """
+    named = str(symbol)
+    base = named.partition(SYMBOL_SPLIT)[0] or named
+    return BotConfig(
+        exchange_id=SCAN_EXCHANGE,
+        base_currency=SCAN_QUOTE,
+        target_asset=base,
+        symbol=named,
+    )
+
+
+def breaker_reading(candles: Any, settings: Any) -> tuple:
+    """The newest candle read against ``settings`` breaker figures.
+
+    Answers the ``BreakerFigures`` and the ``BreakerMove``
+    ``CircuitBreakerMixin._check_circuit_breakers`` reads, or None for a
+    window the move reader cannot read.
+    """
+    figures = breaker_figures(settings)
+    held = list(candles or [])
+    if not held:
+        return (figures, None)
+    return (figures, breaker_move(held[-1], figures))
+
+
+def hard_breaker_row(figures: Any, move: Any) -> GateReading:
+    """One ``GateReading`` naming both stored breaker figures and the move.
+
+    ``HARD_BREAKER_GATE`` carries ``NO_SIDE``, so no chain verdict reads it
+    and a scan still shows what the hard breaker would do.
+    """
+    if move is None:
+        return GateReading(
+            name=HARD_BREAKER_GATE,
+            side=NO_SIDE,
+            state=STATE_NOT_RUN,
+            detail=HARD_BREAKER_NO_CANDLE,
+        )
+    return GateReading(
+        name=HARD_BREAKER_GATE,
+        side=NO_SIDE,
+        state=STATE_BLOCKED if move.hard_trips else STATE_LATCHED,
+        detail=HARD_BREAKER_FORMAT.format(
+            move=move.move_pct,
+            hard=figures.hard_pct,
+            soft=figures.soft_pct,
+            cooldown=figures.cooldown_candles,
+            side=move.soft_side or NO_SOFT_SIDE_TEXT,
+        ),
+    )
+
+
+def side_zone(
+    summary: Any,
+    candles: Any,
+    settings: Any,
+    delta: float,
+    cartridge: float = NO_CARTRIDGE,
+    cartridge_reached: bool = CARTRIDGE_NOT_REACHED,
+) -> tuple[ZoneRead, str]:
+    """``read_zone`` and ``zone_ramp_mode`` for a Target Delta ``delta``, at the ``settings`` figures ``ScrummingBot.tick`` passes."""
+    zone = read_zone(
+        getattr(summary, "signals", None) or [],
+        getattr(summary, "consensus_direction", None),
+        float(getattr(summary, "consensus_confidence", NO_WEIGHT)),
+        float(delta),
+        list(candles or []),
+        tolerance_pct=float(settings.bb_tolerance_pct),
+        taper_minimum=int(settings.bb_landing_strip_candles),
+        figures=boost_figures(settings),
+        cartridge=float(cartridge),
+    )
+    return zone, zone_ramp_mode(zone.upper or zone.lower, bool(cartridge_reached))
+
+
+def band_touch(price: Any, band: Any, candles: Any) -> tuple:
+    """Whether ``price`` or the newest wick reaches the upper or lower band.
+
+    ``BAND_TOUCH_TOLERANCE`` and ``BAND_WICK_TOLERANCE`` are the two
+    tolerances ``ScrummingBot.tick`` reads around each band.
+    """
+    held = list(candles or [])
+    upper = float(getattr(band, BAND_UPPER_KEY, NO_BAND_VALUE) or NO_BAND_VALUE)
+    lower = float(getattr(band, BAND_LOWER_KEY, NO_BAND_VALUE) or NO_BAND_VALUE)
+    if upper <= NO_BAND_VALUE or lower <= NO_BAND_VALUE:
+        return (False, False)
+    at_upper = abs(float(price) - upper) / upper < BAND_TOUCH_TOLERANCE
+    at_lower = abs(float(price) - lower) / lower < BAND_TOUCH_TOLERANCE
+    if held and not at_upper:
+        at_upper = float(held[-1].high) >= upper * (1.0 - BAND_WICK_TOLERANCE)
+    if held and not at_lower:
+        at_lower = float(held[-1].low) <= lower * (1.0 + BAND_WICK_TOLERANCE)
+    return (at_upper, at_lower)
+
+
+def bull_candle_count(candles: Any) -> int:
+    """How many of the last ``TREND_CANDLES`` candles closed above their open."""
+    held = list(candles or [])[-TREND_CANDLES:]
+    return sum(1 for one in held if one.close > one.open)
+
+
+def timeframe_weights(rows: Any, base_timeframe: Any, min_confidence: Any) -> list:
+    """Each higher timeframe's ``rank * confidence`` weight and its net score.
+
+    A timeframe at or below ``base_timeframe``, or under
+    ``min_confidence``, carries no weight.
+    """
+    from .phantom_balance import tf_rank
+
+    base_rank = tf_rank(str(base_timeframe))
+    found: list = []
+    for timeframe, row in dict(rows or {}).items():
+        rank = tf_rank(str(timeframe))
+        if rank <= base_rank:
+            continue
+        confidence = float(row.get("confidence", NO_WEIGHT) or NO_WEIGHT)
+        if confidence < float(min_confidence):
+            continue
+        found.append(
+            {
+                "timeframe": str(timeframe),
+                "weight": max(1, rank) * confidence,
+                "net_score": float(row.get("net_score", NO_WEIGHT) or NO_WEIGHT),
+                "direction": str(row.get("direction", "")),
+            }
+        )
+    return found
+
+
+def htf_bias(
+    rows: Any, base_timeframe: Any, min_confidence: float = HTF_MIN_CONFIDENCE
+) -> Optional[SignalDirection]:
+    """The higher-timeframe consensus over ``timeframe_weights``.
+
+    ``PhantomBalanceManager.get_higher_tf_bias`` weighs the same rows the
+    same way; None answers that no higher timeframe was scanned.
+    """
+    weighted = timeframe_weights(rows, base_timeframe, min_confidence)
+    if not weighted:
+        return None
+    bull = sum(one["weight"] for one in weighted if one["direction"] == BULLISH_NAME)
+    bear = sum(one["weight"] for one in weighted if one["direction"] == BEARISH_NAME)
+    if bull > bear:
+        return SignalDirection.BULLISH
+    if bear > bull:
+        return SignalDirection.BEARISH
+    return SignalDirection.NEUTRAL
+
+
+def composite_net(
+    rows: Any,
+    base_timeframe: Any,
+    base_net: Any,
+    min_confidence: float = HTF_MIN_CONFIDENCE,
+) -> float:
+    """``base_net`` and every higher net score, weighted by rank and confidence.
+
+    This is the Comp column of the Indicator Voting Panel, over the same
+    ``timeframe_weights`` the live feed weighs.
+    """
+    from .phantom_balance import tf_rank
+
+    base_rank = max(1, tf_rank(str(base_timeframe)))
+    numerator = float(base_net) * base_rank
+    denominator = float(base_rank)
+    for one in timeframe_weights(rows, base_timeframe, min_confidence):
+        numerator += one["net_score"] * one["weight"]
+        denominator += one["weight"]
+    if denominator <= NO_WEIGHT:
+        return float(base_net)
+    return numerator / denominator
+
+
+#: The Indicator Voting Panel row key ``composite_rows`` writes ``composite_net`` to.
+COMPOSITE_KEY = "composite_net"
+
+
+def composite_rows(rows: dict) -> dict:
+    """Write each row's ``composite_net`` over every row of ``rows``, then
+    answer ``rows``."""
+    for timeframe, row in rows.items():
+        row[COMPOSITE_KEY] = composite_net(rows, timeframe, row["net_score"])
+    return rows
+
+
+def signal_detail(summary: Any, indicator: Any, key: Any) -> float:
+    """One voter's published reading off ``summary``, or ``NO_WEIGHT``."""
+    from .scrumming_bot import _extract_signal_detail
+
+    return _extract_signal_detail(summary, str(indicator), str(key), NO_WEIGHT)
+
+
+def build_context(
+    symbol: Any,
+    timeframe: Any,
+    candles: Any,
+    summary: Any,
+    band: Any,
+    rows: Any = None,
+    settings: Any = None,
+    side: str = SIDE_SCRUM,
+) -> GateContext:
+    """One market's ``GateContext`` for the ``side`` chain, filled from price data and settings.
+
+    ``side_zone`` reads the zone at ``SIDE_DELTA[side]``, every position field
+    carries what a scan holds, and ``read_chain`` stands the six
+    ``POSITION_BOUND_GATES`` down.
+    """
+    from . import vote_floor
+
+    held = settings if settings is not None else scan_settings(symbol)
+    distance_held = distance_settings(held)
+    price = float(candles[-1].close) if candles else NO_BAND_VALUE
+    bb_pos = float(getattr(band, BAND_POSITION_KEY, MIDLINE_POSITION))
+    zone, ramp = side_zone(summary, candles, held, SIDE_DELTA[side])
+    scrum_side = side == SIDE_SCRUM
+    timing = zone.scrum if scrum_side else zone.fold
+    signals = getattr(summary, "signals", None) or []
+    floors = vote_floor.side_floors(
+        signals, vote_floor.side_boosts(signals, bb_pos, candles)
+    )
+    direction = getattr(summary, "consensus_direction", SignalDirection.NEUTRAL)
+    confidence = float(getattr(summary, "consensus_confidence", NO_WEIGHT))
+    is_bullish, is_bearish = vote_sides(
+        direction, confidence, floors.scrum, floors.fold, None, signals
+    )
+    trend_strength = bull_candle_count(candles) / TREND_CANDLES
+    trend_hold = trend_strength > TREND_MIN_BULL_SHARE
+    _, breaker = breaker_reading(candles, held)
+    blocks_scrum = breaker is not None and breaker.soft_side == SIDE_SCRUM
+    blocks_fold = breaker is not None and breaker.soft_side == SIDE_FOLD
+    bias = htf_bias(rows, timeframe)
+    htf_blocks_scrum = bias == SignalDirection.BULLISH
+    htf_blocks_fold = bias == SignalDirection.BEARISH
+    effective = effective_gate_flags(
+        held,
+        is_bullish=is_bullish,
+        is_bearish=is_bearish,
+        trend_hold=trend_hold,
+        htf_blocks_scrum=htf_blocks_scrum,
+        htf_blocks_fold=htf_blocks_fold,
+    )
+    return GateContext(
+        symbol=str(symbol),
+        ticker_last=price,
+        bb_pos=bb_pos,
+        bb_upper_dt=float(getattr(band, "upper_line", UPPER_BAND_POSITION)),
+        bb_lower_dt=float(getattr(band, "lower_line", LOWER_BAND_POSITION)),
+        delta=NO_DELTA,
+        delta_pct=NO_DELTA_PCT,
+        below_interval=BELOW_INTERVAL,
+        is_bullish=is_bullish,
+        is_bearish=is_bearish,
+        trend_hold=trend_hold,
+        trend_strength=trend_strength,
+        eff_direction_name=DIRECTION_NAMES.get(direction, ""),
+        eff_is_bullish=effective.eff_is_bullish,
+        eff_is_bearish=effective.eff_is_bearish,
+        eff_trend_hold=effective.eff_trend_hold,
+        eff_htf_blocks_scrum=effective.eff_htf_blocks_scrum,
+        eff_htf_blocks_fold=effective.eff_htf_blocks_fold,
+        flag_require_ta_bullish=bool(held.scrum_require_ta_bullish),
+        flag_hold_in_uptrend=bool(held.scrum_hold_in_uptrend),
+        flag_defer_to_htf=bool(held.scrum_defer_to_htf),
+        flag_fold_require_ta_bearish=bool(held.fold_require_ta_bearish),
+        flag_fold_defer_to_htf=bool(held.fold_defer_to_htf),
+        bb_above_upper_dt=zone.upper,
+        bb_below_lower_dt=zone.lower,
+        scrum_ok=not PHANTOM_LOCKED,
+        fold_ok_midline=not PHANTOM_LOCKED,
+        target_fires=ramp == RAMP_FIRE,
+        cb_blocks_scrum=blocks_scrum,
+        cb_blocks_fold=blocks_fold,
+        hyst_ok_scrum_side=False,
+        hyst_ok_fold_side=False,
+        hyst_armed_scrum_side=False,
+        hyst_armed_fold_side=False,
+        hyst_ref_scrum_side=price,
+        hyst_ref_fold_side=price,
+        mem253_at_ceiling=False,
+        mem253_smart_ceiling_usd=NO_CEILING_USD,
+        mem253_current_pos=NO_POSITION_USD,
+        htf_bias_name=DIRECTION_NAMES.get(bias) if bias is not None else None,
+        htf_blocks_scrum=htf_blocks_scrum,
+        htf_blocks_fold=htf_blocks_fold,
+        scrumming_interval_pct=distance_held.interval_pct,
+        trading_fee_pct=distance_held.fee_pct,
+        adx=signal_detail(summary, "adx", "adx"),
+        efficiency_ratio=signal_detail(summary, "kaufman_er", "er"),
+        z_score=signal_detail(summary, "zscore", "z"),
+        eff_confidence=confidence,
+        scrum_conf_floor=zone.line if zone.upper else floors.scrum,
+        fold_conf_floor=zone.line if zone.lower else floors.fold,
+        bb_upper_zone=zone.upper,
+        bb_lower_zone=zone.lower,
+        zone_deeper=zone.scrum_deeper if scrum_side else zone.fold_deeper,
+        **timing_fields(timing),
+    )
+
+
+def hypothetical_reading(context: GateContext, side: Any) -> str:
+    """What one hysteresis gate publishes against an entry at ``ticker_last``.
+
+    ``minimum_opposing_trade_distance_pct`` gives the distance, and
+    ``HYPOTHETICAL_FORMAT`` prints a price with no verdict.
+    """
+    distance = minimum_opposing_trade_distance_pct(
+        context.scrumming_interval_pct, context.trading_fee_pct
+    )
+    ratio = distance / PERCENT_PER_RATIO_UNIT
+    factor = 1.0 + ratio if side == SIDE_SCRUM else 1.0 - ratio
+    return HYPOTHETICAL_FORMAT.format(
+        price=context.ticker_last,
+        required=context.ticker_last * factor,
+        distance=distance,
+    )
+
+
+def replaced_refusals(chain: Any, result: Any) -> dict:
+    """Each gate an override gate or a ``GateChain.releases`` rule replaced, mapped to the chain's own entry for it.
+
+    ``GateChain.evaluate`` writes one ``OVERRIDE_APPLIED_FORMAT`` entry per replaced refusal, naming the gate first.
+    """
+    entries = [str(one) for one in (getattr(result, "overrides_applied", None) or [])]
+    found: dict = {}
+    for name in chain.gate_names():
+        prefix = OVERRIDE_APPLIED_FORMAT.partition("{override}")[0].format(gate=name)
+        for entry in entries:
+            if entry.startswith(prefix):
+                found[name] = entry
+    return found
+
+
+def read_chain(chain: Any, context: GateContext) -> list:
+    """One chain's gates as ``GateReading`` rows.
+
+    The verdicts come off the ``ChainResult`` the shipped chain answered,
+    and every ``POSITION_BOUND_GATES`` name is stood down. A refusal an
+    override replaced reads ``STATE_OVERRIDDEN`` and carries the override's
+    name; a refusal that stood reads ``STATE_BLOCKED``.
+    """
+    result = chain.evaluate(context)
+    blocked = dict(result.blocked)
+    replaced = replaced_refusals(chain, result)
+    found: list = []
+    for name in chain.gate_names():
+        if name in NOT_APPLICABLE_GATES:
+            found.append(
+                GateReading(
+                    name,
+                    chain.side,
+                    STATE_NOT_RUN,
+                    NOT_APPLICABLE_REASONS[name],
+                )
+            )
+        elif name in HYPOTHETICAL_GATES:
+            found.append(
+                GateReading(
+                    name,
+                    chain.side,
+                    STATE_HYPOTHETICAL,
+                    hypothetical_reading(context, chain.side),
+                )
+            )
+        elif name in replaced:
+            found.append(
+                GateReading(name, chain.side, STATE_OVERRIDDEN, replaced[name])
+            )
+        elif name in blocked:
+            found.append(GateReading(name, chain.side, STATE_BLOCKED, blocked[name]))
+        elif name in result.passed:
+            found.append(GateReading(name, chain.side, STATE_LATCHED))
+    return found
+
+
+def scan_gates(
+    symbol: Any,
+    timeframe: Any,
+    candles: Any,
+    summary: Any,
+    band: Any,
+    rows: Any = None,
+    settings: Any = None,
+) -> GateScan:
+    """Both chains run over one scanned market, each on its own side's ``build_context``, as one ``GateScan``.
+
+    A window under ``MIN_CANDLES_FOR_TA`` answers an empty ``GateScan``, and
+    ``hard_breaker_row`` closes the readings with both stored figures.
+    """
+    held = list(candles or [])
+    if len(held) < MIN_CANDLES_FOR_TA or summary is None or band is None:
+        return GateScan(symbol=str(symbol), timeframe=str(timeframe))
+    settings_held = settings if settings is not None else scan_settings(symbol)
+    readings: list = []
+    for side, chain in (
+        (SIDE_SCRUM, build_scrumming_scrum_chain()),
+        (SIDE_FOLD, build_scrumming_fold_chain()),
+    ):
+        context = build_context(
+            symbol, timeframe, held, summary, band, rows, settings_held, side
+        )
+        readings.extend(read_chain(chain, context))
+    figures, move = breaker_reading(held, settings_held)
+    readings.append(hard_breaker_row(figures, move))
+    return GateScan(
+        symbol=str(symbol),
+        timeframe=str(timeframe),
+        readings=readings,
+        landing_strip_side=str(getattr(band, "landing_strip_side", "") or ""),
+    )
+
+
+def band_reading(candles: Any, settings: Any) -> Any:
+    """``bb_tolerance_reading`` over ``candles`` at the two ``settings`` figures
+    ``ScrummingBot.tick`` passes.
+
+    None under ``MIN_CANDLES_FOR_TA``.
+    """
+    held = list(candles or [])
+    if len(held) < MIN_CANDLES_FOR_TA:
+        return None
+    from .indicators.bb_proximity import bb_tolerance_reading
+
+    return bb_tolerance_reading(
+        held, settings.bb_tolerance_pct, settings.bb_landing_strip_candles
+    )
+
+
+def timeframe_gates(
+    symbol: Any,
+    timeframe: Any,
+    candles: Any,
+    summary: Any,
+    settings: Any = None,
+) -> GateScan:
+    """``scan_gates`` over one timeframe's ``candles`` and ``summary`` at ``settings``.
+
+    ``band_reading`` supplies the band and no higher timeframe is weighed.
+    """
+    held = settings if settings is not None else scan_settings(symbol)
+    return scan_gates(
+        symbol, timeframe, candles, summary, band_reading(candles, held), None, held
+    )
+
+
+def scan_reading(scan: GateScan) -> LightReading:
+    """``light_reading`` over one ``GateScan``, each side armed while
+    ``side_fires`` answers True.
+
+    A gate whose ``GateReading.ran`` is False reads not evaluated.
+    """
+    banks = ((SIDE_SCRUM, SCRUM_BANK), (SIDE_FOLD, FOLD_BANK))
+    rows = {bank: scan.side_readings(side) for side, bank in banks}
+    return light_reading(
+        armed={bank: scan.side_fires(side) for side, bank in banks},
+        blockers={
+            bank: [one.detail for one in held if one.state == STATE_BLOCKED]
+            for bank, held in rows.items()
+        },
+        replaced={
+            bank: [one.detail for one in held if one.state == STATE_OVERRIDDEN]
+            for bank, held in rows.items()
+        },
+        landing_strip_side=scan.landing_strip_side,
+        not_run={
+            bank: [one.name for one in held if not one.ran]
+            for bank, held in rows.items()
+        },
+    )

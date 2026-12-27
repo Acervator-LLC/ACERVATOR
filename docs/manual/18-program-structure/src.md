@@ -4,7 +4,7 @@ Reference. One chart for each of the 3 Python modules in `src/`, read as [Progra
 
 ### src/__init__.py
 
-Imported by 211. Imports 1.
+Imported by 239. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -176,6 +176,34 @@ flowchart LR
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src___init___py
     n_src_gui_widgets_zone_timing_row_py["src/gui/widgets/zone_timing_row.py"] --> n_src___init___py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src___init___py
+    n_src_simulator_clone__variant_py["src/simulator/clone/_variant.py"] --> n_src___init___py
+    n_src_simulator_clone_core_encryption_py["src/simulator/clone/core/encryption.py"] --> n_src___init___py
+    n_src_simulator_clone_core_feature_telemetry_py["src/simulator/clone/core/feature_telemetry.py"] --> n_src___init___py
+    n_src_simulator_clone_core_log_paths_py["src/simulator/clone/core/log_paths.py"] --> n_src___init___py
+    n_src_simulator_clone_core_notifications_py["src/simulator/clone/core/notifications.py"] --> n_src___init___py
+    n_src_simulator_clone_core_safe_url_py["src/simulator/clone/core/safe_url.py"] --> n_src___init___py
+    n_src_simulator_clone_core_settings_py["src/simulator/clone/core/settings.py"] --> n_src___init___py
+    n_src_simulator_clone_core_sms_engine_py["src/simulator/clone/core/sms_engine.py"] --> n_src___init___py
+    n_src_simulator_clone_core_sound_engine_py["src/simulator/clone/core/sound_engine.py"] --> n_src___init___py
+    n_src_simulator_clone_exchange_api_load_monitor_py["src/simulator/clone/exchange/api_load_monitor.py"] --> n_src___init___py
+    n_src_simulator_clone_exchange_api_logger_py["src/simulator/clone/exchange/api_logger.py"] --> n_src___init___py
+    n_src_simulator_clone_exchange_ccxt_connector_py["src/simulator/clone/exchange/ccxt_connector.py"] --> n_src___init___py
+    n_src_simulator_clone_exchange_credential_state_py["src/simulator/clone/exchange/credential_state.py"] --> n_src___init___py
+    n_src_simulator_clone_exchange_data_pool_py["src/simulator/clone/exchange/data_pool.py"] --> n_src___init___py
+    n_src_simulator_clone_exchange_market_pairs_scout_py["src/simulator/clone/exchange/market_pairs_scout.py"] --> n_src___init___py
+    n_src_simulator_clone_exchange_market_rules_store_py["src/simulator/clone/exchange/market_rules_store.py"] --> n_src___init___py
+    n_src_simulator_clone_gui_main_tabs_native_chart_surface_py["src/simulator/clone/gui/main_tabs/native_chart_surface.py"] --> n_src___init___py
+    n_src_simulator_clone_trading_ata_gate_scan_py["src/simulator/clone/trading/ata_gate_scan.py"] --> n_src___init___py
+    n_src_simulator_clone_trading_ata_post_paths_py["src/simulator/clone/trading/ata_post_paths.py"] --> n_src___init___py
+    n_src_simulator_clone_trading_ata_spm_py["src/simulator/clone/trading/ata_spm.py"] --> n_src___init___py
+    n_src_simulator_clone_trading_ata_spm_push_py["src/simulator/clone/trading/ata_spm_push.py"] --> n_src___init___py
+    n_src_simulator_clone_trading_ata_venue_folders_py["src/simulator/clone/trading/ata_venue_folders.py"] --> n_src___init___py
+    n_src_simulator_clone_trading_capital_reservation_py["src/simulator/clone/trading/capital_reservation.py"] --> n_src___init___py
+    n_src_simulator_clone_trading_live_monitor_py["src/simulator/clone/trading/live_monitor.py"] --> n_src___init___py
+    n_src_simulator_clone_trading_scrumming_bot_py["src/simulator/clone/trading/scrumming_bot.py"] --> n_src___init___py
+    n_src_simulator_clone_trading_stone_tablets_fetcher_py["src/simulator/clone/trading/stone_tablets/fetcher.py"] --> n_src___init___py
+    n_src_simulator_clone_trading_stone_tablets_ra_paths_py["src/simulator/clone/trading/stone_tablets/ra_paths.py"] --> n_src___init___py
+    n_src_simulator_clone_trading_stone_tablets_storage_py["src/simulator/clone/trading/stone_tablets/storage.py"] --> n_src___init___py
     n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src___init___py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src___init___py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src___init___py

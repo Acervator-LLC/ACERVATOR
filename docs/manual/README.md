@@ -144,6 +144,17 @@ manual's contents name each page and no module:
 | [18-program-structure/src-gui-widgets.md](18-program-structure/src-gui-widgets.md) | The modules in `src/gui/widgets/` |
 | [18-program-structure/src-paper.md](18-program-structure/src-paper.md) | The modules in `src/paper/` |
 | [18-program-structure/src-simulator.md](18-program-structure/src-simulator.md) | The modules in `src/simulator/` |
+| [18-program-structure/src-simulator-clone.md](18-program-structure/src-simulator-clone.md) | The modules at the top of `src/simulator/clone/` |
+| [18-program-structure/src-simulator-clone-core.md](18-program-structure/src-simulator-clone-core.md) | The modules in `src/simulator/clone/core/` |
+| [18-program-structure/src-simulator-clone-exchange.md](18-program-structure/src-simulator-clone-exchange.md) | The modules in `src/simulator/clone/exchange/` |
+| [18-program-structure/src-simulator-clone-gui.md](18-program-structure/src-simulator-clone-gui.md) | The modules at the top of `src/simulator/clone/gui/` |
+| [18-program-structure/src-simulator-clone-gui-main_tabs.md](18-program-structure/src-simulator-clone-gui-main_tabs.md) | The modules in `src/simulator/clone/gui/main_tabs/` |
+| [18-program-structure/src-simulator-clone-stocks.md](18-program-structure/src-simulator-clone-stocks.md) | The modules in `src/simulator/clone/stocks/` |
+| [18-program-structure/src-simulator-clone-trading.md](18-program-structure/src-simulator-clone-trading.md) | The modules at the top of `src/simulator/clone/trading/` |
+| [18-program-structure/src-simulator-clone-trading-container.md](18-program-structure/src-simulator-clone-trading-container.md) | The modules in `src/simulator/clone/trading/container/` |
+| [18-program-structure/src-simulator-clone-trading-indicators.md](18-program-structure/src-simulator-clone-trading-indicators.md) | The modules in `src/simulator/clone/trading/indicators/` |
+| [18-program-structure/src-simulator-clone-trading-scrumming.md](18-program-structure/src-simulator-clone-trading-scrumming.md) | The modules in `src/simulator/clone/trading/scrumming/` |
+| [18-program-structure/src-simulator-clone-trading-stone_tablets.md](18-program-structure/src-simulator-clone-trading-stone_tablets.md) | The modules in `src/simulator/clone/trading/stone_tablets/` |
 | [18-program-structure/src-stocks.md](18-program-structure/src-stocks.md) | The modules in `src/stocks/` |
 | [18-program-structure/src-trading.md](18-program-structure/src-trading.md) | The modules at the top of `src/trading/` |
 | [18-program-structure/src-trading-container.md](18-program-structure/src-trading-container.md) | The modules in `src/trading/container/` |

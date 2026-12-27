@@ -4,7 +4,7 @@ Reference. One chart for each of the 49 Python modules in `src/trading/`, read a
 
 ### src/trading/__init__.py
 
-Imported by 130. Imports 0.
+Imported by 131. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -13,6 +13,7 @@ flowchart LR
     n_main_py["main.py"] --> n_src_trading___init___py
     n_quarantine_src_trading_bot_manager_start_all_py["quarantine/src/trading/bot_manager_start_all.py"] --> n_src_trading___init___py
     n_src_core_logging_engine_py["src/core/logging_engine.py"] --> n_src_trading___init___py
+    n_src_core_notifications_py["src/core/notifications.py"] --> n_src_trading___init___py
     n_src_exchange_api_access_py["src/exchange/api_access.py"] --> n_src_trading___init___py
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_trading___init___py
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_trading___init___py
@@ -382,7 +383,7 @@ flowchart LR
 
 ### src/trading/bot_container.py
 
-Imported by 27. Imports 34.
+Imported by 27. Imports 35.
 
 ```mermaid
 flowchart LR
@@ -417,6 +418,7 @@ flowchart LR
     n_src_trading_bot_container_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_trading_bot_container_py --> n_src_core_emit_contracts_py["src/core/emit_contracts.py"]
     n_src_trading_bot_container_py --> n_src_core_event_bus_py["src/core/event_bus.py"]
+    n_src_trading_bot_container_py --> n_src_core_notifications_py["src/core/notifications.py"]
     n_src_trading_bot_container_py --> n_src_core_price_age_py["src/core/price_age.py"]
     n_src_trading_bot_container_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_trading_bot_container_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
@@ -734,7 +736,7 @@ flowchart LR
 
 ### src/trading/market_inspector.py
 
-Imported by 4. Imports 2.
+Imported by 4. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -743,6 +745,8 @@ flowchart LR
     n_src_gui_main_tabs_market_inspector_tab_surface_py["src/gui/main_tabs/market_inspector_tab_surface.py"] --> n_src_trading_market_inspector_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_market_inspector_py
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_trading_market_inspector_py
+    n_src_trading_market_inspector_py --> n_src_core___init___py["src/core/__init__.py"]
+    n_src_trading_market_inspector_py --> n_src_core_notifications_py["src/core/notifications.py"]
     n_src_trading_market_inspector_py --> n_src_trading_pair_selection_py["src/trading/pair_selection.py"]
     n_src_trading_market_inspector_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
@@ -891,7 +895,7 @@ flowchart LR
 
 ### src/trading/scrumming_bot.py
 
-Imported by 9. Imports 46.
+Imported by 9. Imports 47.
 
 ```mermaid
 flowchart LR
@@ -909,6 +913,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_trading_scrumming_bot_py --> n_src_core_emit_contracts_py["src/core/emit_contracts.py"]
     n_src_trading_scrumming_bot_py --> n_src_core_event_bus_py["src/core/event_bus.py"]
+    n_src_trading_scrumming_bot_py --> n_src_core_notifications_py["src/core/notifications.py"]
     n_src_trading_scrumming_bot_py --> n_src_core_price_age_py["src/core/price_age.py"]
     n_src_trading_scrumming_bot_py --> n_src_core_settings_py["src/core/settings.py"]
     n_src_trading_scrumming_bot_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
