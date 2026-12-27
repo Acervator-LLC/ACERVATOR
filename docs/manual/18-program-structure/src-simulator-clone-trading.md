@@ -4,7 +4,7 @@ Reference. One chart for each of the 35 Python modules in `src/simulator/clone/t
 
 ### src/simulator/clone/trading/__init__.py
 
-Imported by 19. Imports 0.
+Imported by 20. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -28,6 +28,7 @@ flowchart LR
     n_src_simulator_clone_trading_ta_engine_py["src/simulator/clone/trading/ta_engine.py"] --> n_src_simulator_clone_trading___init___py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_trading___init___py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_simulator_clone_trading___init___py
+    n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"] --> n_src_simulator_clone_trading___init___py
 ```
 
 ### src/simulator/clone/trading/ata_gate_scan.py

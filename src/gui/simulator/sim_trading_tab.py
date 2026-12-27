@@ -20,11 +20,11 @@ sheet on every seated page through ``SimExchangeTab.show_mode`` and on the
 card's mode row, and fires ``fleet_changed``, so the venues, the rows and the
 way-ins redraw from that mode's fleet. Each layer's tab corner holds
 nothing; a way-in row above each layer's exchange tab bar
-holds Clear Fleet then the two way-in buttons the run mode offers then Start
+holds Clear Fleet then the way-in buttons the run mode offers then Start
 Run while a fleet is held, from ``way_in_buttons``, and is hidden with nothing
 held; the Get Started card holds the three mode buttons from
-``placeholder_mode_buttons`` and the mode's two where Live's card holds its
-add button, with Clear Fleet above them while a fleet is held, from
+``placeholder_mode_buttons`` and the mode's way-in buttons where Live's card
+holds its add button, with Clear Fleet above them while a fleet is held, from
 ``placeholder_way_in_buttons``; each
 reaches ``_way_in``, which runs ``_clear_fleet`` for Clear Fleet, runs
 ``_start_run_pressed`` for Start Run, opens the wizard for Create New Bots,

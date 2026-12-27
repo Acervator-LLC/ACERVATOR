@@ -1,6 +1,6 @@
 # Structure Map of src/simulator
 
-Reference. One chart for each of the 20 Python modules in `src/simulator/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 21 Python modules in `src/simulator/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/simulator/__init__.py
 
@@ -380,7 +380,7 @@ flowchart LR
 
 ### src/simulator/run_process.py
 
-Imported by 3. Imports 12.
+Imported by 3. Imports 13.
 
 ```mermaid
 flowchart LR
@@ -397,6 +397,7 @@ flowchart LR
     n_src_simulator_run_process_py --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
     n_src_simulator_run_process_py --> n_src_simulator_read_only_connector_py["src/simulator/read_only_connector.py"]
     n_src_simulator_run_process_py --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
+    n_src_simulator_run_process_py --> n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"]
     n_src_simulator_run_process_py --> n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"]
     n_src_simulator_run_process_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
     n_src_simulator_run_process_py --> n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"]
@@ -498,6 +499,30 @@ flowchart LR
     n_src_simulator_sim_wire_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_simulator_sim_wire_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_simulator_sim_wire_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
+```
+
+### src/simulator/tablet_check.py
+
+Imported by 1. Imports 14.
+
+```mermaid
+flowchart LR
+    n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"]
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_tablet_check_py
+    n_src_simulator_tablet_check_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
+    n_src_simulator_tablet_check_py --> n_src_simulator_clone_bubble_py["src/simulator/clone/bubble.py"]
+    n_src_simulator_tablet_check_py --> n_src_simulator_clone_core___init___py["src/simulator/clone/core/__init__.py"]
+    n_src_simulator_tablet_check_py --> n_src_simulator_clone_core_safe_url_py["src/simulator/clone/core/safe_url.py"]
+    n_src_simulator_tablet_check_py --> n_src_simulator_clone_exchange___init___py["src/simulator/clone/exchange/__init__.py"]
+    n_src_simulator_tablet_check_py --> n_src_simulator_clone_exchange_ccxt_connector_py["src/simulator/clone/exchange/ccxt_connector.py"]
+    n_src_simulator_tablet_check_py --> n_src_simulator_clone_exchange_market_inspector_fetcher_py["src/simulator/clone/exchange/market_inspector_fetcher.py"]
+    n_src_simulator_tablet_check_py --> n_src_simulator_clone_exchange_timeframes_py["src/simulator/clone/exchange/timeframes.py"]
+    n_src_simulator_tablet_check_py --> n_src_simulator_clone_trading___init___py["src/simulator/clone/trading/__init__.py"]
+    n_src_simulator_tablet_check_py --> n_src_simulator_clone_trading_stone_tablets___init___py["src/simulator/clone/trading/stone_tablets/__init__.py"]
+    n_src_simulator_tablet_check_py --> n_src_simulator_clone_trading_stone_tablets_catch_up_py["src/simulator/clone/trading/stone_tablets/catch_up.py"]
+    n_src_simulator_tablet_check_py --> n_src_simulator_clone_trading_stone_tablets_fetcher_py["src/simulator/clone/trading/stone_tablets/fetcher.py"]
+    n_src_simulator_tablet_check_py --> n_src_simulator_clone_trading_stone_tablets_registry_py["src/simulator/clone/trading/stone_tablets/registry.py"]
+    n_src_simulator_tablet_check_py --> n_src_simulator_clone_trading_stone_tablets_storage_py["src/simulator/clone/trading/stone_tablets/storage.py"]
 ```
 
 ### src/simulator/tablet_retrieval.py

@@ -3,9 +3,9 @@
 ``build_view_model`` is Live's ``trading_tab_surface.build_view_model`` under
 ``METHOD``, with each layer's corner holding nothing in place of the add button
 and a way-in row above the exchange tab bar holding ``way_in_buttons`` while
-records are held, ``clear_fleet_button`` then the two ways in the active run
+records are held, ``clear_fleet_button`` then the ways in the active run
 mode offers from ``sim.reserved_rows`` then ``start_run_button``, the Get
-Started card carrying the mode's two
+Started card carrying the mode's way-in
 buttons in its button position under ``placeholder_title_text`` and
 ``placeholder_hint_text`` with Clear Fleet above them while ``held`` records
 are held, the watchdog and the API-log listener not carried,
@@ -263,7 +263,7 @@ def start_run_button() -> dict:
 
 def way_in_buttons(mode: str = sim.MODES[0], held: int = 0) -> list:
     """The way-in row's buttons as the page draws them, while ``held``
-    records are held: ``clear_fleet_button`` first, then the two ways in
+    records are held: ``clear_fleet_button`` first, then the ways in
     ``mode`` offers from ``sim.reserved_rows``, then ``start_run_button``;
     an empty list with nothing held, so the row is absent and the card shows."""
     if int(held or 0) <= 0:
@@ -1476,7 +1476,7 @@ def placeholder_way_in_buttons(
     accent: Any, mode: str = sim.MODES[0], held: int = 0
 ) -> list:
     """The card's buttons at Live's card-button size and sheet: Clear Fleet
-    first while ``held`` records are held, then the two ways in ``mode`` offers."""
+    first while ``held`` records are held, then the ways in ``mode`` offers."""
     rows = list(sim.reserved_rows(mode))
     if int(held or 0) > 0:
         rows.insert(0, {"action": sim.CLEAR_FLEET_ACTION, "text": sim.CLEAR_FLEET_TEXT})
@@ -1507,8 +1507,8 @@ def layer_card(
     The card's ``placeholder`` keeps Live's frame and geometry; its title, its
     hint and its button position carry the Simulator's contents, the three
     mode buttons under ``mode_buttons`` with ``mode`` active, the button
-    position Clear Fleet while ``held`` records are held and the two ways in
-    ``mode`` offers. The way-in row's list holds Clear Fleet, the two ways in
+    position Clear Fleet while ``held`` records are held and the ways in
+    ``mode`` offers. The way-in row's list holds Clear Fleet, the ways in
     and Start Run while ``held`` records are held, and nothing otherwise.
     """
     card = live.layer_card(key, exchanges, current)
@@ -1543,7 +1543,7 @@ def build_view_model(
 
     ``layer`` names the stack page on show, ``exchanges`` the venues seated,
     ``replay_layer`` which of the panel and the replay layer shows, ``mode``
-    the run mode whose two ways in the corner and the card draw, ``replay``
+    the run mode whose ways in the corner and the card draw, ``replay``
     the layer's chooser, button and two windows as ``replay_model`` builds
     them, and ``held`` how many records the fleet holds, which puts Clear
     Fleet on the card.
