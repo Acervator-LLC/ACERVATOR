@@ -1,291 +1,125 @@
-"""Validation Mode: YTD trades snapped to Stone Tablet candles, gates rerun.
+"""Validation's baseline: each recorded trade's candle, answered by the Simulator's copy of the bot that made it.
 
-``snap_trades`` puts each ``YtdTrade`` on the tablet candle whose period holds
-it and ``coverage`` reports how many could not be placed and over what period.
-``rerun_context`` rebuilds a ``GateContext`` from that candle and the recorded
-``GateRow`` fixture, ``latch`` evaluates the shipped scrum and fold chains on
-it, and ``compare_row`` puts the rerun's eighteen ``gate_vocabulary`` lights
-beside the recorded ones. ``run`` drives the pass, reports agreement and
-replays each bot through ``tab_replays``.
+``bot_trades`` reads the orders the History data books to each seated bot,
+``trade_plan`` splits them at the bot's opening fill, ``CopyRows`` keeps the
+gate rows and refusal lines the copy's bots emit, and ``baseline`` lists every
+recorded trade's candle as the copy answered it. ``log_list`` writes the list
+to the run's log, each row naming the run.
 """
 
 from __future__ import annotations
 
 import bisect
+import json
 import logging
 from collections import Counter
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence
+from pathlib import Path
+from typing import Any, Optional, Sequence
 
-from ..exchange.ytd_trade_store import SIDE_SELL
-from ..trading.candle_feed import VOTE_CANDLES
-from ..trading.gate_chain import (
-    GateContext,
-    build_scrumming_fold_chain,
-    build_scrumming_scrum_chain,
-)
-from ..trading.gate_vocabulary import gate_light_row, unknown_blockers
-from ..trading.scrumming.sizing import target_delta_pct
-from ..trading.ta_engine import MIN_CANDLES_FOR_TA
-from .fleet_source import LIVE_ORIGIN, SimBot
-
-if TYPE_CHECKING:
-    from .back_test import SimTrade
-    from .sim_bus import RunEmitter
+from .clone.core.log_paths import gate_log_files
+from .clone.exchange.history_store import read_lines
+from .clone.trading.gate_vocabulary import gate_for_blocker, gate_light_row
+from .clone.trading.stone_tablets.registry import NATIVE_TIMEFRAME, step_ms
+from .ytd_trade_source import ROW_FIGURES, ROW_FLAGS
 
 logger = logging.getLogger("acervator.simulator.validation")
-
-#: The candles every live voter but the Z-Score reads, ``VOTE_CANDLES``.
-RERUN_WINDOW_CANDLES = VOTE_CANDLES
-
-#: Below this the voting engine and the Bollinger window have too few candles.
-MIN_RERUN_CANDLES = MIN_CANDLES_FOR_TA
 
 #: Used when a tablet holds too few rows for a gap to be measured.
 FALLBACK_INTERVAL_MS = 300_000
 
-#: ``ScrummingBot`` compares ``bb_pos`` against this midline.
-BB_MIDLINE = 0.50
-
-#: How far a recorded gate row may sit from a fill and still describe it.
-GATE_MATCH_WINDOW_MS = 300_000
-
-#: How far back ``tape_lag`` searches for the window a recorded reading came
-#: from.
-LAG_SEARCH_CANDLES = 120
-
-#: ``gate.log`` stores ``bb_pos`` to four places, so a gap this small is a
-#: match.
-LAG_EXACT_GAP = 1e-4
-
-#: How many rows ``run`` measures the lag on. The search costs one Bollinger
-#: pass per offset.
-LAG_SAMPLE_ROWS = 60
+#: The span of one candle of the copy's tablets, in milliseconds.
+CANDLE_MS = step_ms(NATIVE_TIMEFRAME)
+MS_PER_S = 1000
 
 SNAPPED = "snapped"
 NO_TABLET = "no_tablet"
 BEFORE_FIRST_CANDLE = "before_first_candle"
 AFTER_LAST_CANDLE = "after_last_candle"
 INSIDE_GAP = "inside_gap"
-SHORT_WINDOW = "short_window"
 
-UNSNAPPED_REASONS = (
-    NO_TABLET,
-    BEFORE_FIRST_CANDLE,
-    AFTER_LAST_CANDLE,
-    INSIDE_GAP,
-    SHORT_WINDOW,
-)
+BUY = "BUY"
+SELL = "SELL"
 
-NO_YTD_FILE = "no_ytd_file"
-NO_BOT_TABLET = "no_tablet_for_bot"
-VALIDATED = "validated"
+#: What one listed candle reads.
+OPENING = "opening"
+AGREES = "agrees"
+DIFFERS = "differs"
+NOT_REACHED = "not reached"
+NOT_RUN = "not run"
+STATUSES = (OPENING, AGREES, DIFFERS, NOT_REACHED, NOT_RUN)
 
-TAPE = "tape"
-RECORD = "record"
-OVERRIDE = "override"
+#: The topics of the copy's bus whose rows ``CopyRows`` keeps.
+GATE_TOPIC = "bot.gate_decision"
+LOG_TOPIC = "bot.log"
+READ_TOPICS = (GATE_TOPIC, LOG_TOPIC)
+#: A ``LOG_TOPIC`` line ``CopyRows`` keeps holds one of these words.
+REFUSAL_WORDS = ("REFUSED", "ABORTED", "FAILED")
 
-#: An imported bot kept its live id; a generated bot is a new bot with a new
-#: id.
-MATCH_BY_BOT_ID = "bot id and time window"
-MATCH_BY_PAIR = "exchange, symbol and time window"
+#: The marks a gate log line written at a fill carries.
+FIRE_MARK = b'"trade_action":"'
+BOT_MARK = b'"bot_id":"'
+#: How far a recorded gate row may sit from a fill and still be its row.
+GATE_MATCH_WINDOW_MS = 300_000
 
-#: Which side of the rerun moves each light: the tablet, or the recorded row.
-LABEL_DRIVER: dict[tuple[str, str], str] = {
-    ("S", "TGT"): RECORD,
-    ("S", "INT"): RECORD,
-    ("S", "BB"): TAPE,
-    ("S", "FIRE"): RECORD,
-    ("S", "TA"): RECORD,
-    ("S", "LS"): OVERRIDE,
-    ("S", "TRND"): RECORD,
-    ("S", "HTF"): RECORD,
-    ("S", "CB"): RECORD,
-    ("S", "OTD"): RECORD,
-    ("F", "BB"): TAPE,
-    ("F", "MID"): TAPE,
-    ("F", "TA"): RECORD,
-    ("F", "LS"): OVERRIDE,
-    ("F", "CEIL"): RECORD,
-    ("F", "HTF"): RECORD,
-    ("F", "CB"): RECORD,
-    ("F", "OTD"): RECORD,
-}
-
-#: The ``GateContext`` fields ``rerun_context`` computes from the tablet.
-TAPE_FIELDS = (
-    "ticker_last",
-    "bb_pos",
-    "bb_above_upper_dt",
-    "bb_below_lower_dt",
-    "scrum_ok",
-    "fold_ok_midline",
-)
-
-#: Why one light differs, read off the row's own fields: the tablet candle
-#: differs from the reading the bot recorded, a recorded field the light reads
-#: is absent, or the same inputs latched differently.
-TAPE_CAUSE = "tape"
-FIXTURE_CAUSE = "fixture"
-CHAIN_CAUSE = "chain"
-CAUSES = (TAPE_CAUSE, FIXTURE_CAUSE, CHAIN_CAUSE)
-
-SCRUM_FIXTURE = "scrum"
-FOLD_FIXTURE = "fold"
-
-#: The lights whose gate term carries the phantom lock, so an unrecoverable
-#: lock is a fixture cause rather than a chain one.
-LOCK_READING_LIGHTS = (("S", "BB"), ("F", "MID"))
-
-#: The recorded fixture fields ``rerun_context`` reads for each light.
-LABEL_FIELDS: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
-    ("S", "TGT"): ((SCRUM_FIXTURE, "delta"),),
-    ("S", "INT"): ((SCRUM_FIXTURE, "below_interval"),),
-    ("S", "BB"): ((SCRUM_FIXTURE, "scrum_ok"), (SCRUM_FIXTURE, "bb_upper_dt")),
-    ("S", "FIRE"): ((SCRUM_FIXTURE, "target_fires"),),
-    ("S", "TA"): ((SCRUM_FIXTURE, "eff_is_bullish"),),
-    ("S", "LS"): (),
-    ("S", "TRND"): ((SCRUM_FIXTURE, "eff_trend_hold"),),
-    ("S", "HTF"): ((SCRUM_FIXTURE, "eff_htf_blocks"),),
-    ("S", "CB"): ((SCRUM_FIXTURE, "cb_blocks_scrum"),),
-    ("S", "OTD"): (
-        (SCRUM_FIXTURE, "hyst_ok_scrum_side"),
-        (SCRUM_FIXTURE, "hyst_ref_scrum_side"),
-    ),
-    ("F", "BB"): ((SCRUM_FIXTURE, "bb_lower_dt"),),
-    ("F", "MID"): (),
-    ("F", "TA"): ((FOLD_FIXTURE, "eff_is_bearish"),),
-    ("F", "LS"): (),
-    ("F", "CEIL"): ((FOLD_FIXTURE, "mem253_at_ceiling"),),
-    ("F", "HTF"): ((FOLD_FIXTURE, "eff_htf_blocks_fold"),),
-    ("F", "CB"): ((FOLD_FIXTURE, "cb_blocks_fold"),),
-    ("F", "OTD"): (
-        (FOLD_FIXTURE, "hyst_ok_fold_side"),
-        (FOLD_FIXTURE, "hyst_ref_fold_side"),
-    ),
-}
-
-#: The light state a blocker phrase paints.
+#: The gate label whose blocker holds the copy's indicator vote.
+VOTE_LABEL = "TA"
+SCRUM_BANK = "S"
+FOLD_BANK = "F"
 BLOCKED_STATE = "blocked"
+#: The relative gap under which two recorded figures read the same.
+FIGURE_TOLERANCE = 1e-9
 
+#: One list row ``log_list`` writes: the run's id, the bot, the row's kind and its JSON.
+ROW_LOG_FORMAT = "Validation baseline (run %s): %s %s %s"
+BOT_ROW = "bot"
+CANDLE_ROW = "candle"
+UNMATCHED_ROW = "unmatched"
 
-@dataclass(frozen=True)
-class SnappedTrade:
-    """One YTD trade placed on the tablet candle whose period holds it."""
+ORDER_FORMAT = "order: the copy's order in this candle was a {side} of {units:.8g}"
+SETTING_FORMAT = (
+    "setting: {name} reads {seated} on the seated bot and {recorded} in the "
+    "History data's gate row at this fill"
+)
+VOTE_FORMAT = (
+    "indicator vote: the copy's {gate} gate held the {side} ({blocker}); its vote "
+    "read {copy_vote}, and Live's row at this fill read {live_vote}"
+)
+GATE_FORMAT = "gate: the copy's {gate} gate held the {side} ({blocker})"
+UNLABELLED_FORMAT = "gate: the copy held the {side} ({blocker})"
+ARMED_FORMAT = "the copy's {side} side was armed and it sent no order ({refusal})"
+NOT_ARMED_FORMAT = "the copy's {side} side was not armed (tick exit: {exit})"
+NO_ROW_TEXT = "the copy wrote no gate row by this candle's close"
+NO_REFUSAL_TEXT = "no refusal line"
+NO_LIVE_ROW_TEXT = "not in the History data's gate logs"
 
-    trade_id: str
-    symbol: str
-    exchange_id: str
-    side: str
-    trade_ts_ms: int
-    candle_ts_ms: int = 0
-    candle_index: int = -1
-    outcome: str = SNAPPED
-
-    @property
-    def is_snapped(self) -> bool:
-        """True while ``outcome`` reads ``SNAPPED``."""
-        return self.outcome == SNAPPED
-
-
-@dataclass(frozen=True)
-class Coverage:
-    """How many trades reached a candle, and the period that reached none."""
-
-    total: int
-    snapped: int
-    unsnapped: int
-    by_reason: dict[str, int] = field(default_factory=dict)
-    tablet_last_ts_ms: int = 0
-    uncovered_since_ms: int = 0
-    uncovered_until_ms: int = 0
-
-    @property
-    def has_uncovered_span(self) -> bool:
-        """True while a trade falls after the newest candle on disk."""
-        return self.uncovered_until_ms > 0 and self.uncovered_since_ms > 0
-
-
-@dataclass(frozen=True)
-class LabelComparison:
-    """One gate light, as the log recorded it and as the rerun latched it."""
-
-    bank: str
-    label: str
-    recorded: str
-    rerun: str
-    driven_by: str
-    #: One of ``CAUSES`` while the two states differ; empty while they agree.
-    cause: str = ""
-
-    @property
-    def agrees(self) -> bool:
-        """True while the recorded state and the rerun state read the same."""
-        return self.recorded == self.rerun
-
-    @property
-    def blocked_on_one_side(self) -> bool:
-        """True while exactly one side reads ``BLOCKED_STATE``: the light itself
-        moved, not only its bank's armed flag."""
-        return (self.recorded == BLOCKED_STATE) != (self.rerun == BLOCKED_STATE)
-
-
-@dataclass(frozen=True)
-class RowComparison:
-    """One snapped trade's rerun, label by label, against its recorded row."""
-
-    trade_id: str
-    bot_id: str
-    symbol: str
-    trade_ts_ms: int
-    candle_ts_ms: int
-    gate_ts_ms: int
-    labels: tuple[LabelComparison, ...]
-    recorded_scrum_armed: bool
-    recorded_fold_armed: bool
-    rerun_scrum_armed: bool
-    rerun_fold_armed: bool
-    phantom_locked_known: bool
-    unknown_recorded_blockers: tuple[str, ...] = ()
-    unknown_rerun_blockers: tuple[str, ...] = ()
-    #: The ``bb_pos`` the row recorded, None when the fixture carries none.
-    recorded_bb_pos: Optional[float] = None
-    #: The ``bb_pos`` the rerun read off the tablet window.
-    rerun_bb_pos: float = 0.0
-    #: The ``LABEL_FIELDS`` names absent from the row's fixtures, as
-    #: ``fixture.field``.
-    missing_fixture_fields: tuple[str, ...] = ()
-
-    @property
-    def agreed(self) -> int:
-        """How many of the eighteen lights read the same on both sides."""
-        return sum(1 for one in self.labels if one.agrees)
-
-    @property
-    def disagreed(self) -> tuple[LabelComparison, ...]:
-        """Every light whose recorded state and rerun state differ."""
-        return tuple(one for one in self.labels if not one.agrees)
-
-    @property
-    def causes(self) -> dict[str, int]:
-        """How many disagreeing lights carry each of ``CAUSES``."""
-        counted = Counter(one.cause for one in self.disagreed)
-        return {name: int(counted.get(name, 0)) for name in CAUSES}
-
-    @property
-    def latches_identically(self) -> bool:
-        """True while every light and both armed flags read the same."""
-        return (
-            not self.disagreed
-            and self.recorded_scrum_armed == self.rerun_scrum_armed
-            and self.recorded_fold_armed == self.rerun_fold_armed
-        )
+BOT_LINE_FORMAT = (
+    "Validation baseline (run {run_id}): {bot_id} ({symbol}): {total} recorded "
+    "trade candle(s): {agrees} agree, {differs} differ, {opening} open the run, "
+    "{unreached} not reached; the copy sent orders the History data holds no "
+    "fill for in {unmatched} other candle(s)."
+)
+NOT_RUN_LINE_FORMAT = (
+    "Validation baseline (run {run_id}): {bot_id} ({symbol}): {total} recorded "
+    "trade candle(s), not run: {reason}."
+)
+FIRST_LINE_FORMAT = (
+    "Validation baseline (run {run_id}): {bot_id} first differs at the candle of "
+    "{at} UTC: Live {verb} {units:.8g} at {price:.8g}; {difference}."
+)
+LIST_LINE_FORMAT = (
+    "Validation baseline (run {run_id}): each candle's row is in the Simulator's "
+    "own log."
+)
+STOPPED_FORMAT = (
+    "Validation baseline (run {run_id}): Stop ended the copy's run, so each candle "
+    "after it reads not reached."
+)
 
 
 def iso_stamp(ts_ms: Any) -> str:
-    """``ts_ms`` as a UTC ``YYYY-MM-DDTHH:MM:SSZ`` stamp, empty at or below
-    zero."""
+    """``ts_ms`` as a UTC ``YYYY-MM-DDTHH:MM:SSZ`` stamp, empty at or below zero."""
     try:
         stamp = int(ts_ms)
     except (TypeError, ValueError):
@@ -311,11 +145,8 @@ def candle_interval_ms(candle_ts: Sequence[int]) -> int:
 def snap_index(
     candle_ts: Sequence[int], trade_ts_ms: int, interval_ms: int
 ) -> tuple[int, str]:
-    """The index of the candle whose period holds ``trade_ts_ms``.
-
-    An unplaceable trade answers ``-1`` with ``NO_TABLET``,
-    ``BEFORE_FIRST_CANDLE``, ``AFTER_LAST_CANDLE`` or ``INSIDE_GAP``.
-    """
+    """The index of the candle whose period holds ``trade_ts_ms``, or ``-1`` with
+    ``NO_TABLET``, ``BEFORE_FIRST_CANDLE``, ``AFTER_LAST_CANDLE`` or ``INSIDE_GAP``."""
     if not candle_ts:
         return -1, NO_TABLET
     if trade_ts_ms < int(candle_ts[0]):
@@ -330,622 +161,6 @@ def snap_index(
     return -1, INSIDE_GAP
 
 
-def snap_trades(
-    trades: Sequence[Any], candles: Sequence[Sequence[float]]
-) -> list[SnappedTrade]:
-    """Every trade in ``trades`` placed on ``candles``, snapped or refused."""
-    candle_ts = [int(row[0]) for row in candles]
-    interval_ms = candle_interval_ms(candle_ts)
-    out: list[SnappedTrade] = []
-    for trade in trades:
-        index, outcome = snap_index(candle_ts, int(trade.ts_ms), interval_ms)
-        out.append(
-            SnappedTrade(
-                trade_id=str(trade.id),
-                symbol=str(getattr(trade, "symbol", "")),
-                exchange_id=str(getattr(trade, "exchange_id", "")),
-                side=str(trade.side),
-                trade_ts_ms=int(trade.ts_ms),
-                candle_ts_ms=candle_ts[index] if index >= 0 else 0,
-                candle_index=index,
-                outcome=outcome,
-            )
-        )
-    return out
-
-
-def coverage(
-    snapped: Sequence[SnappedTrade], candles: Sequence[Sequence[float]]
-) -> Coverage:
-    """The counts, and the exact period the trades in ``snapped`` could not
-    reach."""
-    reasons = Counter(one.outcome for one in snapped if not one.is_snapped)
-    placed = sum(1 for one in snapped if one.is_snapped)
-    last_ts = int(candles[-1][0]) if candles else 0
-    beyond = [one.trade_ts_ms for one in snapped if one.outcome == AFTER_LAST_CANDLE]
-    return Coverage(
-        total=len(snapped),
-        snapped=placed,
-        unsnapped=len(snapped) - placed,
-        by_reason={name: int(count) for name, count in sorted(reasons.items())},
-        tablet_last_ts_ms=last_ts,
-        uncovered_since_ms=min(beyond) if beyond else 0,
-        uncovered_until_ms=max(beyond) if beyond else 0,
-    )
-
-
-def coverage_lines(cover: Coverage) -> list[str]:
-    """What Validation says about the trades it could and could not verify."""
-    read = [
-        f"{cover.snapped} of {cover.total} YTD entries snapped to a candle; "
-        f"{cover.unsnapped} could not be."
-    ]
-    for name in UNSNAPPED_REASONS:
-        count = cover.by_reason.get(name, 0)
-        if count:
-            read.append(f"{name}: {count}")
-    if cover.has_uncovered_span:
-        read.append(
-            f"uncovered span {iso_stamp(cover.uncovered_since_ms)} to "
-            f"{iso_stamp(cover.uncovered_until_ms)}; the newest candle is "
-            f"{iso_stamp(cover.tablet_last_ts_ms)}"
-        )
-    return read
-
-
-def phantom_locked(bot: SimBot, fixture: dict) -> tuple[bool, bool]:
-    """The phantom lock the recorded ``scrum_ok`` implies, and whether it is
-    known; ``scrum_ok`` is ``not locked``, so it is always known."""
-    del bot
-    return (not bool(fixture.get("scrum_ok"))), True
-
-
-def bb_reading(candles: Sequence[Any], bot: SimBot):
-    """``bb_tolerance_reading`` over ``candles``, called as ``ScrummingBot.tick``
-    calls it."""
-    from ..trading.indicators.bb_proximity import bb_tolerance_reading
-
-    return bb_tolerance_reading(
-        list(candles), bot.bb_tolerance_pct, bot.bb_landing_strip_candles
-    )
-
-
-def _delta_pct(delta: float, target_usd: Optional[float]) -> float:
-    """``target_delta_pct`` of ``delta`` over ``target_usd``, zero when no
-    target is known."""
-    if not target_usd:
-        return 0.0
-    return target_delta_pct(delta, float(target_usd))
-
-
-def rerun_context(
-    bot: SimBot, row: Any, candles: Sequence[Any]
-) -> tuple[GateContext, float, bool]:
-    """A ``GateContext`` with the ``TAPE_FIELDS`` recomputed and the rest
-    recorded.
-
-    Answers the context, the ``bb_pos`` read off ``candles`` and whether
-    ``phantom_locked`` was recoverable.
-    """
-    scrum = dict(row.scrum_fixture)
-    fold = dict(row.fold_fixture)
-    reading = bb_reading(candles, bot)
-    bb_pos = float(reading.bb_position)
-    ticker_last = float(candles[-1].close)
-
-    bb_upper_dt = float(scrum.get("bb_upper_dt") or 0.0)
-    bb_lower_dt = float(scrum.get("bb_lower_dt") or 0.0)
-    delta = float(scrum.get("delta") or 0.0)
-    below_interval = bool(scrum.get("below_interval"))
-
-    locked, locked_known = phantom_locked(bot, scrum)
-    from ..trading.indicators.bb_proximity import band_zone, panel_band
-    from ..trading.indicators.bollinger import BollingerBands
-
-    band = panel_band([BollingerBands().compute(list(candles))])
-    upper_zone, lower_zone = band_zone(band, delta, float(bot.bb_tolerance_pct))
-
-    context = GateContext(
-        symbol=row.symbol,
-        ticker_last=ticker_last,
-        bb_pos=bb_pos,
-        bb_upper_dt=bb_upper_dt,
-        bb_lower_dt=bb_lower_dt,
-        delta=delta,
-        delta_pct=_delta_pct(delta, bot.target_usd),
-        below_interval=below_interval,
-        is_bullish=bool(scrum.get("is_bullish")),
-        is_bearish=bool(fold.get("is_bearish")),
-        trend_hold=bool(scrum.get("trend_hold")),
-        trend_strength=float(scrum.get("trend_strength") or 0.0),
-        eff_direction_name=str(scrum.get("eff_direction") or ""),
-        eff_is_bullish=bool(scrum.get("eff_is_bullish")),
-        eff_is_bearish=bool(fold.get("eff_is_bearish")),
-        eff_trend_hold=bool(scrum.get("eff_trend_hold")),
-        eff_htf_blocks_scrum=bool(scrum.get("eff_htf_blocks")),
-        eff_htf_blocks_fold=bool(fold.get("eff_htf_blocks_fold")),
-        flag_require_ta_bullish=bool(scrum.get("flag_require_ta_bullish")),
-        flag_hold_in_uptrend=bool(scrum.get("flag_hold_in_uptrend")),
-        flag_defer_to_htf=bool(scrum.get("flag_defer_to_htf")),
-        flag_fold_require_ta_bearish=bool(fold.get("flag_fold_require_ta_bearish")),
-        flag_fold_defer_to_htf=bool(fold.get("flag_fold_defer_to_htf")),
-        bb_above_upper_dt=upper_zone,
-        bb_below_lower_dt=lower_zone,
-        scrum_ok=not locked,
-        fold_ok_midline=not locked,
-        target_fires=bool(scrum.get("target_fires")),
-        cb_blocks_scrum=bool(scrum.get("cb_blocks_scrum")),
-        cb_blocks_fold=bool(fold.get("cb_blocks_fold")),
-        hyst_ok_scrum_side=bool(scrum.get("hyst_ok_scrum_side")),
-        hyst_ok_fold_side=bool(fold.get("hyst_ok_fold_side")),
-        hyst_armed_scrum_side=bool(scrum.get("hyst_armed_scrum_side")),
-        hyst_armed_fold_side=bool(fold.get("hyst_armed_fold_side")),
-        hyst_ref_scrum_side=float(scrum.get("hyst_ref_scrum_side") or 0.0),
-        hyst_ref_fold_side=float(fold.get("hyst_ref_fold_side") or 0.0),
-        mem253_at_ceiling=bool(fold.get("mem253_at_ceiling")),
-        mem253_smart_ceiling_usd=float(fold.get("mem253_smart_ceiling_usd") or 0.0),
-        mem253_current_pos=float(fold.get("mem253_current_pos") or 0.0),
-        htf_bias_name=scrum.get("htf_bias_dir"),
-        htf_blocks_scrum=bool(scrum.get("htf_blocks_scrum")),
-        htf_blocks_fold=bool(fold.get("htf_blocks_fold")),
-        scrumming_interval_pct=bot.scrumming_interval_pct,
-        trading_fee_pct=bot.trading_fee_pct,
-        bb_upper_zone=upper_zone,
-        bb_lower_zone=lower_zone,
-        zone_deeper=bool(scrum.get("zone_deeper")) or bool(fold.get("zone_deeper")),
-    )
-    return context, bb_pos, locked_known
-
-
-def latch(context: GateContext) -> dict:
-    """The shipped scrum and fold chains evaluated on ``context``, with each
-    refusal an override replaced named per side, and each blocked gate's name."""
-    scrum = build_scrumming_scrum_chain().evaluate(context)
-    fold = build_scrumming_fold_chain().evaluate(context)
-    return {
-        "scrum_armed": bool(scrum.should_fire),
-        "fold_armed": bool(fold.should_fire),
-        "scrum_blockers": [message for _name, message in scrum.blocked],
-        "fold_blockers": [message for _name, message in fold.blocked],
-        "scrum_held_by": [name for name, _message in scrum.blocked],
-        "fold_held_by": [name for name, _message in fold.blocked],
-        "scrum_overrides_applied": [str(one) for one in scrum.overrides_applied],
-        "fold_overrides_applied": [str(one) for one in fold.overrides_applied],
-    }
-
-
-def light_states(
-    scrum_armed: bool,
-    fold_armed: bool,
-    scrum_blockers: Sequence[str],
-    fold_blockers: Sequence[str],
-) -> list[dict]:
-    """The eighteen ``gate_vocabulary`` lights for one armed-and-blocked
-    reading."""
-    return gate_light_row(
-        scrum_armed=scrum_armed,
-        fold_armed=fold_armed,
-        scrum_blockers=list(scrum_blockers),
-        fold_blockers=list(fold_blockers),
-    )
-
-
-def recorded_bb_pos(row: Any) -> Optional[float]:
-    """The ``bb_pos`` the row's scrum fixture recorded, or None."""
-    value = dict(row.scrum_fixture).get("bb_pos")
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def missing_fixture_fields(row: Any) -> tuple[str, ...]:
-    """Every ``LABEL_FIELDS`` name absent from the row's two fixtures, as
-    ``fixture.field``, in ``LABEL_FIELDS`` order."""
-    fixtures = {
-        SCRUM_FIXTURE: dict(row.scrum_fixture),
-        FOLD_FIXTURE: dict(row.fold_fixture),
-    }
-    absent: list[str] = []
-    for fields in LABEL_FIELDS.values():
-        for fixture, field_name in fields:
-            name = f"{fixture}.{field_name}"
-            if field_name not in fixtures[fixture] and name not in absent:
-                absent.append(name)
-    return tuple(absent)
-
-
-def tape_moved(row: Any, context: GateContext, bank: str) -> bool:
-    """True while the tablet window read for ``bank`` differs from the
-    reading the row recorded: the recorded ``bb_pos`` is absent or sits more
-    than ``LAG_EXACT_GAP`` from the rerun's, or the bank's recorded band flag
-    (``bb_above_upper_dt`` for S, ``bb_below_lower_dt`` for F) differs."""
-    recorded = recorded_bb_pos(row)
-    if recorded is None or abs(recorded - float(context.bb_pos)) > LAG_EXACT_GAP:
-        return True
-    if bank == "S":
-        flag = dict(row.scrum_fixture).get("bb_above_upper_dt")
-        return flag is not None and bool(flag) != bool(context.bb_above_upper_dt)
-    flag = dict(row.fold_fixture).get("bb_below_lower_dt")
-    return flag is not None and bool(flag) != bool(context.bb_below_lower_dt)
-
-
-def light_cause(
-    light: LabelComparison,
-    row: Any,
-    context: GateContext,
-    locked_known: bool,
-    absent: Sequence[str],
-) -> str:
-    """One of ``CAUSES`` for a light that is ``blocked_on_one_side``: ``TAPE``
-    lights read the recorded ``bb_pos``, then ``tape_moved``, then the phantom
-    lock; ``RECORD`` lights read their ``LABEL_FIELDS`` against ``absent`` and
-    then ``tape_moved``; ``OVERRIDE`` lights are the chain's."""
-    key = (light.bank, light.label)
-    if light.driven_by == TAPE:
-        if recorded_bb_pos(row) is None:
-            return FIXTURE_CAUSE
-        if tape_moved(row, context, light.bank):
-            return TAPE_CAUSE
-        if key in LOCK_READING_LIGHTS and not locked_known:
-            return FIXTURE_CAUSE
-        return CHAIN_CAUSE
-    if light.driven_by == RECORD:
-        for fixture, field_name in LABEL_FIELDS.get(key, ()):
-            if f"{fixture}.{field_name}" in absent:
-                return FIXTURE_CAUSE
-        if tape_moved(row, context, light.bank):
-            return TAPE_CAUSE
-        return CHAIN_CAUSE
-    return CHAIN_CAUSE
-
-
-def bank_cause(causes: Sequence[str]) -> str:
-    """The cause a light blocked on neither side takes from its bank's blocked
-    lights: ``TAPE_CAUSE`` before ``FIXTURE_CAUSE`` before ``CHAIN_CAUSE``
-    where ``causes`` mix, ``CHAIN_CAUSE`` where it is empty."""
-    for name in CAUSES:
-        if name in causes:
-            return name
-    return CHAIN_CAUSE
-
-
-def classify_lights(
-    labels: Sequence[LabelComparison],
-    row: Any,
-    context: GateContext,
-    locked_known: bool,
-) -> tuple[LabelComparison, ...]:
-    """Every light of ``labels`` with its ``cause`` filled where it disagrees:
-    a light blocked on one side by ``light_cause``, any other disagreeing
-    light by ``bank_cause`` over its bank's blocked lights."""
-    absent = missing_fixture_fields(row)
-    primary: dict[str, list[str]] = {"S": [], "F": []}
-    firsts: dict[int, str] = {}
-    for at, light in enumerate(labels):
-        if light.agrees or not light.blocked_on_one_side:
-            continue
-        cause = light_cause(light, row, context, locked_known, absent)
-        firsts[at] = cause
-        primary.setdefault(light.bank, []).append(cause)
-    out = []
-    for at, light in enumerate(labels):
-        if light.agrees:
-            out.append(light)
-        elif at in firsts:
-            out.append(replace(light, cause=firsts[at]))
-        else:
-            out.append(replace(light, cause=bank_cause(primary.get(light.bank, []))))
-    return tuple(out)
-
-
-def recorded_row_fields(row: Any) -> dict:
-    """The recorded ``GateRow`` as one dict: its stamp, the two armed flags,
-    the two blocker lists and the two fixtures."""
-    return {
-        "gate_ts_ms": int(row.ts_ms),
-        "gate_row_at": iso_stamp(row.ts_ms),
-        "scrum_armed": bool(row.scrum_armed),
-        "fold_armed": bool(row.fold_armed),
-        "scrum_blockers": list(row.scrum_blockers),
-        "fold_blockers": list(row.fold_blockers),
-        "scrum_fixture": dict(row.scrum_fixture),
-        "fold_fixture": dict(row.fold_fixture),
-    }
-
-
-def rerun_row_fields(row: Any, seen: RowComparison) -> dict:
-    """The fields a rerun's gate row adds beside Live's: ``recorded`` from
-    ``recorded_row_fields`` and ``comparison`` from ``comparison_row`` with
-    all eighteen ``lights`` and their ``agrees``."""
-    from .parity_report import comparison_row
-
-    comparison = comparison_row(seen)
-    comparison["lights"] = [
-        {
-            "bank": one.bank,
-            "label": one.label,
-            "recorded": one.recorded,
-            "rerun": one.rerun,
-            "agrees": bool(one.agrees),
-            "driven_by": one.driven_by,
-            "cause": one.cause,
-        }
-        for one in seen.labels
-    ]
-    return {"recorded": recorded_row_fields(row), "comparison": comparison}
-
-
-def compare_row(
-    bot: SimBot,
-    row: Any,
-    snap: SnappedTrade,
-    candles: Sequence[Any],
-    emitter: Optional["RunEmitter"] = None,
-    trade: Optional["SimTrade"] = None,
-) -> RowComparison:
-    """One snapped trade's rerun beside its recorded row, light by light, each
-    disagreeing light carrying its ``cause`` from ``classify_lights``;
-    ``emitter`` is handed ``trade`` through ``trade_filled`` and the rerun
-    through ``gate_decision`` with ``rerun_row_fields`` beside it."""
-    context, bb_pos, locked_known = rerun_context(bot, row, candles)
-    rerun = latch(context)
-    recorded_lights = light_states(
-        row.scrum_armed, row.fold_armed, row.scrum_blockers, row.fold_blockers
-    )
-    rerun_lights = light_states(
-        rerun["scrum_armed"],
-        rerun["fold_armed"],
-        rerun["scrum_blockers"],
-        rerun["fold_blockers"],
-    )
-    labels = classify_lights(
-        [
-            LabelComparison(
-                bank=str(left["bank"]),
-                label=str(left["label"]),
-                recorded=str(left["state"]),
-                rerun=str(right["state"]),
-                driven_by=LABEL_DRIVER.get(
-                    (str(left["bank"]), str(left["label"])), RECORD
-                ),
-            )
-            for left, right in zip(recorded_lights, rerun_lights, strict=True)
-        ],
-        row,
-        context,
-        locked_known,
-    )
-    seen = RowComparison(
-        trade_id=snap.trade_id,
-        bot_id=row.bot_id,
-        symbol=row.symbol,
-        trade_ts_ms=snap.trade_ts_ms,
-        candle_ts_ms=snap.candle_ts_ms,
-        gate_ts_ms=row.ts_ms,
-        labels=labels,
-        recorded_scrum_armed=bool(row.scrum_armed),
-        recorded_fold_armed=bool(row.fold_armed),
-        rerun_scrum_armed=bool(rerun["scrum_armed"]),
-        rerun_fold_armed=bool(rerun["fold_armed"]),
-        phantom_locked_known=bool(locked_known),
-        unknown_recorded_blockers=tuple(
-            unknown_blockers(list(row.scrum_blockers) + list(row.fold_blockers))
-        ),
-        unknown_rerun_blockers=tuple(
-            unknown_blockers(rerun["scrum_blockers"] + rerun["fold_blockers"])
-        ),
-        recorded_bb_pos=recorded_bb_pos(row),
-        rerun_bb_pos=float(bb_pos),
-        missing_fixture_fields=missing_fixture_fields(row),
-    )
-    if emitter is not None:
-        from .back_test import fill_action, fill_side
-
-        if trade is not None:
-            emitter.trade_filled(trade, bot.exchange_id)
-        emitter.gate_decision(
-            bot,
-            context,
-            rerun,
-            snap.candle_ts_ms,
-            trade_action=fill_action(trade),
-            side=fill_side(trade),
-            extra=rerun_row_fields(row, seen),
-        )
-    return seen
-
-
-def tape_lag(
-    bot: SimBot,
-    row: Any,
-    candles: Sequence[Any],
-    index: int,
-    spread: int = LAG_SEARCH_CANDLES,
-) -> tuple[Optional[int], float]:
-    """The window offset from ``index`` that reproduces ``row``'s recorded
-    ``bb_pos``.
-
-    Answers the offset in candles and the gap it left; None means no window
-    within ``spread`` reproduced the reading.
-    """
-    recorded = row.scrum_fixture.get("bb_pos")
-    if recorded is None:
-        return None, 1.0
-    target = float(recorded)
-    best_offset: Optional[int] = None
-    best_gap = 1.0
-    for offset in range(-spread, spread + 1):
-        window = rerun_window(candles, index + offset)
-        if len(window) < MIN_RERUN_CANDLES:
-            continue
-        gap = abs(float(bb_reading(window, bot).bb_position) - target)
-        if gap < best_gap:
-            best_gap = gap
-            best_offset = offset
-    if best_gap > LAG_EXACT_GAP:
-        return None, best_gap
-    return best_offset, best_gap
-
-
-def lag_lines(offsets: Sequence[int], interval_ms: int, checked: int) -> list[str]:
-    """What Validation says about the window the recorded readings came from."""
-    if not offsets:
-        return [f"No recorded reading was reproduced from the tape in {checked} rows."]
-    counted = Counter(offsets)
-    common, hits = counted.most_common(1)[0]
-    minutes = abs(common) * interval_ms / 60_000.0
-    read = [
-        f"{len(offsets)} of {checked} recorded readings were reproduced exactly "
-        "from the tablet.",
-    ]
-    if common == 0:
-        read.append("The recorded window and the tablet window are the same.")
-    else:
-        read.append(
-            f"{hits} of them came from a window {abs(common)} candles "
-            f"({minutes:.0f} minutes) behind the trade's own candle."
-        )
-    return read
-
-
-def is_rerunnable(row: Any) -> bool:
-    """True while ``row`` carries both fixtures ``rerun_context`` reads.
-
-    ``gate.log`` also holds pre-tick rows whose fixtures are empty and whose
-    only blocker maps to no gate label.
-    """
-    return bool(row.scrum_fixture) and bool(row.fold_fixture)
-
-
-def nearest_gate_row(rows: Sequence[Any], ts_ms: int, window_ms: int):
-    """The row in ``rows`` closest to ``ts_ms`` within ``window_ms``, or
-    None."""
-    best = None
-    best_gap = window_ms + 1
-    for row in rows:
-        gap = abs(int(row.ts_ms) - int(ts_ms))
-        if gap <= window_ms and gap < best_gap:
-            best = row
-            best_gap = gap
-    return best
-
-
-def rerun_window(candles: Sequence[Any], index: int) -> list:
-    """The ``RERUN_WINDOW_CANDLES`` rows of ``candles`` ending at ``index``."""
-    if index < 0:
-        return []
-    start = max(0, index + 1 - RERUN_WINDOW_CANDLES)
-    return list(candles[start : index + 1])
-
-
-def summarise(rows: Sequence[RowComparison]) -> dict:
-    """The agreement counts over ``rows``: lights, rows and armed flags."""
-    lights = sum(len(one.labels) for one in rows)
-    agreed = sum(one.agreed for one in rows)
-    identical = sum(1 for one in rows if one.latches_identically)
-    return {
-        "rows_compared": len(rows),
-        "rows_latching_identically": identical,
-        "rows_disagreeing": len(rows) - identical,
-        "lights_compared": lights,
-        "lights_agreeing": agreed,
-        "lights_disagreeing": lights - agreed,
-    }
-
-
-def verdict_lines(summary: dict) -> list[str]:
-    """What Validation says about gate latching, in lights and rows."""
-    if not summary["rows_compared"]:
-        return ["No YTD entry reached both a candle and a recorded gate row."]
-    return [
-        f"{summary['rows_latching_identically']} of {summary['rows_compared']} "
-        "reruns latched every gate identically.",
-        f"{summary['lights_agreeing']} of {summary['lights_compared']} gate "
-        "lights agreed.",
-    ]
-
-
-@dataclass(frozen=True)
-class ValidationRun:
-    """One Validation pass: its fleet, its coverage and its gate comparison."""
-
-    exchange_id: str
-    bots: tuple[SimBot, ...]
-    coverage: Coverage
-    comparisons: tuple[RowComparison, ...]
-    bot_outcomes: dict[str, int] = field(default_factory=dict)
-    gate_rows_read: int = 0
-    rows_matched: int = 0
-    rows_without_fixture: int = 0
-    lag_offsets: tuple[int, ...] = ()
-    lag_checked: int = 0
-    lag_interval_ms: int = FALLBACK_INTERVAL_MS
-    by_bot: dict[str, dict] = field(default_factory=dict)
-    #: The ``ParityReport`` ``run`` wrote for this pass; None until it has.
-    report: Any = None
-    #: True when ``stop`` ended the pass before every bot and row was reached.
-    stopped: bool = False
-    #: The id every row of this pass carries in ``data.run_id``; empty when
-    #: ``run`` was handed no bus.
-    run_id: str = ""
-    #: What ``RunEmitter.close`` answered: the rows emitted per topic and the
-    #: ``EmitObserver`` reading; empty when ``run`` was handed no bus.
-    emitted: dict = field(default_factory=dict)
-    #: Each bot's ``holding_replay.BotReplay`` from ``holding_replay.tab_replays``.
-    replays: tuple = ()
-
-    @property
-    def summary(self) -> dict:
-        """The agreement counts over ``comparisons``."""
-        return summarise(self.comparisons)
-
-    @property
-    def match_key(self) -> str:
-        """What a gate row was matched on: the bot id, or the pair."""
-        made = [one for one in self.bots if one.origin != LIVE_ORIGIN]
-        return MATCH_BY_PAIR if made else MATCH_BY_BOT_ID
-
-    @property
-    def unreached(self) -> list[str]:
-        """The bot ids the pass never reached: those with no ``by_bot`` entry."""
-        return [one.bot_id for one in self.bots if one.bot_id not in self.by_bot]
-
-    @property
-    def stopped_line(self) -> str:
-        """What the pass says when ``stopped``: the bots reached, the rows
-        rerun and the bots not reached; empty otherwise."""
-        if not self.stopped:
-            return ""
-        missed = self.unreached
-        named = ", ".join(missed) if missed else "none"
-        return (
-            f"Stopped by the operator: {len(self.bots) - len(missed)} of "
-            f"{len(self.bots)} bots reached, {len(self.comparisons)} rows rerun; "
-            f"{len(missed)} bot(s) not reached: {named}."
-        )
-
-    @property
-    def lines(self) -> list[str]:
-        """The stop line when ``stopped``, fleet, coverage, verdict, tape lag,
-        then each ``replay_line``."""
-        from .holding_replay import replay_line
-
-        return (
-            ([self.stopped_line] if self.stopped else [])
-            + [
-                f"{len(self.bots)} bots, matched to a recorded gate row on "
-                f"{self.match_key}."
-            ]
-            + coverage_lines(self.coverage)
-            + verdict_lines(self.summary)
-            + lag_lines(self.lag_offsets, self.lag_interval_ms, self.lag_checked)
-            + [replay_line(one) for one in self.replays]
-        )
-
-
 def tablet_for(entries: Sequence[Any], asset: str, exchange_id: str):
     """The tablet entry for ``asset`` on ``exchange_id``, or None."""
     for entry in entries:
@@ -954,360 +169,560 @@ def tablet_for(entries: Sequence[Any], asset: str, exchange_id: str):
     return None
 
 
-def bot_counts(bot: SimBot, outcome: str, rows: Sequence[SnappedTrade]) -> dict:
-    """One ``ValidationRun.by_bot`` entry: ``outcome``, the snapped and
-    unsnapped counts over ``rows``, and zero compared, latching and
-    ``gate_rows`` until the pass fills them."""
+@dataclass(frozen=True)
+class RecordedTrade:
+    """One order the History data books to a bot: its first piece's time, side, units, price and fee."""
+
+    order_id: str
+    ts_ms: int
+    side: str
+    units: float
+    price: float
+    fee_usd: float
+
+    @property
+    def candle_ms(self) -> int:
+        """The start of the ``CANDLE_MS`` candle whose period holds ``ts_ms``."""
+        return self.ts_ms - self.ts_ms % CANDLE_MS
+
+
+def order_price(pieces: Sequence[dict], units: float) -> float:
+    """The units-weighted average price of ``pieces``, ``units`` of them in all; the first piece's price where ``units`` is not above zero."""
+    if units <= 0.0:
+        return float(pieces[0]["price"])
+    return sum(float(one["amount"]) * float(one["price"]) for one in pieces) / units
+
+
+def order_trade(order_id: str, pieces: Sequence[dict]) -> RecordedTrade:
+    """The ``RecordedTrade`` of one order's piece lines: their summed units and fees, ``order_price``, and the first piece's time."""
+    units = sum(float(one["amount"]) for one in pieces)
+    first = min(pieces, key=lambda one: float(one["timestamp"]))
+    return RecordedTrade(
+        order_id=order_id,
+        ts_ms=int(round(float(first["timestamp"]) * MS_PER_S)),
+        side=str(first["side"]),
+        units=units,
+        price=order_price(pieces, units),
+        fee_usd=sum(float(one["fee_usd"]) for one in pieces),
+    )
+
+
+def record_market(record: Any) -> tuple[str, str, str]:
+    """The bot id, exchange and symbol a seated ``record`` names, empty where absent."""
+    held = record if isinstance(record, dict) else {}
+    config = held.get("config")
+    settings = config if isinstance(config, dict) else {}
+    return (
+        str(held.get("bot_id") or ""),
+        str(settings.get("exchange_id") or ""),
+        str(settings.get("symbol") or ""),
+    )
+
+
+def bot_trades(history: Any, records: Sequence[Any]) -> dict[str, list[RecordedTrade]]:
+    """Each order the History data books to each bot of ``records``, by bot id, oldest first."""
+    files = {(one.exchange_id, one.symbol): one.file for one in history.entries()}
+    found: dict[str, list[RecordedTrade]] = {}
+    for record in records:
+        bot_id, exchange_id, symbol = record_market(record)
+        name = files.get((exchange_id, symbol))
+        found[bot_id] = []
+        if not bot_id or name is None:
+            continue
+        try:
+            raw = (Path(history.root()) / name).read_bytes()
+        except OSError as exc:
+            logger.warning("History data: %s could not be read (%s)", name, exc)
+            continue
+        market, _kept, _damaged = read_lines(raw, exchange_id, symbol)
+        orders: dict[str, list[dict]] = {}
+        for at, piece in enumerate(market.pieces):
+            if piece["bot_id"] == bot_id:
+                orders.setdefault(piece["order_id"] or f"piece-{at}", []).append(piece)
+        trades = [order_trade(key, pieces) for key, pieces in orders.items()]
+        found[bot_id] = sorted(trades, key=lambda one: (one.ts_ms, one.order_id))
+    return found
+
+
+@dataclass(frozen=True)
+class TradePlan:
+    """One bot's recorded trades against its tablet: those before its first candle,
+    those in the candle of its first fill there, and those the copy answers."""
+
+    before: tuple[RecordedTrade, ...] = ()
+    opening: tuple[RecordedTrade, ...] = ()
+    answered: tuple[RecordedTrade, ...] = ()
+
+    @property
+    def open_ms(self) -> int:
+        """The close of the opening fill's candle, when the copy's bot starts; zero with no opening."""
+        return self.opening[0].candle_ms + CANDLE_MS if self.opening else 0
+
+    @property
+    def close_ms(self) -> int:
+        """The close of the last answered fill's candle; zero with none."""
+        return self.answered[-1].candle_ms + CANDLE_MS if self.answered else 0
+
+    @property
+    def open_price(self) -> float:
+        """The price of the last opening fill, where the copy's holding opens; zero with no opening."""
+        return self.opening[-1].price if self.opening else 0.0
+
+
+def trade_plan(trades: Sequence[RecordedTrade], first_candle_ms: int) -> TradePlan:
+    """``trades`` split at the tablet's ``first_candle_ms`` and at the candle of the first fill from it."""
+    before = tuple(one for one in trades if one.candle_ms < first_candle_ms)
+    inside = [one for one in trades if one.candle_ms >= first_candle_ms]
+    if not inside:
+        return TradePlan(before=before)
+    opening_ms = inside[0].candle_ms
+    return TradePlan(
+        before=before,
+        opening=tuple(one for one in inside if one.candle_ms == opening_ms),
+        answered=tuple(one for one in inside if one.candle_ms > opening_ms),
+    )
+
+
+class CopyRows:
+    """Each gate row and refusal line the copy's bots emit on the copy's bus, by bot id, stamped with the run's clock."""
+
+    def __init__(self) -> None:
+        self.gates: dict[str, list[tuple[int, dict]]] = {}
+        self.refusals: dict[str, list[tuple[int, str]]] = {}
+
+    def take(self, event: Any) -> None:
+        """Keep ``event``: a ``GATE_TOPIC`` row, or a ``LOG_TOPIC`` line holding a ``REFUSAL_WORDS`` word."""
+        data = dict(getattr(event, "data", None) or {})
+        bot_id = str(data.get("bot_id") or "")
+        at_ms = int(round(float(event.timestamp) * MS_PER_S))
+        if event.topic == GATE_TOPIC:
+            self.gates.setdefault(bot_id, []).append((at_ms, data))
+            return
+        message = str(data.get("message") or "")
+        if any(word in message for word in REFUSAL_WORDS):
+            self.refusals.setdefault(bot_id, []).append((at_ms, message))
+
+    def row_in_force(self, bot_id: str, before_ms: int) -> Optional[dict]:
+        """The newest gate row of ``bot_id`` stamped before ``before_ms``, or None."""
+        held = [data for at_ms, data in self.gates.get(bot_id, []) if at_ms < before_ms]
+        return held[-1] if held else None
+
+    def refusal_in(self, bot_id: str, since_ms: int, until_ms: int) -> str:
+        """The newest refusal line of ``bot_id`` stamped from ``since_ms`` to before ``until_ms``, empty with none."""
+        held = [
+            text
+            for at_ms, text in self.refusals.get(bot_id, [])
+            if since_ms <= at_ms < until_ms
+        ]
+        return held[-1] if held else ""
+
+
+def parse_row_ms(stamp: Any) -> int:
+    """A gate row's ISO ``timestamp`` in epoch milliseconds, zero where it does not parse."""
+    try:
+        moment = datetime.fromisoformat(str(stamp))
+    except ValueError:
+        return 0
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return int(round(moment.timestamp() * MS_PER_S))
+
+
+def live_fire_rows(
+    trade_dir: Path, bot_ids: set[str]
+) -> dict[str, list[tuple[int, dict]]]:
+    """Each gate row written at a fill for each of ``bot_ids`` in the History data's gate logs under ``trade_dir``, by bot id, oldest first."""
+    marks = [BOT_MARK + bot_id.encode() + b'"' for bot_id in sorted(bot_ids)]
+    found: dict[str, list[tuple[int, dict]]] = {}
+    for path in gate_log_files(trade_dir):
+        try:
+            with open(path, "rb") as handle:
+                for line in handle:
+                    if FIRE_MARK not in line or not any(one in line for one in marks):
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except ValueError:
+                        continue
+                    bot_id = str(row.get("bot_id") or "")
+                    data = row.get("data")
+                    if bot_id in bot_ids and isinstance(data, dict):
+                        found.setdefault(bot_id, []).append(
+                            (parse_row_ms(row.get("timestamp")), data)
+                        )
+        except OSError as exc:
+            logger.warning("History data: %s could not be read (%s)", path.name, exc)
     return {
-        "symbol": bot.symbol,
-        "outcome": outcome,
-        "snapped": sum(1 for one in rows if one.is_snapped),
-        "unsnapped": sum(1 for one in rows if not one.is_snapped),
-        "compared": 0,
-        "latching": 0,
-        "gate_rows": 0,
+        bot_id: sorted(rows, key=lambda one: one[0]) for bot_id, rows in found.items()
     }
 
 
-def bot_outcome_line(bot_id: str, symbol: str, outcome: str, snapped: int = 0) -> str:
-    """The line naming one bot the pass could not rerun: ``NO_YTD_FILE``,
-    ``NO_BOT_TABLET``, or ``VALIDATED`` with no recorded gate row for its
-    ``snapped`` trades; empty for any other outcome."""
-    if outcome == NO_YTD_FILE:
-        return f"{bot_id} ({symbol}): no YTD trade file; nothing snapped."
-    if outcome == NO_BOT_TABLET:
-        return f"{bot_id} ({symbol}): no Stone Tablet; nothing snapped."
-    if outcome == VALIDATED:
-        return (
-            f"{bot_id} ({symbol}): no gate row recorded for this bot; "
-            f"{snapped} snapped trades matched nothing."
-        )
+def live_row_at(rows: Sequence[tuple[int, dict]], ts_ms: int) -> Optional[dict]:
+    """The row of ``rows`` nearest ``ts_ms`` within ``GATE_MATCH_WINDOW_MS``, or None."""
+    best: Optional[dict] = None
+    best_gap = GATE_MATCH_WINDOW_MS + 1
+    for at_ms, data in rows:
+        gap = abs(at_ms - ts_ms)
+        if gap < best_gap:
+            best, best_gap = data, gap
+    return best
+
+
+def block_value(row: dict, block: str, name: str) -> Any:
+    """The ``name`` of ``block`` in ``row``, None where either is absent."""
+    held = row.get(block)
+    return held.get(name) if isinstance(held, dict) else None
+
+
+def setting_difference(config: dict, row: Optional[dict]) -> str:
+    """``SETTING_FORMAT`` for the first ``ROW_FLAGS`` or ``ROW_FIGURES`` setting ``row`` and ``config`` hold differently, empty with none."""
+    if not row:
+        return ""
+    for name, block, field_name in ROW_FLAGS:
+        recorded = block_value(row, block, field_name)
+        seated = config.get(name)
+        if type(recorded) is bool and type(seated) is bool and recorded != seated:
+            return SETTING_FORMAT.format(name=name, seated=seated, recorded=recorded)
+    for name, block, field_name, _zero_refused in ROW_FIGURES:
+        recorded = block_value(row, block, field_name)
+        seated = config.get(name)
+        if type(recorded) not in (int, float) or type(seated) not in (int, float):
+            continue
+        scale = max(1.0, abs(float(recorded)))
+        if abs(float(recorded) - float(seated)) > FIGURE_TOLERANCE * scale:
+            return SETTING_FORMAT.format(name=name, seated=seated, recorded=recorded)
     return ""
 
 
-def rerun_trade(bot: SimBot, fill: Any) -> "SimTrade":
-    """The ``SimTrade`` one rerun YTD fill reads as: ``SCRUM`` for ``SIDE_SELL``
-    and ``FOLD`` otherwise, ``amount`` as the units, ``cost`` as the USD."""
-    from .back_test import FOLD, SCRUM, SimTrade
+def side_word(side: str) -> str:
+    """``sale`` for ``SELL``, ``buy`` otherwise."""
+    return "sale" if side == SELL else "buy"
 
-    return SimTrade(
-        bot_id=bot.bot_id,
-        symbol=bot.symbol,
-        side=SCRUM if str(fill.side).upper() == SIDE_SELL else FOLD,
-        ts_ms=int(fill.ts_ms),
-        price=float(fill.price),
-        units=float(fill.amount),
-        usd=float(fill.cost),
-        fee_usd=float(fill.fee),
+
+def vote_of(row: Optional[dict]) -> str:
+    """The ``eff_direction`` a gate row's scrum fixture holds, ``NO_LIVE_ROW_TEXT`` with no row."""
+    if not row:
+        return NO_LIVE_ROW_TEXT
+    return str(block_value(row, "scrum_fixture", "eff_direction") or "none recorded")
+
+
+def first_blocker(row: dict, side: str) -> tuple[str, str]:
+    """The gate label and text of the first blocker ``row`` names on ``side``'s bank, in the chain's order; empty with none."""
+    bank = SCRUM_BANK if side == SELL else FOLD_BANK
+    blockers = [
+        str(one)
+        for one in row.get("scrum_blockers" if side == SELL else "fold_blockers") or []
+    ]
+    lights = gate_light_row(
+        bool(row.get("scrum_armed")),
+        bool(row.get("fold_armed")),
+        list(row.get("scrum_blockers") or []),
+        list(row.get("fold_blockers") or []),
     )
+    for light in lights:
+        if light["bank"] != bank or light["state"] != BLOCKED_STATE:
+            continue
+        for text in blockers:
+            if gate_for_blocker(text) == light["label"]:
+                return str(light["label"]), text
+    if blockers:
+        return gate_for_blocker(blockers[0]), blockers[0]
+    return "", ""
 
 
-def run(
-    bots: Sequence[SimBot],
-    tablets: Any,
-    ytd: Any,
-    gates: Any,
-    exchange_id: str = "",
-    limit: int = 0,
-    lag_sample: int = LAG_SAMPLE_ROWS,
-    on_trade: Optional[Callable[["SimTrade"], None]] = None,
-    stop: Optional[Callable[[], bool]] = None,
-    bus: Any = None,
-) -> ValidationRun:
-    """Snap every bot's YTD trades, rerun each against its recorded gate row,
-    and write the pass through ``write_report`` onto ``ValidationRun.report``.
+def missing_order_difference(
+    trade: RecordedTrade,
+    config: dict,
+    live_row: Optional[dict],
+    copy_row: Optional[dict],
+    refusal: str,
+) -> str:
+    """Why the copy sent no order in ``trade``'s candle: a setting ``live_row`` holds
+    differently, else the copy's first blocker on ``trade``'s side, with its vote where
+    that blocker is ``VOTE_LABEL``, else its armed side's ``refusal``."""
+    setting = setting_difference(config, live_row)
+    if setting:
+        return setting
+    if copy_row is None:
+        return NO_ROW_TEXT
+    side = side_word(trade.side)
+    gate, blocker = first_blocker(copy_row, trade.side)
+    if gate == VOTE_LABEL:
+        return VOTE_FORMAT.format(
+            gate=gate,
+            side=side,
+            blocker=blocker,
+            copy_vote=vote_of(copy_row),
+            live_vote=vote_of(live_row),
+        )
+    if blocker and gate:
+        return GATE_FORMAT.format(gate=gate, side=side, blocker=blocker)
+    if blocker:
+        return UNLABELLED_FORMAT.format(side=side, blocker=blocker)
+    if bool(copy_row.get("scrum_armed" if trade.side == SELL else "fold_armed")):
+        return ARMED_FORMAT.format(side=side, refusal=refusal or NO_REFUSAL_TEXT)
+    return NOT_ARMED_FORMAT.format(side=side, exit=copy_row.get("tick_exit") or "none")
 
-    ``limit`` caps how many matched trades are rerun, ``lag_sample`` how many
-    have ``tape_lag`` measured, ``on_trade`` is handed ``rerun_trade`` of each
-    fill as it is rerun, ``stop`` is read before each bot and each row and ends
-    the pass where it is when it answers True, ``bus`` becomes the
-    ``RunEmitter`` every row of the pass goes through under ``new_run_id``; a
-    ``_validate`` that raises reaches ``write_partial`` with the exception and
-    re-raises.
+
+@dataclass(frozen=True)
+class CandleAnswer:
+    """One recorded trade of a bot and what the copy answered in its candle."""
+
+    trade: RecordedTrade
+    status: str
+    copy_side: str = ""
+    copy_units: float = 0.0
+    copy_price: Optional[float] = None
+    venue_answer: str = ""
+    difference: str = ""
+
+    def row(self) -> dict:
+        """The answer as its ``CANDLE_ROW`` holds it."""
+        return {
+            "candle_at": iso_stamp(self.trade.candle_ms),
+            "trade_at": iso_stamp(self.trade.ts_ms),
+            "order_id": self.trade.order_id,
+            "side": self.trade.side,
+            "units": self.trade.units,
+            "price": self.trade.price,
+            "fee_usd": self.trade.fee_usd,
+            "status": self.status,
+            "copy_side": self.copy_side,
+            "copy_units": self.copy_units,
+            "copy_price": self.copy_price,
+            "venue_answer": self.venue_answer,
+            "difference": self.difference,
+        }
+
+
+@dataclass(frozen=True)
+class BotBaseline:
+    """One bot's baseline: each recorded trade's ``CandleAnswer``, the copy's orders no
+    recorded fill matched, and why the bot did not run, empty where it ran."""
+
+    bot_id: str
+    symbol: str
+    candles: tuple[CandleAnswer, ...] = ()
+    unmatched: tuple[dict, ...] = ()
+    reason: str = ""
+
+    def count(self, status: str) -> int:
+        """How many ``candles`` read ``status``."""
+        return sum(1 for one in self.candles if one.status == status)
+
+    @property
+    def first_difference(self) -> Optional[CandleAnswer]:
+        """The earliest ``candles`` entry reading ``DIFFERS``, or None."""
+        return next((one for one in self.candles if one.status == DIFFERS), None)
+
+    def lines(self, run_id: str) -> list[str]:
+        """``NOT_RUN_LINE_FORMAT``, or ``BOT_LINE_FORMAT`` and ``FIRST_LINE_FORMAT`` where a candle differs, each naming ``run_id``."""
+        named = {
+            "run_id": run_id,
+            "bot_id": self.bot_id,
+            "symbol": self.symbol,
+            "total": len(self.candles),
+        }
+        if self.reason:
+            return [NOT_RUN_LINE_FORMAT.format(**named, reason=self.reason)]
+        read = [
+            BOT_LINE_FORMAT.format(
+                **named,
+                agrees=self.count(AGREES),
+                differs=self.count(DIFFERS),
+                opening=self.count(OPENING),
+                unreached=self.count(NOT_REACHED),
+                unmatched=len(self.unmatched),
+            )
+        ]
+        first = self.first_difference
+        if first is not None:
+            read.append(
+                FIRST_LINE_FORMAT.format(
+                    run_id=run_id,
+                    bot_id=self.bot_id,
+                    at=iso_stamp(first.trade.candle_ms),
+                    verb="sold" if first.trade.side == SELL else "bought",
+                    units=first.trade.units,
+                    price=first.trade.price,
+                    difference=first.difference,
+                )
+            )
+        return read
+
+    def row(self) -> dict:
+        """The bot's ``BOT_ROW``: its symbol, why it did not run, the count of each of ``STATUSES``, its ``unmatched`` candles and its first difference."""
+        first = self.first_difference
+        return {
+            "symbol": self.symbol,
+            "reason": self.reason,
+            "counts": {status: self.count(status) for status in STATUSES},
+            "unmatched_candles": len(self.unmatched),
+            "first_difference": None if first is None else first.row(),
+        }
+
+
+@dataclass(frozen=True)
+class ValidationRun:
+    """One Validation run: its ``run_id``, each bot's ``BotBaseline``, and whether Stop
+    ended the copy's run; ``report`` stays None, as ``log_list`` writes the run's rows.
     """
-    from .parity_report import VALIDATION, new_run_id, write_partial, write_report
-    from .sim_bus import RunEmitter
 
-    emitter = RunEmitter(bus, new_run_id(VALIDATION), VALIDATION)
-    try:
-        outcome = _validate(
-            bots,
-            tablets,
-            ytd,
-            gates,
-            exchange_id,
-            limit,
-            lag_sample,
-            on_trade,
-            stop,
-            emitter,
+    bots: tuple[BotBaseline, ...] = ()
+    run_id: str = ""
+    stopped: bool = False
+    report: Any = None
+
+    @property
+    def lines(self) -> list[str]:
+        """``STOPPED_FORMAT`` when ``stopped``, each bot's ``BotBaseline.lines``, then ``LIST_LINE_FORMAT`` where ``bots`` holds one, each naming ``run_id``."""
+        read = [STOPPED_FORMAT.format(run_id=self.run_id)] if self.stopped else []
+        for bot in self.bots:
+            read.extend(bot.lines(self.run_id))
+        if self.bots:
+            read.append(LIST_LINE_FORMAT.format(run_id=self.run_id))
+        return read
+
+
+@dataclass
+class Seated:
+    """What ``baseline`` reads of one seated bot: its plan, its config, its venue's asks, and why it did not run."""
+
+    bot_id: str
+    symbol: str
+    plan: TradePlan
+    config: dict = field(default_factory=dict)
+    asks: Sequence[Any] = ()
+    reason: str = ""
+
+
+def answer_candles(
+    seated: Seated,
+    rows: CopyRows,
+    live: Sequence[tuple[int, dict]],
+    end_ms: int,
+) -> tuple[tuple[CandleAnswer, ...], tuple[dict, ...]]:
+    """Each recorded trade of ``seated`` as a ``CandleAnswer``, and each ask no trade of its candle took."""
+    plan = seated.plan
+    answers = [
+        CandleAnswer(one, NOT_RUN, venue_answer=seated.reason or BEFORE_FIRST_CANDLE)
+        for one in plan.before
+    ]
+    if seated.reason:
+        answers.extend(
+            CandleAnswer(one, NOT_RUN, venue_answer=seated.reason)
+            for one in (*plan.opening, *plan.answered)
         )
-    except Exception as exc:
-        emitter.close()
-        write_partial(
-            VALIDATION,
-            exc,
-            bots=bots,
-            exchange_id=exchange_id,
-            tablets=tablets,
-            run_id=emitter.run_id,
+        return tuple(answers), ()
+    answers.extend(CandleAnswer(one, OPENING) for one in plan.opening)
+    asks = list(seated.asks)
+    taken: set[int] = set()
+    for trade in plan.answered:
+        candle_end = trade.candle_ms + CANDLE_MS
+        if candle_end > end_ms:
+            answers.append(CandleAnswer(trade, NOT_REACHED))
+            continue
+        index = next(
+            (
+                at
+                for at, ask in enumerate(asks)
+                if at not in taken and trade.candle_ms <= ask.at_ms < candle_end
+            ),
+            None,
         )
-        raise
-    outcome = replace(outcome, run_id=emitter.run_id, emitted=emitter.close())
-    return replace(outcome, report=write_report(VALIDATION, outcome, tablets))
+        if index is None:
+            answers.append(
+                CandleAnswer(
+                    trade,
+                    DIFFERS,
+                    difference=missing_order_difference(
+                        trade,
+                        seated.config,
+                        live_row_at(live, trade.ts_ms),
+                        rows.row_in_force(seated.bot_id, candle_end),
+                        rows.refusal_in(seated.bot_id, trade.candle_ms, candle_end),
+                    ),
+                )
+            )
+            continue
+        taken.add(index)
+        ask = asks[index]
+        agrees = ask.side == trade.side
+        answers.append(
+            CandleAnswer(
+                trade,
+                AGREES if agrees else DIFFERS,
+                copy_side=ask.side,
+                copy_units=ask.units,
+                copy_price=ask.price,
+                venue_answer=ask.answer,
+                difference=(
+                    ""
+                    if agrees
+                    else ORDER_FORMAT.format(side=side_word(ask.side), units=ask.units)
+                ),
+            )
+        )
+    return tuple(answers), unmatched_candles(
+        [ask for at, ask in enumerate(asks) if at not in taken]
+    )
 
 
-def _validate(
-    bots: Sequence[SimBot],
-    tablets: Any,
-    ytd: Any,
-    gates: Any,
-    exchange_id: str,
-    limit: int,
-    lag_sample: int,
-    on_trade: Optional[Callable[["SimTrade"], None]] = None,
-    stop: Optional[Callable[[], bool]] = None,
-    emitter: Optional["RunEmitter"] = None,
+def unmatched_candles(asks: Sequence[Any]) -> tuple[dict, ...]:
+    """One entry for each candle holding ``asks``: its first ask's time, side, units, price and the venue's answer, and how many asks the candle holds."""
+    found: dict[int, dict] = {}
+    for ask in asks:
+        candle_ms = ask.at_ms - ask.at_ms % CANDLE_MS
+        held = found.get(candle_ms)
+        if held is not None:
+            held["orders"] += 1
+            continue
+        found[candle_ms] = {
+            "candle_at": iso_stamp(candle_ms),
+            "at": iso_stamp(ask.at_ms),
+            "side": ask.side,
+            "units": ask.units,
+            "price": ask.price,
+            "venue_answer": ask.answer,
+            "orders": 1,
+        }
+    return tuple(found[key] for key in sorted(found))
+
+
+def baseline(
+    seated: Sequence[Seated],
+    rows: CopyRows,
+    trade_dir: Path,
+    end_ms: int,
+    stopped: bool,
+    run_id: str,
 ) -> ValidationRun:
-    """The pass ``run`` wraps: ``snap_trades``, ``compare_row``, ``tape_lag`` and
-    ``tab_replays`` over ``bots``, writing no report; ``on_trade`` is handed
-    ``rerun_trade`` of each fill at its ``compare_row``, ``emitter`` emits the
-    rerun row through ``rerun_row`` and the fill through ``trade_filled``
-    and ``bot_outcome_line`` through ``bot_line`` for each bot not
-    rerun, and ``stop`` answering True before a bot or row ends the pass
-    with ``stopped`` set."""
-    from ..trading.indicators.types import candles_from_raw
+    """The ``ValidationRun`` ``run_id`` of ``seated``: each bot's candles answered from
+    its asks and ``rows``, beside Live's gate rows at its fills under ``trade_dir``."""
+    wanted = {one.bot_id for one in seated if not one.reason}
+    live = live_fire_rows(trade_dir, wanted) if wanted else {}
+    bots = []
+    for one in seated:
+        candles, unmatched = answer_candles(one, rows, live.get(one.bot_id, []), end_ms)
+        bots.append(BotBaseline(one.bot_id, one.symbol, candles, unmatched, one.reason))
+    return ValidationRun(bots=tuple(bots), run_id=run_id, stopped=stopped)
 
-    tablet_entries = tablets.entries()
-    ytd_entries = {(one.exchange_id, one.symbol): one for one in ytd.entries()}
-    outcomes: Counter = Counter()
-    placed: list[tuple[SimBot, SnappedTrade]] = []
-    fills: dict[tuple[str, str], Any] = {}
-    raw_by_symbol: dict[str, list] = {}
-    by_bot: dict[str, dict] = {}
-    newest_candle_ms = 0
-    halted = False
 
-    for bot in bots:
-        if stop is not None and stop():
-            halted = True
-            break
-        entry = ytd_entries.get((bot.exchange_id, bot.symbol))
-        tablet = tablet_for(tablet_entries, bot.asset, bot.exchange_id)
-        if entry is None:
-            outcomes[NO_YTD_FILE] += 1
-            by_bot[bot.bot_id] = bot_counts(bot, NO_YTD_FILE, [])
-            if emitter is not None:
-                emitter.bot_line(
-                    bot.bot_id, bot_outcome_line(bot.bot_id, bot.symbol, NO_YTD_FILE)
-                )
-            continue
-        if tablet is None:
-            outcomes[NO_BOT_TABLET] += 1
-            by_bot[bot.bot_id] = bot_counts(bot, NO_BOT_TABLET, [])
-            if emitter is not None:
-                emitter.bot_line(
-                    bot.bot_id,
-                    bot_outcome_line(bot.bot_id, bot.symbol, NO_BOT_TABLET),
-                )
-            continue
-        raw = tablets.candles(tablet)
-        raw_by_symbol[bot.symbol] = raw
-        if raw:
-            newest_candle_ms = max(newest_candle_ms, int(raw[-1][0]))
-        recorded = list(ytd.trades(entry))
-        fills.update({(bot.bot_id, str(one.id)): one for one in recorded})
-        rows = snap_trades(recorded, raw)
-        placed.extend((bot, one) for one in rows)
-        by_bot[bot.bot_id] = bot_counts(bot, VALIDATED, rows)
-        outcomes[VALIDATED] += 1
-
-    flat = [one for _bot, one in placed]
-    reasons = Counter(one.outcome for one in flat if not one.is_snapped)
-    beyond = [one.trade_ts_ms for one in flat if one.outcome == AFTER_LAST_CANDLE]
-    cover = Coverage(
-        total=len(flat),
-        snapped=sum(1 for one in flat if one.is_snapped),
-        unsnapped=sum(1 for one in flat if not one.is_snapped),
-        by_reason={name: int(count) for name, count in sorted(reasons.items())},
-        tablet_last_ts_ms=newest_candle_ms,
-        uncovered_since_ms=min(beyond) if beyond else 0,
-        uncovered_until_ms=max(beyond) if beyond else 0,
-    )
-
-    # A generated bot is a new bot with a new id and wrote no gate row, so it
-    # is matched on exchange and symbol.
-    live_ids = {bot.bot_id for bot in bots if bot.origin == LIVE_ORIGIN}
-    made_symbols = {bot.symbol for bot in bots if bot.origin != LIVE_ORIGIN}
-    rows_by_bot: dict[str, list] = {}
-    rows_by_pair: dict[tuple[str, str], list] = {}
-    gate_rows_read = 0
-    for row in gates.rows(bot_ids=live_ids, symbols=made_symbols):
-        gate_rows_read += 1
-        rows_by_bot.setdefault(row.bot_id, []).append(row)
-        rows_by_pair.setdefault((row.exchange_id, row.symbol), []).append(row)
-    for bot in bots:
-        counts = by_bot.get(bot.bot_id)
-        if counts is None:
-            continue
-        held = (
-            rows_by_bot.get(bot.bot_id)
-            if bot.origin == LIVE_ORIGIN
-            else rows_by_pair.get((bot.exchange_id, bot.symbol))
-        )
-        counts["gate_rows"] = len(held or [])
-        if emitter is not None and counts["outcome"] == VALIDATED and not held:
-            emitter.bot_line(
+def log_list(run: ValidationRun) -> None:
+    """Write ``run.lines``, then each bot's ``BOT_ROW`` and the ``CANDLE_ROW`` and
+    ``UNMATCHED_ROW`` of each of its candles, as ``ROW_LOG_FORMAT`` lines to ``logger``.
+    """
+    for text in run.lines:
+        logger.info("%s", text)
+    for bot in run.bots:
+        rows = [(BOT_ROW, bot.row())]
+        rows.extend((CANDLE_ROW, one.row()) for one in bot.candles)
+        rows.extend((UNMATCHED_ROW, one) for one in bot.unmatched)
+        for kind, row in rows:
+            logger.info(
+                ROW_LOG_FORMAT,
+                run.run_id,
                 bot.bot_id,
-                bot_outcome_line(bot.bot_id, bot.symbol, VALIDATED, counts["snapped"]),
+                kind,
+                json.dumps(row, default=str),
             )
-
-    comparisons: list[RowComparison] = []
-    without_fixture = 0
-    matched = 0
-    lag_offsets: list[int] = []
-    lag_checked = 0
-    lag_interval_ms = FALLBACK_INTERVAL_MS
-    parsed_cache: dict[str, list] = {}
-    for bot, snap in placed:
-        if halted:
-            break
-        if stop is not None and stop():
-            halted = True
-            break
-        if not snap.is_snapped:
-            continue
-        near = (
-            rows_by_bot.get(bot.bot_id)
-            if bot.origin == LIVE_ORIGIN
-            else rows_by_pair.get((bot.exchange_id, bot.symbol))
-        )
-        row = nearest_gate_row(near or [], snap.trade_ts_ms, GATE_MATCH_WINDOW_MS)
-        if row is None:
-            continue
-        matched += 1
-        if not is_rerunnable(row):
-            without_fixture += 1
-            continue
-        if limit and len(comparisons) >= limit:
-            continue
-        if bot.symbol not in parsed_cache:
-            parsed_cache[bot.symbol] = candles_from_raw(raw_by_symbol[bot.symbol])
-        window = rerun_window(parsed_cache[bot.symbol], snap.candle_index)
-        if len(window) < MIN_RERUN_CANDLES:
-            continue
-        trade = rerun_trade(bot, fills[(bot.bot_id, snap.trade_id)])
-        seen = compare_row(bot, row, snap, window, emitter, trade)
-        comparisons.append(seen)
-        if on_trade is not None:
-            on_trade(trade)
-        counts = by_bot.get(bot.bot_id)
-        if counts is not None:
-            counts["compared"] += 1
-            counts["latching"] += 1 if seen.latches_identically else 0
-        if lag_sample and lag_checked < lag_sample:
-            lag_checked += 1
-            lag_interval_ms = candle_interval_ms(
-                [int(one[0]) for one in raw_by_symbol[bot.symbol]]
-            )
-            offset, _gap = tape_lag(
-                bot, row, parsed_cache[bot.symbol], snap.candle_index
-            )
-            if offset is not None:
-                lag_offsets.append(offset)
-
-    replays: tuple = ()
-    if not halted:
-        from .holding_replay import tab_replays
-
-        replays, halted = tab_replays(bots, tablets, gates.root(), stop)
-    return ValidationRun(
-        exchange_id=exchange_id,
-        bots=tuple(bots),
-        coverage=cover,
-        comparisons=tuple(comparisons),
-        bot_outcomes={name: int(count) for name, count in sorted(outcomes.items())},
-        gate_rows_read=gate_rows_read,
-        rows_matched=matched,
-        rows_without_fixture=without_fixture,
-        lag_offsets=tuple(lag_offsets),
-        lag_checked=lag_checked,
-        lag_interval_ms=lag_interval_ms,
-        by_bot=by_bot,
-        stopped=halted,
-        replays=replays,
-    )
-
-
-__all__ = [
-    "AFTER_LAST_CANDLE",
-    "BB_MIDLINE",
-    "BEFORE_FIRST_CANDLE",
-    "BLOCKED_STATE",
-    "CAUSES",
-    "CHAIN_CAUSE",
-    "FALLBACK_INTERVAL_MS",
-    "FIXTURE_CAUSE",
-    "FOLD_FIXTURE",
-    "GATE_MATCH_WINDOW_MS",
-    "INSIDE_GAP",
-    "LABEL_DRIVER",
-    "LABEL_FIELDS",
-    "LAG_EXACT_GAP",
-    "LAG_SAMPLE_ROWS",
-    "LAG_SEARCH_CANDLES",
-    "MATCH_BY_BOT_ID",
-    "MATCH_BY_PAIR",
-    "MIN_RERUN_CANDLES",
-    "NO_BOT_TABLET",
-    "NO_TABLET",
-    "NO_YTD_FILE",
-    "OVERRIDE",
-    "RECORD",
-    "RERUN_WINDOW_CANDLES",
-    "SCRUM_FIXTURE",
-    "SHORT_WINDOW",
-    "SNAPPED",
-    "TAPE",
-    "TAPE_CAUSE",
-    "TAPE_FIELDS",
-    "UNSNAPPED_REASONS",
-    "VALIDATED",
-    "Coverage",
-    "LabelComparison",
-    "RowComparison",
-    "SnappedTrade",
-    "ValidationRun",
-    "bank_cause",
-    "bb_reading",
-    "bot_counts",
-    "bot_outcome_line",
-    "candle_interval_ms",
-    "classify_lights",
-    "compare_row",
-    "coverage",
-    "coverage_lines",
-    "is_rerunnable",
-    "iso_stamp",
-    "lag_lines",
-    "latch",
-    "light_cause",
-    "light_states",
-    "missing_fixture_fields",
-    "nearest_gate_row",
-    "phantom_locked",
-    "recorded_bb_pos",
-    "recorded_row_fields",
-    "rerun_context",
-    "rerun_row_fields",
-    "rerun_trade",
-    "rerun_window",
-    "run",
-    "snap_index",
-    "snap_trades",
-    "summarise",
-    "tablet_for",
-    "tape_lag",
-    "tape_moved",
-    "verdict_lines",
-]

@@ -4,7 +4,7 @@ Reference. One chart for each of the 22 Python modules in `src/simulator/clone/c
 
 ### src/simulator/clone/core/__init__.py
 
-Imported by 46. Imports 0.
+Imported by 48. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -52,8 +52,10 @@ flowchart LR
     n_src_simulator_clone_trading_value_record_py["src/simulator/clone/trading/value_record.py"] --> n_src_simulator_clone_core___init___py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_core___init___py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_simulator_clone_core___init___py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_core___init___py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_clone_core___init___py
     n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"] --> n_src_simulator_clone_core___init___py
+    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_clone_core___init___py
     n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_clone_core___init___py
 ```
 
@@ -69,7 +71,7 @@ flowchart LR
 
 ### src/simulator/clone/core/emit_contracts.py
 
-Imported by 9. Imports 5.
+Imported by 10. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -83,6 +85,7 @@ flowchart LR
     n_src_simulator_clone_trading_scrumming_shadow_py["src/simulator/clone/trading/scrumming/shadow.py"] --> n_src_simulator_clone_core_emit_contracts_py
     n_src_simulator_clone_trading_scrumming_tick_phases_py["src/simulator/clone/trading/scrumming/tick_phases.py"] --> n_src_simulator_clone_core_emit_contracts_py
     n_src_simulator_clone_trading_scrumming_bot_py["src/simulator/clone/trading/scrumming_bot.py"] --> n_src_simulator_clone_core_emit_contracts_py
+    n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_clone_core_emit_contracts_py
     n_src_simulator_clone_core_emit_contracts_py --> n_src___init___py["src/__init__.py"]
     n_src_simulator_clone_core_emit_contracts_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_simulator_clone_core_emit_contracts_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
@@ -109,7 +112,7 @@ flowchart LR
 
 ### src/simulator/clone/core/event_bus.py
 
-Imported by 9. Imports 4.
+Imported by 10. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -122,6 +125,7 @@ flowchart LR
     n_src_simulator_clone_trading_scrumming_wire_routing_py["src/simulator/clone/trading/scrumming/wire_routing.py"] --> n_src_simulator_clone_core_event_bus_py
     n_src_simulator_clone_trading_scrumming_bot_py["src/simulator/clone/trading/scrumming_bot.py"] --> n_src_simulator_clone_core_event_bus_py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_core_event_bus_py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_core_event_bus_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_clone_core_event_bus_py
     n_src_simulator_clone_core_event_bus_py --> n_src___init___py["src/__init__.py"]
     n_src_simulator_clone_core_event_bus_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
@@ -186,7 +190,7 @@ flowchart LR
 
 ### src/simulator/clone/core/log_paths.py
 
-Imported by 12. Imports 4.
+Imported by 13. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -202,6 +206,7 @@ flowchart LR
     n_src_simulator_clone_trading_live_log_reader_py["src/simulator/clone/trading/live_log_reader.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_clone_trading_scrumming_restart_restore_py["src/simulator/clone/trading/scrumming/restart_restore.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_clone_trading_value_record_py["src/simulator/clone/trading/value_record.py"] --> n_src_simulator_clone_core_log_paths_py
+    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_clone_core_log_paths_py --> n_src___init___py["src/__init__.py"]
     n_src_simulator_clone_core_log_paths_py --> n_src_simulator___init___py["src/simulator/__init__.py"]

@@ -8,14 +8,9 @@ Now: the panel holds no TF Lock control. The phantom settings sit on the Phantom
 
 A tick that returns before the gate flags reads no lock (`src/trading/scrumming_bot.py, in ScrummingBot._refresh_phantom_lock`). With several locks active, the bot takes the timeframe of the highest-ranked one (`src/trading/phantom_balance.py, in TimeframeCoordinator.active_lock_timeframe`).
 
-Live reads the lock on both chains. Paper, the back test and the Market Inspector scan build both midline flags with no lock (`src/trading/ata_gate_scan.py, in PHANTOM_LOCKED`). The Simulator's replay of a Live record takes the lock from the record's scrum flag and applies it to both sides, so a replayed record answers what Live answered.
+Live reads the lock on both chains. Paper, the back test and the Market Inspector scan build both midline flags with no lock (`src/trading/ata_gate_scan.py, in PHANTOM_LOCKED`). In a Validation run, the Simulator's copy of each bot reads the lock through its own copy of that code.
 
-`src/simulator/validation.py, in rerun_context`
-
-```python
-scrum_ok=not locked,
-fold_ok_midline=not locked,
-```
+`src/simulator/clone/trading/scrumming_bot.py, in ScrummingBot._refresh_phantom_lock`
 
 Bot - Drop down menu for selecting which bot’s TA signals are displayed.
 
@@ -1390,7 +1385,7 @@ return EffectiveGateFlags(
 
 **Functional.** The Paper Trader and the Simulator both read one record, the one the shipped chains are evaluated into. A row where no override acted carries an empty list; a row where one acted carries one entry per refusal it replaced. A row that passed outright and a row an override passed therefore read apart. The record also names each blocked gate.
 
-`src/simulator/validation.py, in latch`
+`src/simulator/back_test.py, in latch`
 
 ```python
 return {
@@ -1404,8 +1399,6 @@ return {
     "fold_overrides_applied": [str(one) for one in fold.overrides_applied],
 }
 ```
-
-**Not available.** The eighteen gate lights the Simulator's parity comparison draws, ten scrum and eight fold, read the armed flag and the blocker list alone, so a replaced refusal reads there as a plain pass (`src/simulator/validation.py, in light_states`). Its two sides are a recorded row and a rerun of the same inputs, and a recorded row can lack the key, so reading the override into those lights would move the parity verdict on past rows.
 
 ### Reading the chain after the fact
 

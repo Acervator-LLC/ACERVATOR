@@ -68,7 +68,7 @@ Portfolio's chooser in Portfolio Battery mode, and in Validation or Back Test
 mode reaches ``_start_run`` over the venue on show, which moves every
 scrumming bot on that exchange to ``running``
 through ``SimBotManager.start``, fires ``fleet_changed``, writes the started
-line and starts a ``run_process.RunProcess``: ``validation.run`` in
+line and starts a ``run_process.RunProcess``: ``run_process.validate`` in
 Validation, ``back_test.run`` in Back Test, carrying the mode's
 ``wire_manager`` so a fold routes its share to another sim bot as the tape
 walks, each fill crossing on
@@ -312,8 +312,7 @@ class SimTradingTab(QWidget):
     #: One Trading Gate Activity line and its level from a Validation or Back Test
     #: ``RunProcess``.
     run_line = Signal(str, str)
-    #: One ``SimTrade`` a Validation or Back Test run filled in its
-    #: ``RunProcess``.
+    #: One ``SimTrade`` a Back Test run filled in its ``RunProcess``.
     run_trade = Signal(object)
     #: The ``ValidationRun`` or ``BackTestRun`` the ``RunProcess`` finished
     #: with, or None when it failed or ended early.
@@ -1109,8 +1108,8 @@ class SimTradingTab(QWidget):
     def _start_run(self, exchange_id: str, mode: str) -> str:
         """Start the run ``mode`` names over ``_run_bots`` of ``exchange_id``:
         under Validation each bot to ``running`` through
-        ``SimBotManager.start`` and ``fleet_changed`` at the press, the rerun
-        being one pass over the fleet; under Back Test nothing moves at the
+        ``SimBotManager.start`` and ``fleet_changed`` at the press, the copy's
+        run being one pass over the fleet; under Back Test nothing moves at the
         press, each row reading ``running`` when its own walk's opening
         snapshot reaches ``_take_bot_stats``; then the YTD root line when
         Validation's YTD directory is not ready, the started line (under Back
@@ -1175,7 +1174,6 @@ class SimTradingTab(QWidget):
                 bots=tuple(bots),
                 exchange_id=exchange_id,
                 funding=surface.funding_for(mode),
-                limit=surface.VALIDATION_RERUN_LIMIT,
                 wires=wires,
                 stats_every_s=tab_surface.STATS_REDRAW_MS / 1000.0,
                 records=tuple(

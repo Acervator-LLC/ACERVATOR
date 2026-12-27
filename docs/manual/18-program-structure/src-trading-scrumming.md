@@ -4,7 +4,7 @@ Reference. One chart for each of the 15 Python modules in `src/trading/scrumming
 
 ### src/trading/scrumming/__init__.py
 
-Imported by 46. Imports 10.
+Imported by 45. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -35,7 +35,6 @@ flowchart LR
     n_src_simulator_sim_bot_view_py["src/simulator/sim_bot_view.py"] --> n_src_trading_scrumming___init___py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_trading_scrumming___init___py
     n_src_simulator_sim_wire_py["src/simulator/sim_wire.py"] --> n_src_trading_scrumming___init___py
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_scrumming___init___py
     n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_trading_scrumming___init___py
     n_src_stocks_etrade_connector_py["src/stocks/etrade_connector.py"] --> n_src_trading_scrumming___init___py
     n_src_stocks_fidelity_connector_py["src/stocks/fidelity_connector.py"] --> n_src_trading_scrumming___init___py
@@ -246,7 +245,7 @@ flowchart LR
 
 ### src/trading/scrumming/sizing.py
 
-Imported by 53. Imports 10.
+Imported by 52. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -277,7 +276,6 @@ flowchart LR
     n_src_simulator_sim_bot_view_py["src/simulator/sim_bot_view.py"] --> n_src_trading_scrumming_sizing_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_trading_scrumming_sizing_py
     n_src_simulator_sim_wire_py["src/simulator/sim_wire.py"] --> n_src_trading_scrumming_sizing_py
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_scrumming_sizing_py
     n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_trading_scrumming_sizing_py
     n_src_stocks_etrade_connector_py["src/stocks/etrade_connector.py"] --> n_src_trading_scrumming_sizing_py
     n_src_stocks_fidelity_connector_py["src/stocks/fidelity_connector.py"] --> n_src_trading_scrumming_sizing_py

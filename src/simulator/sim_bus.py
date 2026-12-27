@@ -17,30 +17,16 @@ import threading
 import time
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional, Sequence
 
-from ..core.emit_contracts import (
-    CONTRACTS,
-    FILL_BUY,
-    FILL_SELL,
-    FILL_TOPIC,
-    EmitContract,
-    EmitObserver,
-    SettledFill,
-)
-from ..core.log_paths import get_sim_dir
-from ..core.signal_contract import (
-    PROCESS_SINK_FLUSH_EVERY,
-    SignalSink,
-    get_sink,
-    route_thread,
-    unroute_thread,
-)
-from ..trading.gate_chain import OVERRIDES_APPLIED_KEY
+from .clone.core.emit_contracts import FILL_TOPIC
 from .validation import iso_stamp
 
 if TYPE_CHECKING:
+    from ..core.emit_contracts import EmitContract
+    from ..core.signal_contract import SignalSink
     from ..trading.gate_chain import GateContext
     from .back_test import SimPosition, SimTrade
     from .clone.core.event_bus import EventBus
@@ -67,6 +53,38 @@ RUN_LINE_FORMAT = "%(asctime)s [%(levelname)s] %(message)s"
 #: The Trading Gate Activity line ``run_job`` writes at each run's start.
 FOLDER_LINE_FORMAT = "{run} logs: {path}"
 MS_PER_S = 1000
+
+#: The mode each run's folder name opens with.
+VALIDATION = "validation"
+BACK_TEST = "back_test"
+PORTFOLIO_BATTERY = "portfolio_battery"
+#: The ``strftime`` format ``utc_stamp`` writes.
+STAMP_FORMAT = "%Y%m%dT%H%M%S%fZ"
+
+
+def utc_stamp(moment: Optional[datetime] = None) -> str:
+    """``moment`` in UTC as ``STAMP_FORMAT``; now when None."""
+    when = moment if moment is not None else datetime.now(timezone.utc)
+    return when.astimezone(timezone.utc).strftime(STAMP_FORMAT)
+
+
+def safe_name(text: object) -> str:
+    """``text`` with every character outside letters, digits, dot, dash and
+    underscore replaced by a dash."""
+    return (
+        "".join(ch if ch.isalnum() or ch in "._-" else "-" for ch in str(text or ""))
+        or "none"
+    )
+
+
+def new_run_id(mode: str) -> str:
+    """The name of the run's folder while a run holds one, else
+    ``<mode>-<utc_stamp()>``, taken when a run starts, before its first row."""
+    from .clone.bubble import run_folder
+
+    held = run_folder()
+    return held.name if held is not None else f"{safe_name(mode)}-{utc_stamp()}"
+
 
 SCRUM_SIDE = "sell"
 FOLD_SIDE = "buy"
@@ -108,6 +126,9 @@ def sim_signal_sink() -> SignalSink:
     """The one ``SignalSink`` per process at ``SIGNALS_FILE`` under
     ``SIGNALS_DIR`` of ``get_sim_dir``, built as ``install_process_sink``
     builds the process sink and opened on the first call."""
+    from ..core.log_paths import get_sim_dir
+    from ..core.signal_contract import PROCESS_SINK_FLUSH_EVERY, SignalSink
+
     global _SIGNAL_SINK
     with _SIGNAL_SINK_LOCK:
         if _SIGNAL_SINK is None:
@@ -122,6 +143,8 @@ def routed_run(run: str, line: Callable[[str], None]) -> Iterator[SignalSink]:
     """Route the calling thread's emits to ``sim_signal_sink`` for the block,
     hand ``line`` the ``SINK_LINE_FORMAT`` line on entry, and on exit unroute,
     write ``SINK_ROUTED_SIGNAL`` into that sink and flush it."""
+    from ..core.signal_contract import get_sink, route_thread, unroute_thread
+
     sink = sim_signal_sink()
     thread = threading.get_ident()
     rows_before = int(sink.health()["emitted"])
@@ -247,6 +270,8 @@ def new_sim_bus() -> EventBus:
 
 def sim_contracts() -> tuple[EmitContract, ...]:
     """The ``CONTRACTS`` entries whose topic is in ``SIM_TOPICS``."""
+    from ..core.emit_contracts import CONTRACTS
+
     return tuple(one for one in CONTRACTS if one.topic in SIM_TOPICS)
 
 
@@ -297,6 +322,8 @@ def scrum_fixture(
 ) -> dict:
     """The ``scrum_fixture`` keys ``ScrummingBot.tick`` writes, read off
     ``context`` and ``reading``, with each refusal an override replaced."""
+    from ..trading.gate_chain import OVERRIDES_APPLIED_KEY
+
     return {
         OVERRIDES_APPLIED_KEY: [str(one) for one in overrides_applied],
         "delta": float(context.delta),
@@ -337,6 +364,8 @@ def fold_fixture(
 ) -> dict:
     """The ``fold_fixture`` keys ``ScrummingBot.tick`` writes, read off
     ``context`` and ``reading``, with each refusal an override replaced."""
+    from ..trading.gate_chain import OVERRIDES_APPLIED_KEY
+
     return {
         OVERRIDES_APPLIED_KEY: [str(one) for one in overrides_applied],
         **_landing(reading),
@@ -413,6 +442,8 @@ class RunEmitter:
     ``EmitObserver`` subscribed to ``sim_contracts`` for the run."""
 
     def __init__(self, bus: Optional[EventBus], run_id: str, mode: str) -> None:
+        from ..core.emit_contracts import EmitObserver
+
         self.bus = bus
         self.run_id = str(run_id)
         self.mode = str(mode)
@@ -533,6 +564,7 @@ class RunEmitter:
         live scrum or fold announces, with the run's ``stamp`` beside it.
 
         ``usd`` is a scrum's proceeds after ``fee_usd``, or a fold's spend."""
+        from ..core.emit_contracts import FILL_BUY, FILL_SELL, SettledFill
         from ..trading.scrumming.sizing import sale_proceeds_usd
         from .back_test import SCRUM
 
@@ -623,6 +655,7 @@ class RunEmitter:
 
 
 __all__ = [
+    "BACK_TEST",
     "BOT_LINE_FORMAT",
     "BOT_LOG_TOPIC",
     "FILL_LINE_FORMAT",
@@ -632,6 +665,7 @@ __all__ = [
     "FOLD_SIDE",
     "FOLD_USD_WORD",
     "GATE_TOPIC",
+    "PORTFOLIO_BATTERY",
     "RETRIEVAL_RUN",
     "RUN_LINE_FORMAT",
     "RUN_LOG_FILE",
@@ -646,8 +680,10 @@ __all__ = [
     "SIM_TOPICS",
     "SINK_LINE_FORMAT",
     "SINK_ROUTED_SIGNAL",
+    "STAMP_FORMAT",
     "SYSTEM_LOGGER",
     "TRADE_TOPIC",
+    "VALIDATION",
     "VOTING_TOPIC",
     "RunEmitter",
     "RunLogs",
@@ -655,12 +691,15 @@ __all__ = [
     "fill_line",
     "fold_fixture",
     "held_run",
+    "new_run_id",
     "new_sim_bus",
     "routed_run",
     "run_log_paths",
+    "safe_name",
     "scrum_fixture",
     "sim_contracts",
     "sim_asset_class",
     "sim_signal_sink",
     "tranche_snapshot",
+    "utc_stamp",
 ]

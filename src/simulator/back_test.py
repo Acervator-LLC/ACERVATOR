@@ -6,7 +6,7 @@ supplies the imported clone. ``tape_context`` builds a ``GateContext`` from a
 tablet window, the simulated position's grown target and the higher-timeframe
 bias ``weigh_higher_tf_bias`` reads over ``phantom_tapes`` (the walk's own
 candles rolled up to each phantom timeframe through the registry's
-``_rollup``), ``validation.latch`` evaluates the same scrum and fold chains
+``_rollup``), ``latch`` evaluates the same scrum and fold chains
 live runs, ``apply_scrum`` forms one fold tranche per lot it sells from and
 ``apply_fold`` rebuys the eligible tranches, books the bought lots and grows
 the target by the surplus under ``cycle_growth_cap_usd`` with
@@ -48,7 +48,13 @@ from ..core.signal_contract import emit as pin_emit
 from ..exchange.base import MarketRules
 from ..exchange.market_rules_store import recorded_rules
 from ..trading.container.config import BotState
-from ..trading.gate_chain import GateContext, effective_gate_flags
+from ..trading.candle_feed import VOTE_CANDLES
+from ..trading.gate_chain import (
+    GateContext,
+    build_scrumming_fold_chain,
+    build_scrumming_scrum_chain,
+    effective_gate_flags,
+)
 from ..trading.otd_math import (
     BAND_TRAVEL_OFF_PCT,
     DEFAULT_TRADING_FEE_PCT,
@@ -134,14 +140,7 @@ from .sim_bus import (
     RunEmitter,
     fill_line,
 )
-from .validation import (
-    MIN_RERUN_CANDLES,
-    RERUN_WINDOW_CANDLES,
-    bb_reading,
-    candle_interval_ms,
-    iso_stamp,
-    latch,
-)
+from .validation import candle_interval_ms, iso_stamp
 
 logger = logging.getLogger("acervator.simulator.back_test")
 
@@ -150,9 +149,36 @@ FOLD = "fold"
 
 TABLET_SUFFIX = ".json"
 
-#: The candle window every tick reads, and the least a window may hold.
-WINDOW_CANDLES = RERUN_WINDOW_CANDLES
-MIN_CANDLES = MIN_RERUN_CANDLES
+#: The candle window every tick reads, ``VOTE_CANDLES``, and the least a window may hold.
+WINDOW_CANDLES = VOTE_CANDLES
+MIN_CANDLES = MIN_CANDLES_FOR_TA
+
+
+def bb_reading(candles: Sequence[Any], bot: SimBot):
+    """``bb_tolerance_reading`` over ``candles``, called as ``ScrummingBot.tick`` calls it."""
+    from ..trading.indicators.bb_proximity import bb_tolerance_reading
+
+    return bb_tolerance_reading(
+        list(candles), bot.bb_tolerance_pct, bot.bb_landing_strip_candles
+    )
+
+
+def latch(context: GateContext) -> dict:
+    """The shipped scrum and fold chains evaluated on ``context``, with each
+    refusal an override replaced named per side, and each blocked gate's name."""
+    scrum = build_scrumming_scrum_chain().evaluate(context)
+    fold = build_scrumming_fold_chain().evaluate(context)
+    return {
+        "scrum_armed": bool(scrum.should_fire),
+        "fold_armed": bool(fold.should_fire),
+        "scrum_blockers": [message for _name, message in scrum.blocked],
+        "fold_blockers": [message for _name, message in fold.blocked],
+        "scrum_held_by": [name for name, _message in scrum.blocked],
+        "fold_held_by": [name for name, _message in fold.blocked],
+        "scrum_overrides_applied": [str(one) for one in scrum.overrides_applied],
+        "fold_overrides_applied": [str(one) for one in fold.overrides_applied],
+    }
+
 
 #: ``ta_timeframe`` when a stored config names none. Every live tablet is 5m.
 DEFAULT_TIMEFRAME = "5m"
@@ -272,7 +298,7 @@ HTF_BIAS_PIN_EVERY_S = 5.0
 #: The candles every phantom voter but the Z-Score reads, ``PhantomBot._tick``'s
 #: ``VOTE_CANDLES``, and the fewest it sets a summary from,
 #: ``phantom_balance.MIN_TICK_CANDLES``.
-PHANTOM_WINDOW_CANDLES = RERUN_WINDOW_CANDLES
+PHANTOM_WINDOW_CANDLES = WINDOW_CANDLES
 PHANTOM_MIN_CANDLES = MIN_CANDLES_FOR_TA
 
 #: The four snapshot events: the walk's opening, a tick, a fill, the walk's end.
@@ -2855,6 +2881,7 @@ __all__ = [
     "TradeSink",
     "apply_fold",
     "apply_scrum",
+    "bb_reading",
     "book_vwap_fill",
     "bot_tape",
     "bot_timeframe",
@@ -2870,6 +2897,7 @@ __all__ = [
     "grow_target",
     "higher_tf_bias",
     "land_wire_credits",
+    "latch",
     "missing_pairs",
     "stored_entries",
     "new_bot",
