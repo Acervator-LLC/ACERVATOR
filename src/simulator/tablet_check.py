@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import shutil
+import time
 import urllib.request
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
@@ -14,6 +15,7 @@ from pathlib import Path
 from typing import Any, Optional
 from urllib.error import HTTPError
 
+from .clone.bubble import RunClock, held_clock
 from .clone.core.safe_url import SafeRequest
 from .clone.exchange.ccxt_connector import NAMED_TICKERS
 from .clone.exchange.market_inspector_fetcher import PUBLIC_MIN_INTERVAL_S
@@ -81,6 +83,20 @@ END_FORMAT = (
     "{brought} brought current with {added} candle(s) over {requests} request(s), "
     "{short} not brought current{named}."
 )
+
+
+class WallClock(RunClock):
+    """A ``RunClock`` whose ``now_s`` is the wall clock, held by ``bring_current`` while it reads the venue."""
+
+    @property
+    def now_s(self) -> float:
+        """The wall clock in epoch seconds."""
+        return time.time()
+
+    @now_s.setter
+    def now_s(self, seconds: float) -> None:
+        """Keep the wall clock: ``RunClock.advance`` moves no ``WallClock``."""
+        del seconds
 
 
 def iso_minute(ts_ms: int) -> str:
@@ -409,6 +425,18 @@ def bring_current(
     report: Callable[[str, str], None],
     stop: Callable[[], bool],
 ) -> CheckedTablets:
+    """``check_tablets`` inside ``held_clock`` over a ``WallClock``, the clock the copy's tablet code reads."""
+    with held_clock(WallClock(time.time())):
+        return check_tablets(bots, Path(program_root), history, report, stop)
+
+
+def check_tablets(
+    bots: Sequence[Any],
+    program_root: Path,
+    history: Any,
+    report: Callable[[str, str], None],
+    stop: Callable[[], bool],
+) -> CheckedTablets:
     """Bring each tablet ``bots`` read current with ``history`` under ``STONE_TABLETS_DIR``; ``report`` takes each line."""
     root = ensure_root(STONE_TABLETS_DIR)
     markets = sorted(run_markets(bots).items())
@@ -458,8 +486,10 @@ __all__ = [
     "CheckedTablets",
     "CoinbasePublicCandles",
     "TabletCheck",
+    "WallClock",
     "bring_current",
     "candle_row",
+    "check_tablets",
     "copy_missing",
     "fill_candle_ms",
     "last_fills",
