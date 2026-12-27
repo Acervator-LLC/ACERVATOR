@@ -182,9 +182,9 @@ Code: `src/trading/trade_grader.py, in grade_trade`; `src/trading/trade_grader.p
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in push_to_sim_actions`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab.push_to_paper`; `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`
 
-**Gate-latch criterion.** What a Simulator Validation run checks. For each recorded trade, it runs the gates again. Then it asks whether the eighteen gate lights, and whether each side was ready to fire, match the recorded row. Profit and the number of trades play no part. [The Simulator page](08-tabs/simulator.md#the-gate-latch-criterion) describes the check.
+**Validation baseline.** What a Simulator Validation run checks. The Simulator's copy of each bot runs over its tablet with the bot's recorded fills laid over its run. At each candle where a recorded trade occurred, the run asks whether the copy's own order is on the recorded side. Profit plays no part. [The Simulator page](08-tabs/simulator.md#the-validation-baseline) describes the check.
 
-Code: `src/simulator/validation.py, in RowComparison.latches_identically`
+Code: `src/simulator/validation.py, in answer_candles`
 
 **Stone Tablet.** One market's candle history, stored on this computer. The Simulator reads Stone Tablets and walks their candles through the live gate chains. The header's cycle counts read them too.
 

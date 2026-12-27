@@ -452,6 +452,7 @@ def copy_seats(
                 record=record_fills,
                 open_ms=plan.open_ms,
                 close_ms=plan.close_ms,
+                open_price=plan.open_price,
             )
         )
     return seats, unseated

@@ -85,6 +85,7 @@ VOTE_FORMAT = (
     "read {copy_vote}, and Live's row at this fill read {live_vote}"
 )
 GATE_FORMAT = "gate: the copy's {gate} gate held the {side} ({blocker})"
+UNLABELLED_FORMAT = "gate: the copy held the {side} ({blocker})"
 ARMED_FORMAT = "the copy's {side} side was armed and it sent no order ({refusal})"
 NOT_ARMED_FORMAT = "the copy's {side} side was not armed (tick exit: {exit})"
 NO_ROW_TEXT = "the copy wrote no gate row by this candle's close"
@@ -94,7 +95,8 @@ NO_LIVE_ROW_TEXT = "not in the History data's gate logs"
 BOT_LINE_FORMAT = (
     "Validation baseline: {bot_id} ({symbol}): {total} recorded trade candle(s): "
     "{agrees} agree, {differs} differ, {opening} open the run, {unreached} not "
-    "reached; {unmatched} order(s) of the copy match no recorded fill."
+    "reached; the copy sent orders the History data holds no fill for in "
+    "{unmatched} other candle(s)."
 )
 NOT_RUN_LINE_FORMAT = (
     "Validation baseline: {bot_id} ({symbol}): {total} recorded trade candle(s), "
@@ -256,6 +258,11 @@ class TradePlan:
         """The close of the last answered fill's candle; zero with none."""
         return self.answered[-1].candle_ms + CANDLE_MS if self.answered else 0
 
+    @property
+    def open_price(self) -> float:
+        """The price of the last opening fill, where the copy's holding opens; zero with no opening."""
+        return self.opening[-1].price if self.opening else 0.0
+
 
 def trade_plan(trades: Sequence[RecordedTrade], first_candle_ms: int) -> TradePlan:
     """``trades`` split at the tablet's ``first_candle_ms`` and at the candle of the first fill from it."""
@@ -414,7 +421,7 @@ def first_blocker(row: dict, side: str) -> tuple[str, str]:
             if gate_for_blocker(text) == light["label"]:
                 return str(light["label"]), text
     if blockers:
-        return gate_for_blocker(blockers[0]) or "unlabelled", blockers[0]
+        return gate_for_blocker(blockers[0]), blockers[0]
     return "", ""
 
 
@@ -443,8 +450,10 @@ def missing_order_difference(
             copy_vote=vote_of(copy_row),
             live_vote=vote_of(live_row),
         )
-    if blocker:
+    if blocker and gate:
         return GATE_FORMAT.format(gate=gate, side=side, blocker=blocker)
+    if blocker:
+        return UNLABELLED_FORMAT.format(side=side, blocker=blocker)
     if bool(copy_row.get("scrum_armed" if trade.side == SELL else "fold_armed")):
         return ARMED_FORMAT.format(side=side, refusal=refusal or NO_REFUSAL_TEXT)
     return NOT_ARMED_FORMAT.format(side=side, exit=copy_row.get("tick_exit") or "none")
@@ -649,18 +658,30 @@ def answer_candles(
                 ),
             )
         )
-    unmatched = tuple(
-        {
+    return tuple(answers), unmatched_candles(
+        [ask for at, ask in enumerate(asks) if at not in taken]
+    )
+
+
+def unmatched_candles(asks: Sequence[Any]) -> tuple[dict, ...]:
+    """One entry for each candle holding ``asks``: its first ask's time, side, units, price and the venue's answer, and how many asks the candle holds."""
+    found: dict[int, dict] = {}
+    for ask in asks:
+        candle_ms = ask.at_ms - ask.at_ms % CANDLE_MS
+        held = found.get(candle_ms)
+        if held is not None:
+            held["orders"] += 1
+            continue
+        found[candle_ms] = {
+            "candle_at": iso_stamp(candle_ms),
             "at": iso_stamp(ask.at_ms),
             "side": ask.side,
             "units": ask.units,
             "price": ask.price,
             "venue_answer": ask.answer,
+            "orders": 1,
         }
-        for at, ask in enumerate(asks)
-        if at not in taken
-    )
-    return tuple(answers), unmatched
+    return tuple(found[key] for key in sorted(found))
 
 
 def baseline(

@@ -46,7 +46,7 @@ Code: `src/trading/stone_tablets/storage.py, in _tablet_root`; `src/simulator/ba
 
 | Mode | What a run does | Code |
 | --- | --- | --- |
-| Validation | First brings each bot's tablet current with the History data, as [The tablets checked before a Validation run](#the-tablets-checked-before-a-validation-run) says. Then runs each bot on the Simulator's own copy of Live's bots, over its own market's tablet, as [The copy's run in Validation](#the-copys-run-in-validation) says. Then takes each fill of the bot's market in the [YTD data](#the-ytd-trade-files), which is the History data, and finds its candle on the bot's tablet. It runs the gate chains again on that candle. Then it sets the new gate lights beside the lights Live recorded. A trade is checked only when it has a tablet and a recorded gate row within five minutes of it. One press checks up to 400 trades. Then each bot is replayed over the newest 288 candles of its tablet, as [The replay with a holding](#the-replay-with-a-holding) says. | `src/simulator/tablet_check.py, in bring_current`; `src/simulator/run_process.py, in run_on_copy`; `src/simulator/validation.py, in _validate`; `src/simulator/ytd_trade_source.py, in YtdTradeSource.trades`; `src/gui/main_tabs/simulator_tab_surface.py, in VALIDATION_RERUN_LIMIT`; `src/simulator/holding_replay.py, in tab_replays` |
+| Validation | First brings each bot's tablet current with the History data, as [The tablets checked before a Validation run](#the-tablets-checked-before-a-validation-run) says. Then runs each bot on the Simulator's own copy of Live's bots, over its own market's tablet, with the fills that the History data books to that bot laid over its run, as [The copy's run in Validation](#the-copys-run-in-validation) says. Then it lists each candle where a recorded trade occurred as the copy answered it, as [The Validation baseline](#the-validation-baseline) says. | `src/simulator/tablet_check.py, in bring_current`; `src/simulator/run_process.py, in run_on_copy`; `src/simulator/validation.py, in baseline` |
 | Back Test | Walks each bot over every stored candle of its asset on its own exchange. The 5-minute tablet is joined into candles of the bot's TA Timeframe. A bot at 1 minute or 1 week reads a tablet of that size. A bot whose exchange offers no candle at its TA Timeframe walks nothing, and its line says why. So does a bot that names no exchange. The bot starts worth its Target Balance at the 30th candle. Each candle's vote clears the floor a live bot's vote clears on each side, eased by that side's position boost and by the bot's hunger count. Each fold spends only that bot's own sale money. After each fill, the walk removes the bot's oldest Fold Tranches while their dollars add up to more than the bot's cash. | `src/simulator/back_test.py, in walk`; `src/simulator/back_test.py, in no_tablet_line`; `src/simulator/back_test.py, in ta_direction` |
 | Portfolio Battery | Walks a named portfolio from history over one period. Then it sets each Harvest-Fold result beside the result of just holding, or HODL. No cash limit holds a fold back, but an exchange's settlement delay can. The budget is the sum of the Target Balances, and the run only reports it. After each fill, a walk removes its bot's oldest Fold Tranches while their dollars add up to more than that budget. A crypto bot walks its own timeframe and 1 day. Any other bot walks 1 day, 1 week and 1 month. | `src/simulator/portfolio_battery.py, in bot_timeframes`; `src/simulator/back_test.py, in apply_fold`; `src/simulator/back_test.py, in walk_spendable_usd` |
 
@@ -168,7 +168,7 @@ Code: `src/gui/web/sim_exchange_tab.js, in sendCommand`; `src/gui/web/sim_tradin
 | --- | --- | --- |
 | Start | Moves the record to running, which lets the panel read its tablet. See [Live's row](../06-trading-tab.md#the-command-bar). | `src/simulator/sim_bot_manager.py, in SimBotManager.start` |
 | Pause | Moves the record to paused. See [Live's row](../06-trading-tab.md#the-command-bar). | `src/simulator/sim_bot_manager.py, in SimBotManager.pause` |
-| Stop | Moves the record to stopped. On a bot of the run in flight, it ends the run. A walk ends at the candle it reached, and a Validation ends before its next trade. The report reads as stopped. See [Live's row](../06-trading-tab.md#the-command-bar). | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._stop_run`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._stop_battery` |
+| Stop | Moves the record to stopped. On a bot of the run in flight, it ends the run. A walk ends at the candle it reached, and the report reads as stopped. A Validation run ends at the 5-minute block it reached, and its list reads each later candle as not reached. See [Live's row](../06-trading-tab.md#the-command-bar). | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._stop_run`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._stop_battery` |
 | Restart | Moves the record to stopped, then to running. See [Live's row](../06-trading-tab.md#the-command-bar). | `src/simulator/sim_bot_manager.py, in SimBotManager.restart` |
 | Delete | Asks Yes or No, as [Live's row](../06-trading-tab.md#the-command-bar) does. Yes drops the record from this mode's fleet. | `src/simulator/sim_bot_manager.py, in SimBotManager.unregister` |
 
@@ -211,15 +211,15 @@ Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.flip_layer`
 | --- | --- | --- |
 | Tablet chooser (the tablets the mode reads; the selected bot's tablet, else the newest) | Lists every tablet the mode reads. Then it lists each loaded market that has no tablet at the size its bot reads, marked no tablet. Each exchange's items sit under their own heading, which cannot be picked, in both builds. A bot that names no exchange adds no market. Picking a bot moves the chooser to that bot's tablet. After a run, it takes the tablet of the bot with the run's last fill. With no such bot, it takes the selected bot's tablet, else the newest. | `src/gui/main_tabs/simulator_tab_surface.py, in tablet_choices`; `src/gui/main_tabs/simulator_tab_surface.py, in default_tablet_key` |
 | Retrieve Tablet, Update Tablet | Reads Retrieve for a market with no tablet, and Update for a market with one. A press fetches the chosen item's missing candles from that market's own exchange and adds them to the tablet. It reads the exchange's public candles with no key, Robinhood's minute record of its own prices, or a broker through its signed-in connection. Three cases refuse before any request, and the line names why. They are a candle size the exchange does not document, a broker with no signed-in connection, and an exchange the program cannot read candles from. Each read draws a block naming its exchange on the API Interaction Log. Robinhood's minute record makes no call. The first refusal ends the fetch. With no item chosen, the Qt button greys out, and on the React page a press writes one line. | `src/simulator/back_test.py, in adapter_for`; `src/trading/stone_tablets/fetcher.py, in adapter_builder` |
-| Figures line | Names the bot shown, its pairs of a scrum and a fold, and their mean and median distance. After a Portfolio Battery, it adds the bot's gain over just holding. After a Validation, the pairs read 0 and the distances show a dash. It reads no run while no fill of that bot matches the tablet's timeframe. So after a walk, a 1h bot over a 5-minute tablet reads no run. So does the view after Run Every Portfolio, which holds no bot. | `src/gui/main_tabs/simulator_tab_surface.py, in fills_for`; `src/gui/main_tabs/simulator_tab_surface.py, in trade_pairs`; `src/gui/main_tabs/simulator_tab_surface.py, in improvement_for` |
+| Figures line | Names the bot shown, its pairs of a scrum and a fold, and their mean and median distance. After a Portfolio Battery, it adds the bot's gain over just holding. A Validation run sends the tab no fill. It reads no run while no fill of that bot matches the tablet's timeframe. So after a walk, a 1h bot over a 5-minute tablet reads no run. So does the view after Run Every Portfolio, which holds no bot. | `src/gui/main_tabs/simulator_tab_surface.py, in fills_for`; `src/gui/main_tabs/simulator_tab_surface.py, in trade_pairs`; `src/gui/main_tabs/simulator_tab_surface.py, in improvement_for` |
 | VWAP window | Draws the close and the VWAP, the average price weighted by volume, over the tablet's last 100 candles. | `src/gui/main_tabs/simulator_tab_surface.py, in vwap_payload` |
-| Stone Tablet Playback window | Draws those candles and marks the fills of the bot shown. That bot is the one with the run's last fill, else the selected bot, else the bot with the lowest id on that market. A fill is marked when its timeframe matches the tablet's, and its time is the time of a candle in the window. A Validation fill keeps its own time, so it is marked only on an exact candle time. Each mark is the fill's hermetic symbol, a twentieth of the window tall and whole inside it. The Charts tab draws its marks with the same function. | `src/gui/main_tabs/simulator_tab_surface.py, in mark_shapes`; `src/simulator/validation.py, in rerun_trade`; `src/gui/native_chart.py, in paint_mark` |
+| Stone Tablet Playback window | Draws those candles and marks the fills of the bot shown. That bot is the one with the run's last fill, else the selected bot, else the bot with the lowest id on that market. A fill is marked when its timeframe matches the tablet's, and its time is the time of a candle in the window. Each mark is the fill's hermetic symbol, a twentieth of the window tall and whole inside it. The Charts tab draws its marks with the same function. | `src/gui/main_tabs/simulator_tab_surface.py, in mark_shapes`; `src/gui/native_chart.py, in paint_mark` |
 
 ### The two log panes
 
 | Control | What is different from Live | Code |
 | --- | --- | --- |
-| Trading Gate Activity | The same pane as [Live's](../06-trading-tab.md#the-two-log-panes), with no gate lights. A walk's trade line carries its candle's time. A Validation trade line carries its fill's time. Each run adds its own lines. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.log_trade`; `src/gui/simulator/sim_status_log.py, in SimStatusLog.log` |
+| Trading Gate Activity | The same pane as [Live's](../06-trading-tab.md#the-two-log-panes), with no gate lights. A walk's trade line carries its candle's time. Each run adds its own lines. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.log_trade`; `src/gui/simulator/sim_status_log.py, in SimStatusLog.log` |
 | Pause Console, Resume Console | A pause holds new lines until Resume Console, as on [Live's](../06-trading-tab.md#the-two-log-panes). Both presses work in both builds. On the React page, a trade line held during the pause stops Resume Console at that line. That line and the held lines after it are lost. | `src/gui/simulator/sim_status_log.py, in SimStatusLogModel.log_at`; `src/gui/main_tabs/status_log_surface.py, in StatusLogModel.resume` |
 | API Interaction Log | The same block as [Live's](../06-trading-tab.md#the-two-log-panes). It takes two kinds of entry: one for each Stone Tablet call, and one for each Generate From YTD read. It refuses any other entry. | `src/simulator/sim_api_log.py, in SimApiLog.record` |
 | Pause API Log, Resume API Log | Both presses work in both builds. The Qt build holds lines as [Live's](../06-trading-tab.md#the-two-log-panes) does. When the held lines reach their limit, it drops the oldest line. On the React page, it drops the newest line. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._on_api_event`; `src/gui/main_tabs/trading_tab_surface.py, in ApiPauseBuffer.hold` |
@@ -252,33 +252,65 @@ Code: `src/gui/main_window.py, in MainWindow._refresh_header_strip`
 
 ## How to read a run
 
-### The gate-latch criterion
+### The Validation baseline
 
-Validation checks one thing: the rerun's gate lights and both armed flags read as the recorded row read. Profit and the number of trades play no part.
+A Validation run checks that the Simulator's copy of each bot answers each recorded trade's candle as the Live bot that made the trade did. That candle is the 5-minute candle of the bot's tablet that holds the trade's time. Profit plays no part.
 
-Code: `src/simulator/validation.py, in RowComparison.latches_identically`
+Code: `src/simulator/validation.py, in baseline`
 
-The ADX, Efficiency Ratio and Z-score gates have no light, and a rerun passes them.
+A recorded trade is one order that the History data books to the bot, from the piece lines of its market's file. Each bot opens at its first recorded trade on its tablet. The copy's bot starts when the candle of that trade closes. Then it holds its Target Balance in units at that trade's price, and as much again in cash, because each fill re-zeroes a holding to its Target Balance. The list shows that candle as the opening of the run.
 
-Code: `src/simulator/validation.py, in rerun_context`
+Code: `src/simulator/validation.py, in bot_trades`; `src/simulator/validation.py, in trade_plan`; `src/simulator/clone/venue.py, in SeatRun.fund`
 
-The run's verdict lines give two counts: the reruns whose lights all matched, and the gate lights that agreed. They say neither pass nor fail. With no row compared, one line says so.
+After the opening, the History data's fills for the bot are laid over its run. The copy's bot ticks and decides on its own. Each order that it sends is its answer, and the venue keeps the order before it answers. An order in the candle of a recorded fill, on that fill's side, fills at the recorded price. The venue refuses each other order, so a decision that the record holds no fill for moves nothing. When the candle of a recorded fill closes with no matching order, the venue re-zeroes the bot's holding to its Target Balance at the recorded price.
 
-Code: `src/simulator/validation.py, in verdict_lines`
+Code: `src/simulator/clone/venue.py, in TabletVenue._record_match`; `src/simulator/clone/venue.py, in TabletAccount.book_record`
 
-The recorded row is the row nearest the trade within five minutes, so it can sit on another candle.
+```python
+for index, fill in enumerate(self.record):
+    if index in self._taken or fill.side != ask.side:
+        continue
+    if fill.candle_ms <= ask.at_ms < fill.candle_ms + step_ms:
+        return index
+return None
+```
 
-Code: `src/simulator/validation.py, in nearest_gate_row`
+So before each recorded trade's candle, the copy holds the position that the record gives it. Its answer in that candle comes from the tablet, its settings and that position. Nothing in the answer comes from the recorded trade in that candle.
 
-A bot imported from Live matches gate rows by its own id. Any other bot matches on exchange and symbol.
+A candle agrees when the copy's first order in it is on the recorded side. A candle differs when that order is on the other side, or when the copy sends no order in it. A candle after the 5-minute block where Stop ended the run shows not reached. A bot that does not run shows each of its candles as not run, with the reason.
 
-Code: `src/simulator/validation.py, in _validate`
+Code: `src/simulator/validation.py, in answer_candles`
+
+For a candle that differs with no order, the run names the first difference that it finds, in this order:
+
+| Difference | What the run reads | Code |
+| --- | --- | --- |
+| A setting | A setting that Live's gate row at the fill holds, and that the seated bot holds differently. The run reads the five TA flags, Profit Folding, the Target Balance anchor and Max Growth Per Cycle. | `src/simulator/validation.py, in setting_difference` |
+| An indicator vote | The copy's first blocker on that side is the TA gate. The line names the blocker, the copy's vote and the vote in Live's row. | `src/simulator/validation.py, in missing_order_difference` |
+| A gate | The first gate that the copy's own gate row names as the blocker on that side, in the order of the gate chain. | `src/simulator/validation.py, in first_blocker` |
+| An armed side | The copy's side was armed and it sent no order. The line names the copy's newest refusal line in the candle. | `src/simulator/validation.py, in missing_order_difference` |
+
+The copy's gate row is the newest row that the copy wrote for the bot before the candle closed. Live's gate row is the row that Live wrote within five minutes of the fill, in the History data's gate logs. A fill older than those logs has no row from Live, so the run names no setting for it.
+
+Code: `src/simulator/validation.py, in CopyRows.row_in_force`; `src/simulator/validation.py, in live_fire_rows`
+
+The tablet holds 5-minute candles. In the candle of a fill, the copy reads the close of the candle before it, where Live read the price inside the candle. A recorded fill that no order took moves the holding, and leaves the copy's own record of its last trade as it was.
+
+Code: `src/simulator/clone/venue.py, in TabletMarket.closed_index`
+
+The Trading Gate Activity shows one line for each bot. It counts the recorded trade candles, the candles that agree and differ, and the other candles where the copy sent an order that the record holds no fill for. A second line names the first candle that differs, the recorded trade and the first difference. The last line names the list's file.
+
+Code: `src/simulator/validation.py, in BotBaseline.lines`; `src/simulator/validation.py, in ValidationRun.lines`
+
+The run writes the list into the `simulator` folder of the run's folder, as `validation_baseline.json` and `validation_baseline.md`. Each file holds each recorded trade's candle of each bot, with the copy's answer, the venue's answer and the difference. The JSON file also holds each candle where the copy sent an order that the record holds no fill for, with the number of orders.
+
+Code: `src/simulator/validation.py, in write_list`; `src/simulator/validation.py, in unmatched_candles`
 
 ### The replay with a holding
 
-A Validation run ends with one replay for each bot. The replay reads the bot's tablet at each candle close, over the newest 288 candles. At each read, it runs the bot's own scrum and fold chains.
+The replay runs from the command line, as below. It reads each bot's tablet at each candle close, and at each read it runs the bot's own scrum and fold chains.
 
-Code: `src/simulator/holding_replay.py, in tab_replays`
+Code: `src/simulator/holding_replay.py, in replay_bot`
 
 The replay carries a holding. At the first read, the holding is worth the bot's Target Balance. The bot's last recorded scrum or fold before that read sets the side and the pivot price. At each read, the Target Delta picks the chain. The Scrumming Interval holds a delta under it. The Minimum Opposing Trade Distance holds a trade until price moves far enough from the pivot. A chain that fires fills at the candle's close and re-zeroes the holding there.
 
@@ -293,11 +325,7 @@ Each read judges the vote against the floor a live bot reads on each side, eased
 
 Code: `src/simulator/holding_replay.py, in holding_read`
 
-One line for each bot names the opening holding and the bot's last trade. It counts the sales and buys the replay made. It also counts the recorded automatic trades that a replay trade came within one candle of. A recorded trade is automatic when its action is SCRUM, CARTRIDGE_SCRUM, FOLD or CARTRIDGE_FOLD. A bot imported from Live matches its trades by its own id, and any other bot by its symbol.
-
-Code: `src/simulator/holding_replay.py, in replay_line`
-
-The same replay runs over a window from the command line, `python -m src.simulator.holding_replay`. It takes each bot's Target Balance from the gate log reading nearest the window's start. It takes the Scrumming Interval and the fee from the same gate log, and the trades from the trade log. A run with `--stood-down` adds a pass that reads each chain with the interval and the opposing distance passed. A run with `--changes` adds the TA report's seven changes, two holds, and one change that leaves the chains as they are. Each runs over the same reads.
+The replay runs over a window from the command line, `python -m src.simulator.holding_replay`. It takes each bot's Target Balance from the gate log reading nearest the window's start. It takes the Scrumming Interval and the fee from the same gate log, and the trades from the trade log. A run with `--stood-down` adds a pass that reads each chain with the interval and the opposing distance passed. A run with `--changes` adds the TA report's seven changes, two holds, and one change that leaves the chains as they are. Each runs over the same reads.
 
 Code: `src/simulator/holding_replay.py, in variants_for`
 
@@ -339,9 +367,9 @@ Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`
 
 | Output | What it holds | Code |
 | --- | --- | --- |
-| Trading Gate Activity | One line for each fill that a walk makes or a Validation reruns, and the run's start and end lines. A walk adds progress lines. A Validation adds the lines of the copy's run, as [The copy's run in Validation](#the-copys-run-in-validation) says, and its end adds one replay line for each bot. | `src/gui/simulator/sim_trading_tab_surface.py, in trade_line`; `src/simulator/run_process.py, in run_on_copy`; `src/simulator/validation.py, in ValidationRun.lines` |
+| Trading Gate Activity | One line for each fill that a walk makes, and the run's start and end lines. A walk adds progress lines. A Validation adds the lines of the copy's run, as [The copy's run in Validation](#the-copys-run-in-validation) says, and its end adds the baseline's lines for each bot, as [The Validation baseline](#the-validation-baseline) says. | `src/gui/simulator/sim_trading_tab_surface.py, in trade_line`; `src/simulator/run_process.py, in run_on_copy`; `src/simulator/validation.py, in ValidationRun.lines` |
 | The bot rows | A walk writes each bot's figures into its record, and the screen redraws them once every two seconds. Validation and Back Test leave their bots stopped. Under Portfolio Battery, a walk's end stops its bot, and a bot that walked nothing keeps its state. Run Every Portfolio clears each fleet. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._take_bot_stats`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._battery_portfolio_finished` |
-| Trade parity report | One Markdown file and one JSON file in the `simulator` folder of the run's folder. Their names give the mode, the subject, the period and the time. The Trading Gate Activity names the report. Run Every Portfolio writes one pair for each portfolio and one summary pair. A run that fails part way writes a partial report where it can. Then the Trading Gate Activity shows the failed line in place of the report's name. | `src/simulator/parity_report.py, in reports_dir`; `src/simulator/parity_report.py, in write_partial` |
+| Trade parity report | One Markdown file and one JSON file in the `simulator` folder of the run's folder. Their names give the mode, the subject, the period and the time. The Trading Gate Activity names the report. Run Every Portfolio writes one pair for each portfolio and one summary pair. A run that fails part way writes a partial report where it can. Then the Trading Gate Activity shows the failed line in place of the report's name. A Validation run writes its baseline list in place of a report. | `src/simulator/parity_report.py, in reports_dir`; `src/simulator/parity_report.py, in write_partial`; `src/simulator/validation.py, in write_list` |
 | The run's folder | A new folder for each run, under `sim/runs` in the log folder. It holds the run's own copy of each of Live's logs, laid out as Live lays them out. The Trading Gate Activity names the folder at the run's start. | `src/simulator/sim_bus.py, in held_run`; `src/simulator/clone/bubble.py, in held_run_folder` |
 | The run's signal file | `signals/session.jsonl` in the run's folder. The run sends its signals here. | `src/simulator/sim_bus.py, in held_run`; `src/simulator/run_process.py, in run_job` |
 | The run's own log | `simulator/run.log` in the run's folder. It holds each line the run sends to the Trading Gate Activity, each exchange call of a Portfolio Battery fetch, and the Simulator's own log lines. | `src/simulator/run_process.py, in logged`; `src/simulator/sim_bus.py, in RUN_LOG_FILE` |
@@ -352,7 +380,7 @@ Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`
 
 Each run writes into a new folder of its own, under `sim/runs` in the log folder. The folder's name is the run's mode and the moment it started. A second run makes a second folder. No run writes into another run's folder or into Live's folders.
 
-Code: `src/simulator/clone/bubble.py, in held_run_folder`; `src/simulator/parity_report.py, in new_run_id`
+Code: `src/simulator/clone/bubble.py, in held_run_folder`; `src/simulator/sim_bus.py, in new_run_id`
 
 While the run lasts, the folder is the log root of the Simulator's copy of Live's code. So the copy's own log writers lay out Live's files in it, with each line in Live's form. The Simulator's own logs sit beside them, in the folder's `simulator` folder.
 
@@ -369,6 +397,8 @@ signals/session.jsonl                     the run's signals
 .acervator/reservation_state.json         the copy's capital reservations
 simulator/run.log                         the run's own lines
 simulator/<report>.md and <report>.json   the trade parity report
+simulator/validation_baseline.json        a Validation run's baseline list
+simulator/validation_baseline.md          the same list as a table
 ```
 
 Code: `src/simulator/sim_bus.py, in held_run`; `tools/simulator_clone.py, in log_root_edits`
@@ -377,7 +407,7 @@ Each row that names a candle carries that candle's time, which is the run's cloc
 
 Code: `src/simulator/sim_bus.py, in RunEmitter._hold_moment`; `src/simulator/run_process.py, in tape_start_s`
 
-A walk and a Validation rerun make no order steps and no profit and loss events, so a Back Test or Portfolio Battery folder holds no `orders.log` and no daily profit and loss file. In a Validation run, the copy's bots write both, and the fills they book, and their capital reservations. The copy refuses each exchange call, so no run writes Live's exchange call log.
+A walk makes no order steps and no profit and loss events, so a Back Test or Portfolio Battery folder holds no `orders.log` and no daily profit and loss file. In a Validation run, the copy's bots write both, and the fills they book, and their capital reservations. The copy refuses each exchange call, so no run writes Live's exchange call log.
 
 Code: `src/simulator/sim_bus.py, in RunEmitter`; `src/simulator/run_process.py, in run_on_copy`; `tools/simulator_clone.py, in REFUSALS`
 
@@ -398,6 +428,10 @@ Code: `src/simulator/run_process.py, in run_environment`
 The process builds its own Stone Tablet reader and its own bus, and it writes into the run's own folder. It sends each line, fill, portfolio start and end, tablet call and the run's end back to the tab. It sends a bot's figures at most once every two seconds, and each walk's start and end at once.
 
 Code: `src/simulator/run_process.py, in run_job`; `src/simulator/run_process.py, in StatsRelay`
+
+A Validation run's process loads none of Live's modules. Its job carries each bot as its id, symbol, exchange and asset alone. Only a Back Test or Portfolio Battery walk, which runs Live's modules, hands its signals and its bots' figures to the tab through them.
+
+Code: `src/simulator/run_process.py, in sendable`; `src/simulator/run_process.py, in live_routes`; `src/simulator/run_process.py, in validate`
 
 Stop on a bot of the run tells the process to stop. The walk ends at the candle it reached, and the process sends its report and ends. When the program that started it closes, the process stops in the same way.
 
@@ -439,17 +473,17 @@ Code: `src/gui/main_tabs/simulator_tab_surface.py, in TABLET_ROOT`
 
 ### The copy's run in Validation
 
-After the tablet check, the run's process runs each bot that Start Run covers on the Simulator's own copy of Live's bots. Then the gate-latch comparison runs, as before.
+After the tablet check, the run's process runs each bot that Start Run covers on the Simulator's own copy of Live's bots, with the History data's fills for that bot laid over its run. Then it builds the list, as [The Validation baseline](#the-validation-baseline) says.
 
-Code: `src/simulator/run_process.py, in _outcome`; `src/simulator/run_process.py, in run_on_copy`
+Code: `src/simulator/run_process.py, in validate`; `src/simulator/run_process.py, in run_on_copy`
 
 Start Run hands the process the record that Generate From YTD made for each bot. The copy's own restore reads each record, as Live's restore reads a saved bot. The bot keeps its own id and the phantom settings of its record.
 
 Code: `src/simulator/run_process.py, in copy_seats`; `src/simulator/clone/trading/container/restore.py, in restored_config`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._start_run`
 
-Each bot reads the 5-minute tablets of its own market in the Simulator's tablet folder, after the check. All the bots run on one clock, from the first candle of the run's tablets to the newest one. The copy's venue fills their orders, as [The Simulator's venue and the run's clock](#the-simulators-venue-and-the-runs-clock) says. Stop on a bot of the run ends the copy's run at the 5-minute block that it reached, and the comparison then ends as stopped.
+Each bot reads the 5-minute tablets of its own market in the Simulator's tablet folder, after the check. All the bots run on one clock. Each bot starts when the candle of its first recorded fill closes, and stops when the candle of its last recorded fill closes. The copy's venue answers their orders, as [The Simulator's venue and the run's clock](#the-simulators-venue-and-the-runs-clock) says. Stop on a bot of the run ends the copy's run at the 5-minute block that it reached.
 
-Code: `src/simulator/clone/venue.py, in run_window`
+Code: `src/simulator/clone/venue.py, in run_window`; `src/simulator/run_process.py, in copy_seats`
 
 The copy's bots claim capital against a registry of their own. It keeps its file in the run's folder, so a run leaves no claim for the next one.
 
@@ -461,13 +495,14 @@ The Trading Gate Activity shows the lines of the copy's run:
 | --- | --- | --- |
 | The bots, the tablet folder and the span | At the start of the copy's run | `src/simulator/run_process.py, in COPY_START_FORMAT` |
 | A market that does not open, and why | For each market whose rules the exchange does not answer. That bot does not run. | `src/simulator/market_rules_reader.py, in fill_record` |
-| A bot that does not run, and why | For a record that the copy's restore cannot read, or a market with no tablet | `src/simulator/run_process.py, in copy_seats` |
+| A bot that does not run, and why | For a record that the copy's restore cannot read, a market with no tablet, or a bot that the History data books no fill after the candle of its first fill | `src/simulator/run_process.py, in copy_seats` |
 | The run's clock and the fills so far | Once a minute, by the computer's clock | `src/simulator/run_process.py, in CopyProgress` |
 | Each bot's span, sales, buys and refused orders | At the end, one line for each bot. A bot whose tablet starts after the run ended says so. | `src/simulator/run_process.py, in copy_end_lines` |
+| Each bot's baseline | At the end: the counts and the first candle that differs, then the list's file | `src/simulator/validation.py, in ValidationRun.lines` |
 
-The copy's rows sit in the run's folder in Live's layout. The comparison's rows sit in the same files, and each of them carries the run's id. The copy's rows carry no run id.
+The copy's rows sit in the run's folder in Live's layout, and they carry no run id.
 
-Code: `src/simulator/sim_bus.py, in RunEmitter.stamp`
+Code: `src/simulator/clone/venue.py, in run_window`
 
 ### Where the data comes from
 
@@ -475,9 +510,9 @@ Code: `src/simulator/sim_bus.py, in RunEmitter.stamp`
 | --- | --- | --- |
 | Stone Tablets | Stored candles, filed by asset, candle size, year and exchange, in the `stone_tablets` folder that comes with the program. The 5-minute tablets make every candle size from 5 minutes to 1 day. 1-minute and 1-week candles keep tablets of their own. A downloaded build reads `.acervator/stone_tablets` in your home folder instead. Back Test reads these. Validation reads its own copies of them, as [The tablets checked before a Validation run](#the-tablets-checked-before-a-validation-run) says. | `src/trading/stone_tablets/storage.py, in _tablet_root`; `src/trading/stone_tablets/registry.py, in OWN_TIMEFRAMES` |
 | RA-StoneTablets | The portfolios' own history, in `.acervator_ra_tablets` in your home folder: 5-minute candles for crypto and daily candles for the rest. Portfolio Battery reads these. First it fetches missing crypto candles from the chosen exchange. | `src/trading/stone_tablets/ra_paths.py, in RA_STONE_TABLETS_DIR`; `src/simulator/portfolio_battery.py, in retrieve_tablets` |
-| The History data | Live's trade record, one file for each market, and Live's gate logs, read only. Generate From YTD seats Validation's bots from them, and a Validation run reads the record's fills. | `src/simulator/ytd_trade_source.py, in YtdTradeSource` |
-| The recorded gate log | Live's gate rows, read only. Validation compares against them. | `src/simulator/gate_log_source.py, in GateLogSource` |
-| The recorded trade log | Live's trade log, read only. Validation's replay takes each bot's recorded trades from it. | `src/simulator/holding_replay.py, in recorded_trades` |
+| The History data | Live's trade record, one file for each market, and Live's gate logs, read only. Generate From YTD seats Validation's bots from them. A Validation run lays each bot's recorded fills over its run, and reads the gate row that Live wrote at each fill. | `src/simulator/ytd_trade_source.py, in YtdTradeSource`; `src/simulator/validation.py, in bot_trades`; `src/simulator/validation.py, in live_fire_rows` |
+| The recorded gate log | Live's gate rows, read only. The command line replay reads them. | `src/simulator/gate_log_source.py, in GateLogSource` |
+| The recorded trade log | Live's trade log, read only. The command line replay takes each bot's recorded trades from it. | `src/simulator/holding_replay.py, in recorded_trades` |
 | Saved live fleet | The live fleet file, read only, for Import Live Fleet. | `src/simulator/fleet_source.py, in FleetSource.stored_records` |
 | Public product data | Each market's size step, price step and minimum order value, read from the exchange's public page for that product with no key. A run of the copy reads it into the Simulator's own record of market rules before its first candle. | `src/simulator/market_rules_reader.py, in fill_record` |
 
@@ -556,9 +591,13 @@ The copy's bots check on the run's clock. Each bot checks once in each 5-second 
 
 Code: `src/simulator/clone/venue.py, in RunLoop`; `src/simulator/clone/venue.py, in run_window`
 
-Each bot's market opens with the candles of its own tablet. A bot starts when the first candle of its tablet closes. At that close, its account gains the bot's Target Balance in units of the asset, and as much again in the quote currency. The run's clock starts at the first candle that closes in any of the run's tablets. The run ends when the newest candle of those tablets closes, or at the 5-minute block where the run is stopped.
+Each bot's market opens with the candles of its own tablet. A bot starts when the candle of its first recorded fill closes, as [The Validation baseline](#the-validation-baseline) says. At that close, its account gains the bot's Target Balance in units of the asset at that fill's price, and as much again in the quote currency. A bot stops when the candle of its last recorded fill closes. The run's clock starts when the first bot starts. The run ends when the last bot stops, or at the 5-minute block where the run is stopped.
 
 Code: `src/simulator/clone/venue.py, in Seat`; `src/simulator/clone/venue.py, in SeatRun.fund`; `src/simulator/clone/venue.py, in tick_window`
+
+Each bot's venue keeps each order that the bot sends, before it answers. It answers each order from the bot's recorded fills, and it re-zeroes the holding at each recorded fill that no order took. [The Validation baseline](#the-validation-baseline) says how.
+
+Code: `src/simulator/clone/venue.py, in TabletVenue._place_on_record`; `src/simulator/clone/venue.py, in TabletVenue._book_closed_record`
 
 The copy's bot carries the id that its seat names. A Scrumming bot takes the phantom settings of its seat, as Live's restore passes them from a saved bot.
 
@@ -735,7 +774,7 @@ Code: `src/simulator/fleet_source.py, in SimBot`; `src/simulator/back_test.py, i
 | Rows | In a Back Test walk | Code |
 | --- | --- | --- |
 | Target Balance ($1 to $1,000,000, $200), TA Timeframe (the exchange's documented sizes, 1h), Opposing Trade Interval (0.1 to 20%, 1%), Trading Fee % (0 to 5%, 0.6%). See [Scrumming Settings rows](../06-trading-tab.md#scrumming-settings-rows). | Read. The interval sets the Target Delta a scrum needs. With the fee, it also sets the buy-back distance, which leaves out Band Travel. The opposing-distance gates pass on each candle, so a scrum has no such distance. The fee is the box's figure, and a box of 0 reads as 0.6. | `src/simulator/back_test.py, in apply_fold`; `src/simulator/back_test.py, in tape_context` |
-| Landing Strip Candles (2 to 10, 3), BB Tolerance (0.25 to 5%, 1%). See [Scrumming Settings rows](../06-trading-tab.md#scrumming-settings-rows). | Read for the band reading. | `src/simulator/validation.py, in bb_reading` |
+| Landing Strip Candles (2 to 10, 3), BB Tolerance (0.25 to 5%, 1%). See [Scrumming Settings rows](../06-trading-tab.md#scrumming-settings-rows). | Read for the band reading. | `src/simulator/back_test.py, in bb_reading` |
 | BB Proximity Boost (0 to 500%, 0%), Landing Strip Boost (0 to 500%, 0.13%). See [Scrumming Settings rows](../06-trading-tab.md#scrumming-settings-rows). | Read for the wait inside the zone. Each one raises the bar that the vote must reach to hold a trade inside the zone. | `src/simulator/back_test.py, in tape_context`; `src/trading/vote_boost.py, in boost_figures` |
 | Cartridge Boost (0 to 500%, 0%), React build only. See [Circuit Breakers rows](../06-trading-tab.md#circuit-breakers-rows). | Stored and not read. A walk reads it as 0. | `src/simulator/fleet_source.py, in SimBot`; `src/trading/vote_boost.py, in boost_figures` |
 | Max Target Growth % (0 to 100%, 1%). See [Scrumming Settings rows](../06-trading-tab.md#scrumming-settings-rows). | Read for the cycle cap. It caps the share of each fold's Surplus that the Fold Tranches below the walk's VWAP pay. The walk's VWAP starts at its first fill. A buy moves it, and a sale keeps it. | `src/simulator/back_test.py, in grow_target` |

@@ -72,6 +72,9 @@ UNBUILT_SIZE_FORMAT = "the Stone Tablet's {native} candles build no {timeframe} 
 NO_RECORDED_FILL = (
     "the History data holds no fill of this bot on this side in this candle"
 )
+NO_TARGET_TEXT = (
+    "an overlaid handle books a recorded fill only after run_window sets target_of"
+)
 FILLED_AT_RECORD_FORMAT = "filled at the recorded price {price:.8g}"
 RECORD_ORDER_PREFIX = "record-"
 BUY_SIDE = "BUY"
@@ -381,20 +384,19 @@ class TabletAccount:
         owner.take_fill(trade)
         return filled
 
-    def book_record(self, fill: RecordFill, market: TabletMarket) -> Trade:
-        """Move the account by one recorded ``fill`` of ``market``: its units at its price and its fee, kept as a trade of the account."""
-        cost = fill.units * fill.price
-        if fill.side == BUY_SIDE:
-            self._totals[market.base] += fill.units
-            self._totals[market.quote] -= cost + fill.fee
-        else:
-            self._totals[market.base] -= fill.units
-            self._totals[market.quote] += cost - fill.fee
+    def book_record(
+        self, fill: RecordFill, market: TabletMarket, target_usd: float
+    ) -> Trade:
+        """Re-zero ``market``'s holding to ``target_usd`` at the recorded ``fill``'s price, paying its fee, and keep the move as a trade of the account."""
+        held_after = target_usd / fill.price
+        bought = held_after - self._totals[market.base]
+        self._totals[market.base] = held_after
+        self._totals[market.quote] -= bought * fill.price + fill.fee
         trade = Trade(
             id=f"{RECORD_ORDER_PREFIX}{len(self._trades) + 1}",
             symbol=market.symbol,
-            side=OrderSide.BUY if fill.side == BUY_SIDE else OrderSide.SELL,
-            amount=fill.units,
+            side=OrderSide.BUY if bought >= 0.0 else OrderSide.SELL,
+            amount=abs(bought),
             price=fill.price,
             fee=fill.fee,
             fee_currency=market.quote,
@@ -493,6 +495,7 @@ class TabletVenue(ExchangeInterface):
         self.record_symbol = str(record_symbol)
         self.asks: list[OrderAsk] = []
         self.booked: list[RecordFill] = []
+        self.target_of: Optional[Callable[[], float]] = None
         self._taken: set[int] = set()
 
     def _settled(self) -> None:
@@ -501,16 +504,18 @@ class TabletVenue(ExchangeInterface):
         self._book_closed_record()
 
     def _book_closed_record(self) -> None:
-        """Book each recorded fill whose candle has closed at the run's clock and no order took, through ``book_record``."""
+        """Book each recorded fill whose candle has closed at the run's clock and no order took, re-zeroing the holding to ``target_of`` through ``book_record``."""
         if not self.record:
             return
+        if self.target_of is None:
+            raise ValueError(NO_TARGET_TEXT)
         market = self._account.market_of(self.record_symbol)
         now_ms = market.now_ms()
         for index, fill in enumerate(self.record):
             if index in self._taken or fill.candle_ms + market.step_ms > now_ms:
                 continue
             self._taken.add(index)
-            self._account.book_record(fill, market)
+            self._account.book_record(fill, market, float(self.target_of()))
             self.booked.append(fill)
 
     def _record_match(self, ask: OrderAsk, step_ms: int) -> Optional[int]:
@@ -850,7 +855,7 @@ class RunLoop(asyncio.BaseEventLoop):
 
 @dataclass(frozen=True)
 class Seat:
-    """One bot ``run_window`` runs: its ``bot_id``, the copy's ``config``, its market's ``rows``, its constructor ``kwargs``, and the ``record`` laid over its venue from ``open_ms`` to ``close_ms``."""
+    """One bot ``run_window`` runs: its ``bot_id``, the copy's ``config``, its market's ``rows``, its constructor ``kwargs``, and the ``record`` laid over its venue from ``open_ms``, at ``open_price``, to ``close_ms``."""
 
     bot_id: str
     config: Any
@@ -859,6 +864,7 @@ class Seat:
     record: tuple[RecordFill, ...] = ()
     open_ms: int = 0
     close_ms: int = 0
+    open_price: float = 0.0
 
     @property
     def start_ms(self) -> int:
@@ -882,10 +888,16 @@ class SeatRun:
     bot: Any
 
     def fund(self) -> None:
-        """Deposit the seat's Target Balance in units at the ``market`` close, and as much in its quote currency."""
+        """Deposit the seat's Target Balance in units at its ``open_price``, else at the ``market`` close, and as much in its quote currency."""
         target_usd = float(self.seat.config.target_balance or 0.0)
-        self.account.deposit(self.market.base, target_usd / self.market.close())
+        price = self.seat.open_price or self.market.close()
+        self.account.deposit(self.market.base, target_usd / price)
         self.account.deposit(self.market.quote, target_usd)
+
+    def target_usd(self) -> float:
+        """The Target Balance the copy's ``bot`` trades to now, its seat's where the bot holds none."""
+        held = getattr(self.bot, "_target_balance", None)
+        return float(self.seat.config.target_balance if held is None else held)
 
 
 def reached(clock: RunClock, moment_ms: int) -> bool:
@@ -900,20 +912,25 @@ async def _ticked(
     stop: Callable[[], bool],
     progress: Callable[[float, int], None],
 ) -> None:
-    """Fund and start each of ``runs`` at its ``start_ms``, read ``stop`` and ``progress`` each ``BLOCK_S``, then stop each started bot."""
+    """Fund and start each of ``runs`` at its ``start_ms``, stop each at its ``end_ms``, read ``stop`` and ``progress`` each ``BLOCK_S``, then stop each bot still running."""
     waiting = sorted(runs, key=lambda one: one.seat.start_ms)
     started: list[SeatRun] = []
+    ended: list[SeatRun] = []
     while not stop():
         while waiting and reached(clock, waiting[0].seat.start_ms):
             run = waiting.pop(0)
             run.fund()
             await run.bot.start()
             started.append(run)
+        for run in [one for one in started if reached(clock, one.seat.end_ms)]:
+            await run.bot.stop()
+            started.remove(run)
+            ended.append(run)
         if reached(clock, end_ms):
             break
         wake_ms = min(end_ms, waiting[0].seat.start_ms) if waiting else end_ms
         await asyncio.sleep(min(BLOCK_S, wake_ms / MS_PER_S - clock.now_s))
-        progress(clock.now_s, sum(len(one.handle.fills) for one in started))
+        progress(clock.now_s, sum(len(one.handle.fills) for one in (*started, *ended)))
     for run in started:
         await run.bot.stop()
 
@@ -997,6 +1014,8 @@ def run_window(
                 record=seat.record,
                 record_symbol=str(seat.config.symbol),
             )
-            runs.append(SeatRun(seat, account, market, handle, copy_bot(seat, handle)))
+            run = SeatRun(seat, account, market, handle, copy_bot(seat, handle))
+            handle.target_of = run.target_usd
+            runs.append(run)
         tick_window(runs, clock, end_ms, stop, progress)
     return [one.bot for one in runs]
