@@ -284,7 +284,7 @@ flowchart LR
 
 ### src/simulator/clone/exchange/fleet_clock.py
 
-Imported by 5. Imports 4.
+Imported by 6. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -294,6 +294,7 @@ flowchart LR
     n_src_simulator_clone_trading_bot_container_py["src/simulator/clone/trading/bot_container.py"] --> n_src_simulator_clone_exchange_fleet_clock_py
     n_src_simulator_clone_trading_phantom_balance_py["src/simulator/clone/trading/phantom_balance.py"] --> n_src_simulator_clone_exchange_fleet_clock_py
     n_src_simulator_clone_trading_scrumming_bot_py["src/simulator/clone/trading/scrumming_bot.py"] --> n_src_simulator_clone_exchange_fleet_clock_py
+    n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_exchange_fleet_clock_py
     n_src_simulator_clone_exchange_fleet_clock_py --> n_src___init___py["src/__init__.py"]
     n_src_simulator_clone_exchange_fleet_clock_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_simulator_clone_exchange_fleet_clock_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]

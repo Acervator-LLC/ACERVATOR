@@ -294,9 +294,9 @@ The copy's gate row is the newest row that the copy wrote for the bot before the
 
 Code: `src/simulator/validation.py, in CopyRows.row_in_force`; `src/simulator/validation.py, in live_fire_rows`
 
-The tablet holds 5-minute candles. In the candle of a fill, the copy reads the close of the candle before it, where Live read the price inside the candle. A recorded fill that no order took moves the holding, and leaves the copy's own record of its last trade as it was.
+The tablet holds 5-minute candles. While a candle forms, the copy reads a price that moves through the candle's open, high, low and close. [The price inside a candle](#the-price-inside-a-candle) says how. A sale or a buy whose price the candle reached happens in that candle. A recorded fill that no order took moves the holding, and leaves the copy's own record of its last trade as it was.
 
-Code: `src/simulator/clone/venue.py, in TabletMarket.closed_index`
+Code: `src/simulator/clone/venue.py, in TabletMarket.price`
 
 The Trading Gate Activity shows one line for each bot, and each line names the run. It counts the recorded trade candles, the candles that agree and differ, and the other candles where the copy sent an order that the record holds no fill for. A second line names the first candle that differs, the recorded trade and the first difference. The last line says that each candle's row is in the Simulator's own log.
 
@@ -566,7 +566,7 @@ Code: `tools/simulator_clone.py, in OWN_FILES`; `src/simulator/clone/bubble.py, 
 
 ### The Simulator's venue and the run's clock
 
-The venue answers the copy's bots as an exchange does. It serves each 5-minute candle of a Stone Tablet once the run's clock passes the candle's close. It makes each larger candle size from the 5-minute candles. It fills each order at the close of the newest candle closed at the run's clock. It refuses an amount off the market's size step, under its minimum or under its minimum cost. Each fill pays the bot's own trading fee, as a share of the fill's cost.
+The venue answers the copy's bots as an exchange does. It serves each 5-minute candle of a Stone Tablet once the run's clock passes the candle's close. It makes each larger candle size from the 5-minute candles. It fills each order at its price at the run's clock, as [The price inside a candle](#the-price-inside-a-candle) says. It refuses an amount off the market's size step, under its minimum or under its minimum cost. Each fill pays the bot's own trading fee, as a share of the fill's cost.
 
 Code: `src/simulator/clone/venue.py, in TabletVenue`; `src/simulator/clone/venue.py, in TabletMarket`
 
@@ -609,6 +609,31 @@ The copy's bot carries the id that its seat names. A Scrumming bot takes the pha
 Code: `src/simulator/clone/venue.py, in copy_bot`
 
 In a run, the copy's bots write Live's logs into the run's folder, as [Each run's own folder](#each-runs-own-folder) says.
+
+### The price inside a candle
+
+While a 5-minute candle forms, the venue's price moves through the candle's open, high, low and close. The price moves once in each 5-second block of the run's clock, the block in which each bot checks. The ticker, the order book and each fill read that price. A resting order fills at the first block whose price passes its own price. No price comes from the History data's trades.
+
+Code: `src/simulator/clone/venue.py, in TabletMarket.price`; `src/simulator/clone/venue.py, in TabletAccount.settle`
+
+A 5-minute candle does not record whether its high or its low came first. The venue goes first to the extreme nearer the open, then to the other extreme, then to the close. TradingView's broker emulator uses this order for a bar of open, high, low and close. Sometimes the open is as far from the high as from the low. Then the venue goes first to the high if the candle closes below its open. If not, the venue goes first to the low. The MetaTrader 5 strategy tester uses this order for a falling candle and a rising candle.
+
+Code: `src/simulator/clone/venue.py, in candle_path`
+
+```python
+rise, fall = high - open_, open_ - low
+if rise < fall or (rise == fall and close < open_):
+    return open_, high, low, close
+return open_, low, high, close
+```
+
+The candle's four prices sit at even steps of its 60 blocks. The open is at the first block, the two extremes are at the 21st and the 40th, and the close is at the last. Between two of them, the price moves in a straight line, one step in each block. This path passes every value from the candle's low to its high, and each bot reads the high and the low at a check.
+
+Code: `src/simulator/clone/venue.py, in path_price`
+
+The order of the high and the low is an assumption. In a candle that went first to its far extreme, the copy reads the two extremes in the other order. A price that crossed one level many times inside a candle crosses it at most three times here. The venue reads the 5-minute tablet only, so no 1-minute candle sets the order.
+
+Code: `src/simulator/clone/venue.py, in TabletMarket._step_price`
 
 ### The Stone Tablets kept current
 
