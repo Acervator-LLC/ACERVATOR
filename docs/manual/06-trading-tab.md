@@ -2868,6 +2868,10 @@ One table names the variants that own each rule, option and message. Only a Whol
 
 Code: `src/trading/bot_variants.py, in ITEM_OWNERS`
 
+Paper, a Back Test and a Portfolio Battery walk read the bot's variant the same way. There, a sale marks Standing Tranches, and a buy meets the opening minimum, only on a Whole Unit Scrumming bot. A bot's save holds Standing Profits only while the bucket holds money. It holds Open Position At only while that setting is above 0. A bot that the +Fleet menu makes from a preset takes the Open Position At of that preset only on a Whole Unit Scrumming market. The save of a bot of any other variant names neither of the two.
+
+Code: `src/simulator/back_test.py, in variant_owns`; `src/trading/stack_math.py, in saved_standing_profits`; `src/trading/container/config.py, in saved_config`; `src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.takes_open_position_at`
+
 If an item still reaches a bot of another variant, the program refuses it. It logs one VARIANT CROSSOVER REFUSED line that names both variants.
 
 Code: `src/trading/bot_variants.py, in variant_reaches`
@@ -3060,7 +3064,7 @@ Code: `src/gui/bot_wizard.py, in TradingParamsPage.set_market`; `src/gui/bot_wiz
 | Row | What it does | Code |
 | --- | --- | --- |
 | Whole-Unit Market group | Shows while the picked market is a Whole Unit Scrumming market, at the Target Balance and interval the page holds. It hides again when a change to either one gives the market its class's variant. | `src/gui/main_tabs/bot_wizard_surface.py, in picked_variant`; `src/gui/main_tabs/bot_wizard_surface.py, in whole_unit_offered` |
-| Open Position At (0 to 1,000 units, 0) | The opening size, in units. At 0 or 1, the two-unit minimum stands. A running Whole Unit Scrumming bot shows this row under Risk Controls. | `src/trading/container/config.py, in BotConfig.whole_unit_opening_units`; `src/trading/bot_variants.py, in OPEN_POSITION_AT` |
+| Open Position At (0 to 1,000 units, 0) | The opening size, in units. At 0 or 1, the two-unit minimum stands. A running Whole Unit Scrumming bot shows this row under Risk Controls. A bot's save holds it only while it is above 0. | `src/trading/container/config.py, in BotConfig.whole_unit_opening_units`; `src/trading/bot_variants.py, in OPEN_POSITION_AT`; `src/trading/container/config.py, in saved_config` |
 | Contract Expiry group | Shows for a Scrumming market that has an expiry date. | `src/gui/main_tabs/bot_wizard_surface.py, in market_expires` |
 | Expiry Close (Finish the sell ladder or Sell the whole position, Finish the sell ladder) | Inside the lead time, it finishes the sell ladder, or it sells the whole position. A sale of the whole position leaves out the units in this bot's open sales, which stay at the venue. If those sales leave no units, or fewer than the venue's minimum order, nothing is sold. Then the EXPIRY CLOSE HELD line names the open sale with the highest price. Either way, buys stop inside the lead time. The age of the price never stops a market sale of the whole position. | `src/trading/container/config.py, in BotConfig.expiry_close_action`; `src/trading/bot_container.py, in BotContainer.guarded_place_order`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_expiry_close`; `src/trading/bot_container.py, in BotContainer.exit_watch` |
 | Expiry Lead Mode (Share of the contract's life or A number of days, Share of the contract's life) | Picks the lead time as a share of the contract's life, or as a number of days. | `src/trading/container/config.py, in BotConfig.expiry_lead_mode`; `src/trading/container/config.py, in expiry_lead_resolved_days` |
