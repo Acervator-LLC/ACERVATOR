@@ -4,11 +4,12 @@ Reference. One chart for each of the 25 Python modules in `src/simulator/clone/e
 
 ### src/simulator/clone/exchange/__init__.py
 
-Imported by 31. Imports 0.
+Imported by 32. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_exchange___init___py["src/simulator/clone/exchange/__init__.py"]
+    n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_clone_exchange___init___py
     n_src_simulator_clone_core_price_age_py["src/simulator/clone/core/price_age.py"] --> n_src_simulator_clone_exchange___init___py
     n_src_simulator_clone_core_sms_engine_py["src/simulator/clone/core/sms_engine.py"] --> n_src_simulator_clone_exchange___init___py
     n_src_simulator_clone_core_trade_historian_py["src/simulator/clone/core/trade_historian.py"] --> n_src_simulator_clone_exchange___init___py
@@ -371,11 +372,12 @@ flowchart LR
 
 ### src/simulator/clone/exchange/history_store.py
 
-Imported by 11. Imports 7.
+Imported by 12. Imports 7.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_exchange_history_store_py["src/simulator/clone/exchange/history_store.py"]
+    n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_clone_exchange_history_store_py
     n_src_simulator_clone_core_trade_historian_py["src/simulator/clone/core/trade_historian.py"] --> n_src_simulator_clone_exchange_history_store_py
     n_src_simulator_clone_exchange_history_helpers_py["src/simulator/clone/exchange/history_helpers.py"] --> n_src_simulator_clone_exchange_history_store_py
     n_src_simulator_clone_exchange_history_read_contract_py["src/simulator/clone/exchange/history_read_contract.py"] --> n_src_simulator_clone_exchange_history_store_py
