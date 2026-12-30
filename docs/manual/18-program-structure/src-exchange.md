@@ -4,7 +4,7 @@ Reference. One chart for each of the 36 Python modules in `src/exchange/`, read 
 
 ### src/exchange/__init__.py
 
-Imported by 119. Imports 0.
+Imported by 120. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -116,6 +116,7 @@ flowchart LR
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_exchange___init___py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_exchange___init___py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange___init___py
+    n_src_trading_stock_groups_py["src/trading/stock_groups.py"] --> n_src_exchange___init___py
     n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"] --> n_src_exchange___init___py
     n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_exchange___init___py
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_exchange___init___py
@@ -176,7 +177,7 @@ flowchart LR
 
 ### src/exchange/api_logger.py
 
-Imported by 39. Imports 5.
+Imported by 40. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -219,6 +220,7 @@ flowchart LR
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_exchange_api_logger_py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange_api_logger_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange_api_logger_py
+    n_src_trading_stock_groups_py["src/trading/stock_groups.py"] --> n_src_exchange_api_logger_py
     n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"] --> n_src_exchange_api_logger_py
     n_src_exchange_api_logger_py --> n_src___init___py["src/__init__.py"]
     n_src_exchange_api_logger_py --> n_src_core___init___py["src/core/__init__.py"]
@@ -740,13 +742,14 @@ flowchart LR
 
 ### src/exchange/market_record.py
 
-Imported by 2. Imports 8.
+Imported by 3. Imports 8.
 
 ```mermaid
 flowchart LR
     n_src_exchange_market_record_py["src/exchange/market_record.py"]
     n_main_py["main.py"] --> n_src_exchange_market_record_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_market_record_py
+    n_src_trading_stock_groups_py["src/trading/stock_groups.py"] --> n_src_exchange_market_record_py
     n_src_exchange_market_record_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_exchange_market_record_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_exchange_market_record_py --> n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"]

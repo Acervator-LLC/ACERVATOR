@@ -1865,7 +1865,7 @@ def _candles_of(ticker: str, rows: Any) -> list:
 
 ### The stocks list
 
-At press time, the stocks list is the chart venue's predefined most-active screener. It needs no sign-in, it ranks by regular market volume, and each quote carries its sector.
+At press time, the stocks list is the chart venue's predefined most-active screener. It needs no sign-in, and it ranks by regular market volume. Each quote carries the company's market value, its price to book value and its dividend rates. None of the 100 quotes read on 28 December named a sector.
 
 Code: `src/trading/ata_asset_maps.py, in screener_listings`
 
@@ -1877,9 +1877,30 @@ SCREENER_ID = "most_actives"
 SCREENER_COUNT = 100
 ```
 
-Where the screener refuses or answers no quote, the list is the portfolio equities the simulator holds. That list holds every non-crypto name the other maps do not carry: 47 names, in map order. The order line names which list the press read.
+Each stock on the list carries one of 11 groups, named in plain words, and its size, style and dividend. The group comes from the industry code the SEC publishes for the company. Where the quote names a sector, the code checks the group against it. The stock's row records a difference with its reason. [16-sector-exchange-product-tree.md](../../reference/16-sector-exchange-product-tree.md), section "The Stocks sector's 11 groups", describes the groups, the sources and the filter.
 
-Code: `src/trading/ata_asset_maps.py, in STOCKS_PORTFOLIO`; `src/gui/main_tabs/market_inspector_surface.py, in STOCKS_PORTFOLIO_SOURCE_FORMAT`
+Code: `src/trading/ata_asset_maps.py, in screener_listings`; `src/trading/stock_groups.py, in grouped`
+
+```python
+    if not rows:
+        return [], {}, SCREENER_EMPTY_TEXT
+    rows = grouped(rows, kept, timeout_s)
+```
+
+No request goes to the SEC until the User tab of Settings holds an SEC contact. Until then, each stock takes the sector its quote names, so a stock whose quote names none carries no group. The log names the reason on one line for each read of the list.
+
+Code: `src/trading/stock_groups.py, in industry_reads`; `src/trading/stock_groups.py, in UNGROUPED_LOG`
+
+```python
+    contact = sec_contact()
+    if not contact_usable(contact):
+        why = UNUSABLE_CONTACT_TEXT if contact else NO_CONTACT_TEXT
+        return {one: IndustryRead(why=why) for one in asked}
+```
+
+The scan walks the list by volume and reads no group. When the screener answers, the order line counts the groups the stocks carry. Where the screener refuses or answers no quote, the list is the portfolio equities the simulator holds. That list holds every non-crypto name the other maps do not carry: 47 names, in map order. Each takes its group from the SEC alone, because the press read no quote. The order line names which list the press read.
+
+Code: `src/trading/ata_asset_maps.py, in portfolio_listings`; `src/gui/main_tabs/market_inspector_surface.py, in STOCKS_PORTFOLIO_SOURCE_FORMAT`
 
 ```python
 STOCKS_SCREENER_SOURCE_FORMAT = "{source}, {sectors} sector(s)"
