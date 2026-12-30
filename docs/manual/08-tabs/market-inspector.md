@@ -102,7 +102,7 @@ DETAIL_RESULT_NAME = "Result"
 DETAIL_REASON_NAME = "Why it is here"
 ```
 
-None of the four lines shows a name with nothing beside it. For a pair that passed, "Why it is here" names the limit the result cleared. For a pair that did not pass, it names the limit it missed. That limit is the p-value above the significance, the trace statistic short of its critical value, or both. "Result" names the statistic. A test that did not run has no statistic and no reason. Both lines then show a dash, the mark this tab shows for any figure it cannot state.
+None of the four lines shows a name with nothing beside it. For a pair that passed, "Why it is here" names the limit the result cleared. For a pair that did not pass, it names the limit it missed. That limit is the Engle-Granger figure above its limit, the trace statistic short of its critical value, or both. "Result" names the statistic. A test that did not run has no statistic and no reason. Both lines then show a dash, the mark this tab shows for any figure it cannot state.
 
 Code: `src/trading/pair_selection.py, in MethodResult.gate_text`; `src/trading/pair_selection.py, in MethodResult.statistic_text`; `src/trading/pair_selection.py, in GATE_NO_REASON_TEXT`
 
@@ -272,17 +272,48 @@ ASSET_CLASSES = (
 )
 ```
 
-The Exchange box beside the class box names the one venue a scan and a Refresh read. It lists every venue that serves the class. It opens on the one connected venue that serves the class. It opens on no venue when no venue, or more than one, is connected.
+The Exchange box beside the class box names the one venue a scan and a Refresh read. It lists every venue that serves the class. The box follows the connected venues in both builds:
 
-Code: `src/gui/main_tabs/market_inspector_surface.py, in venue_choices`; `src/gui/main_tabs/market_inspector_surface.py, in default_scan_venue`
+- While the venue it names is connected, the box keeps that venue.
+- When a venue that serves the class connects and the box names no connected venue, the box names the new venue.
+- When the venue it names disconnects, the box names another connected venue that serves the class.
+- When no connected venue serves the class, the box keeps its venue, and the tab reads that venue's public markets.
+- When the class changes, the box keeps its venue if the new class offers it. If not, it names the first connected venue that serves the new class, or no venue.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in venue_choices`; `src/gui/main_tabs/market_inspector_surface.py, in followed_venue`
 
 ```python
-def default_scan_venue(asset_class: Any, connectors: Any) -> str:
-    """The one connected venue ``scan_venues`` offers for ``asset_class``,
-    empty where none or several are connected."""
-    offered = set(scan_venues(asset_class))
-    held = sorted(str(one) for one in (connectors or {}) if str(one) in offered)
-    return held[0] if len(held) == 1 else ""
+def followed_venue(
+    asset_class: str,
+    named: str,
+    connected: tuple[str, ...],
+    before: Optional[tuple[str, ...]] = None,
+) -> str:
+    """The Exchange box's venue for ``asset_class`` once connected venues move
+    from ``before``, None for unchanged, to ``connected``."""
+    offered = scan_venues(asset_class)
+    held = str(named or "")
+    live = {str(one) for one in connected or ()}
+    seen = live if before is None else {str(one) for one in before}
+    serving = [one for one in offered if one in live]
+    joined = [one for one in serving if one not in seen]
+    left = held in seen and held not in live
+    if held in serving or (held in offered and not joined and not left):
+        return held
+    picked = joined or serving
+    if picked:
+        return str(picked[0])
+    return held if held in offered else ""
+```
+
+The tab reads the connected venues once a second. While a scan or a Refresh runs, the box waits, so one walk reads one venue. Each time the box follows, the system log gets one line that names the venue in the box and every connected venue. The Scan Now and Scan All press lines name the venue too, and so does a Refresh that reads nothing.
+
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._follow_connected_venues`; `src/gui/market_inspector.py, in MarketInspectorTab._press_line`
+
+```python
+VENUE_FOLLOWED_LOG = "Inspector Exchange box names %s; connected venues: %s"
+PRESS_VENUE_FORMAT = "{line}; venue {venue}"
+REFRESH_NO_VENUE_LOG = "market inspector refresh read nothing: venue=%s"
 ```
 
 The classes follow published standards. The S&P GSCI methodology makes commodities an asset class with sectors under it. ISO 10962, the CFI standard, sorts each product by its own form, so a future is a form and not a class.
@@ -644,7 +675,7 @@ Code: `src/trading/scrumming/sizing.py, in smallest_order_cost`; `src/trading/sc
     return max(floor, amount)
 ```
 
-The ticker field's table holds only markets quoted in USD, USDC or USDT, and each of those is a dollar, so each answer there turns at one. Each row of the table carries its market's symbol, so the answer reads that market's own quote.
+The ticker field's table holds only markets quoted in US dollars or in the two dollar stablecoins the scan reads. Each of those is a dollar, so each answer there turns at one. Each row of the table carries its market's symbol, so the answer reads that market's own quote.
 
 Code: `src/exchange/market_inspector_fetcher.py, in trading_rules`; `src/gui/main_tabs/market_inspector_surface.py, in ticker_tradeable`
 
@@ -1269,7 +1300,7 @@ def _find_opposing_pairs(self, signals: list, closes_by_symbol: dict) -> list:
     shorts = [s for s in signals if s.direction == "short" and s.score >= 0.3]
 ```
 
-Two markets can move opposite each other for a year with no relationship between them. The test is cointegration, in both of its standard forms, taken from the statsmodels package. A pair passes only when both forms reject the null of no cointegration. Engle-Granger must read at a significance of 0.05 or below. Johansen must read above its 95 per cent critical value for rank zero.
+Two markets can move opposite each other for a year with no relationship between them. The test is cointegration, in both of its standard forms, taken from the statsmodels package. A pair passes only when both forms reject the null of no cointegration. Engle-Granger's figure must read 0.05 or below. Johansen must read above its 95 per cent critical value for rank zero.
 
 Code: `src/trading/pair_selection.py, in cointegration_test`; `src/trading/pair_selection.py, in SIGNIFICANCE`
 
@@ -1295,7 +1326,7 @@ SHORT_SERIES_DETAIL = "series shorter than {minimum} bars"
 FLAT_SERIES_DETAIL = "series holds one repeated price"
 ```
 
-The correlation test needs no package at all. One function works out the coefficient, and its two-sided p-value from the Student t distribution, with numpy alone.
+The correlation test needs no package at all. One function works out the coefficient, and the chance of one as large in either direction, from the Student t distribution, with numpy alone.
 
 Code: `src/trading/pair_selection.py, in pearson_correlation`
 
@@ -2522,7 +2553,7 @@ Code: `src/trading/ata_gate_scan.py, in side_zone`; `src/trading/ata_gate_scan.p
     return zone, zone_ramp_mode(zone.upper or zone.lower, bool(cartridge_reached))
 ```
 
-The scan's two TA confidence floors come from the functions a bot's floors come from, with the same position boosts and no hunger, because a scan holds no position. Each chain's TA gate reads its own side's floor. No band reaches the vote, so a strip does not pick a side of the scan's vote.
+The scan's two TA confidence floors come from the functions a bot's floors come from, with the same position boosts. They take no hunger, because a scan holds no position. Each chain's TA gate reads its own side's floor. No band reaches the vote, so a strip does not pick a side of the scan's vote.
 
 Code: `src/trading/vote_floor.py, in side_floors`; `src/trading/ata_gate_scan.py, in build_context`
 
@@ -4397,7 +4428,6 @@ Code: `src/trading/logo_library.py, in underlying_base`
 | ------------------ | -------- | ---- | ---- |
 | 1000A10 | A10 | A10 is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
 | 1000MOG | MOG | MOG is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
-| 1000PEPE | PEPE | PEPE is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
 | 1000SHIB | SHIB | SHIB is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
 | 00 | 00 | nothing is left after the digits | `src/trading/logo_library.py, in underlying_base` |
 | 1INCH | 1INCH | INCH is not a recorded asset | `src/trading/logo_library.py, in underlying_base` |
