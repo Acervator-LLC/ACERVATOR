@@ -44,9 +44,10 @@ stands for `~/.claude/hooks/`, where each hook is copied.
   by `+` or by a template slot. A script that authors, one that runs the canon
   itself through `bash(...)`, one that only quotes a canon command, and one that
   names an archetype without instructing a run all exit 0.
-- `block_stand_in_without_source.py` on `Agent` — refuses a brief that stands in
-  for an outside source without a `### Real conditions` section carrying a
-  figure, and refuses a brief that reads an empty end state as a pass.
+- `block_stand_in_brief.py` on `Agent|SendMessage` — refuses a brief that asks
+  a unit to drive code against a stand-in venue, exchange, feed or endpoint, and
+  refuses a brief that reads an empty end state as a pass; a sentence that
+  forbids a stand-in exits 0.
 - `block_conversion_table_grounding.py` on `Agent` — refuses a brief that
   grounds a unit to the conversion table; a brief naming its own issue exits 0.
 - `block_banned_words.py` on `Agent` — refuses the banned vocabulary in a brief,

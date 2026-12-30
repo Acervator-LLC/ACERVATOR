@@ -184,13 +184,18 @@
         ]
       },
       {
-        "matcher": "Agent",
+        "matcher": "Agent|SendMessage",
         "hooks": [
           {
             "type": "command",
-            "command": "python -X utf8 __HOOK_DIR__/block_stand_in_without_source.py",
+            "command": "python -X utf8 __HOOK_DIR__/block_stand_in_brief.py",
             "timeout": 15
-          },
+          }
+        ]
+      },
+      {
+        "matcher": "Agent",
+        "hooks": [
           {
             "type": "command",
             "command": "python -X utf8 __HOOK_DIR__/block_conversion_table_grounding.py",
