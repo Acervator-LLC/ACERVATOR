@@ -3666,7 +3666,10 @@ def venue_choices(asset_class: Any) -> list:
 
 
 def followed_venue(
-    asset_class: Any, named: Any, connected: Any, before: Any = None
+    asset_class: str,
+    named: str,
+    connected: tuple[str, ...],
+    before: Optional[tuple[str, ...]] = None,
 ) -> str:
     """The Exchange box's venue for ``asset_class`` once connected venues move
     from ``before``, None for unchanged, to ``connected``."""
@@ -3681,7 +3684,7 @@ def followed_venue(
         return held
     picked = joined or serving
     if picked:
-        return picked[0]
+        return str(picked[0])
     return held if held in offered else ""
 
 

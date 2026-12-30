@@ -2815,7 +2815,7 @@ if _HAS_QT:
             return tuple(sorted(str(one) for one in connectors))
 
         def _reads_running(self) -> bool:
-            """Whether a scan thread or a Refresh reads the venue ``_scan_venue`` names."""
+            """Whether a scan thread or a Refresh reads the ``_scan_venue``."""
             thread = self._scan_thread
             return self._pending_refresh or (thread is not None and thread.is_alive())
 
