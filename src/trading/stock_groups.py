@@ -175,7 +175,7 @@ SIZE_SMALL = "small"
 SIZE_MICRO = "micro"
 #: FINRA's market value floors in dollars, largest first, from
 #: https://www.finra.org/investors/insights/market-cap.
-SIZE_FLOORS_USD: tuple[tuple[float, str], ...] = (
+SIZE_FLOOR_DOLLARS: tuple[tuple[float, str], ...] = (
     (200e9, SIZE_MEGA),
     (10e9, SIZE_LARGE),
     (2e9, SIZE_MID),
@@ -343,14 +343,14 @@ def group_of_sector(sector: Any) -> str:
     return QUOTE_SECTOR_GROUPS.get(str(sector or "").strip().lower(), "")
 
 
-def size_of(market_cap_usd: Any) -> str:
-    """The ``SIZE_FLOORS_USD`` band one market value in dollars falls in, empty
+def size_of(market_value_dollars: Any) -> str:
+    """The ``SIZE_FLOOR_DOLLARS`` band one market value in dollars falls in, empty
     with no usable value."""
-    value = _positive(market_cap_usd)
+    value = _positive(market_value_dollars)
     if not value:
         return ""
-    for floor_usd, size in SIZE_FLOORS_USD:
-        if value >= floor_usd:
+    for floor_dollars, size in SIZE_FLOOR_DOLLARS:
+        if value >= floor_dollars:
             return size
     return ""
 

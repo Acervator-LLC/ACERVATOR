@@ -213,10 +213,10 @@ Size is the company's market value, in the five bands FINRA publishes. Mega is
 $200 billion or more, and large is from $10 billion. Mid is from $2 billion, small
 is from $250 million, and micro is under that.
 
-`src/trading/stock_groups.py, in SIZE_FLOORS_USD` — the band floors in dollars
+`src/trading/stock_groups.py, in SIZE_FLOOR_DOLLARS` — the band floors in dollars
 
 ```python
-SIZE_FLOORS_USD: tuple[tuple[float, str], ...] = (
+SIZE_FLOOR_DOLLARS: tuple[tuple[float, str], ...] = (
     (200e9, SIZE_MEGA),
     (10e9, SIZE_LARGE),
     (2e9, SIZE_MID),
