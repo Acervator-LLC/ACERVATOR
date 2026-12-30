@@ -39,6 +39,8 @@ STACK_FLOOR_REF_KEY = "floor_ref_price"
 TRANCHE_KIND_KEY = "kind"
 SHADOW_KIND = "shadow"
 STANDING_KIND = "standing"
+#: The saved key of a Whole Unit Scrumming bot's Standing Profits bucket.
+STANDING_PROFITS_KEY = "standing_profits_usd"
 
 SPACING_MODES = ("quadratic", "fibonacci", "linear", "exponential")
 DEFAULT_SPACING_MODE = "quadratic"
@@ -76,6 +78,12 @@ def is_shadow(record: object) -> bool:
 def is_standing(record: object) -> bool:
     """Does the Fold Tranche dict ``record`` carry ``STANDING_KIND`` under ``TRANCHE_KIND_KEY``."""
     return isinstance(record, dict) and record.get(TRANCHE_KIND_KEY) == STANDING_KIND
+
+
+def saved_standing_profits(usd: object) -> dict:
+    """``STANDING_PROFITS_KEY`` holding ``usd`` while ``usd`` is a finite figure above 0, else an empty dict."""
+    held = float(usd) if type(usd) in (int, float) else 0.0
+    return {STANDING_PROFITS_KEY: held} if math.isfinite(held) and held > 0.0 else {}
 
 
 def _number(name: str, value: object) -> float:

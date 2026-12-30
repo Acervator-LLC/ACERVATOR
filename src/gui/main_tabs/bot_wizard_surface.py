@@ -1,8 +1,13 @@
 """bot_wizard_surface.py -- the screen that creates a trading bot.
 
 Describes the wizard the operator uses to create one bot. The wizard
-opens on the mode page, where the operator picks accumulation trading or
-the base-currency extractor. Accumulation goes on to the pair page, the
+opens on the mode page, which offers the sector's own Scrumming variant,
+named by ``sizing.SECTOR_VARIANTS`` through ``mode_offer``, and the
+Extractor on ``EXTRACTOR_SECTORS`` alone. ``mode_offered`` names every
+engine one sector offers, and ``mode_refusal`` says why a sector whose
+variant ``sizing.VARIANTS_BUILT`` lacks offers none, worded as
+``sizing.UNTRADEABLE_REASON_FORMAT`` words a market's refusal.
+Accumulation goes on to the pair page, the
 trading-parameter page and the phantom page. The extractor goes on to
 the pool page and the trading-parameter page, and ends there.
 
@@ -17,14 +22,6 @@ Each wizard field is one entry in ``NUMBER_FIELDS``, ``CHECK_FIELDS``,
 places, its step, its prefix or suffix and the value it opens on. The
 row label each field sits against is in ``ROW_LABELS`` and the hover
 text in ``TOOL_TIPS``, read from ``src.gui.descriptions``.
-
-OVERTAKEN, the sentence above reading "where the operator picks accumulation
-trading or the base-currency extractor": the mode page offers the sector's own
-Scrumming variant, named by ``sizing.SECTOR_VARIANTS`` through ``mode_offer``,
-and it offers the Extractor on ``EXTRACTOR_SECTORS`` alone. ``mode_offered``
-names every engine one sector offers and ``mode_refusal`` says why a sector
-whose variant ``sizing.VARIANTS_BUILT`` lacks offers none, worded as
-``sizing.UNTRADEABLE_REASON_FORMAT`` words a market's refusal.
 
 ``BotWizardModel`` holds every page. ``select_mode`` picks the sector's
 variant or the extractor and re-lays the parameter page around the choice,
@@ -1025,8 +1022,7 @@ MARKET_RATE_KEY = "quote_rate"
 #: What divides the base from the quote in a recorded market symbol.
 MARKET_SYMBOL_SEPARATOR = "/"
 
-#: The sector a wizard opened with no sector holds, which keeps the crypto
-#: product list every bot built before the sectors was offered.
+#: The sector a wizard opened with no sector holds: the crypto product list.
 SECTOR_DEFAULT = "crypto"
 
 #: What the unit rule line says for each rule, naming the smallest move.
@@ -1848,8 +1844,7 @@ def coarse_position_note(balance_usd: Any, price: Any, interval_pct: Any) -> str
     """What a position below the interval-matched size costs, empty at or above
     it and empty while either figure is unread.
 
-    The note states the coarseness and never refuses: the operator has ruled a
-    coarse position a real choice.
+    The note states the coarseness and never refuses a coarse position.
     """
     units = position_unit_count(balance_usd, price)
     wanted = interval_unit_count(interval_pct)
@@ -3269,13 +3264,12 @@ class BotWizardModel:
         self.calls.append([WIZARD_REJECT, self.current_page])
         self.closed_page = True
 
-    # OVERTAKEN, quoted whole:
-    #   "Create the bot, if the page the wizard is on offers Finish."
-    # True today: create the bot if the page offers Finish and a built variant
-    # trades the picked market; an accumulation bot on a market `target_reason`
-    # names is refused under `REFUSAL_UNTRADEABLE`.
     def finish(self) -> bool:
-        """Create the bot, if the page the wizard is on offers Finish."""
+        """Create the bot if the page offers Finish and the market is tradeable.
+
+        An accumulation bot on a market ``target_reason`` names is refused under
+        ``REFUSAL_UNTRADEABLE``.
+        """
         self.refusal = REFUSAL_NONE
         if not self.is_final_page():
             self.refusal = REFUSAL_NOT_FINAL

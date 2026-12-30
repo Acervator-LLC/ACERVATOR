@@ -1111,6 +1111,16 @@ def whole_unit_opening_units(config) -> int:
     return max(WHOLE_UNIT_OPENING_ENGINE, int(units))
 
 
+def saved_config(config) -> dict:
+    """``asdict`` of ``config``, without ``whole_unit_opening_units`` while ``whole_unit_opening_units`` reads ``WHOLE_UNIT_OPENING_ENGINE``."""
+    from dataclasses import asdict
+
+    held = asdict(config)
+    if whole_unit_opening_units(config) == WHOLE_UNIT_OPENING_ENGINE:
+        held.pop("whole_unit_opening_units", None)
+    return held
+
+
 def whole_position_units(position_value_usd, price) -> Optional[float]:
     """Return the base units a position worth `position_value_usd` holds at `price`.
 

@@ -319,7 +319,7 @@ UNSERVED_VENUE_TEXT = "{venue} serves no {labels} candle, so none is read."
 #: trades. They stay in ``SectorScan.assets``, so they chart and they report.
 UNTRADEABLE_TEXT = "Read and not traded, no bot variant trades {symbols}: {reason}"
 #: What ends one UNTRADEABLE_TEXT sentence before the next, since the format
-#: itself carries no stop; the last sentence keeps none, as it does today.
+#: itself carries no stop; the last sentence keeps none.
 UNTRADEABLE_SEPARATOR = ". "
 SYMBOL_SEPARATOR = ", "
 CALL_LINE_FORMAT = "{symbol} on {label}: {direction} reversal"
@@ -874,17 +874,14 @@ class AssetVote:
         return direction_name(self.direction)
 
 
-# OVERTAKEN in TimeframeScan's docstring below: "``read`` holds the candle count
-# each asset's read answered."
-# ``read`` holds the candle count each asset's read answered, and ``last_close``
-# the last close those candles carried.
 @dataclass
 class TimeframeScan:
     """What one ticked timeframe of one sector returned.
 
     ``short`` names every asset whose history reached fewer than
     ``MIN_CANDLES_TO_VOTE`` candles, which is reported and never voted;
-    ``read`` holds the candle count each asset's read answered.
+    ``read`` holds the candle count each asset's read answered, and
+    ``last_close`` the last close those candles carried.
     """
 
     timeframe: str
@@ -1346,13 +1343,14 @@ def rate_of(listing: Any, prices: Any = None) -> sizing.QuoteRate:
     return sizing.quote_rate(symbol, held)
 
 
-# OVERTAKEN in untradeable_markets's docstring below: "read with no venue asked."
-# Read at the price each row's own candles closed at, out of ``prices``, with no
-# venue asked; a row ``prices`` does not name is read at no price, which is what
-# sizing.tradeable_answer answers TRADEABLE_UNKNOWN for.
 def untradeable_markets(listings: Any, prices: Any = None) -> tuple:
     """The symbol of every row whose own published rules select a bot variant
-    ``sizing.VARIANTS_BUILT`` does not hold, read with no venue asked."""
+    ``sizing.VARIANTS_BUILT`` does not hold, read at the price its own candles
+    closed at, out of ``prices``, with no venue asked.
+
+    A row ``prices`` does not name is read at no price, the case
+    ``sizing.tradeable_answer`` answers ``TRADEABLE_UNKNOWN`` for.
+    """
     return tuple(
         symbol_of(one)
         for one in listings or ()
@@ -1364,14 +1362,12 @@ def untradeable_markets(listings: Any, prices: Any = None) -> tuple:
     )
 
 
-# OVERTAKEN in untradeable_note's docstring below: "``note`` with
-# ``UNTRADEABLE_TEXT`` after it over the rows ``untradeable_markets`` named".
-# One ``UNTRADEABLE_TEXT`` sentence per distinct reason, each naming the rows
-# carrying that reason, so two markets refused for two reasons read two
-# sentences.
 def untradeable_note(note: Any, listings: Any, prices: Any = None) -> str:
-    """``note`` with ``UNTRADEABLE_TEXT`` after it over the rows
-    ``untradeable_markets`` named, and ``note`` unchanged while it named none."""
+    """``note`` with one ``UNTRADEABLE_TEXT`` sentence after it per distinct
+    reason, each naming the rows carrying that reason.
+
+    ``note`` comes back unchanged while no row carries a reason.
+    """
     grouped: dict = {}
     for one in listings or ():
         reason = sizing.untradeable_reason(
@@ -1516,10 +1512,6 @@ def _scan_timeframe(
     return found
 
 
-# OVERTAKEN in _vote_one's docstring below: "One asset on one timeframe: read,
-# vote, and record the round on ``found``."
-# One asset on one timeframe: read, vote, and record the round and the read's own
-# last close on ``found``.
 def _vote_one(
     voter: VotingEngine,
     symbol: str,
@@ -1529,7 +1521,8 @@ def _vote_one(
     clock: Callable,
     found: TimeframeScan,
 ) -> Optional[AssetVote]:
-    """One asset on one timeframe: read, vote, and record the round on ``found``.
+    """One asset on one timeframe: read, vote, and record the round and the
+    read's last close on ``found``.
 
     Answers the ``AssetVote`` cast, or None when the asset joined ``unread``
     or ``short``.

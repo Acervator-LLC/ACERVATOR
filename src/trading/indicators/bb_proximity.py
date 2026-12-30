@@ -22,8 +22,7 @@ from .helpers import (
     _window_has_no_range,
 )
 
-# `compute_heikin_ashi` is a candle transform, not a voter;
-# `test_one_indicator_per_module.py` allowlists this edge.
+# `compute_heikin_ashi` is a candle transform, not a voter.
 from .heikin_ashi import compute_heikin_ashi
 
 #: Percentage points of a candle's own high-low range; a Heikin Ashi body at or

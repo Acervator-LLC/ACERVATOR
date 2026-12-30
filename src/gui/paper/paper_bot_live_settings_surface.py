@@ -35,12 +35,12 @@ def refused_text(count: Any) -> str:
     return CHANGE_REFUSED_FORMAT.format(count=count)
 
 
-# OVERTAKEN: "The pending line after Apply Changes writes ``applied`` fields to
-# the record, carrying ``refused_text`` as well when a field was refused."
-# An ``applied`` count of zero answers ``refused_text`` alone.
 def applied_text(applied: Any, refused: Any = 0) -> str:
     """The pending line after Apply Changes writes ``applied`` fields to the
-    record, carrying ``refused_text`` as well when a field was refused."""
+    record, carrying ``refused_text`` as well when a field was refused.
+
+    An ``applied`` count of zero answers ``refused_text`` alone.
+    """
     if int(applied or 0) <= 0:
         return refused_text(refused)
     written = CHANGE_APPLIED_FORMAT.format(count=applied)

@@ -283,7 +283,7 @@ product types this record does not ask for. The record reads `baseCcy` and names
 no `code_leg`.
 
 **Control, the two readings against each other.**
-`src/exchange/ccxt_connector.py, in CCXTConnector._read_asset_sector_rows`, the
+`src/exchange/ccxt_connector.py, in _read_asset_sector_rows`, the
 production reader, was driven twice over the same 1152 rows.
 
 ```
@@ -597,10 +597,6 @@ four offered counts and `known_venues`, which are this unit's own arithmetic.
 ---
 
 ## The narrowed product list reaches the recorded sector
-
-`src/gui/main_tabs/asset_class_surface.py, in markets_of_class` was driven over
-the 1152 recorded rows, so the list the operator picks a market from is the one
-the recording holds.
 
 ```
 markets_of_class crypto        1013
