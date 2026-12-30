@@ -863,10 +863,9 @@ block_delegated_canon.py       refuses a workflow script that spawns an agent to
 block_conversion_table_grounding.py
                                refuses a brief that grounds a unit to the closed
                                conversion table
-block_stand_in_without_source.py
-                               refuses a brief that stands in for an outside source
-                               with no section of its real conditions, and a brief that
-                               reads an empty end state as a pass
+block_stand_in_brief.py        refuses a brief that asks a unit to drive code against a
+                               stand-in venue, exchange, feed or endpoint, and a brief
+                               that reads an empty end state as a pass
 block_screen_point_input.py    refuses a script that posts input at a screen point, or
                                reads the window under one
 block_unloaded_skills.py       refuses a tool call while a skill named at the last

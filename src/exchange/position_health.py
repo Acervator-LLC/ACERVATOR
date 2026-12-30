@@ -1,14 +1,9 @@
 """position_health.py — derive avg_entry / realized P/L from exchange trade history.
 
-Operator directive 2026-05-10: *"Everything that is
-available on the exchange and is related to position health should
-not be getting calculated locally in some strange manner."*
-
 This module aggregates exchange-pulled `Trade` records (from
-`get_my_trades`) into the position-health values that bot stats and
-the SpendableWidget previously approximated with internal
-accumulators or ticker.last. The derivation matches Coinbase's
-display semantic:
+`get_my_trades`) into the position-health values
+`ReconciliationEngineMixin.refresh_exchange_position_health` writes to bot
+stats. The derivation matches Coinbase's display semantic:
 
 - **avg_entry**: running weighted-average buy price for the OPEN
   position. On BUY: new_avg = (old_qty × old_avg + buy_qty × buy_price)

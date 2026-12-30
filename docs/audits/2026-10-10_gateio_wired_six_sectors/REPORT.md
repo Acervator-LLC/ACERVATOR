@@ -222,8 +222,7 @@ the path taken                      CCXTConnector('gateio')
 
 This is the row that was broken, and it was broken four ways at once.
 `get_markets` labels every market it records, and the label decides which
-sector's product list that market appears in, through
-`src/gui/main_tabs/asset_class_surface.py, in markets_of_class`.
+sector's product list that market appears in.
 
 Measured on the venue's own public market list, 6677 active markets, with the
 classifier as it stood.

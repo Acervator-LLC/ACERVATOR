@@ -1544,8 +1544,6 @@ class BotContainer:
 
         return variant_reaches(self.bot_variant(price), item, bot_id=self.bot_id)
 
-    # OVERTAKEN, every ``CLASS_CRYPTO`` below: ``_asset_class`` answers the
-    # class the recording holds for the symbol, then the class the bot declares.
     async def _get_market_rules(self, symbol: str) -> "MarketRules":
         """Return the venue's published ``MarketRules`` for ``symbol``, cached,
         and an all-``None`` record when the lookup fails or the venue lists no
@@ -1560,9 +1558,7 @@ class BotContainer:
         cached = self._market_rules_cache.get(symbol)
         if cached is not None:
             return cached
-        # Every connector a container holds is a crypto connector.
-        # OVERTAKEN, the sentence above: the venue's Stocks and Commodities tabs
-        # reach the same connector, so ``_asset_class`` reads the symbol's class.
+        # One venue connector serves several sectors, so the class is read per symbol.
         asset_class = self._asset_class(symbol)
         # No record was read here, so only the cited table can answer.
         session = session_for(None, asset_class, self.config.exchange_id)
@@ -1897,14 +1893,6 @@ class BotContainer:
             whole_unit_buy_needs_limit,
         )
 
-        # Every connector a container holds is a crypto connector; nothing
-        # constructs a broker one.
-        # OVERTAKEN, the two sentences above: a broker is still unbuilt, and the
-        # crypto connector lists the venue's other sectors, so the class comes
-        # from ``_asset_class`` and the rule from ``market_unit_rule``.
-        # OVERTAKEN, "a broker is still unbuilt": a broker venue's bot holds a
-        # ``BrokerExchange``, which answers ``place_order`` below through
-        # ``BrokerBase.place_order``.
         _class = self._asset_class(symbol)
         # The market's own session overrides its step outside its normal hours,
         # so the moment is read here and not at a composing site.
@@ -2002,8 +1990,6 @@ class BotContainer:
                 cause=f"{_amt:.10f} units floors to nothing on the venue's step",
             )
 
-        # Every refusal the sizer answers refuses the order. Naming only two of
-        # them left ``NO_SIZE_RULE`` unread, and the unsized amount was sent.
         if _sized.refusal:
             self._refuse_order(
                 f"PRE-FLIGHT REJECTED: {_side_str} {symbol} amount "

@@ -21,12 +21,6 @@ from .asset_class_surface import (
     venue_classes,
 )
 
-# OVERTAKEN, quoted whole:
-#   "What each tab holds one of, for ``empty_note``. No tab draws that sentence:
-#   ``tools/capture_screen_figure.py``, in ``class_note``, is its one caller."
-# True today: every tab named below draws that sentence on its own page, seated
-# by ``class_filter_tab.ClassFilterTabMixin._draw_class_notes`` while the tab
-# keeps no row of the active class. ``class_note`` reads that label.
 #: What each tab holds one of, for ``empty_note``.
 TAB_SUBJECTS = {
     "Live": "bot",
@@ -55,11 +49,6 @@ def set_active(name: Any) -> str:
     return _active
 
 
-# OVERTAKEN, quoted whole:
-#   "A venue serving one class answers it, and a venue serving several is
-#   narrowed to the class ``symbol_class`` holds for the symbol."
-# True today: ``symbol_class`` reads the recording first on every venue, so a
-# pair recorded under one sector is never answered under another.
 def market_class(
     venue_id: Any, symbol: Any = "", venues: Any = None, symbols: Any = None
 ) -> str:
@@ -95,12 +84,6 @@ def bots_of_class(statuses: Any, name: Optional[Any] = None) -> list:
     return [one for one in (statuses or []) if bot_class(one) == key]
 
 
-# OVERTAKEN, quoted whole:
-#   "``venue_classes`` answers crypto and derivatives for Coinbase, and this
-#   answers that venue under both."
-# True today: ``venue_classes`` intersects its answer with ``asset_classes``,
-# which holds no ``derivatives``, and a venue serving several declared sectors
-# is answered under each of them.
 def venues_of_class(venue_ids: Iterable, name: Optional[Any] = None) -> list:
     """Every venue id in ``venue_ids`` that serves one asset class, sorted.
 
@@ -137,16 +120,11 @@ def trades_by_class(rows: Any, answered: Optional[dict] = None) -> dict:
     return filed
 
 
-# OVERTAKEN, quoted whole:
-#   "No tab draws this: ``tools/capture_screen_figure.py``, in ``class_note``,
-#   is the one caller, and a tab outside ``TAB_SUBJECTS`` answers an empty
-#   string."
-# True today: ``class_filter_tab.ClassFilterTabMixin._draw_class_notes`` draws
-# this on the tab it names, and ``class_note`` reads the label it seats.
 def empty_note(tab: Any, name: Optional[Any] = None) -> str:
     """The sentence naming what one tab holds none of for an asset class.
 
-    A tab outside ``TAB_SUBJECTS`` answers an empty string.
+    ``ClassFilterTabMixin._draw_class_notes`` seats it on that tab, and a tab
+    outside ``TAB_SUBJECTS`` answers an empty string.
     """
     key = normalise(name) if name is not None else active()
     subject = TAB_SUBJECTS.get(str(tab))

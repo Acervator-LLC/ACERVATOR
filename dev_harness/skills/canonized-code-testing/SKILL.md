@@ -81,10 +81,6 @@ and no other path.
 | a report or a claim | Truth Archetype | `python -m dev_harness.harness.truth_archetype <path>` |
 | the emitters | Watchdog Archetype | `python -m dev_harness.harness.watchdog_archetype <path>` |
 
-Beside those sit the repository's own canonical checks — the one that runs the
-same steps over every conversion row, and `tests/test_desktop_shell_assets.py`
-for shipped JavaScript. Run the one that covers the behaviour.
-
 ## When no canon test covers it
 
 **Say so. Do not fill the gap yourself.**
