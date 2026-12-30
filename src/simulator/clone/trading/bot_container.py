@@ -2753,10 +2753,12 @@ class BotContainer:
         """Export config, stats and per-mode runtime state for persistence."""
         from dataclasses import asdict
 
+        from .container.config import saved_config
+
         state = {
             "bot_id": self.bot_id,
             "state_when_saved": self.state.value,
-            "config": asdict(self.config),
+            "config": saved_config(self.config),
             "stats": asdict(self.stats),
             "saved_at": time.time(),
         }

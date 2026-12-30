@@ -364,7 +364,31 @@ class FleetMenuModel:
         config["phantom_timeframes"] = phantom_kept(
             config["phantom_timeframes"], held_ta, offered
         )
+        if not self.takes_open_position_at(market, config):
+            config.pop("whole_unit_opening_units", None)
         return with_new_bot_weights(config)
+
+    def takes_open_position_at(self, market: dict, config: dict) -> bool:
+        """``whole_unit_offered`` of ``picked_variant`` for ``market``'s row at ``config``'s Target Balance and interval."""
+        from .bot_wizard_surface import picked_variant, row_rate, whole_unit_offered
+
+        wizard = self.wizard
+        symbols = wizard.target_symbols
+        at = symbols.index(market["symbol"]) if market["symbol"] in symbols else -1
+
+        def row_at(rows: list) -> Any:
+            return rows[at] if 0 <= at < len(rows) else None
+
+        return whole_unit_offered(
+            picked_variant(
+                row_at(wizard.target_rules),
+                self.sector,
+                row_at(wizard.target_prices),
+                config.get("target_balance"),
+                config.get("scrumming_interval_pct"),
+                row_rate(row_at(wizard.target_rows) or {}),
+            )
+        )
 
     def begin(self) -> list:
         """Start a batch over ``checked_markets`` and answer them, or an empty list while ``create_refusal`` holds."""
