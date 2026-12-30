@@ -89,7 +89,7 @@ SETTINGS_TAB_DESCRIPTIONS = {
     "stack_count": "Stack tranches a SCRUM aims for. Fewer appear if one is under the venue minimum or two merge within 0.1%.",
     "stack_mode": STACK_MODE_TEXT,
     "stack_spacing": "Spacing model for successive Stack tranches. Each sequence is the cumulative distance from the anchor, in units of Split Distance.",
-    "surplus_lbl": "Surplus parked above the per-cycle growth cap. Each cycle drains what Max Target Growth allows into Target Balance.",
+    "surplus_lbl": "Fold Surplus the Cap Room kept out of the Target Balance, added fold by fold. It grows no Target.",
     "ta_tf": "TA Timeframe — filtered to granularities supported by this bot's exchange.",
     "target_bal": "The balance this bot trades relative to. HARD-CAPPED: position can never exceed Target × (1 + Max Target Growth %/100).",
     "target_btc_lbl": "Target USD divided by BTC/USD spot. A positive 24-hour delta means the BTC-quoted pair is cheaper in USD now.",

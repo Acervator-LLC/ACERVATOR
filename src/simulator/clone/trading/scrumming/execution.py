@@ -183,13 +183,14 @@ class SettledFillFee:
 
 @dataclass(frozen=True)
 class QueuePayment:
-    """What one buy paid of the queue: ``event_ids``, ``units_at_scrum``, ``fee_pct``, ``paid`` pairs and ``standing_usd``."""
+    """What one buy paid of the queue: ``event_ids``, ``units_at_scrum``, ``fee_pct``, ``paid`` pairs, ``standing_usd`` and each pair's ``names``."""
 
     event_ids: tuple[str, ...]
     units_at_scrum: float
     fee_pct: Optional[float]
     paid: tuple[tuple[Optional[float], float], ...] = ()
     standing_usd: float = 0.0
+    names: tuple[str, ...] = ()
 
 
 NO_QUEUE_PAYMENT = QueuePayment((), 0.0, None)
@@ -400,7 +401,7 @@ class ExecutionEngineMixin:
     _shadow_held_units: Callable[..., float]
     _spawn_stack_from_fold: Callable[..., Any]
     _stack_tranches: list[dict]
-    _standing_surplus_usd: float
+    _surplus_past_cap_usd: float
     _target_balance: Any
     _note_filled_part: Callable[..., None]
     _trade_room_units: Callable[..., float]
@@ -2268,11 +2269,22 @@ class ExecutionEngineMixin:
             )
             _share = min(1.0, fill_amount / asked) if asked > 0 else 1.0
             _plan_fee_pct = self._buy_fee_pct(fill_price, fee_pct)
-            _paid_usd, _paid_units, _paid_ids, _discharged, _paid, _standing = (
-                self._pay_reached_tranches(plan, _share, fill_price, _plan_fee_pct)
-            )
+            (
+                _paid_usd,
+                _paid_units,
+                _paid_ids,
+                _discharged,
+                _paid,
+                _standing,
+                _names,
+            ) = self._pay_reached_tranches(plan, _share, fill_price, _plan_fee_pct)
             self._queue_payment = QueuePayment(
-                _paid_ids, _paid_units, _plan_fee_pct, tuple(_paid), _standing
+                _paid_ids,
+                _paid_units,
+                _plan_fee_pct,
+                tuple(_paid),
+                _standing,
+                tuple(_names),
             )
             _rezero_units = fill_amount * rezero_share
         _gain_usd = tranche_surplus_usd(
@@ -2410,6 +2422,7 @@ class ExecutionEngineMixin:
         consumed = []
         paid: list[dict] = []
         paid_pairs: list[tuple[Optional[float], float]] = []
+        paid_names: list[str] = []
         standing_usd = 0.0
         restored_units = 0.0
         named = set(paid_events or ())
@@ -2440,6 +2453,7 @@ class ExecutionEngineMixin:
                 standing_usd += piece_usd
             else:
                 paid_pairs.append((self._fold_threshold(t), piece_usd))
+                paid_names.append("+".join(record_event_ids([t])))
             paid.append(t)
             restored_units += take
             self._main_lots.append(
@@ -2494,6 +2508,7 @@ class ExecutionEngineMixin:
             buy_fee_pct,
             tuple(paid_pairs),
             standing_usd,
+            tuple(paid_names),
         )
         return paid_usd, len(consumed)
 
@@ -2521,6 +2536,7 @@ class ExecutionEngineMixin:
             units_at_scrum=payment.units_at_scrum,
             fill_price=fill_price,
             fee_pct=payment.fee_pct,
+            names=payment.names,
         )
 
         self._bus.emit(
@@ -2610,7 +2626,7 @@ class ExecutionEngineMixin:
         Sizes the sale from ``_venue_claimable_units``, so the amount comes
         from the exchange balance rather than from the attributed
         ``_current_holdings``. Clears ``_fold_tranches`` and
-        ``_standing_surplus_usd``, reseeds ``_main_lots`` at the fill price,
+        ``_surplus_past_cap_usd``, reseeds ``_main_lots`` at the fill price,
         and announces an ``AUTO_DETONATION`` fill through ``_announce_fill``.
         Returns True once the venue figure decided the harvest, and False on
         every refusal, which ``_tick_detonation`` reads as no fire.
@@ -2883,10 +2899,10 @@ class ExecutionEngineMixin:
         for _cleared in _discarded:
             self._return_wire_credits_to_pool(_cleared)
         self._fold_tranches[:] = [t for t in self._fold_tranches if is_shadow(t)]
-        _discharged_surplus = float(getattr(self, "_standing_surplus_usd", 0.0) or 0.0)
-        self._standing_surplus_usd = 0.0
+        _discharged_surplus = float(getattr(self, "_surplus_past_cap_usd", 0.0) or 0.0)
+        self._surplus_past_cap_usd = 0.0
         try:
-            self.stats.standing_surplus_usd = 0.0
+            self.stats.surplus_past_cap_usd = 0.0
         except Exception as _sp_exc:  # noqa: BLE001
             logger.debug("detonation surplus mirror failed: %s", _sp_exc)
 
@@ -2911,8 +2927,8 @@ class ExecutionEngineMixin:
                 f"${fill_price:.8f} = ${fill_usd:.2f}. "
                 f"target_balance reset ${prior_target:.2f} → "
                 f"${self._anchor_target_balance:.2f} (anchor). "
-                f"Fold queue cleared. Standing surplus "
-                f"${_discharged_surplus:.4f} discharged. "
+                f"Fold queue cleared. Surplus past the Cap Room "
+                f"${_discharged_surplus:.4f} cleared. "
                 f"{self._current_holdings:.8f} units remain of the "
                 f"{held_before:.8f} the exchange held for this bot. "
                 f"Bot will re-accumulate from scratch on next dip."

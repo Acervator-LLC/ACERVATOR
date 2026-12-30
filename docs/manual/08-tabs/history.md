@@ -550,15 +550,19 @@ Code: `src/trading/live_log_reader.py, in _validate_trade_entry`
 
 ### The figures of a target increase
 
-A fold that runs the growth step writes its figures on the line of the fill that caused it. The figures are the units bought, the units at scrum, the fill price, the fee percent and the wire share. Then come the gain, the quote rate, the surplus, the pool, the cycle cap and the cap already used. Last come the cap room, the growth applied, the pool after and the new target.
+A fold that runs the growth step writes its figures on the line of the fill that caused it. The figures are the units bought, the units at scrum, the fill price, the fee percent and the wire share. Then come the gain, the quote rate, the surplus, the surplus past the Cap Room, the cycle cap and the cap already used. Last come the cap room, the growth applied, the surplus held past the Cap Room and the new target.
 
 Code: `src/core/emit_contracts.py, in TargetGrowth`; `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`
+
+A line written before those two figures carries a pool and a pool after. The Trade Calculator reads the surplus less the cap room, never below 0, as the surplus past the Cap Room, and the pool after as the surplus held past the Cap Room.
+
+Code: `src/trading/trade_calculator.py, in current_growth_fields`
 
 The wire share is the one a Manual Fire reads, and 0 where a fold reads none. The bot log line of the same step names the same order. So a target increase joins the fill that caused it by the order id.
 
 Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`
 
-The engine holds no copy of this arithmetic, and one function is the rule. A surplus or a pool that is not a finite number counts as zero. A cap room that is not a finite number counts as used. When the surplus and the pool are both within one billionth of a dollar, nothing moves.
+The engine holds no copy of this arithmetic, and one function is the rule. A surplus that is not a finite number counts as zero. A cap room that is not a finite number counts as used. When the surplus is within one billionth of a dollar, nothing moves.
 
 Code: `src/trading/scrumming/sizing.py, in target_growth_applied`
 
@@ -664,7 +668,7 @@ Code: `src/trading/trade_calculator.py, in calculation_steps`
 | Gain of a fold | `src/trading/scrumming/sizing.py, in fold_gain_usd` |
 | Surplus of a fold | `src/trading/scrumming/sizing.py, in growth_surplus_usd` |
 | Cap room | `src/trading/scrumming/sizing.py, in fold_cap_remaining_usd` |
-| Growth applied and pool after | `src/trading/scrumming/sizing.py, in target_growth_applied` |
+| Growth applied and surplus past the Cap Room | `src/trading/scrumming/sizing.py, in target_growth_applied` |
 | Wire share | `src/trading/scrumming/sizing.py, in routed_share_pct` |
 | Price that re-zeroes its units | `src/trading/scrumming/sizing.py, in rezero_price` |
 | Dollars that re-zero its units | `src/trading/scrumming/sizing.py, in restore_cost_usd` |
