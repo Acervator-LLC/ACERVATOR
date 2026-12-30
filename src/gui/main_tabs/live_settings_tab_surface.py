@@ -279,7 +279,7 @@ COMPOUND_ROW_LABEL = "Live target (traded against):"
 COMPOUND_TEXT_FORMAT = "${live:,.4f}   (anchor ${anchor:,.2f}, accrued {accrued:+,.4f})"
 COMPOUND_FLAT_FORMAT = "${live:,.4f}   (anchor ${anchor:,.2f} — never compounded)"
 COMPOUND_FLAT_EPSILON = 1e-9
-SURPLUS_ROW_LABEL = "Standing surplus:"
+SURPLUS_ROW_LABEL = "Surplus past the Cap Room:"
 SURPLUS_TEXT_FORMAT = "${surplus:,.4f}"
 SURPLUS_HOT_EPSILON = 1e-9
 BUDGET_ROW_LABEL = "Cycle growth budget:"
@@ -387,7 +387,7 @@ EXCHANGE_ID_FIELD = "exchange_id"
 TARGET_BALANCE_FIELD = "target_balance"
 LIVE_TARGET_ATTRIBUTE = "_target_balance"
 ANCHOR_TARGET_ATTRIBUTE = "_anchor_target_balance"
-SURPLUS_ATTRIBUTE = "_standing_surplus_usd"
+SURPLUS_ATTRIBUTE = "_surplus_past_cap_usd"
 BUDGET_ATTRIBUTE = "cycle_growth_cap_usd"
 CONSUMED_ATTRIBUTE = "_fold_cycle_cap_consumed"
 TRANCHES_ATTRIBUTE = "_fold_tranches"
@@ -2148,7 +2148,7 @@ class LiveSettingsTabModel:
     def _add_read_only_rows(self, config: Any) -> None:
         """The five rows between Target Balance and Max Entry Price.
 
-        Live target, standing surplus, cycle growth budget, the over-cap
+        Live target, Surplus past the Cap Room, cycle growth budget, the over-cap
         count when there is one, and the two cross-pair rows.
         """
         live = float(getattr(self.bot, LIVE_TARGET_ATTRIBUTE, 0.0) or 0.0)

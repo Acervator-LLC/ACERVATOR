@@ -2569,17 +2569,16 @@ class TickPhaseMixin:
             for one in reached
         ]
 
-    def _paid_split(self, settle: list) -> tuple[list, float]:
-        """``_fold_threshold`` and dollars of each ``settle`` source that is not ``is_standing``, and the dollars of those that are."""
+    def _paid_split(self, settle: list) -> tuple[list, float, list]:
+        """Each ``settle`` source not ``is_standing`` as ``(_fold_threshold, usd)``, the dollars of those that are, and the first ones' ``EVENT_ID_KEY``."""
         from ..stack_math import is_standing
+        from .sizing import EVENT_ID_KEY
 
-        paid = [
-            (self._fold_threshold(src), usd)
-            for src, usd, _units in settle
-            if not is_standing(src)
-        ]
+        kept = [(src, usd) for src, usd, _units in settle if not is_standing(src)]
+        paid = [(self._fold_threshold(src), usd) for src, usd in kept]
+        names = [str(src.get(EVENT_ID_KEY, "") or "") for src, _usd in kept]
         standing = math.fsum(usd for src, usd, _units in settle if is_standing(src))
-        return paid, standing
+        return paid, standing, names
 
     def _reached_plan(self, plan: list, fill_price: float) -> tuple[list, int]:
         """The ``(tranche, entry)`` of each queued ``plan`` Fold Tranche ``fill_price`` reaches, and how many queued it does not."""
@@ -2597,7 +2596,7 @@ class TickPhaseMixin:
     def _pay_reached_tranches(
         self, plan: list, share: float, fill_price: float, fee_pct: Optional[float]
     ) -> tuple:
-        """Settle ``share`` of ``plan`` Fold Tranches ``fill_price`` reaches; answer dollars, units, event ids, count and ``_paid_split``."""
+        """Settle ``share`` of ``plan`` Fold Tranches ``fill_price`` reaches; answer dollars, units, event ids, count and the three ``_paid_split`` figures."""
         from .sizing import record_event_ids
 
         reached, unreached = self._reached_plan(plan, fill_price)
@@ -2615,7 +2614,7 @@ class TickPhaseMixin:
                     f"so each stays queued as it was and grows nothing."
                 ),
             )
-        paid, standing = self._paid_split(settle)
+        paid, standing, names = self._paid_split(settle)
         events = record_event_ids([src for src, _usd, _units in settle])
         removed, _drained = self._settle_fold_plan(settle, fill_price, fee_pct)
         self._tranches_closed_lifetime += removed
@@ -2623,7 +2622,7 @@ class TickPhaseMixin:
             self._fold_queue_ref_price = 0.0
         paid_usd = math.fsum(usd for _src, usd, _units in settle)
         paid_units = math.fsum(units for _src, _usd, units in settle)
-        return paid_usd, paid_units, events, len(settle), paid, standing
+        return paid_usd, paid_units, events, len(settle), paid, standing, names
 
     async def _tick_calibrating_fold(
         self, ticker: Any, summary: Any, delta: float, taper: float, room_usd: float
@@ -2786,7 +2785,7 @@ class TickPhaseMixin:
             }
         )
         fee_pct = self._fold_fee_pct(fill_price)
-        paid_usd, paid_units, paid_events, paid_count, paid, standing = (
+        paid_usd, paid_units, paid_events, paid_count, paid, standing, names = (
             self._pay_reached_tranches(plan or [], share, fill_price, fee_pct)
         )
         self._note_fold_left(kept_units, fill_price)
@@ -2801,6 +2800,7 @@ class TickPhaseMixin:
                 units_at_scrum=paid_units,
                 fill_price=fill_price,
                 fee_pct=fee_pct,
+                names=names,
             )
         cycle_sales_usd = float(self._retained_this_cycle_usd)
         self.reset_swos_cycle()

@@ -385,7 +385,7 @@ def compounding_rows(bots: Sequence[dict]) -> list[dict]:
                     float(one.get("applied_usd", 0) or 0) for one in path
                 ),
                 "steps": len(path),
-                "standing_surplus_usd": stats.get("standing_surplus_usd"),
+                "surplus_past_cap_usd": stats.get("surplus_past_cap_usd"),
                 "total_scrummed_usd": stats.get("total_scrummed_usd"),
                 "total_folded_usd": stats.get("total_folded_usd"),
                 "position_value": stats.get("position_value"),
@@ -1319,7 +1319,7 @@ COMPOUNDING_COLUMNS = (
     ("end_target_usd", "target at end"),
     ("growth_applied_usd", "growth applied"),
     ("steps", "growth steps"),
-    ("standing_surplus_usd", "standing surplus"),
+    ("surplus_past_cap_usd", "surplus past the Cap Room"),
     ("trades", "trades"),
     ("total_scrummed_usd", "scrummed"),
     ("total_folded_usd", "folded"),
@@ -1330,13 +1330,13 @@ COMPOUNDING_COLUMNS = (
 TARGET_STEP_COLUMNS = (
     ("candle_at", "candle"),
     ("surplus_usd", "surplus"),
-    ("standing_before", "standing before"),
     ("cap_usd", "cycle cap"),
     ("consumed_before", "consumed before"),
     ("applied_usd", "applied"),
+    ("past_cap_usd", "past the Cap Room"),
     ("target_before", "target before"),
     ("target_after", "target after"),
-    ("standing_after", "standing after"),
+    ("held_past_cap_usd", "held past the Cap Room"),
 )
 
 HTF_COLUMNS = (
