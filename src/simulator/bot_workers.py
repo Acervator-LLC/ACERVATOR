@@ -36,8 +36,6 @@ WORKER_BEAT_S = 1.0
 SHIP_EVERY_S = 1.0
 #: Seconds ``run_side_by_side`` waits on its workers' pipes before it reads the stop and the time.
 WAIT_S = 0.5
-#: How many seated bots run side by side, as the operator sets it.
-SIDE_BY_SIDE_BOTS = 1
 #: The share of the computer's memory a further worker may not take it past.
 MEMORY_CEILING = 0.75
 #: How far below normal a worker's process runs on a computer that sets a niceness.
@@ -408,8 +406,10 @@ def room_for_one(memory: Optional[tuple[int, int]], largest: int) -> bool:
 
 
 def worker_count(bots: int) -> int:
-    """How many of ``bots`` run at once: ``SIDE_BY_SIDE_BOTS``, at least one and at most ``bots``."""
-    return max(1, min(bots, SIDE_BY_SIDE_BOTS))
+    """How many of ``bots`` run at once: ``sim_options.simultaneous_bots``, at least one and at most ``bots``."""
+    from .sim_options import simultaneous_bots
+
+    return max(1, min(bots, simultaneous_bots()))
 
 
 class Worker:

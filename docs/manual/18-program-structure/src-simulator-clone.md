@@ -4,7 +4,7 @@ Reference. One chart for each of the 5 Python modules in `src/simulator/clone/`,
 
 ### src/simulator/clone/__init__.py
 
-Imported by 85. Imports 1.
+Imported by 86. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -91,6 +91,7 @@ flowchart LR
     n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_clone___init___py
     n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone___init___py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_clone___init___py
+    n_src_simulator_sim_options_py["src/simulator/sim_options.py"] --> n_src_simulator_clone___init___py
     n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"] --> n_src_simulator_clone___init___py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_clone___init___py
     n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_clone___init___py
@@ -130,7 +131,7 @@ flowchart LR
 
 ### src/simulator/clone/bubble.py
 
-Imported by 80. Imports 0.
+Imported by 81. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -214,6 +215,7 @@ flowchart LR
     n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_clone_bubble_py
+    n_src_simulator_sim_options_py["src/simulator/sim_options.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"] --> n_src_simulator_clone_bubble_py
 ```
 

@@ -1,6 +1,6 @@
 # Structure Map of src/simulator
 
-Reference. One chart for each of the 23 Python modules in `src/simulator/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 24 Python modules in `src/simulator/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/simulator/__init__.py
 
@@ -171,7 +171,7 @@ flowchart LR
 
 ### src/simulator/bot_workers.py
 
-Imported by 2. Imports 18.
+Imported by 2. Imports 19.
 
 ```mermaid
 flowchart LR
@@ -194,6 +194,7 @@ flowchart LR
     n_src_simulator_bot_workers_py --> n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"]
     n_src_simulator_bot_workers_py --> n_src_simulator_run_process_py["src/simulator/run_process.py"]
     n_src_simulator_bot_workers_py --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
+    n_src_simulator_bot_workers_py --> n_src_simulator_sim_options_py["src/simulator/sim_options.py"]
     n_src_simulator_bot_workers_py --> n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"]
     n_src_simulator_bot_workers_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
 ```
@@ -551,6 +552,18 @@ flowchart LR
     n_src_simulator_sim_bus_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_simulator_sim_bus_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_simulator_sim_bus_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
+```
+
+### src/simulator/sim_options.py
+
+Imported by 1. Imports 2.
+
+```mermaid
+flowchart LR
+    n_src_simulator_sim_options_py["src/simulator/sim_options.py"]
+    n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_sim_options_py
+    n_src_simulator_sim_options_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
+    n_src_simulator_sim_options_py --> n_src_simulator_clone_bubble_py["src/simulator/clone/bubble.py"]
 ```
 
 ### src/simulator/sim_wire.py
