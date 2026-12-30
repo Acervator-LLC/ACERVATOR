@@ -297,6 +297,16 @@ FOLLOW_UP_THREAD_LOG = "ATA-SPM confirmation read on thread %s: %s %s"
 FOLLOW_UP_UNREAD_LOG = "ATA-SPM confirmation read of %s %s was not judged: %s"
 #: The window-drawing thread's clock for the timers: one wake a second.
 FOLLOW_UP_TICK_MS = 1000
+#: The clock ``_follow_connected_venues`` runs on: one read a second.
+VENUE_FOLLOW_MS = 1000
+#: What ``_follow_connected_venues`` writes: the box's venue, then each connected one.
+VENUE_FOLLOWED_LOG = "Inspector Exchange box names %s; connected venues: %s"
+#: The connected venues ``VENUE_FOLLOWED_LOG`` names while none is connected.
+NO_CONNECTED_VENUE_TEXT = "none"
+#: A Scan Now or Scan All press line with the venue ``_venue_named`` answers.
+PRESS_VENUE_FORMAT = "{line}; venue {venue}"
+#: What ``_start_fetch`` writes when ``_venue_named`` gives no reads.
+REFRESH_NO_VENUE_LOG = "market inspector refresh read nothing: venue=%s"
 #: Post Selected, Post All and a Full Auto release run here, one thread per
 #: press; the window-drawing thread takes the records through ``handOffDone``.
 HAND_OFF_THREAD_NAME = "ata-smp-hand-off"
@@ -972,6 +982,8 @@ if _HAS_QT:
             self._scan_pace = None
             #: The venue the Exchange box names, empty for none.
             self._scan_venue = ""
+            #: The ``_connected_venues`` the Exchange box last followed.
+            self._venues_seen: tuple = ()
             #: Whether the tile region drew a tile at the last redraw.
             self._tiles_drawn = False
             #: The reading thread, the timers it was handed, the one it reads and the
@@ -985,6 +997,10 @@ if _HAS_QT:
             self._follow_up_clock.setInterval(FOLLOW_UP_TICK_MS)
             self._follow_up_clock.timeout.connect(self._tick_follow_ups)
             self._follow_up_clock.start()
+            self._venue_clock = QTimer(self)
+            self._venue_clock.setInterval(VENUE_FOLLOW_MS)
+            self._venue_clock.timeout.connect(self._follow_connected_venues)
+            self._venue_clock.start()
             self._pending_refresh = False
             self._scan_state = SCAN_NOT_ASKED
             # Wired by MainWindow's MarketInspectorTabMixin via set_exchange_source().
@@ -1996,17 +2012,19 @@ if _HAS_QT:
                 _pin_emit(
                     SCAN_PRESSED_PIN, actual=False, expected=True, context=context
                 )
-                self._say(ata_spm.SCAN_BUSY_TEXT, ACTIVITY_WARNING)
+                self._say(self._press_line(ata_spm.SCAN_BUSY_TEXT), ACTIVITY_WARNING)
                 return
             self._say(
-                ata_spm.SCAN_PRESSED_TEXT.format(
-                    asset_class=board.asset_class,
-                    timeframes=ata_spm.TIMEFRAME_LIST_JOIN.join(
-                        ata_spm.timeframe_label(one) for one in ticked
+                self._press_line(
+                    ata_spm.SCAN_PRESSED_TEXT.format(
+                        asset_class=board.asset_class,
+                        timeframes=ata_spm.TIMEFRAME_LIST_JOIN.join(
+                            ata_spm.timeframe_label(one) for one in ticked
+                        )
+                        or ata_spm.NO_TIMEFRAME_LIST_TEXT,
+                        ticker=board.text,
+                        hits=target,
                     )
-                    or ata_spm.NO_TIMEFRAME_LIST_TEXT,
-                    ticker=board.text,
-                    hits=target,
                 )
             )
             self._scan_refusals = {}
@@ -2067,11 +2085,13 @@ if _HAS_QT:
                 _pin_emit(
                     SCAN_PRESSED_PIN, actual=False, expected=True, context=context
                 )
-                self._say(ata_spm.SCAN_BUSY_TEXT, ACTIVITY_WARNING)
+                self._say(self._press_line(ata_spm.SCAN_BUSY_TEXT), ACTIVITY_WARNING)
                 return
             self._say(
-                ata_spm.SCAN_ALL_PRESSED_TEXT.format(
-                    classes=ata_spm.TIMEFRAME_LIST_JOIN.join(ata_spm.ASSET_CLASSES)
+                self._press_line(
+                    ata_spm.SCAN_ALL_PRESSED_TEXT.format(
+                        classes=ata_spm.TIMEFRAME_LIST_JOIN.join(ata_spm.ASSET_CLASSES)
+                    )
                 )
             )
             settings = self._push_board.settings
@@ -2761,30 +2781,72 @@ if _HAS_QT:
             if screen is not None:
                 screen.scan_venue = self._scan_venue
 
-        def _fill_venue_box(self) -> None:
-            """Refill the Exchange box with ``venue_choices`` for the class
-            shown, keeping ``_scan_venue`` where that class offers it, else
-            taking ``default_scan_venue``."""
+        def _fill_venue_box(self, before: Optional[tuple] = None) -> None:
+            """Refill the Exchange box with ``venue_choices`` for the class shown,
+            naming ``followed_venue`` for the venues ``before`` held."""
             from .main_tabs.market_inspector_surface import (
-                NO_VENUE_CHOICE_TEXT,
-                default_scan_venue,
-                scan_venues,
+                followed_venue,
                 venue_choices,
             )
 
             asset_class = self._ata_board.asset_class
-            if self._scan_venue not in scan_venues(asset_class):
-                self._set_scan_venue(
-                    default_scan_venue(asset_class, self._connectors_now())
+            self._set_scan_venue(
+                followed_venue(
+                    asset_class,
+                    self._scan_venue,
+                    self._connected_venues() or (),
+                    before,
                 )
+            )
             box = getattr(self, "_venue_box", None)
             if box is None:
                 return
             box.blockSignals(True)
             box.clear()
             box.addItems(venue_choices(asset_class))
-            box.setCurrentText(self._scan_venue or NO_VENUE_CHOICE_TEXT)
+            box.setCurrentText(self._venue_named())
             box.blockSignals(False)
+
+        def _connected_venues(self) -> Optional[tuple]:
+            """The sorted venue ids ``_connectors_now`` holds, None while unwired."""
+            connectors = self._connectors_now()
+            if connectors is None:
+                return None
+            return tuple(sorted(str(one) for one in connectors))
+
+        def _reads_running(self) -> bool:
+            """Whether a scan thread or a Refresh reads the venue ``_scan_venue`` names."""
+            thread = self._scan_thread
+            return self._pending_refresh or (thread is not None and thread.is_alive())
+
+        def _venue_named(self) -> str:
+            """``_scan_venue``, or ``NO_VENUE_CHOICE_TEXT`` while it names none."""
+            from .main_tabs.market_inspector_surface import NO_VENUE_CHOICE_TEXT
+
+            return self._scan_venue or NO_VENUE_CHOICE_TEXT
+
+        def _press_line(self, line: str) -> str:
+            """``line`` in ``PRESS_VENUE_FORMAT``, naming ``_venue_named``."""
+            return PRESS_VENUE_FORMAT.format(line=line, venue=self._venue_named())
+
+        def _follow_connected_venues(self) -> None:
+            """Refill the Exchange box once ``_connected_venues`` moves from
+            ``_venues_seen`` and no read runs, then log the venue it names."""
+            from .main_tabs.market_inspector_surface import VENUE_SEPARATOR
+
+            connected = self._connected_venues()
+            if connected is None or connected == self._venues_seen:
+                return
+            if self._reads_running():
+                return
+            before, self._venues_seen = self._venues_seen, connected
+            self._fill_venue_box(before)
+            logger.info(
+                VENUE_FOLLOWED_LOG,
+                self._venue_named(),
+                VENUE_SEPARATOR.join(connected) or NO_CONNECTED_VENUE_TEXT,
+            )
+            self._render_left_modules()
 
         def _on_venue_changed(self, choice: str) -> None:
             """Take the venue the Exchange box now names."""
@@ -3156,6 +3218,7 @@ if _HAS_QT:
             """
             self._connectors_getter = connectors_getter
             self._scheduler = scheduler
+            self._venues_seen = self._connected_venues() or ()
             self._fill_venue_box()
             self._render_left_modules()
 
@@ -3172,6 +3235,7 @@ if _HAS_QT:
 
             reads = self._venue_reads_now()
             if not reads:
+                logger.info(REFRESH_NO_VENUE_LOG, self._venue_named())
                 self._set_status(STATUS_NO_VENUE_TEXT)
                 return
             self._pending_refresh = True
