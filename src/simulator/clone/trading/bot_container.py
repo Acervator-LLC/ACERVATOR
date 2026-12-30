@@ -2269,15 +2269,18 @@ class BotContainer:
         from .container.order_watch import sent_phrase
         from .scrumming.sizing import market_buy_names_cash
 
-        _watch.sent = sent_phrase(
-            _side_name,
-            order_type,
-            float(amount),
-            None if price is None else float(price),
-            "contracts" if _submit_note else "units",
-            order_type == OrderType.MARKET
-            and side == OrderSide.BUY
-            and market_buy_names_cash(symbol, self.config.exchange_id),
+        _watch.sent = (
+            sent_phrase(
+                _side_name,
+                order_type,
+                float(amount),
+                None if price is None else float(price),
+                "contracts" if _submit_note else "units",
+                order_type == OrderType.MARKET
+                and side == OrderSide.BUY
+                and market_buy_names_cash(symbol, self.config.exchange_id),
+            )
+            + _watch.reentry
         )
         if not _read_only:
             self.order_step(STEP_SENT, _side_str, symbol, _watch.sent, client_id=_coid)
