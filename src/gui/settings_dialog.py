@@ -374,6 +374,10 @@ if _HAS_QT:
             self._local_currency = QComboBox()
             self._local_currency.addItems(list(spec["items"]))
             form.addRow(spec["label"], self._local_currency)
+            contact = sds.spec_for(sds.SEC_CONTACT_NAME)
+            self._sec_contact = QLineEdit()
+            self._sec_contact.setPlaceholderText(contact["placeholder"])
+            form.addRow(contact["label"], self._sec_contact)
             form.addRow(self._create_fleet_lock_group(w))
             return w
 
@@ -1935,7 +1939,7 @@ if _HAS_QT:
             can be written without also being loaded.
             """
             from src.core.price_age import PRICE_AGE_SETTING, is_usable_limit
-            from src.core.settings import LOCAL_CURRENCY_SETTING
+            from src.core.settings import LOCAL_CURRENCY_SETTING, SEC_CONTACT_SETTING
             from src.gui.main_tabs.settings_dialog_surface import (
                 ACCENT_DEFAULT,
                 LOCAL_CURRENCY_DEFAULT,
@@ -1958,6 +1962,12 @@ if _HAS_QT:
                     self._local_currency.currentText,
                     _ItemWriter(self._local_currency, self._show_text),
                     LOCAL_CURRENCY_DEFAULT,
+                ),
+                (
+                    SEC_CONTACT_SETTING,
+                    lambda: self._sec_contact.text().strip(),
+                    self._sec_contact.setText,
+                    "",
                 ),
                 (
                     "default_target_balance",

@@ -45,6 +45,7 @@ from ...exchange.timeframes import ALL_TIMEFRAMES
 from ...core.settings import (
     CREDENTIAL_FIELDS,
     LOCAL_CURRENCY_SETTING,
+    SEC_CONTACT_SETTING,
     AIMonitorSettings,
     AppSettings,
     ExchangeConfig,
@@ -158,7 +159,10 @@ NO_PAGE_SHOWN = "no"
 NO_VENUE_PRESSED = "none"
 
 TAB_TOOLTIPS = {
-    USER_TAB: "Your user name, your local currency and the Fleet Lock password.",
+    USER_TAB: (
+        "Your user name, your local currency, your SEC contact and the Fleet Lock "
+        "password."
+    ),
     EXCHANGE_TAB: "Add, test and remove exchange keys, and see each venue's state.",
     TRADING_TAB: (
         "Starting choices for each new bot: target and order visibility; "
@@ -548,6 +552,8 @@ TYPED_CREDENTIAL_CONTROLS = (
     "new_verification_code",
 )
 EMPTY_TEXT = ""
+#: The User tab control holding ``SEC_CONTACT_SETTING``, the name both builds hold it under.
+SEC_CONTACT_NAME = "sec_contact"
 
 #: The Fleet Lock rows of the User tab. One optional password seals the saved
 #: fleet and the venue vault together. ``fleet_lock_intent`` is the whole
@@ -932,6 +938,7 @@ FIRST_INDEX = 0
 PERSISTED_ROWS = (
     ("username", "username", EMPTY_TEXT),
     (LOCAL_CURRENCY_SETTING, "local_currency", LOCAL_CURRENCY_DEFAULT),
+    (SEC_CONTACT_SETTING, SEC_CONTACT_NAME, EMPTY_TEXT),
     ("default_target_balance", "default_balance", 200.0),
     ("bot_visibility", "visibility", "orderbook"),
     (PRICE_AGE_SETTING, "price_age_limit", PRICE_AGE_LIMIT_DEFAULT),
@@ -1119,6 +1126,19 @@ CONTROL_SPECS: tuple[dict, ...] = (
         "kind": COMBO_TEXT,
         "items": LOCAL_CURRENCY_ITEMS,
         "current_text": LOCAL_CURRENCY_DEFAULT,
+    },
+    {
+        "tab": USER_TAB,
+        "group": None,
+        "label": "SEC Contact:",
+        "name": SEC_CONTACT_NAME,
+        "tooltip": (
+            "Your name and email address. The SEC asks each program that reads its "
+            "company data to send one. While this is empty, no request goes to the "
+            "SEC, and each stock takes the sector its quote names."
+        ),
+        "kind": LINE,
+        "placeholder": "Your name and email address",
     },
     *fleet_lock_specs(),
     {
@@ -1985,7 +2005,12 @@ FLEET_LOCK_LAYOUT = (
 LAYOUT = {
     USER_TAB: (
         FORM,
-        ((CONTROL, "username"), (CONTROL, "local_currency"), FLEET_LOCK_LAYOUT),
+        (
+            (CONTROL, "username"),
+            (CONTROL, "local_currency"),
+            (CONTROL, SEC_CONTACT_NAME),
+            FLEET_LOCK_LAYOUT,
+        ),
     ),
     EXCHANGE_TAB: (
         COLUMN,
