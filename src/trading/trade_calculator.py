@@ -259,8 +259,28 @@ def epoch_of(stamp: Any) -> Optional[float]:
     return moment.timestamp()
 
 
+PRIOR_GROWTH_FIELDS = ("standing_usd", "standing_after_usd")
+"""The ``target_growth`` fields lines written before ``TargetGrowth.past_cap_usd`` carry; ``current_growth_fields`` reads them."""
+
+
+def current_growth_fields(held: dict) -> dict:
+    """``held`` with ``PRIOR_GROWTH_FIELDS`` read as ``past_cap_usd`` past ``cap_room_usd`` and ``held_past_cap_usd``."""
+    if not set(PRIOR_GROWTH_FIELDS) <= set(held):
+        return held
+    fields = {k: v for k, v in held.items() if k not in PRIOR_GROWTH_FIELDS}
+    surplus = as_finite_float(held.get("surplus_usd"))
+    room = as_finite_float(held.get("cap_room_usd"))
+    fields["past_cap_usd"] = (
+        None if surplus is None or room is None else max(0.0, surplus - max(0.0, room))
+    )
+    fields["held_past_cap_usd"] = held[PRIOR_GROWTH_FIELDS[1]]
+    return fields
+
+
 def growth_of(held: Any) -> Optional[TargetGrowth]:
     """The ``TargetGrowth`` a line's ``target_growth`` holds, or None where a field is absent or not a number."""
+    if isinstance(held, dict):
+        held = current_growth_fields(held)
     if not isinstance(held, dict) or set(held) != set(TARGET_GROWTH_FIELDS):
         return None
     if not isinstance(held["source"], str):
@@ -578,11 +598,9 @@ def fold_steps(growth: TargetGrowth) -> list[Step]:
         )
     else:
         bought = OTHER_SOURCE_GAIN.format(source=growth.source)
-    applied, after = target_growth_applied(
-        growth.surplus_usd, growth.standing_usd, growth.cap_room_usd
-    )
+    applied, past_cap = target_growth_applied(growth.surplus_usd, growth.cap_room_usd)
     held = (
-        f"surplus {usd_text(growth.surplus_usd)}, pool {usd_text(growth.standing_usd)}, "
+        f"surplus {usd_text(growth.surplus_usd)}, "
         f"cap room {usd_text(growth.cap_room_usd)}"
     )
     return [
@@ -631,12 +649,20 @@ def fold_steps(growth: TargetGrowth) -> list[Step]:
             growth.applied_usd,
         ),
         Step(
-            "Pool after",
+            "Past the Cap Room",
             "target_growth_applied",
             held,
             "usd",
-            after,
-            growth.standing_after_usd,
+            past_cap,
+            growth.past_cap_usd,
+        ),
+        Step(
+            "Held past the Cap Room",
+            "",
+            "the growth record",
+            "usd",
+            None,
+            growth.held_past_cap_usd,
         ),
         Step(
             "New target",
