@@ -2,9 +2,9 @@
 
 ``bot_trades`` reads the orders the History data books to each seated bot,
 ``trade_plan`` splits them at the bot's opening fill, ``CopyRows`` keeps the
-gate rows and refusal lines the copy's bots emit, and ``baseline`` lists every
-recorded trade's candle as the copy answered it. ``log_list`` writes the list
-to the run's log, each row naming the run.
+gate rows and refusal lines the copy's bots emit, and ``bot_baseline`` lists
+each recorded trade's candle of one bot as the copy answered it. ``log_list``
+writes the list to the run's log, each row naming the run.
 """
 
 from __future__ import annotations
@@ -586,7 +586,7 @@ class ValidationRun:
 
 @dataclass
 class Seated:
-    """What ``baseline`` reads of one seated bot: its plan, its config, its venue's asks, and why it did not run."""
+    """What ``bot_baseline`` reads of one seated bot: its plan, its config, its venue's asks, and why it did not run."""
 
     bot_id: str
     symbol: str
@@ -689,23 +689,16 @@ def unmatched_candles(asks: Sequence[Any]) -> tuple[dict, ...]:
     return tuple(found[key] for key in sorted(found))
 
 
-def baseline(
-    seated: Sequence[Seated],
+def bot_baseline(
+    seated: Seated,
     rows: CopyRows,
-    trade_dir: Path,
+    live: Sequence[tuple[int, dict]],
     end_ms: int,
-    stopped: bool,
-    run_id: str,
-) -> ValidationRun:
-    """The ``ValidationRun`` ``run_id`` of ``seated``: each bot's candles answered from
-    its asks and ``rows``, beside Live's gate rows at its fills under ``trade_dir``."""
-    wanted = {one.bot_id for one in seated if not one.reason}
-    live = live_fire_rows(trade_dir, wanted) if wanted else {}
-    bots = []
-    for one in seated:
-        candles, unmatched = answer_candles(one, rows, live.get(one.bot_id, []), end_ms)
-        bots.append(BotBaseline(one.bot_id, one.symbol, candles, unmatched, one.reason))
-    return ValidationRun(bots=tuple(bots), run_id=run_id, stopped=stopped)
+) -> BotBaseline:
+    """The ``BotBaseline`` of ``seated``: its candles to ``end_ms`` answered from its
+    asks and ``rows``, beside Live's gate rows ``live`` at its fills."""
+    candles, unmatched = answer_candles(seated, rows, live, end_ms)
+    return BotBaseline(seated.bot_id, seated.symbol, candles, unmatched, seated.reason)
 
 
 def log_list(run: ValidationRun) -> None:

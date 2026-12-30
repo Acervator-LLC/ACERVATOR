@@ -908,7 +908,7 @@ class RunLoop(asyncio.BaseEventLoop):
 
 @dataclass(frozen=True)
 class Seat:
-    """One bot ``run_window`` runs: its ``bot_id``, the copy's ``config``, its market's ``rows``, its constructor ``kwargs``, and the ``record`` laid over its venue from ``open_ms``, at ``open_price``, to ``close_ms``."""
+    """One bot ``run_window`` runs: its ``bot_id``, the copy's ``config``, its market's ``rows``, its constructor ``kwargs``, the ``record`` laid over its venue from ``open_ms``, at ``open_price``, to ``close_ms``, and the ``budget_usd`` it holds in cash."""
 
     bot_id: str
     config: Any
@@ -918,6 +918,7 @@ class Seat:
     open_ms: int = 0
     close_ms: int = 0
     open_price: float = 0.0
+    budget_usd: float = 0.0
 
     @property
     def start_ms(self) -> int:
@@ -941,11 +942,11 @@ class SeatRun:
     bot: Any
 
     def fund(self) -> None:
-        """Deposit the seat's Target Balance in units at its ``open_price``, else at the ``market``'s ``price``, and as much in its quote currency."""
+        """Deposit the seat's Target Balance in units at its ``open_price``, else at the ``market``'s ``price``, and its ``budget_usd``, else the Target Balance, in its quote currency."""
         target_usd = float(self.seat.config.target_balance or 0.0)
         price = self.seat.open_price or self.market.price()
         self.account.deposit(self.market.base, target_usd / price)
-        self.account.deposit(self.market.quote, target_usd)
+        self.account.deposit(self.market.quote, self.seat.budget_usd or target_usd)
 
     def target_usd(self) -> float:
         """The Target Balance the copy's ``bot`` trades to now, its seat's where the bot holds none."""

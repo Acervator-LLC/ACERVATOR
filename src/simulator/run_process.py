@@ -18,6 +18,8 @@ logger = logging.getLogger("acervator.simulator.run_process")
 
 #: The argument the downloaded build's executable takes to run ``serve`` instead of ``main.py``.
 RUN_FLAG = "--simulator-run"
+#: The argument the downloaded build's executable takes to run ``bot_workers.serve_worker``.
+WORKER_FLAG = "--simulator-worker"
 #: Every environment setting Live's code reads starts with this.
 LIVE_SETTING_PREFIX = "ACERVATOR_"
 #: What the interpreter runs as the run's process when started from the source files.
@@ -49,14 +51,20 @@ LOST_FORMAT = "its process ended with exit code {code} before the run ended"
 #: The error text of a frozen build whose ``frozen_run_hook`` never set ``FROZEN_HOOK_LOADED``.
 NO_HOOK_TEXT = "this build carries no Simulator run hook, so no run process starts"
 
-#: Seconds of the computer's clock between two ``COPY_PROGRESS_FORMAT`` lines.
+#: Seconds of the computer's clock between two ``SIDE_PROGRESS_FORMAT`` lines.
 COPY_PROGRESS_EVERY_S = 60.0
 COPY_START_FORMAT = (
     "Simulator copy: {count} seated bot(s) run on the Simulator's copy of Live's "
     "bots, each over its own Stone Tablet in {root}, from {start} to {end} UTC."
 )
-COPY_PROGRESS_FORMAT = (
-    "Simulator copy: the run's clock reads {at} UTC; {fills} fill(s) so far."
+COPY_WORKERS_FORMAT = (
+    "Simulator copy: up to {count} bot(s) run side by side, each in a worker "
+    "process of its own below Live's priority; a further worker starts only while "
+    "the computer's memory stays under {ceiling:.0%}."
+)
+SIDE_PROGRESS_FORMAT = (
+    "Simulator copy: {done} of {total} bot(s) done and {running} running; their "
+    "clocks read {low} to {high} UTC; {fills} fill(s) so far."
 )
 COPY_END_FORMAT = (
     "Simulator copy: {bot_id} ({symbol}) ran from {start} to {end} UTC: "
@@ -66,6 +74,9 @@ COPY_UNSTARTED_FORMAT = (
     "Simulator copy: {bot_id} ({symbol}) did not start: the run ended at {end} UTC, "
     "before its tablet's first candle closed at {start} UTC."
 )
+COPY_UNFINISHED_FORMAT = (
+    "Simulator copy: {bot_id} ({symbol}) did not run to its end: {reason}."
+)
 COPY_UNSEATED_FORMAT = "Simulator copy: {bot_id} does not run: {reason}."
 NO_SETTINGS_TEXT = "its seated record holds no settings the copy's restore reads"
 NO_COPY_TABLET_FORMAT = "no 5-minute Stone Tablet of {asset} on {venue} in {root}"
@@ -74,6 +85,7 @@ NO_LATER_FILL_TEXT = (
     "the History data books it no fill after the candle of its first fill"
 )
 UNOPENED_TEXT = "its market did not open on the Simulator's venue"
+UNLAUNCHED_TEXT = "Stop ended the run before its worker started"
 
 #: True once ``frozen_run_hook`` has run in this process.
 FROZEN_HOOK_LOADED = False
@@ -122,12 +134,14 @@ def program_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def run_command(handles: tuple[int, int]) -> list[str]:
-    """The frozen executable with ``RUN_FLAG``, else this interpreter on ``SERVE_CODE``, then both pipe ``handles``."""
+def run_command(
+    handles: tuple[int, int], flag: str = RUN_FLAG, code: str = SERVE_CODE
+) -> list[str]:
+    """The frozen executable with ``flag``, else this interpreter on ``code``, then both pipe ``handles``."""
     tail = [str(one) for one in handles]
     if getattr(sys, "frozen", False):
-        return [sys.executable, RUN_FLAG, *tail]
-    return [sys.executable, "-c", SERVE_CODE, *tail]
+        return [sys.executable, flag, *tail]
+    return [sys.executable, "-c", code, *tail]
 
 
 def run_environment(environ: Optional[dict] = None) -> dict[str, str]:
@@ -140,14 +154,19 @@ def run_environment(environ: Optional[dict] = None) -> dict[str, str]:
     }
 
 
-def _launch(handles: tuple[int, int]) -> subprocess.Popen:
-    """Start ``run_command`` with ``run_environment``, the process inheriting both pipe ``handles`` and nothing else."""
+def launch(
+    command: list[str],
+    handles: tuple[int, int],
+    environment: dict[str, str],
+    below_normal: bool = False,
+) -> subprocess.Popen:
+    """Start ``command`` with ``environment``, the process inheriting both pipe ``handles`` and nothing else, below normal priority on Windows where ``below_normal``."""
     frozen = getattr(sys, "frozen", False)
     options: dict[str, Any] = {
         "stdin": subprocess.DEVNULL,
         "stdout": subprocess.DEVNULL,
         "stderr": subprocess.DEVNULL,
-        "env": run_environment(),
+        "env": environment,
         "cwd": None if frozen else str(program_root()),
     }
     if sys.platform == "win32":
@@ -156,13 +175,15 @@ def _launch(handles: tuple[int, int]) -> subprocess.Popen:
         startup = subprocess.STARTUPINFO()
         startup.lpAttributeList = {"handle_list": list(handles)}
         options["startupinfo"] = startup
-        options["creationflags"] = subprocess.CREATE_NO_WINDOW
+        options["creationflags"] = subprocess.CREATE_NO_WINDOW | (
+            subprocess.BELOW_NORMAL_PRIORITY_CLASS if below_normal else 0
+        )
     else:
         options["pass_fds"] = handles
-    return subprocess.Popen(run_command(handles), **options)
+    return subprocess.Popen(command, **options)
 
 
-def _connection(handle: int, readable: bool) -> Any:
+def pipe_end(handle: int, readable: bool) -> Any:
     """The pipe end ``handle`` names in this process: read-only when ``readable``, else write-only."""
     if sys.platform == "win32":
         return connection.PipeConnection(
@@ -198,8 +219,9 @@ class RunProcess:
             return
         control_far, self._control = multiprocessing.Pipe(duplex=False)
         self._messages, messages_far = multiprocessing.Pipe(duplex=False)
+        handles = (control_far.fileno(), messages_far.fileno())
         try:
-            self._process = _launch((control_far.fileno(), messages_far.fileno()))
+            self._process = launch(run_command(handles), handles, run_environment())
         finally:
             control_far.close()
             messages_far.close()
@@ -458,6 +480,45 @@ def copy_seats(
     return seats, unseated
 
 
+@dataclass(frozen=True)
+class SeatSpan:
+    """One seated bot as the run's process plans it: its market, its tablet's first candle, its span and its Target Balance, without the tablet's rows."""
+
+    bot_id: str
+    exchange_id: str
+    symbol: str
+    asset_class: str
+    first_ms: int
+    start_ms: int
+    end_ms: int
+    target_usd: float
+
+
+def seat_spans(
+    records: Sequence[Any], root: Path, trades: dict
+) -> tuple[list[SeatSpan], dict[str, str]]:
+    """``copy_seats`` of each of ``records`` one at a time, each seat kept as its ``SeatSpan``, and why each bot it cannot seat does not run."""
+    spans: list[SeatSpan] = []
+    unseated: dict[str, str] = {}
+    for record in records:
+        seats, missed = copy_seats([record], root, trades)
+        unseated.update(missed)
+        spans.extend(
+            SeatSpan(
+                bot_id=seat.bot_id,
+                exchange_id=str(seat.config.exchange_id),
+                symbol=str(seat.config.symbol),
+                asset_class=str(seat.config.asset_class),
+                first_ms=int(seat.rows[0][0]),
+                start_ms=seat.start_ms,
+                end_ms=seat.end_ms,
+                target_usd=float(seat.config.target_balance or 0.0),
+            )
+            for seat in seats
+        )
+    return spans, unseated
+
+
 class CopyProgress:
     """Hands ``beat`` the run's clock and fills once per ``every_s`` of the computer's clock, keeping the clock ``take`` last read."""
 
@@ -550,84 +611,157 @@ def copy_seated(
     return found
 
 
+def worker_jobs(
+    job: RunJob,
+    spans: Sequence[SeatSpan],
+    trades: dict,
+    live: dict,
+    root: Path,
+    run_name: str,
+) -> list:
+    """One ``bot_workers.WorkerJob`` for each of ``spans``, longest span first, each bot's cash the sum of the Target Balances of ``spans``."""
+    from .bot_workers import WorkerJob
+    from .validation import record_market
+
+    records = {record_market(record)[0]: record for record in job.records}
+    budget_usd = sum(span.target_usd for span in spans)
+    start_s = tape_start_s(job)
+    return [
+        WorkerJob(
+            run_name=run_name,
+            record=records[span.bot_id],
+            trades=tuple(trades.get(span.bot_id, [])),
+            tablet_root=str(root),
+            live_rows=tuple(live.get(span.bot_id, [])),
+            start_s=start_s,
+            budget_usd=budget_usd,
+        )
+        for span in sorted(
+            spans, key=lambda one: one.end_ms - one.start_ms, reverse=True
+        )
+    ]
+
+
+def copy_baselines(
+    records: Sequence[Any],
+    trades: dict,
+    spans: Sequence[SeatSpan],
+    unseated: dict[str, str],
+    outcomes: dict[str, Any],
+) -> list:
+    """One ``validation.BotBaseline`` for each of ``records``: the one its worker sent back in ``outcomes``, else its candles read as not run, with why."""
+    from .bot_workers import SeatResult
+    from .validation import CopyRows, Seated, TradePlan, bot_baseline, record_market
+    from .validation import trade_plan
+
+    by_id = {span.bot_id: span for span in spans}
+    found = []
+    for record in records:
+        bot_id, _exchange_id, symbol = record_market(record)
+        outcome = outcomes.get(bot_id)
+        if isinstance(outcome, SeatResult):
+            found.append(outcome.baseline)
+            continue
+        recorded = trades.get(bot_id, [])
+        span = by_id.get(bot_id)
+        if span is None:
+            plan = TradePlan(before=tuple(recorded))
+            reason = unseated.get(bot_id, NO_SETTINGS_TEXT)
+        else:
+            plan = trade_plan(recorded, span.first_ms)
+            reason = str(outcome or UNOPENED_TEXT)
+        found.append(
+            bot_baseline(Seated(bot_id, symbol, plan, reason=reason), CopyRows(), (), 0)
+        )
+    return found
+
+
 def run_on_copy(
     job: RunJob,
     root: Path,
     send: Callable[..., None],
     stop: threading.Event,
     history: Any,
+    writer: Any,
+    shipper: Any,
 ) -> Any:
-    """Seat ``job.records`` on the copy over the tablets under ``root``, with each bot's recorded fills from ``history`` laid over its venue and a ``CapitalReservationRegistry`` that reads and writes no file, run them through ``run_window``, answer their ``validation.baseline`` named by ``new_run_id``, and write it to the run's log through ``validation.log_list``."""
-    from . import validation
-    from .clone.core.event_bus import get_event_bus
-    from .clone.trading.capital_reservation import (
-        _DEFAULT_STATE_FILE,
-        CapitalReservationRegistry,
-        set_registry,
-    )
-    from .clone.venue import MS_PER_S, run_window
-    from .sim_bus import VALIDATION, new_run_id
+    """Seat ``job.records`` over the tablets under ``root``, fill their market rules once, run each opened bot in a worker of its own through ``bot_workers.run_side_by_side`` with ``writer`` the one writer of the log set, and write their ``ValidationRun`` named by ``new_run_id`` through ``validation.log_list``."""
+    from . import bot_workers, validation
+    from .market_rules_reader import fill_record
+    from .sim_bus import SYSTEM_LOGGER, VALIDATION, new_run_id
     from .tablet_check import iso_minute
 
     def tell(text: str, level: str = LINE_LEVEL) -> None:
         send(LINE, text, level)
 
     run_id = new_run_id(VALIDATION)
-    claims_path = _DEFAULT_STATE_FILE.with_name(
-        f"{_DEFAULT_STATE_FILE.stem}.{run_id}{_DEFAULT_STATE_FILE.suffix}"
-    )
-    set_registry(CapitalReservationRegistry(claims_path, autosave=False))
     trades = validation.bot_trades(history, job.records)
-    seats, unseated = copy_seats(job.records, root, trades)
+    spans, unseated = seat_spans(job.records, root, trades)
     for bot_id, reason in unseated.items():
         tell(COPY_UNSEATED_FORMAT.format(bot_id=bot_id, reason=reason), WARNING_LEVEL)
-    rows = validation.CopyRows()
-    bots: list = []
-    end_ms = 0
-    if seats:
-        start_ms = min(seat.start_ms for seat in seats)
+    unread: dict = {}
+    if spans:
         tell(
             COPY_START_FORMAT.format(
-                count=len(seats),
+                count=len(spans),
                 root=root,
-                start=iso_minute(start_ms),
-                end=iso_minute(max(seat.end_ms for seat in seats)),
+                start=iso_minute(min(span.start_ms for span in spans)),
+                end=iso_minute(max(span.end_ms for span in spans)),
             )
         )
-
-        def beat(now_s: float, fills: int) -> None:
-            at = iso_minute(int(round(now_s * MS_PER_S)))
-            tell(COPY_PROGRESS_FORMAT.format(at=at, fills=fills))
-
-        progress = CopyProgress(beat, COPY_PROGRESS_EVERY_S, start_ms / MS_PER_S)
-        bus = get_event_bus()
-        held = [bus.subscribe(topic, rows.take) for topic in validation.READ_TOPICS]
-        try:
-            bots = run_window(
-                seats,
-                line=lambda text: tell(text, WARNING_LEVEL),
-                stop=stop.is_set,
-                progress=progress.take,
-            )
-        finally:
-            for remove in held:
-                remove()
-        end_ms = int(round(progress.last_s * MS_PER_S))
-        for text in copy_end_lines(seats, bots, end_ms, iso_minute):
-            tell(text)
-    outcome = validation.baseline(
-        copy_seated(job.records, trades, seats, bots, unseated),
-        rows,
-        Path(history.root()).parent,
-        end_ms,
-        stop.is_set(),
-        run_id,
+        unread = fill_record(
+            [(span.exchange_id, span.symbol, span.asset_class) for span in spans]
+        )
+        for text in unread.values():
+            logging.getLogger(SYSTEM_LOGGER).warning("%s", text)
+            tell(text, WARNING_LEVEL)
+    opened = [span for span in spans if (span.exchange_id, span.symbol) not in unread]
+    outcomes: dict[str, Any] = {span.bot_id: UNOPENED_TEXT for span in spans}
+    if opened:
+        live = validation.live_fire_rows(
+            Path(history.root()).parent, {span.bot_id for span in opened}
+        )
+        count = bot_workers.worker_count(len(opened))
+        tell(
+            COPY_WORKERS_FORMAT.format(count=count, ceiling=bot_workers.MEMORY_CEILING)
+        )
+        found = bot_workers.run_side_by_side(
+            worker_jobs(job, opened, trades, live, root, run_id),
+            count,
+            writer,
+            tell,
+            stop,
+            shipper,
+            bot_workers.SideProgress(tell, len(opened), COPY_PROGRESS_EVERY_S),
+        )
+        for span in opened:
+            outcome = found.get(span.bot_id, UNLAUNCHED_TEXT)
+            outcomes[span.bot_id] = outcome
+            if not isinstance(outcome, bot_workers.SeatResult):
+                tell(
+                    COPY_UNFINISHED_FORMAT.format(
+                        bot_id=span.bot_id, symbol=span.symbol, reason=outcome
+                    ),
+                    WARNING_LEVEL,
+                )
+            elif outcome.end_line:
+                tell(outcome.end_line)
+    run = validation.ValidationRun(
+        bots=tuple(copy_baselines(job.records, trades, spans, unseated, outcomes)),
+        run_id=run_id,
+        stopped=stop.is_set(),
     )
-    validation.log_list(outcome)
-    return outcome
+    validation.log_list(run)
+    return run
 
 
-def validate(job: RunJob, send: Callable[..., None], stop: threading.Event) -> Any:
+def validate(
+    job: RunJob,
+    send: Callable[..., None],
+    stop: threading.Event,
+    writer: Any,
+    shipper: Any,
+) -> Any:
     """Validation: ``bring_current`` over ``job``'s bots, then ``run_on_copy`` over the tablets it answers."""
     from .tablet_check import bring_current
     from .ytd_trade_source import YtdTradeSource
@@ -640,7 +774,8 @@ def validate(job: RunJob, send: Callable[..., None], stop: threading.Event) -> A
         lambda text, level: send(LINE, text, level),
         stop.is_set,
     )
-    return run_on_copy(job, checked.root, send, stop, history)
+    shipper.ship()
+    return run_on_copy(job, checked.root, send, stop, history, writer, shipper)
 
 
 def _outcome(
@@ -650,9 +785,7 @@ def _outcome(
     stop: threading.Event,
     symbols: dict[str, str],
 ) -> Any:
-    """Run the runner ``job.runner`` names over ``job``'s tablets; Validation runs ``validate``, which loads none of Live's modules."""
-    if job.runner == VALIDATION_RUNNER:
-        return validate(job, send, stop)
+    """Run the Back Test or Portfolio Battery runner ``job.runner`` names over ``job``'s tablets."""
     from . import back_test, portfolio_battery
     from .read_only_connector import ReadOnlyConnector
     from .tablet_source import TabletSource
@@ -752,35 +885,75 @@ def live_routes(sink: Any, bus: Any, relay: StatsRelay) -> Callable[[], None]:
     return lambda: set_sink(None)
 
 
+def run_validation(
+    job: RunJob, send: Callable[..., None], stop: threading.Event
+) -> None:
+    """Run Validation's ``validate`` under ``held_run`` with this process's log writers in a temporary folder, shipped through ``bot_workers.SetWriter``, the one writer of the copy's log set; then send ``FINISHED`` or ``FAILED``."""
+    from . import bot_workers
+    from .clone.bubble import RunClock, held_clock
+    from .clone.core.log_paths import LOG_ROOT_ENV, get_log_root
+    from .sim_bus import LOGS_LINE_FORMAT, VALIDATION, held_run, new_run_id, new_sim_bus
+
+    symbols = job_symbols(job)
+    tell = logged(send)
+    name = new_run_id(VALIDATION)
+    start_s = tape_start_s(job)
+    writer = bot_workers.SetWriter(get_log_root())
+    outcome: Any = None
+    failure: Optional[str] = None
+    with bot_workers.private_log_root() as own:
+        os.environ[LOG_ROOT_ENV] = str(own)
+        shipper = bot_workers.LogShipper(own, writer.write)
+        try:
+            with held_run(
+                name,
+                new_sim_bus(),
+                lambda bot_id: symbols.get(str(bot_id), ""),
+                start_s,
+            ):
+                tell(
+                    LINE,
+                    LOGS_LINE_FORMAT.format(run=job.run, path=writer.root, name=name),
+                    LINE_LEVEL,
+                )
+                try:
+                    outcome = validate(job, tell, stop, writer, shipper)
+                except Exception as exc:
+                    logger.exception("%s run failed: %s", job.run, exc)
+                    failure = str(exc)
+        finally:
+            os.environ.pop(LOG_ROOT_ENV, None)
+            with held_clock(RunClock(time.time() if start_s is None else start_s)):
+                shipper.ship()
+            writer.close()
+    if failure is not None:
+        tell(FAILED, failure, job.wires)
+        return
+    tell(FINISHED, outcome, job.wires)
+
+
 def run_job(job: RunJob, send: Callable[..., None], stop: threading.Event) -> None:
     """Run ``job`` on its own copy ``EventBus`` under the name ``new_run_id`` gives it, which ``held_run`` holds over the Simulator's logs, its clock starting at ``tape_start_s``.
 
-    A Back Test or Portfolio Battery walk, which runs Live's modules, takes ``live_routes`` for the run.
+    Validation runs through ``run_validation``; a Back Test or Portfolio Battery walk, which runs Live's modules, takes ``live_routes`` for the run.
     """
-    from .sim_bus import (
-        BACK_TEST,
-        LOGS_LINE_FORMAT,
-        PORTFOLIO_BATTERY,
-        VALIDATION,
-        held_run,
-        new_run_id,
-        new_sim_bus,
-    )
+    from .sim_bus import BACK_TEST, LOGS_LINE_FORMAT, PORTFOLIO_BATTERY, held_run
+    from .sim_bus import new_run_id, new_sim_bus
 
-    modes = {VALIDATION_RUNNER: VALIDATION, BACK_TEST_RUNNER: BACK_TEST}
+    if job.runner == VALIDATION_RUNNER:
+        run_validation(job, send, stop)
+        return
     symbols = job_symbols(job)
     bus = new_sim_bus()
     tell = logged(send)
-    name = new_run_id(modes.get(job.runner, PORTFOLIO_BATTERY))
+    name = new_run_id(
+        BACK_TEST if job.runner == BACK_TEST_RUNNER else PORTFOLIO_BATTERY
+    )
     with held_run(
         name, bus, lambda bot_id: symbols.get(str(bot_id), ""), tape_start_s(job)
     ) as run:
         relay = StatsRelay(tell, job.stats_every_s)
-        unroute = (
-            None
-            if job.runner == VALIDATION_RUNNER
-            else live_routes(run.sink, bus, relay)
-        )
+        unroute = live_routes(run.sink, bus, relay)
         tell(
             LINE,
             LOGS_LINE_FORMAT.format(run=job.run, path=run.root, name=name),
@@ -794,13 +967,12 @@ def run_job(job: RunJob, send: Callable[..., None], stop: threading.Event) -> No
             tell(FAILED, str(exc), job.wires)
             return
         finally:
-            if unroute is not None:
-                unroute()
+            unroute()
         relay.flush()
         tell(FINISHED, outcome, job.wires)
 
 
-def _watch_stop(control: Any, stop: threading.Event) -> None:
+def watch_stop(control: Any, stop: threading.Event) -> None:
     """Set ``stop`` at a ``STOP_REQUEST`` on ``control`` or when ``control`` closes."""
     while True:
         try:
@@ -814,14 +986,14 @@ def _watch_stop(control: Any, stop: threading.Event) -> None:
 
 def serve() -> int:
     """Take the ``RunJob`` on the pipe the last two arguments name, run it through ``run_job`` and send each message back."""
-    control = _connection(int(sys.argv[-2]), readable=True)
-    messages = _connection(int(sys.argv[-1]), readable=False)
+    control = pipe_end(int(sys.argv[-2]), readable=True)
+    messages = pipe_end(int(sys.argv[-1]), readable=False)
     job = control.recv()
     if not isinstance(job, RunJob):
         return 2
     stop = threading.Event()
     threading.Thread(
-        target=_watch_stop, args=(control, stop), name=STOP_THREAD_NAME, daemon=True
+        target=watch_stop, args=(control, stop), name=STOP_THREAD_NAME, daemon=True
     ).start()
     try:
         run_job(job, MessageSender(messages).send, stop)
