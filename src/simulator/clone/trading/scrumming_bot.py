@@ -627,6 +627,9 @@ class ScrummingBot(
 
         self._hunger_candles: int = 0
         self._hunger_candle_ts: float = 0.0
+        from .scrumming.reentry import REZERO_CONTEXT
+
+        self._zone_reentries: dict[str, int] = dict.fromkeys(REZERO_CONTEXT, 0)
 
     def note_scrum_retention_usd(self, retained_usd: float) -> None:
         """Increment the per-cycle retained counter used by SWOS."""
@@ -3086,10 +3089,14 @@ class ScrummingBot(
         """Hand the fill's signed units to ``_note_uncounted_fill``, run ``_settle_opposing_anchor``, the container's ``_announce_fill``, then ``_book_hedge_budget``.
 
         A booking that sets ``_last_trade_price`` sets it before it calls
-        ``_announce_fill``.
+        ``_announce_fill``. The fill's side ends its count in ``_zone_reentries``.
         """
+        from .scrumming.sizing import SIDE_SELL
+
+        bought = fill.get("side") == FILL_BUY
+        self._zone_reentries[SIDE_BUY if bought else SIDE_SELL] = 0
         units = as_finite_float(fill.get("units")) or 0.0
-        self._note_uncounted_fill(units if fill.get("side") == FILL_BUY else -units)
+        self._note_uncounted_fill(units if bought else -units)
         self._settle_opposing_anchor()
         super()._announce_fill(**fill)
         self._book_hedge_budget(
@@ -3566,6 +3573,7 @@ class ScrummingBot(
         if _keeps_price:
             _delta_early = target_delta_usd(current_value, self._target_balance)
             self._update_opposing_hysteresis_state(_delta_early, ticker.last)
+            self._end_reentry_trades(_delta_early)
 
         if self._tick_breaker_holds(current_value):
             return
@@ -5790,16 +5798,86 @@ class ScrummingBot(
             return False
         record[CANCEL_SENT_KEY] = reason
         self._note_open_order(oid, side, symbol, False)
+        counted = self._count_zone_cancel(record, side, reason)
         self.order_step(
             STEP_CANCEL_SENT,
             side.upper(),
             symbol,
             f"the venue took the cancel of {name}, {units:.8f} units at "
-            f"${price:.8f}, because {reason}; the next read books what it filled",
+            f"${price:.8f}, because {reason}; the next read books what it "
+            f"filled{counted}",
             order_id=oid,
             screen=True,
         )
         return True
+
+    def _count_zone_cancel(self, record: dict, side: str, reason: str) -> str:
+        """Add one to ``_zone_reentries`` for a ``ZONE_LEFT_CANCEL`` of a ``rezero_order``; answer ``NEXT_REENTRY_FORMAT`` or empty."""
+        from .scrumming.reentry import NEXT_REENTRY_FORMAT, rezero_order
+        from .scrumming.sizing import ZONE_LEFT_CANCEL
+
+        if reason != ZONE_LEFT_CANCEL or not rezero_order(record, side):
+            return ""
+        self._zone_reentries[side] = self._zone_reentries.get(side, 0) + 1
+        return NEXT_REENTRY_FORMAT.format(count=self._zone_reentries[side])
+
+    def _end_reentry_trades(self, delta: float) -> None:
+        """Set ``_zone_reentries`` to zero on each side the Target Delta ``delta`` no longer points to."""
+        from .scrumming.sizing import SIDE_SELL
+
+        if not delta < 0.0:
+            self._zone_reentries[SIDE_BUY] = 0
+        if not delta > 0.0:
+            self._zone_reentries[SIDE_SELL] = 0
+
+    def _reentry_bound(self, side: str, price: float) -> float:
+        """``reentry_bound`` of ``side``'s armed pivot and ``_entry_price``; ``price`` where the distance settings hold no number."""
+        from .scrumming.reentry import reentry_bound
+
+        try:
+            held = self.opposing_distance_settings()
+        except DistanceSettingUnreadable:
+            return price
+        if side == SIDE_BUY:
+            pivot = self._hyst_ref_fold_side if self._hyst_armed_fold_side else 0.0
+        else:
+            pivot = self._hyst_ref_scrum_side if self._hyst_armed_scrum_side else 0.0
+        entry = as_finite_float(self._entry_price) or 0.0
+        return reentry_bound(side, pivot, held.rezero_pct(), entry, held.fee_pct)
+
+    async def _reentry_price(self, side: str, price: float) -> tuple[float, str]:
+        """``reentry_price`` of ``price`` at ``side``'s ``_zone_reentries``, with the SENT step's words, empty at no re-entry."""
+        from .scrumming.reentry import (
+            NO_PRICE_STEP,
+            REENTRY_HELD_FORMAT,
+            REENTRY_MOVED_FORMAT,
+            STEP_PASSES_LINE,
+            reentry_price,
+        )
+
+        count = self._zone_reentries.get(side, 0)
+        if count <= 0:
+            return price, ""
+        rules = await self._get_market_rules(self.config.symbol)
+        tick = as_finite_float(rules.price_step(price)) or 0.0
+        if not tick > 0.0:
+            return price, REENTRY_HELD_FORMAT.format(count=count, cause=NO_PRICE_STEP)
+        moved = reentry_price(
+            price,
+            side,
+            count,
+            getattr(self, "_last_book_spread_pct", None),
+            tick,
+            self._reentry_bound(side, price),
+        )
+        steps = round(abs(moved - price) / tick)
+        if steps == 0:
+            return price, REENTRY_HELD_FORMAT.format(
+                count=count, cause=STEP_PASSES_LINE
+            )
+        return moved, REENTRY_MOVED_FORMAT.format(
+            steps=steps, last=f"{price:.8f}", count=count
+        )
 
     @order_turn
     async def _cancel_sales(self, cancels: list) -> int:
