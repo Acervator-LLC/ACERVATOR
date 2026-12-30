@@ -42,7 +42,7 @@ It does not read a module that another loads by a name built while the program r
 | [src-simulator-clone-trading-stone_tablets.md](18-program-structure/src-simulator-clone-trading-stone_tablets.md) | 7 modules |
 | [src-simulator-clone-trading.md](18-program-structure/src-simulator-clone-trading.md) | 35 modules |
 | [src-simulator-clone.md](18-program-structure/src-simulator-clone.md) | 5 modules |
-| [src-simulator.md](18-program-structure/src-simulator.md) | 22 modules |
+| [src-simulator.md](18-program-structure/src-simulator.md) | 23 modules |
 | [src-stocks.md](18-program-structure/src-stocks.md) | 12 modules |
 | [src-trading-container.md](18-program-structure/src-trading-container.md) | 8 modules |
 | [src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | 22 modules |
@@ -52,12 +52,12 @@ It does not read a module that another loads by a name built while the program r
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 95 scripts |
 
-The pages draw 625 Python modules and 95 scripts.
+The pages draw 626 Python modules and 95 scripts.
 
 ## Cycle Groups
 
 A cycle group is two or more modules that import each other round a loop.
-pydeps reads 15 of them.
+pydeps reads 16 of them.
 
 ### Group 1, 90 Modules
 
@@ -1014,6 +1014,14 @@ flowchart LR
 ```
 
 ### Group 15, 2 Modules
+
+```mermaid
+flowchart LR
+    n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_run_process_py["src/simulator/run_process.py"]
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"]
+```
+
+### Group 16, 2 Modules
 
 ```mermaid
 flowchart LR

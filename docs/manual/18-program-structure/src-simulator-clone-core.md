@@ -4,11 +4,12 @@ Reference. One chart for each of the 22 Python modules in `src/simulator/clone/c
 
 ### src/simulator/clone/core/__init__.py
 
-Imported by 48. Imports 0.
+Imported by 49. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_core___init___py["src/simulator/clone/core/__init__.py"]
+    n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_clone_core___init___py
     n_src_simulator_clone_core_logging_engine_py["src/simulator/clone/core/logging_engine.py"] --> n_src_simulator_clone_core___init___py
     n_src_simulator_clone_core_notifications_py["src/simulator/clone/core/notifications.py"] --> n_src_simulator_clone_core___init___py
     n_src_simulator_clone_core_trade_historian_py["src/simulator/clone/core/trade_historian.py"] --> n_src_simulator_clone_core___init___py
@@ -117,6 +118,7 @@ Imported by 10. Imports 4.
 ```mermaid
 flowchart LR
     n_src_simulator_clone_core_event_bus_py["src/simulator/clone/core/event_bus.py"]
+    n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_clone_core_event_bus_py
     n_src_simulator_clone_core_notifications_py["src/simulator/clone/core/notifications.py"] --> n_src_simulator_clone_core_event_bus_py
     n_src_simulator_clone_trading_bot_container_py["src/simulator/clone/trading/bot_container.py"] --> n_src_simulator_clone_core_event_bus_py
     n_src_simulator_clone_trading_market_cycles_py["src/simulator/clone/trading/market_cycles.py"] --> n_src_simulator_clone_core_event_bus_py
@@ -125,7 +127,6 @@ flowchart LR
     n_src_simulator_clone_trading_scrumming_wire_routing_py["src/simulator/clone/trading/scrumming/wire_routing.py"] --> n_src_simulator_clone_core_event_bus_py
     n_src_simulator_clone_trading_scrumming_bot_py["src/simulator/clone/trading/scrumming_bot.py"] --> n_src_simulator_clone_core_event_bus_py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_core_event_bus_py
-    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_core_event_bus_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_clone_core_event_bus_py
     n_src_simulator_clone_core_event_bus_py --> n_src___init___py["src/__init__.py"]
     n_src_simulator_clone_core_event_bus_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
@@ -171,11 +172,12 @@ flowchart LR
 
 ### src/simulator/clone/core/io_utils.py
 
-Imported by 10. Imports 0.
+Imported by 11. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_core_io_utils_py["src/simulator/clone/core/io_utils.py"]
+    n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_clone_core_io_utils_py
     n_src_simulator_clone_core_encryption_py["src/simulator/clone/core/encryption.py"] --> n_src_simulator_clone_core_io_utils_py
     n_src_simulator_clone_core_feature_telemetry_py["src/simulator/clone/core/feature_telemetry.py"] --> n_src_simulator_clone_core_io_utils_py
     n_src_simulator_clone_core_state_manager_py["src/simulator/clone/core/state_manager.py"] --> n_src_simulator_clone_core_io_utils_py
@@ -190,11 +192,12 @@ flowchart LR
 
 ### src/simulator/clone/core/log_paths.py
 
-Imported by 14. Imports 4.
+Imported by 16. Imports 4.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_core_log_paths_py["src/simulator/clone/core/log_paths.py"]
+    n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_clone_core_encryption_py["src/simulator/clone/core/encryption.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_clone_core_feature_telemetry_py["src/simulator/clone/core/feature_telemetry.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_clone_core_logging_engine_py["src/simulator/clone/core/logging_engine.py"] --> n_src_simulator_clone_core_log_paths_py
@@ -206,6 +209,7 @@ flowchart LR
     n_src_simulator_clone_trading_live_log_reader_py["src/simulator/clone/trading/live_log_reader.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_clone_trading_scrumming_restart_restore_py["src/simulator/clone/trading/scrumming/restart_restore.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_clone_trading_value_record_py["src/simulator/clone/trading/value_record.py"] --> n_src_simulator_clone_core_log_paths_py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_clone_core_log_paths_py
     n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_clone_core_log_paths_py
@@ -217,11 +221,12 @@ flowchart LR
 
 ### src/simulator/clone/core/logging_engine.py
 
-Imported by 3. Imports 10.
+Imported by 4. Imports 10.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_core_logging_engine_py["src/simulator/clone/core/logging_engine.py"]
+    n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_clone_core_logging_engine_py
     n_src_simulator_clone_exchange_api_logger_py["src/simulator/clone/exchange/api_logger.py"] --> n_src_simulator_clone_core_logging_engine_py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_core_logging_engine_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_clone_core_logging_engine_py
@@ -345,11 +350,12 @@ flowchart LR
 
 ### src/simulator/clone/core/signal_contract.py
 
-Imported by 12. Imports 5.
+Imported by 13. Imports 5.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_core_signal_contract_py["src/simulator/clone/core/signal_contract.py"]
+    n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_clone_core_signal_contract_py
     n_src_simulator_clone_core_emit_contracts_py["src/simulator/clone/core/emit_contracts.py"] --> n_src_simulator_clone_core_signal_contract_py
     n_src_simulator_clone_exchange_ccxt_connector_py["src/simulator/clone/exchange/ccxt_connector.py"] --> n_src_simulator_clone_core_signal_contract_py
     n_src_simulator_clone_gui_native_chart_py["src/simulator/clone/gui/native_chart.py"] --> n_src_simulator_clone_core_signal_contract_py
