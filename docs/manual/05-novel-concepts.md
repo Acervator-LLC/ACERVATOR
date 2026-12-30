@@ -940,13 +940,13 @@ for record, unit_usd in priced:
 return funded, held
 ```
 
-The bot runs the funding after each sale queues its Fold Tranches, and after each fill adds to Standing Profits. It runs it again before each Fold lists the Fold Tranches it reaches. A Standing Tranche takes no Wire Credit and joins no merge, as [Provenance](#provenance) states. The save holds Standing Profits and the mark on each Standing Tranche, so both come back after a restart.
+The bot runs the funding after each sale queues its Fold Tranches, and after each fill adds to Standing Profits. It runs it again before each Fold lists the Fold Tranches it reaches. A Standing Tranche takes no Wire Credit and joins no merge, as [Provenance](#provenance) states. The save holds Standing Profits while the bucket holds money, and the mark on each Standing Tranche, so both come back after a restart. A save with no Standing Profits restores the bucket empty.
 
-Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/state_io.py, in StateSerializerMixin.export_scrumming_state`
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/state_io.py, in StateSerializerMixin.export_scrumming_state`; `src/trading/stack_math.py, in saved_standing_profits`
 
-Paper and a Back Test or Portfolio Battery walk mark, credit and fund Standing Tranches the same way.
+Paper and a Back Test or Portfolio Battery walk mark, credit and fund Standing Tranches the same way. They read the bot's variant before a sale marks any, so only a Whole Unit Scrumming bot marks one.
 
-Code: `src/simulator/back_test.py, in mark_standing_tranches`; `src/simulator/back_test.py, in grow_target`; `src/simulator/back_test.py, in fund_standing_tranches`
+Code: `src/simulator/back_test.py, in mark_standing_tranches`; `src/simulator/back_test.py, in grow_target`; `src/simulator/back_test.py, in fund_standing_tranches`; `src/simulator/back_test.py, in variant_owns`
 
 Each Fold Tranches tab shows a Standing Profits field, with the bucket's dollars and the count of Standing Tranches. A Standing Tranche's Projected Accumulation reads zero. Its mouse-over says its Surplus goes to Standing Profits, as [the window's other tabs](06-trading-tab.md#the-windows-other-tabs) state.
 

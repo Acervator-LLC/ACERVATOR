@@ -607,10 +607,18 @@ def apply_scrum(
         remaining -= take
         if lot["units"] <= 1e-12:
             balance.main_lots.remove(lot)
-    from ..simulator.back_test import fund_standing_tranches, mark_standing_tranches
+    from ..simulator.back_test import (
+        fund_standing_tranches,
+        mark_standing_tranches,
+        variant_owns,
+    )
+    from ..trading.bot_variants import STANDING_TRANCHES
     from ..trading.scrumming.sizing import WHOLE_UNITS
 
-    if market_unit_rule(rules, CLASS_CRYPTO, str(bot.exchange_id or "")) == WHOLE_UNITS:
+    market_rule = market_unit_rule(rules, CLASS_CRYPTO, str(bot.exchange_id or ""))
+    if market_rule == WHOLE_UNITS and variant_owns(
+        STANDING_TRANCHES, rules, CLASS_CRYPTO, float(price), _excess, _rate
+    ):
         distance = paper_fold_distance(bot)
         mark_standing_tranches(
             balance.fold_tranches[queued_before:], distance, taker_fee_pct(bot)
@@ -724,11 +732,21 @@ def apply_fold(
         if on_refusal is not None:
             on_refusal(order.refusal)
         return None
+    from ..simulator.back_test import variant_owns
+    from ..trading.bot_variants import OPENING_MINIMUM
+
+    whole = variant_owns(
+        OPENING_MINIMUM, rules, CLASS_CRYPTO, float(ticker_last), _excess, _rate
+    )
     opening = position_minimum_refusal(
         bot.symbol,
         units,
         float(price),
-        market_unit_rule(rules, CLASS_CRYPTO, str(bot.exchange_id or "")),
+        (
+            market_unit_rule(rules, CLASS_CRYPTO, str(bot.exchange_id or ""))
+            if whole
+            else None
+        ),
         balance.value_usd(float(price)),
     )
     if opening:
