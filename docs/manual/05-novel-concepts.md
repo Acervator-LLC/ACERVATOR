@@ -967,13 +967,13 @@ for record, unit_usd in priced:
 return funded, held
 ```
 
-The bot runs the funding after each sale queues its Fold Tranches, and after each fill adds to Standing Profits. It runs it again before each Fold lists the Fold Tranches it reaches. A Standing Tranche takes no Wire Credit and joins no merge, as [Provenance](#provenance) states. The save holds Standing Profits and the mark on each Standing Tranche, so both come back after a restart.
+The bot runs the funding after each sale queues its Fold Tranches, and after each fill adds to Standing Profits. It runs it again before each Fold lists the Fold Tranches it reaches. A Standing Tranche takes no Wire Credit and joins no merge, as [Provenance](#provenance) states. The save holds Standing Profits while the bucket holds money, and the mark on each Standing Tranche, so both come back after a restart. A save with no Standing Profits restores the bucket empty.
 
-Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/state_io.py, in StateSerializerMixin.export_scrumming_state`
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/state_io.py, in StateSerializerMixin.export_scrumming_state`; `src/trading/stack_math.py, in saved_standing_profits`
 
-Paper and a Back Test or Portfolio Battery walk mark, credit and fund Standing Tranches the same way.
+Paper and a Back Test or Portfolio Battery walk mark, credit and fund Standing Tranches the same way. They read the bot's variant before a sale marks any, so only a Whole Unit Scrumming bot marks one.
 
-Code: `src/simulator/back_test.py, in mark_standing_tranches`; `src/simulator/back_test.py, in grow_target`; `src/simulator/back_test.py, in fund_standing_tranches`
+Code: `src/simulator/back_test.py, in mark_standing_tranches`; `src/simulator/back_test.py, in grow_target`; `src/simulator/back_test.py, in fund_standing_tranches`; `src/simulator/back_test.py, in variant_owns`
 
 The Fold Tranches tab of a Whole Unit Scrumming bot shows a Standing Profits field, with the bucket's dollars and the count of Standing Tranches. The tab of a standard Scrumming bot shows no Standing Profits field and no Standing Tranche count. A Standing Tranche's Projected Accumulation reads zero. Its mouse-over says its Surplus goes to Standing Profits, as [the window's other tabs](06-trading-tab.md#the-windows-other-tabs) state.
 
@@ -1050,7 +1050,7 @@ The Fold Tranches table draws every Fold Tranche, each row with its own Fire but
 
 Every figure the table draws from a saved Fold Tranche passes one admission rule, a finite whole or decimal number. A true-or-false value, a not-a-number, an endless value, text, and a whole number too large to hold draw an em dash, never a quantity, a price or an age. The Extractor row reads its Age, Units and marked value through that rule, and its tooltip reads the leased amount and the alt holding the same way (`src/gui/main_tabs/fold_tranches_tab_surface.py, in extractor_row_cells`). The Units cell reads a Fold Tranche's units against the units its sale sold, and its mouse-over names the sale and both amounts (`src/gui/main_tabs/fold_tranches_tab_surface.py, in units_cell`).
 
-The Clear fold tranches confirmation counts only the Fold Tranches the Clear removes, and states their dollars and units, so a marked Fold Tranche that stays queued is in none of the three (`src/gui/main_tabs/fold_tranches_tab_surface.py, in clear_fold_figures`). A total shows only when every Fold Tranche it counts is readable, else an em dash, and a missing key counts as nothing. With none to remove, the press shows a note in place of the question (`src/gui/main_tabs/fold_tranches_tab_surface.py, in NO_FOLD_TRANCHES_TEXT`).
+The Clear fold tranches confirmation counts only the Fold Tranches the Clear removes, and states their dollars and units, so a marked Fold Tranche that stays queued is in none of the three (`src/gui/main_tabs/fold_tranches_tab_surface.py, in clear_fold_figures`). A total shows only when every Fold Tranche it counts is readable, else an em dash, and a missing key counts as nothing. With none to remove, the press shows a note instead of the question (`src/gui/main_tabs/fold_tranches_tab_surface.py, in NO_FOLD_TRANCHES_TEXT`).
 
 The box after the Clear states the dollars it discarded, read the same way, so a marked Fold Tranche that stays queued stays out of that figure. The confirmation also warns while the bot holds pooled Smart Wire credit. The Clear leaves that credit in the pool for the next Fold Tranche below the venue VWAP. A credit that cannot be read counts as a credit present and keeps the warning and the Clear Wire control, and a credit of nothing draws no warning (`src/gui/main_tabs/fold_tranches_tab_surface.py, in parked_credit_stands`).
 
@@ -1081,7 +1081,7 @@ if int(closed) < denominator * RATIO_AMBER_BELOW:
 
 When a bot's state is restored, two sweeps read its queued tranches (`src/trading/scrumming/state_io.py, in StateSerializerMixin.import_scrumming_state`). Pooled wire credit stays in the pool until the run's first venue read of the VWAP lands it (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.refresh_exchange_position_health`). The first drops each queued Fold Tranche whose amount no sale produced and keeps the aligned ones (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin.retire_unaligned_tranches`). Every Fold Tranche a sale queues after load is built from that sale's own figures, so the sweep has only the queue it finds to judge.
 
-One relation holds across every Fold Tranche a sale queues: its dollars, less the wired-in dollars and the dollars a later sale's profit added, equal its units times its sale price, less the trading fee and the share a wire took. The window carries one merge distance of slack at each edge, so at a 0.6 percent fee a Fold Tranche is kept from 0.99301 to 1.00100 of price times units. A Fold Tranche that holds fewer dollars than that is kept, because it waits until its dollars restore its units (`src/trading/scrumming/sizing.py, in unaligned_fold_tranches`). The sweep takes off the wired-in dollars first, because wire money reaches a Fold Tranche with no units behind it, and it answers why no sale produced an amount (`src/trading/scrumming/sizing.py, in unproduced_fold_amount`).
+One relation holds across every Fold Tranche a sale queues: its dollars, less the Wire Credit dollars and the dollars a later sale's profit added, equal its units times its sale price, less the trading fee and the share a wire took. The window carries one merge distance of slack at each edge, so at a 0.6 percent fee a Fold Tranche is kept from 0.99301 to 1.00100 of price times units. A Fold Tranche that holds fewer dollars than that is kept, because it waits until its dollars restore its units (`src/trading/scrumming/sizing.py, in unaligned_fold_tranches`). The sweep takes off the Wire Credit dollars first, because wire money reaches a Fold Tranche with no units behind it, and it answers why no sale produced an amount (`src/trading/scrumming/sizing.py, in unproduced_fold_amount`).
 
 A Fold Tranche with no price, with no lot behind its units, or with no readable figure is dropped at every fee. A drop counts as discarded and never as closed, so the panel's opened less closed less discarded equals what is queued, and the bot log names the dropped Fold Tranche's price, units, dollars and the reason. Where a Trading Fee % lowered by more than a tenth of a point moves every Fold Tranche the earlier sales queued below the window at once, the sweep spares one that shares its implied fee with another, and one where none passed the window at all. The log names the fee and how many it spared.
 
@@ -1206,7 +1206,7 @@ return confidence > two_indicator_ceiling(signals)
 
 This rule asserts that a subsequent Fold occurring after a Scrum MUST be less than sell. This, of course, is asserted by Bollinger Band Travel, Minimum Opposing Trade Distance, Target Balance Not Zero, etc.
 
-Now: every fold path pays a Fold Tranche only at or under its own sale price less the distance, wired or not. Every Fold Tranche reads one distance, the bot's distance settings at the tick's band, and one whose own dollars cannot restore its units at that distance waits for the lower price where they can (`src/trading/scrumming/sizing.py, in tranche_rebuy_price`).
+Now: every fold path pays a Fold Tranche only at or under its own sale price less the distance, with Wire Credits or without. Every Fold Tranche reads one distance, the bot's distance settings at the tick's band, and one whose own dollars cannot restore its units at that distance waits for the lower price where they can (`src/trading/scrumming/sizing.py, in tranche_rebuy_price`).
 
 #### The floor on each Fold Tranche
 
@@ -1223,7 +1223,7 @@ def fold_rebuy_factor_from_pct(otd_pct: float) -> float:
 
 #### The units a Fold Tranche restores
 
-A Fold Tranche can take money from more than one sale: a later sale sends a chunk's dollars back to it, and two Fold Tranches within a tenth of a percent combine. A chunk sent back leaves its sale price unchanged, and the dollars the chunk's profit added sit apart from its own sale dollars. Where a saved Fold Tranche carries a blend rate, the checks that hold its dollars against its sale read that rate in place of its sale price, and no path writes one (`src/trading/scrumming/sizing.py, in tranche_sale_rate`).
+A Fold Tranche can take money from more than one sale: a later sale sends a chunk's dollars back to it, and two Fold Tranches within a tenth of a percent combine. A chunk sent back leaves its sale price unchanged, and the dollars the chunk's profit added sit apart from its own sale dollars. Where a saved Fold Tranche carries a blend rate, the checks that hold its dollars against its sale read that rate instead of its sale price, and no path writes one (`src/trading/scrumming/sizing.py, in tranche_sale_rate`).
 
 A fold's extra is the units it bought less the units the Fold Tranche's sale sold. The sell fee does not count as extra, and a cycle that ends with fewer units books no gain.
 
@@ -1253,7 +1253,7 @@ def fold_rebuy_price(sell_ref_price: float, otd_pct: float) -> float:
 
 The Status cell states the move the live price must make to reach the guide, so the figure carries a minus while the price sits above it. With a $100 Sell ref and a distance of 1.60%, a price of $110 reads Need price ≤ OTD (-10.55%) and a price of $90 reads Price-OK (+9.33% vs OTD). The Min rebuy tooltip names both prices the guide sits between: *A guide, not a trigger: sell ref $100.00000000 less 1.60% is $98.40000000. A fold-back still needs TA.*
 
-Each row's guide and status read the bot's one distance, so a wired Fold Tranche shows the same price an unwired one does, and one short of dollars shows the lower price at which its own dollars restore its units (`src/gui/main_tabs/fold_tranches_tab_surface.py, in rebuy_guide`). The Live, Paper and Simulator panels and both React pages draw the Min rebuy and Status cells from this one module, and the page model derives the factor from the percentage.
+Each row's guide and status read the bot's one distance, so a Fold Tranche with Wire Credits shows the same price as one without, and one short of dollars shows the lower price at which its own dollars restore its units (`src/gui/main_tabs/fold_tranches_tab_surface.py, in rebuy_guide`). The Live, Paper and Simulator panels and both React pages draw the Min rebuy and Status cells from this one module, and the page model derives the factor from the percentage.
 
 `src/gui/main_tabs/fold_tranches_tab_surface.py, in status_move_pct`
 

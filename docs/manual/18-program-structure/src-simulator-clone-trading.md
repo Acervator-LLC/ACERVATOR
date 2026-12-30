@@ -4,11 +4,12 @@ Reference. One chart for each of the 35 Python modules in `src/simulator/clone/t
 
 ### src/simulator/clone/trading/__init__.py
 
-Imported by 22. Imports 0.
+Imported by 23. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_trading___init___py["src/simulator/clone/trading/__init__.py"]
+    n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_clone_trading___init___py
     n_src_simulator_clone_core_logging_engine_py["src/simulator/clone/core/logging_engine.py"] --> n_src_simulator_clone_trading___init___py
     n_src_simulator_clone_core_notifications_py["src/simulator/clone/core/notifications.py"] --> n_src_simulator_clone_trading___init___py
     n_src_simulator_clone_exchange_ccxt_connector_py["src/simulator/clone/exchange/ccxt_connector.py"] --> n_src_simulator_clone_trading___init___py
@@ -306,10 +307,10 @@ Imported by 4. Imports 6.
 ```mermaid
 flowchart LR
     n_src_simulator_clone_trading_capital_reservation_py["src/simulator/clone/trading/capital_reservation.py"]
+    n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_clone_trading_capital_reservation_py
     n_src_simulator_clone_trading_container_restore_py["src/simulator/clone/trading/container/restore.py"] --> n_src_simulator_clone_trading_capital_reservation_py
     n_src_simulator_clone_trading_extractor_bot_py["src/simulator/clone/trading/extractor_bot.py"] --> n_src_simulator_clone_trading_capital_reservation_py
     n_src_simulator_clone_trading_scrumming_capital_reservation_mixin_py["src/simulator/clone/trading/scrumming/capital_reservation_mixin.py"] --> n_src_simulator_clone_trading_capital_reservation_py
-    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_trading_capital_reservation_py
     n_src_simulator_clone_trading_capital_reservation_py --> n_src___init___py["src/__init__.py"]
     n_src_simulator_clone_trading_capital_reservation_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_simulator_clone_trading_capital_reservation_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]

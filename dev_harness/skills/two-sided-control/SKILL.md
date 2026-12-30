@@ -378,12 +378,12 @@ log and never to him.
 
 **THE RULE, in three parts:**
 
-1. **Shape the stand-in from the source's documented limits, and say them.** A
-   brief that stands in for a venue, an exchange, a feed or an endpoint carries a
-   `### Real conditions` section naming the source's documented response shape
-   and limits with their figures (granularities, list endpoints, page sizes, rate
-   limits), and the operator's own recorded responses where his logs hold them.
-   The hook `block_stand_in_without_source.py` refuses a brief without it.
+1. **A unit builds no stand-in.** Operator, 2026-12-30: *"I do not want my
+   subagents wasting time or tokens on non-canonized tests."* A brief that asks
+   a unit to drive code against a stand-in for a venue, an exchange, a feed or an
+   endpoint is refused by the hook `block_stand_in_brief.py`; the behaviour is
+   read in his own logs after the build, and a brief names the source's
+   documented limits only where a unit's code must obey them.
    A brief takes a venue's candle sizes from the platform's own reading of them,
    `src/exchange/timeframes.py, in available_timeframes`.
 2. **An empty end state is a non-reading.** A bundle that ends at `no candle`,

@@ -705,10 +705,9 @@ None is repaired on this page, and the reason is given per finding.
 
 ### The refusal text is wrong about the venue on seven methods
 
-`src/exchange/robinhood_connector.py, in PATH_UNPUBLISHED_FORMAT` says Robinhood
-publishes no path for the endpoint named. Seven of the eight methods that raise
-it name an endpoint Robinhood does publish a path for, measured from the venue's
-own specification above. The operator reading that line is told the venue has no
+Seven of the eight methods that raise the refusal text name an endpoint
+Robinhood does publish a path for, measured from the venue's own specification
+above. The operator reading that line is told the venue has no
 such route, and it does.
 
 **Not repaired here because it is one claim, not seven.** The same sentence is

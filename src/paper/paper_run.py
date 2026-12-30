@@ -488,12 +488,6 @@ def land_wire_credits(wires: Any, bot_id: str, balance: FakeBalance) -> float:
         return 0.0
 
 
-# OVERTAKEN: "Sell ``scrum_units`` of ``delta`` at ``price``".
-# ``sized_order`` sizes the sale: ``rules`` floors it onto the venue's recorded
-# size step and refuses it under the venue's recorded minimum, and ``rule``
-# sizes it only where ``rules`` holds no recorded size rule.
-# ``variant_refuses_sale`` replaces ``variant_trades_market`` here, so a sale out
-# of a market ``MarketRules.expires`` names still fills where a fold refuses.
 def apply_scrum(
     bot: PaperBot,
     balance: FakeBalance,
@@ -607,10 +601,18 @@ def apply_scrum(
         remaining -= take
         if lot["units"] <= 1e-12:
             balance.main_lots.remove(lot)
-    from ..simulator.back_test import fund_standing_tranches, mark_standing_tranches
+    from ..simulator.back_test import (
+        fund_standing_tranches,
+        mark_standing_tranches,
+        variant_owns,
+    )
+    from ..trading.bot_variants import STANDING_TRANCHES
     from ..trading.scrumming.sizing import WHOLE_UNITS
 
-    if market_unit_rule(rules, CLASS_CRYPTO, str(bot.exchange_id or "")) == WHOLE_UNITS:
+    market_rule = market_unit_rule(rules, CLASS_CRYPTO, str(bot.exchange_id or ""))
+    if market_rule == WHOLE_UNITS and variant_owns(
+        STANDING_TRANCHES, rules, CLASS_CRYPTO, float(price), _excess, _rate
+    ):
         distance = paper_fold_distance(bot)
         mark_standing_tranches(
             balance.fold_tranches[queued_before:], distance, taker_fee_pct(bot)
@@ -724,11 +726,21 @@ def apply_fold(
         if on_refusal is not None:
             on_refusal(order.refusal)
         return None
+    from ..simulator.back_test import variant_owns
+    from ..trading.bot_variants import OPENING_MINIMUM
+
+    whole = variant_owns(
+        OPENING_MINIMUM, rules, CLASS_CRYPTO, float(ticker_last), _excess, _rate
+    )
     opening = position_minimum_refusal(
         bot.symbol,
         units,
         float(price),
-        market_unit_rule(rules, CLASS_CRYPTO, str(bot.exchange_id or "")),
+        (
+            market_unit_rule(rules, CLASS_CRYPTO, str(bot.exchange_id or ""))
+            if whole
+            else None
+        ),
         balance.value_usd(float(price)),
     )
     if opening:
@@ -824,15 +836,16 @@ def refusal_for(
     return ""
 
 
-# OVERTAKEN: "the ``fold_units`` the target buys as one lot at ``price``".
-# ``sized_order`` sizes the opening buy, on ``rules`` where the venue's step was
-# recorded and on ``rule`` where it was not.
 def opening_balance(
     bot: PaperBot, price: float, rule: str, rules: Optional[MarketRules] = None
 ) -> FakeBalance:
-    """A ``FakeBalance`` worth ``bot.target_usd`` at ``price`` under ``rule``,
-    the ``fold_units`` the target buys as one lot at ``price``, plus
-    ``cash_usd`` of the target, the bot's share of the unbounded budget."""
+    """A ``FakeBalance`` of the units ``bot.target_usd`` buys as one lot at
+    ``price``, plus ``cash_usd`` of the target, the bot's share of the unbounded
+    budget.
+
+    ``sized_order`` sizes those units on ``rules`` where the venue's step was
+    recorded, and on ``rule`` where it was not.
+    """
     target_usd = float(bot.target_usd or 0.0)
     units = (
         sized_order(target_usd / float(price), rule, rules).units

@@ -242,6 +242,7 @@ class StateSerializerMixin:
         """
         from ..container.config import SURPLUS_PAST_CAP_KEY
         from ..indicators.zscore import saved_market_turns
+        from ..stack_math import saved_standing_profits
         from ..tranche_budget import fold_tranche_dollars
         from .restart_restore import RESTORE_DONE_ATTRIBUTE, RESTORE_DONE_KEY
 
@@ -255,9 +256,7 @@ class StateSerializerMixin:
             SURPLUS_PAST_CAP_KEY: float(
                 getattr(self, "_surplus_past_cap_usd", 0.0) or 0.0
             ),
-            "standing_profits_usd": float(
-                as_finite_float(getattr(self, "_standing_profits_usd", 0.0)) or 0.0
-            ),
+            **saved_standing_profits(getattr(self, "_standing_profits_usd", 0.0)),
             "fold_cycle_cap_consumed": float(
                 getattr(self, "_fold_cycle_cap_consumed", 0.0) or 0.0
             ),

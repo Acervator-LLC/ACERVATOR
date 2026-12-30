@@ -471,6 +471,7 @@ def stats_snapshot(
         "trade_volume": float(position.trade_volume),
         "surplus_past_cap_usd": float(position.surplus_past_cap_usd),
     }
+    from ..trading.stack_math import saved_standing_profits
     from ..trading.tranche_budget import fold_tranche_dollars
 
     scrumming_state = {
@@ -483,7 +484,7 @@ def stats_snapshot(
         "fold_queue_usd": fold_tranche_dollars(position.fold_tranches),
         "fold_cycle_cap_consumed": float(position.cycle_cap_consumed_usd),
         "surplus_past_cap_usd": float(position.surplus_past_cap_usd),
-        "standing_profits_usd": float(position.standing_profits_usd),
+        **saved_standing_profits(position.standing_profits_usd),
         RUN_VWAP_KEY: float(position.vwap),
         "target_grow_last_side": position.growth_side,
         "last_trade_price": float(position.last_trade_price),
@@ -802,6 +803,21 @@ def sim_scrum_excess_usd(bot: Any, position: Any = None) -> float:
     return bot_scrum_excess_usd(
         float(grown or 0.0), getattr(bot, "scrumming_interval_pct", None)
     )
+
+
+def variant_owns(
+    item: str,
+    rules: Optional[MarketRules],
+    class_name: str,
+    price: float,
+    excess_usd: float,
+    rate: QuoteRate,
+) -> bool:
+    """``bot_variants.owns`` of ``item`` for the ``sector_variant`` that ``class_name``, ``rules``, ``price``, ``excess_usd`` and ``rate`` name."""
+    from ..trading.bot_variants import owns
+    from ..trading.scrumming.sizing import sector_variant
+
+    return owns(sector_variant(class_name, rules, price, excess_usd, rate=rate), item)
 
 
 def variant_line(
@@ -1511,9 +1527,12 @@ def apply_scrum(
         remaining -= take
         if lot["units"] <= 1e-12:
             position.main_lots.remove(lot)
+    from ..trading.bot_variants import STANDING_TRANCHES
     from ..trading.scrumming.sizing import WHOLE_UNITS
 
-    if market_unit_rule(rules, class_name, venue) == WHOLE_UNITS:
+    if market_unit_rule(rules, class_name, venue) == WHOLE_UNITS and variant_owns(
+        STANDING_TRANCHES, rules, class_name, float(price), _excess, _rate
+    ):
         distance = sim_fold_distance(bot)
         fee_pct = bot.trading_fee_pct or DEFAULT_TRADING_FEE_PCT
         mark_standing_tranches(
@@ -1727,11 +1746,16 @@ def apply_fold(
         if on_refusal is not None:
             on_refusal(order.refusal)
         return None
+    from ..trading.bot_variants import OPENING_MINIMUM
+
+    whole = variant_owns(
+        OPENING_MINIMUM, rules, class_name, float(price), _excess, _rate
+    )
     opening = position_minimum_refusal(
         bot.symbol,
         units,
         float(price),
-        market_unit_rule(rules, class_name, venue),
+        market_unit_rule(rules, class_name, venue) if whole else None,
         position.value_usd(float(price)),
     )
     if opening:
