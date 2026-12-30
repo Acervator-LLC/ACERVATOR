@@ -381,11 +381,11 @@ Code: `src/trading/otd_math.py, in trading_fee_pct_from_config`
 
 Max Target Growth % - This determines the maximum amount of growth the Target Balance can increase in a given Market Cycle. A cycle is a Fold / Scrum / Fold sequence. Essentially, any Fold preceded by a Scrum will be allowed to Fold an amount of profit back in. If Surplus remains after the Target Delta is re-zero’d, it can be used to increase Target Balance up to this hard limit for that cycle. This growth is the organic compounding mechanic.
 
-Now: this figure caps only the Surplus that grows the Target in one cycle. Surplus past the cap waits as standing surplus, until a cycle with room adds it.
+Now: a fold grows the Target by no more than its own Surplus, and this figure sets the Cap Room that caps that growth in one cycle. Surplus past the Cap Room grows no Target, at that fold or a later one.
 
 Code: `src/trading/scrumming/sizing.py, in target_growth_applied`
 
-Only the Surplus of Fold Tranches whose Min rebuy $ sits below the position's venue VWAP grows the Target or drains the standing surplus. A bot with no venue VWAP reading grows none, as [Growth below the venue VWAP](05-novel-concepts.md#growth-below-the-venue-vwap) states. A cycle ends at a plain scrum fill, or at the opposite band extreme. Only a fold spends wire credits.
+Only the Surplus of Fold Tranches whose Min rebuy $ sits below the position's venue VWAP grows the Target. A bot with no venue VWAP reading grows none, as [Growth below the venue VWAP](05-novel-concepts.md#growth-below-the-venue-vwap) states. A cycle ends at a plain scrum fill, or at the opposite band extreme. Only a fold spends wire credits.
 
 Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_scrum_fill`
 
@@ -393,14 +393,14 @@ A Fold Tranche that a fold leaves partly filled stays queued. A later sale may s
 
 Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`
 
-The cap adds the cycle's Surplus to the standing surplus, and applies no more than the room left in the cycle.
+The cap applies no more than the fold's own Surplus, and no more than the room left in the cycle. The rest adds to the Surplus past the Cap Room, which grows nothing.
 
 Code: `src/trading/scrumming/sizing.py, in target_growth_applied`
 
 ```python
-    available = surplus + standing
-    applied = min(available, room)
-    return applied, max(0.0, available - applied)
+    room = finite_reading(cap_remaining_usd)
+    applied = min(surplus, room) if room > GROWTH_DUST_USD else 0.0
+    return applied, surplus - applied
 ```
 
 Scrum Fold Ratio - This precedes Surplus calculation as described under Max Target Growth %. It determines how much of a given trade’s profits will be redistributed to directly contribute to its own organic compounding. Note that this ratio does not interfere with normal Target Delta re-zeroing. It is intended to only serve as a “cushion” to slow runaway compounding when Wire Credits are being received from multiple sources.
@@ -3115,7 +3115,7 @@ Code: `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settin
 | Row | What it shows or does | Code |
 | --- | --- | --- |
 | Live target | The target the bot trades against, its anchor, and the growth it has gained, as they stood when the tab opened. With no growth, the row says the target never compounded. | `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settings_tab` |
-| Standing surplus | Fold Surplus parked past the cycle cap. A later fold that pays a Fold Tranche below the venue VWAP drains it. | `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth` |
+| Surplus past the Cap Room | Fold Surplus that the Cap Room kept out of the Target Balance, added fold by fold. No fold reads it. | `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth` |
 | Cycle growth budget | This cycle's cap, and how much of it the bot has used. | `src/trading/scrumming_bot.py, in ScrummingBot.cycle_growth_cap_usd` |
 | Over-cap tranches | Shows when a Fold Tranche holds more dollars than one cycle's budget. It counts those tranches and adds up their dollars. | `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settings_tab` |
 | Target A15, Target A14 | The target priced in that asset, and its 24-hour change against the dollar pair. The rows refresh every 5 seconds. | `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._refresh_target_denom_rows` |
@@ -3133,8 +3133,9 @@ Code: `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settin
 | Fold Tranches: Surplus, Re-zero $, Cap room | Surplus is what the tranche keeps after it re-zeroes its units at Re-zero $, buy fee included. Re-zero $ is the tranche's rebuy price at the distance the bot re-zeroes at, which is the plain Minimum Opposing Trade Distance. If the tranche's dollars cannot buy its units back there, the row shows the lower price where they can. Cap room is the room Max Growth Per Cycle leaves this cycle. On a row below the venue VWAP, Projected Accumulation is the smaller of Surplus and Cap room, divided by Re-zero $ times one plus the buy fee. Each figure works from the value the row shows, so you can check the sum by hand. | `src/gui/main_tabs/fold_tranches_tab_surface.py, in held_projection` |
 | Fold Tranches: Wire Credits column | The credits loaded into that tranche. | `src/gui/main_tabs/fold_tranches_tab_surface.py, in wire_cell` |
 | Fold Tranches: Wire Credits field | The Fold-Tranche Cycle Health box shows the credits parked in the bot's Wire Credit bucket, over the credits loaded into its open Fold Tranches. The parked figure is the Pending wire credits figure on the Bot Swarm tab. The loaded figure is the sum of the Wire Credits column. | `src/gui/main_tabs/fold_tranches_tab_surface.py, in wire_credit_split` |
-| Fold Tranches: Standing Profits field | The Fold-Tranche Cycle Health box shows the dollars in the bot's Standing Profits bucket. It also shows how many of its open Fold Tranches are Standing Tranches. | `src/gui/main_tabs/fold_tranches_tab_surface.py, in standing_profits_text` |
-| Fold Tranches: tranche budgets | The Fold-Tranche Cycle Health box shows the Fold Tranche Budget, the Stack Tranche Budget and the Total Tranche Budget. Each adds up the dollars its side's rows list. Then it shows the Wire Credits field and the Standing Profits field. Last, it checks the Fold Tranche Budget against Spendable: Within, Over in red, or a dash. The dash shows while either figure is not read, or while a Fold Tranche's dollars cannot be read. A budget's mouse-over names each tranche it leaves out, in both builds. A Paper or Simulator bot checks against that tab's SPENDABLE. | `src/gui/main_tabs/fold_tranches_tab_surface.py, in budget_rows` |
+| Fold Tranches: Surplus past the Cap Room field | The Fold-Tranche Cycle Health box shows the Surplus that the Cap Room kept out of the Target Balance, added fold by fold. It grows no Target. | `src/gui/main_tabs/fold_tranches_tab_surface.py, in surplus_past_cap_text` |
+| Fold Tranches: Standing Profits field | On a Whole Unit Scrumming bot, the Fold-Tranche Cycle Health box shows the dollars in the bot's Standing Profits bucket. It also shows how many of its open Fold Tranches are Standing Tranches. A standard Scrumming bot's box shows neither. | `src/gui/main_tabs/fold_tranches_tab_surface.py, in owns_standing_profits`; `src/gui/main_tabs/fold_tranches_tab_surface.py, in standing_profits_text` |
+| Fold Tranches: tranche budgets | The Fold-Tranche Cycle Health box shows the Fold Tranche Budget, the Stack Tranche Budget and the Total Tranche Budget. Each adds up the dollars its side's rows list. Then it shows the Wire Credits field and the Surplus past the Cap Room field, and on a Whole Unit Scrumming bot the Standing Profits field. Last, it checks the Fold Tranche Budget against Spendable: Within, Over in red, or a dash. The dash shows while either figure is not read, or while a Fold Tranche's dollars cannot be read. A budget's mouse-over names each tranche it leaves out, in both builds. A Paper or Simulator bot checks against that tab's SPENDABLE. | `src/gui/main_tabs/fold_tranches_tab_surface.py, in budget_rows` |
 | Fold Tranches: Order, Filter | Order sets the row order. Filter hides the rows that do not match. | `src/gui/live_settings/fold_chrome.py, in build_fold_row_controls` |
 | Fold Tranches: Arbiter button | Flips one label on an Extractor tranche, and moves no money. | `src/gui/live_settings/fold_tranches_tab.py, in FoldTranchesTabMixin._on_arbiter_toggle_clicked` |
 | Stack Tranches | The Stack Tranches and their counters. Clear keeps a tranche that holds an open order. Clear Lifetime Counters asks first. | `src/trading/scrumming_bot.py, in ScrummingBot.clear_stack_tranches` |

@@ -856,12 +856,12 @@ class SettingsTabMixin:
         set_description(_live_lbl, SETTINGS_TAB_DESCRIPTIONS["live_lbl"])
         sf.addRow("Live target (traded against):", _live_lbl)
 
-        _surplus = float(getattr(self._bot, "_standing_surplus_usd", 0.0) or 0.0)
+        _surplus = float(getattr(self._bot, "_surplus_past_cap_usd", 0.0) or 0.0)
         _surplus_lbl = QLabel(f"${_surplus:,.4f}")
         if _surplus > 1e-9:
             _surplus_lbl.setStyleSheet(f"color: {ds.FOLD_RATIO_AMBER};")
             set_description(_surplus_lbl, SETTINGS_TAB_DESCRIPTIONS["surplus_lbl"])
-        sf.addRow("Standing surplus:", _surplus_lbl)
+        sf.addRow("Surplus past the Cap Room:", _surplus_lbl)
 
         _budget = round(
             float(getattr(self._bot, "cycle_growth_cap_usd", 0.0) or 0.0), 8

@@ -362,7 +362,7 @@ class SimPosition:
     ``main_lots`` they sit in, the cash its scrums left, the fold tranches
     those scrums queued in the shape ``_tick_execute_scrum`` builds them, the
     target its folds grew from ``anchor_target_usd``, the growth cycle's
-    consumed cap, standing surplus and side, ``standing_profits_usd``, and the
+    consumed cap, Surplus past the Cap Room and side, ``standing_profits_usd``, and the
     counters ``BotStats`` carries on a live bot."""
 
     units: float = 0.0
@@ -375,7 +375,7 @@ class SimPosition:
     main_lots: list = field(default_factory=list)
     target_usd: float = 0.0
     anchor_target_usd: float = 0.0
-    standing_surplus_usd: float = 0.0
+    surplus_past_cap_usd: float = 0.0
     standing_profits_usd: float = 0.0
     growth_side: Optional[str] = None
     last_trade_side: str = ""
@@ -469,7 +469,7 @@ def stats_snapshot(
         "total_scrummed_usd": float(position.total_scrummed_usd),
         "total_folded_usd": float(position.total_folded_usd),
         "trade_volume": float(position.trade_volume),
-        "standing_surplus_usd": float(position.standing_surplus_usd),
+        "surplus_past_cap_usd": float(position.surplus_past_cap_usd),
     }
     from ..trading.tranche_budget import fold_tranche_dollars
 
@@ -482,7 +482,7 @@ def stats_snapshot(
         "stack_tranches": [],
         "fold_queue_usd": fold_tranche_dollars(position.fold_tranches),
         "fold_cycle_cap_consumed": float(position.cycle_cap_consumed_usd),
-        "standing_surplus_usd": float(position.standing_surplus_usd),
+        "surplus_past_cap_usd": float(position.surplus_past_cap_usd),
         "standing_profits_usd": float(position.standing_profits_usd),
         RUN_VWAP_KEY: float(position.vwap),
         "target_grow_last_side": position.growth_side,
@@ -1866,10 +1866,9 @@ def grow_target(
         return 0.0
     if not bot.profit_folding_active:
         return 0.0
-    standing_before = float(position.standing_surplus_usd)
     share = surplus_share_below_vwap(paid, position.vwap)
     if share <= 0.0:
-        if surplus > 1e-9 or standing_before > 1e-9:
+        if surplus > 1e-9:
             logger.info(
                 "%s: TARGET GROWTH HELD: no Fold Tranche this fold paid sits below "
                 "the position's VWAP %.8f, so the %.4f Surplus grows no Target",
@@ -1879,7 +1878,7 @@ def grow_target(
             )
         return 0.0
     surplus = surplus * share
-    if surplus <= 1e-9 and standing_before <= 1e-9:
+    if surplus <= 1e-9:
         return 0.0
     target_before = float(position.target_usd)
     consumed_before = float(position.cycle_cap_consumed_usd)
@@ -1887,10 +1886,8 @@ def grow_target(
         target_before, consumed_before, bot.max_target_growth_pct
     )
     cap_remaining = fold_cap_remaining_usd(cap, consumed_before)
-    applied, standing_after = target_growth_applied(
-        surplus, standing_before, cap_remaining
-    )
-    position.standing_surplus_usd = standing_after
+    applied, past_cap = target_growth_applied(surplus, cap_remaining)
+    position.surplus_past_cap_usd = float(position.surplus_past_cap_usd) + past_cap
     if applied <= 0.0:
         return 0.0
     position.target_usd = target_before + applied
@@ -1902,15 +1899,15 @@ def grow_target(
             "ts_ms": int(ts_ms),
             "candle_at": iso_stamp(ts_ms),
             "surplus_usd": surplus,
-            "standing_before": standing_before,
             "growth_pct": float(bot.max_target_growth_pct),
             "cap_usd": cap,
             "consumed_before": consumed_before,
             "cap_remaining": cap_remaining,
             "applied_usd": applied,
+            "past_cap_usd": past_cap,
             "target_before": target_before,
             "target_after": float(position.target_usd),
-            "standing_after": standing_after,
+            "held_past_cap_usd": float(position.surplus_past_cap_usd),
         }
     )
     return applied

@@ -93,7 +93,7 @@ def fold_dollar_cell(tranche: dict, bot: Any) -> str:
 
 
 def budget_rows(bot: Any) -> list:
-    """The readout's ``[label, text, style, tooltip]`` rows: ``bot_tranche_budget`` of ``bot``, ``wire_field_text``, ``standing_profits_text``, then ``fold_check``."""
+    """The readout's ``[label, text, style, tooltip]`` rows: ``bot_tranche_budget``, ``wire_field_text``, ``surplus_past_cap_text``, ``standing_profits_text`` where ``owns_standing_profits``, then ``fold_check``."""
     budget = bot_tranche_budget(bot)
     spendable = bot_spendable_usd(bot)
     verdict = fold_check(budget.fold_usd, budget.fold_unread, spendable)
@@ -102,7 +102,7 @@ def budget_rows(bot: Any) -> list:
         if verdict == OVER_SPENDABLE
         else NO_CELL_COLOR
     )
-    return [
+    rows = [
         [
             FOLD_BUDGET_ROW,
             budget_text(budget.fold_usd),
@@ -123,18 +123,30 @@ def budget_rows(bot: Any) -> list:
         ],
         [WIRE_FIELD_ROW, wire_field_text(bot), NO_CELL_COLOR, WIRE_FIELD_TOOLTIP],
         [
-            STANDING_PROFITS_ROW,
-            standing_profits_text(bot),
+            SURPLUS_PAST_CAP_ROW,
+            surplus_past_cap_text(bot),
             NO_CELL_COLOR,
-            STANDING_PROFITS_TOOLTIP,
+            SURPLUS_PAST_CAP_TOOLTIP,
         ],
+    ]
+    if owns_standing_profits(bot):
+        rows.append(
+            [
+                STANDING_PROFITS_ROW,
+                standing_profits_text(bot),
+                NO_CELL_COLOR,
+                STANDING_PROFITS_TOOLTIP,
+            ]
+        )
+    rows.append(
         [
             SPENDABLE_CHECK_ROW,
             spendable_check_text(verdict, budget.fold_usd, spendable),
             check_style,
             SPENDABLE_CHECK_TOOLTIP,
-        ],
-    ]
+        ]
+    )
+    return rows
 
 
 def rezero_rebuy_price(tranche: dict, reading: Any) -> float:
@@ -623,6 +635,7 @@ TOTAL_BUDGET_ROW = "Total Tranche Budget:"
 SPENDABLE_CHECK_ROW = "Fold Tranche Budget vs Spendable:"
 WIRE_FIELD_ROW = "Wire Credits (stored / distributed):"
 STANDING_PROFITS_ROW = "Standing Profits:"
+SURPLUS_PAST_CAP_ROW = "Surplus past the Cap Room:"
 OLDEST_AGE_ROW = "Oldest tranche age:"
 UNITS_MARKED_ROW = "Units marked (queue vs held):"
 DESPAWN_TIMER_ROW = "Tranche despawn timer:"
@@ -672,6 +685,10 @@ STANDING_PROFITS_TOOLTIP = (
     "buys one whole unit there, buy fee included."
 )
 STANDING_PROFITS_FORMAT = "{profits} for {count} Standing Tranche(s)"
+SURPLUS_PAST_CAP_TOOLTIP = (
+    "Fold Surplus the Cap Room kept out of the Target Balance, added fold by "
+    "fold. It grows no Target."
+)
 OLDEST_AGE_TOOLTIP = "Age of the oldest tranche in this queue."
 UNITS_MARKED_TOOLTIP = "Asset units the queue claims, against units held."
 WIRE_DISCARDED_TOOLTIP = "Parked wire credit cleared by this bot, lifetime total."
@@ -826,6 +843,7 @@ COUNTERS_RESET_ATTRIBUTE = "_tranches_counters_reset_ts"
 CAP_BUDGET_ATTRIBUTE = "cycle_growth_cap_usd"
 CAP_SPENT_ATTRIBUTE = "_fold_cycle_cap_consumed"
 STANDING_PROFITS_ATTRIBUTE = "_standing_profits_usd"
+SURPLUS_PAST_CAP_ATTRIBUTE = "_surplus_past_cap_usd"
 HOLDINGS_ATTRIBUTE = "_current_holdings"
 BOT_MANAGER_ATTRIBUTE = "_bot_manager"
 ASYNC_LOOP_ATTRIBUTE = "_async_loop"
@@ -1364,6 +1382,19 @@ def standing_profits_text(bot: Any) -> str:
     return STANDING_PROFITS_FORMAT.format(
         profits=usd_cell(getattr(bot, STANDING_PROFITS_ATTRIBUTE, 0.0)), count=count
     )
+
+
+def owns_standing_profits(bot: Any) -> bool:
+    """True where ``bot_variant_name`` of ``bot`` owns ``STANDING_TRANCHES``, so ``budget_rows`` draws ``standing_profits_text``."""
+    from ...trading.bot_variants import STANDING_TRANCHES, owns
+    from .live_settings_tab_surface import bot_variant_name
+
+    return owns(bot_variant_name(bot), STANDING_TRANCHES)
+
+
+def surplus_past_cap_text(bot: Any) -> str:
+    """``SURPLUS_PAST_CAP_ATTRIBUTE`` of ``bot`` in ``usd_cell``."""
+    return usd_cell(getattr(bot, SURPLUS_PAST_CAP_ATTRIBUTE, 0.0))
 
 
 def format_age(seconds: float) -> str:
@@ -2268,6 +2299,7 @@ class BotSource:
         counters_reset_ts: Any = 0.0,
         cap_budget: Any = 0.0,
         cap_spent: Any = 0.0,
+        surplus_past_cap: Any = 0.0,
         holdings: Any = 0.0,
         price: Any = 0.0,
         manager: Any = None,
@@ -2296,6 +2328,7 @@ class BotSource:
         setattr(self, COUNTERS_RESET_ATTRIBUTE, counters_reset_ts)
         setattr(self, CAP_BUDGET_ATTRIBUTE, cap_budget)
         setattr(self, CAP_SPENT_ATTRIBUTE, cap_spent)
+        setattr(self, SURPLUS_PAST_CAP_ATTRIBUTE, surplus_past_cap)
         setattr(self, HOLDINGS_ATTRIBUTE, holdings)
         setattr(self, BOT_MANAGER_ATTRIBUTE, manager)
         self.price = price
@@ -2392,6 +2425,7 @@ class FoldTranchesTabModel:
         self.health_rows: list = []
         self.health_colors: list = []
         self.budget_tooltips: list = []
+        self.budget_labels: list = []
         self.rows: list = []
         self.row_colors: list = []
         self.row_backgrounds: list = []
@@ -2468,6 +2502,7 @@ class FoldTranchesTabModel:
         self.health_rows = []
         self.health_colors = []
         self.budget_tooltips = []
+        self.budget_labels = []
         self.rows = []
         self.row_colors = []
         self.row_backgrounds = []
@@ -2492,6 +2527,7 @@ class FoldTranchesTabModel:
         for label, text, style, tooltip in budget_rows(self.bot):
             self.add_health_row(label, text, style)
             self.budget_tooltips.append(tooltip)
+            self.budget_labels.append(label)
         self.add_health_row(
             OLDEST_AGE_ROW, oldest_age_text(tranches, self.now), NO_CELL_COLOR
         )
@@ -3325,12 +3361,17 @@ def build_view_model(
         "health_labels": [
             OPEN_COUNT_ROW,
             SCRUM_SELLS_ROW,
-            FOLD_BUDGET_ROW,
-            STACK_BUDGET_ROW,
-            TOTAL_BUDGET_ROW,
-            WIRE_FIELD_ROW,
-            STANDING_PROFITS_ROW,
-            SPENDABLE_CHECK_ROW,
+            *(
+                model.budget_labels
+                or [
+                    FOLD_BUDGET_ROW,
+                    STACK_BUDGET_ROW,
+                    TOTAL_BUDGET_ROW,
+                    WIRE_FIELD_ROW,
+                    SURPLUS_PAST_CAP_ROW,
+                    SPENDABLE_CHECK_ROW,
+                ]
+            ),
             OLDEST_AGE_ROW,
             UNITS_MARKED_ROW,
             DESPAWN_TIMER_ROW,
@@ -3354,7 +3395,7 @@ def build_view_model(
                     STACK_BUDGET_TOOLTIP,
                     TOTAL_BUDGET_TOOLTIP,
                     WIRE_FIELD_TOOLTIP,
-                    STANDING_PROFITS_TOOLTIP,
+                    SURPLUS_PAST_CAP_TOOLTIP,
                     SPENDABLE_CHECK_TOOLTIP,
                 ]
             ),
@@ -3751,6 +3792,7 @@ def build_bot(spec: dict) -> BotSource:
         counters_reset_ts=spec.get("counters_reset_ts", 0.0),
         cap_budget=spec.get("cap_budget", 0.0),
         cap_spent=spec.get("cap_spent", 0.0),
+        surplus_past_cap=spec.get("surplus_past_cap", 0.0),
         holdings=spec.get("holdings", 0.0),
         price=spec.get("price", 0.0),
         clear_fold_report=spec.get("clear_fold_report"),

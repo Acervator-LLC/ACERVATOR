@@ -134,12 +134,12 @@ class TargetGrowth:
     gain: float
     quote_to_usd: float
     surplus_usd: float
-    standing_usd: float
+    past_cap_usd: float
     cycle_cap_usd: float
     consumed_usd: float
     cap_room_usd: float
     applied_usd: float
-    standing_after_usd: float
+    held_past_cap_usd: float
     target_usd: float
 
 

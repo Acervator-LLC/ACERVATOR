@@ -4708,7 +4708,7 @@ SURPLUS_GROWTH_SOURCES = (
 """The ``TargetGrowth.source`` names whose gain is ``surplus_share_below_vwap`` of ``tranche_surplus_usd``."""
 
 GROWTH_DUST_USD = 1e-9
-"""The dollars at or under which ``target_growth_applied`` reads a surplus, a pool or a cap room as none."""
+"""The dollars at or under which ``target_growth_applied`` reads a surplus or a cap room as none."""
 
 
 def growth_surplus_usd(gain: float, quote_to_usd: float) -> float:
@@ -4717,29 +4717,17 @@ def growth_surplus_usd(gain: float, quote_to_usd: float) -> float:
 
 
 def target_growth_applied(
-    surplus_usd: float, standing_usd: float, cap_remaining_usd: float
+    surplus_usd: float, cap_remaining_usd: float
 ) -> tuple[float, float]:
-    """What ``_apply_fold_target_growth`` adds to the target and what it parks:
-    ``(applied, standing_after)`` where the applied growth is the surplus plus
-    the standing pool held to ``cap_remaining_usd``, and the rest stays
-    standing; nothing is applied when the cap is consumed.
-
-    ``finite_reading`` reads each figure, so a surplus or pool that is not a finite
-    number counts as 0.0 and such a cap room as consumed; with surplus and pool
-    both within ``GROWTH_DUST_USD`` nothing moves.
-    """
+    """``(applied, past_cap)``: ``surplus_usd`` held to ``cap_remaining_usd``, and the rest past it; ``finite_reading`` reads both."""
     from ..bot_container import finite_reading
 
     surplus = max(0.0, finite_reading(surplus_usd))
-    standing = max(0.0, finite_reading(standing_usd))
-    if surplus <= GROWTH_DUST_USD and standing <= GROWTH_DUST_USD:
-        return 0.0, standing
+    if surplus <= GROWTH_DUST_USD:
+        return 0.0, 0.0
     room = finite_reading(cap_remaining_usd)
-    if room <= GROWTH_DUST_USD:
-        return 0.0, standing + surplus
-    available = surplus + standing
-    applied = min(available, room)
-    return applied, max(0.0, available - applied)
+    applied = min(surplus, room) if room > GROWTH_DUST_USD else 0.0
+    return applied, surplus - applied
 
 
 def vwap_figure(value: Any) -> Optional[float]:
