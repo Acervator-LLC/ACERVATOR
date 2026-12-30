@@ -3424,10 +3424,10 @@ def ranked_order(
 
 def stocks_markets() -> Any:
     """The stocks ``ata_spm.MarketOrder``: ``screener_listings`` ranked by its
-    volume figures, or ``MAPS`` rows in map order when the screener refused.
+    volume figures, or ``portfolio_listings`` in map order when the screener refused.
 
     The source names which list was read and, on the screener, how many
-    sectors its quotes named.
+    stock groups its rows carry.
     """
     rows, figures, refusal = ata_asset_maps.screener_listings()
     if rows:
@@ -3439,11 +3439,7 @@ def stocks_markets() -> Any:
                 source=ata_asset_maps.SCREENER_SOURCE_TEXT, sectors=len(sectors)
             ),
         )
-    held = [
-        one
-        for sector in ata_asset_maps.sectors_for(ata_spm.CLASS_STOCKS)
-        for one in ata_asset_maps.listings_for(sector, ata_spm.CLASS_STOCKS)
-    ]
+    held = ata_asset_maps.portfolio_listings()
     return ata_spm.MarketOrder(
         listings=held,
         source=STOCKS_PORTFOLIO_SOURCE_FORMAT.format(refusal=refusal),
@@ -3665,12 +3661,27 @@ def venue_choices(asset_class: Any) -> list:
     return [NO_VENUE_CHOICE_TEXT, *scan_venues(asset_class)]
 
 
-def default_scan_venue(asset_class: Any, connectors: Any) -> str:
-    """The one connected venue ``scan_venues`` offers for ``asset_class``,
-    empty where none or several are connected."""
-    offered = set(scan_venues(asset_class))
-    held = sorted(str(one) for one in (connectors or {}) if str(one) in offered)
-    return held[0] if len(held) == 1 else ""
+def followed_venue(
+    asset_class: str,
+    named: str,
+    connected: tuple[str, ...],
+    before: Optional[tuple[str, ...]] = None,
+) -> str:
+    """The Exchange box's venue for ``asset_class`` once connected venues move
+    from ``before``, None for unchanged, to ``connected``."""
+    offered = scan_venues(asset_class)
+    held = str(named or "")
+    live = {str(one) for one in connected or ()}
+    seen = live if before is None else {str(one) for one in before}
+    serving = [one for one in offered if one in live]
+    joined = [one for one in serving if one not in seen]
+    left = held in seen and held not in live
+    if held in serving or (held in offered and not joined and not left):
+        return held
+    picked = joined or serving
+    if picked:
+        return str(picked[0])
+    return held if held in offered else ""
 
 
 def venue_of_choice(choice: Any) -> str:

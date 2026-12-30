@@ -4,9 +4,10 @@
 reads one listed name's candles through ``YahooChartAdapter``, and a row
 carrying ``NO_VENUE`` is reported by ``ata_spm.evaluate`` and never scanned.
 ``screener_listings`` reads the stocks list at press time from Yahoo's
-predefined screener, and ``MAPS[CLASS_STOCKS]`` holds the RA portfolio
-equities the scan walks when that screener refuses. ``futures_listings``
-reads the named venue's contract markets at press time.
+predefined screener and ``stock_groups.grouped`` files each stock under its
+group; ``portfolio_listings`` groups the RA portfolio equities
+``MAPS[CLASS_STOCKS]`` holds, which the scan walks when that screener refuses.
+``futures_listings`` reads the named venue's contract markets at press time.
 """
 
 from __future__ import annotations
@@ -60,6 +61,7 @@ from .ata_spm import (
     ReadPace,
 )
 from .indicators.types import CandleDomainError, candles_from_raw
+from .stock_groups import QUOTE_SECTOR_KEY, StockProfile, grouped
 from .stone_tablets.ra_fetcher import (
     RA_TIMEFRAME,
     DAY_MS,
@@ -81,7 +83,7 @@ SCREENER_ID = "most_actives"
 SCREENER_COUNT = 100
 SCREENER_TIMEOUT_S = 20.0
 SCREENER_VOLUME_KEY = "regularMarketVolume"
-SCREENER_SECTOR_KEY = "sector"
+SCREENER_SECTOR_KEY = QUOTE_SECTOR_KEY
 SCREENER_SYMBOL_KEY = "symbol"
 SCREENER_QUOTE_TYPE_KEY = "quoteType"
 SCREENER_EQUITY = "EQUITY"
@@ -317,9 +319,10 @@ class AssetListing:
     ``YahooChartAdapter.fetch_chunk`` checks its answer against; ``volumed``
     says whether ``venue`` sends a volume figure on ``ticker``'s bars;
     ``served`` is the venue's own timeframe table when the row was read off
-    one; ``sector`` the sector the venue's quote named; ``form`` the contract
-    form the row takes, drawn by ``form_label``; and ``underlying`` what the
-    row is written on, answered by ``underlying_name``.
+    one; ``sector`` the sector, or a stock's group, the row is filed under;
+    ``form`` the contract form the row takes, drawn by ``form_label``;
+    ``underlying`` what the row is written on, answered by ``underlying_name``;
+    and ``profile`` a stock's ``StockProfile``, which ``grouped`` writes.
     """
 
     symbol: str
@@ -335,6 +338,7 @@ class AssetListing:
     # ata_spm.untradeable_markets reads this; None is a row read off a source
     # publishing no order rules.
     rules: Optional[MarketRules] = None
+    profile: Optional[StockProfile] = None
 
     @property
     def listed(self) -> bool:
@@ -763,20 +767,21 @@ MAP_SOURCES: dict[str, str] = {
         "readings above are what the 14 markets were last read at."
     ),
     CLASS_STOCKS: (
-        "GICS names 11 sectors over 25 industry groups, 74 industries and 163 "
-        "sub-industries; the company membership is licensed by MSCI and S&P. "
         "At press time the list is Yahoo's predefined most_actives screener, "
-        "unauthenticated, up to 250 US equities ranked by regularMarketVolume, "
-        "each quote naming its sector; screener_listings reads it. When that "
-        "screener refuses or answers no quote, the list is STOCKS_PORTFOLIO: "
-        "the operator's RA portfolio equities from src/simulator/portfolios.py, "
-        "every non-crypto SYMBOLS name the metals and energy maps do not carry, "
-        "on the yahoo chart endpoint in SYMBOLS order. "
-        "OVERTAKEN 2026-09-24, the phrase above reading 'the metals and energy "
-        "maps': those two maps are now the commodities class's precious "
-        "metals, industrial metals and energy sectors. _MAPPED_FUNDS reads the "
-        "same tuples, so the names kept off this list are unchanged. Nothing "
-        "about the stocks class or its portfolio sector changed."
+        "unauthenticated, up to 250 US equities ranked by regularMarketVolume; "
+        "screener_listings reads it. stock_groups.grouped files each stock "
+        "under one of 11 groups named in plain words, from the industry code "
+        "the SEC publishes for its company at https://data.sec.gov/submissions/ "
+        "through the ticker file https://www.sec.gov/files/company_tickers.json, "
+        "checked against the sector the quote names where it names one. No "
+        "request goes to the SEC until the Settings User tab holds an SEC "
+        "contact. The quote's marketCap gives the size band FINRA publishes, "
+        "its priceToBook the style, and its dividend rates the dividend. When "
+        "that screener refuses or answers no quote, the list is "
+        "STOCKS_PORTFOLIO, grouped the same way: the operator's RA portfolio "
+        "equities from src/simulator/portfolios.py, every non-crypto SYMBOLS "
+        "name the commodities class's maps do not carry, on the yahoo chart "
+        "endpoint in SYMBOLS order."
     ),
     RETIRED_CLASS_DERIVATIVES: (
         "The contract markets of the one venue the press names, read at press "
@@ -1150,6 +1155,16 @@ def screened_listings() -> tuple[AssetListing, ...]:
     return tuple(_SCREENED.values())
 
 
+def portfolio_listings() -> list:
+    """The stocks rows ``MAPS`` holds, each filed by ``grouped`` under its stock group."""
+    held = [
+        one
+        for sector in sectors_for(CLASS_STOCKS)
+        for one in listings_for(sector, CLASS_STOCKS)
+    ]
+    return grouped(held, {}, SCREENER_TIMEOUT_S)
+
+
 def futures_tickers(asset_class: Any = "") -> list:
     """The symbols the last ``futures_listings`` read admitted, sorted.
 
@@ -1313,8 +1328,8 @@ def screener_listings(
     """The stocks rows ``SCREENER_URL`` ranks by ``SCREENER_VOLUME_KEY``, their
     figures by symbol, and the refusal when it answered none.
 
-    Each quote becomes one ``AssetListing`` on ``VENUE_YAHOO`` carrying its
-    ``SCREENER_SECTOR_KEY``; the rows also fill ``_SCREENED`` for ``listing_of``.
+    Each quote becomes one ``AssetListing`` on ``VENUE_YAHOO`` that ``grouped``
+    files under its stock group; the rows also fill ``_SCREENED`` for ``listing_of``.
     """
     start = time.monotonic()
     try:
@@ -1336,13 +1351,15 @@ def screener_listings(
         return [], {}, refusal
     rows: list = []
     figures: dict = {}
+    kept: dict = {}
     for quote in quotes:
         if not isinstance(quote, dict):
             continue
         symbol = str(quote.get(SCREENER_SYMBOL_KEY) or "").strip().upper()
         kind = str(quote.get(SCREENER_QUOTE_TYPE_KEY) or SCREENER_EQUITY).upper()
-        if not symbol or kind != SCREENER_EQUITY or symbol in figures:
+        if not symbol or kind != SCREENER_EQUITY or symbol in kept:
             continue
+        kept[symbol] = quote
         try:
             volume = float(quote.get(SCREENER_VOLUME_KEY) or 0.0)
         except (TypeError, ValueError):
@@ -1374,6 +1391,7 @@ def screener_listings(
     )
     if not rows:
         return [], {}, SCREENER_EMPTY_TEXT
+    rows = grouped(rows, kept, timeout_s)
     _SCREENED.clear()
     _SCREENED.update({one.symbol: one for one in rows})
     return rows, figures, ""
@@ -1609,6 +1627,7 @@ __all__ = [
     "logo_candidates",
     "organisation_page",
     "organisation_site",
+    "portfolio_listings",
     "screened_listings",
     "scan_all_pace",
     "scan_now_pace",

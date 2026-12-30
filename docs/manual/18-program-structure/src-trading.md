@@ -1,6 +1,6 @@
 # Structure Map of src/trading
 
-Reference. One chart for each of the 49 Python modules in `src/trading/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 50 Python modules in `src/trading/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/trading/__init__.py
 
@@ -143,7 +143,7 @@ flowchart LR
 
 ### src/trading/ata_asset_maps.py
 
-Imported by 4. Imports 18.
+Imported by 4. Imports 19.
 
 ```mermaid
 flowchart LR
@@ -167,6 +167,7 @@ flowchart LR
     n_src_trading_ata_asset_maps_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
     n_src_trading_ata_asset_maps_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
     n_src_trading_ata_asset_maps_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
+    n_src_trading_ata_asset_maps_py --> n_src_trading_stock_groups_py["src/trading/stock_groups.py"]
     n_src_trading_ata_asset_maps_py --> n_src_trading_stone_tablets___init___py["src/trading/stone_tablets/__init__.py"]
     n_src_trading_ata_asset_maps_py --> n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"]
     n_src_trading_ata_asset_maps_py --> n_src_trading_topology_proposals_py["src/trading/topology_proposals.py"]
@@ -1019,6 +1020,22 @@ Imported by 1. Imports 0.
 flowchart LR
     n_src_trading_start_balance_check_py["src/trading/start_balance_check.py"]
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_start_balance_check_py
+```
+
+### src/trading/stock_groups.py
+
+Imported by 1. Imports 6.
+
+```mermaid
+flowchart LR
+    n_src_trading_stock_groups_py["src/trading/stock_groups.py"]
+    n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_trading_stock_groups_py
+    n_src_trading_stock_groups_py --> n_src_core___init___py["src/core/__init__.py"]
+    n_src_trading_stock_groups_py --> n_src_core_safe_url_py["src/core/safe_url.py"]
+    n_src_trading_stock_groups_py --> n_src_core_settings_py["src/core/settings.py"]
+    n_src_trading_stock_groups_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_trading_stock_groups_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
+    n_src_trading_stock_groups_py --> n_src_exchange_market_record_py["src/exchange/market_record.py"]
 ```
 
 ### src/trading/ta_engine.py
