@@ -23,7 +23,7 @@ BRIEF_HOOKS = (
     "block_alt_grounding.py",
     "block_detour.py",
     "block_missing_skills.py",
-    "block_stand_in_without_source.py",
+    "block_stand_in_brief.py",
     "block_conversion_table_grounding.py",
 )
 REFUSED = 2

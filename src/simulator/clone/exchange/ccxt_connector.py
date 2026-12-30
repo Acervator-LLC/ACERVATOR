@@ -2406,10 +2406,8 @@ FIAT_CURRENCY_CODES: frozenset = frozenset("""
 #: The codes that same list answers for a precious metal by the troy ounce.
 PRECIOUS_METAL_CODES: frozenset = frozenset({"XAG", "XAU", "XPD", "XPT"})
 
-#: The code each tokenised asset Coinbase lists redeems for. A product record
-#: carries no asset-level label, so each entry names the issuer's redemption.
-# OVERTAKEN, "each tokenised asset Coinbase lists": ``XAUT`` is a Gate.io spot
-# listing, so this map holds a redemption no Coinbase market names.
+#: The code each tokenised asset redeems for. A product record carries no
+#: asset-level label, so each entry names the issuer's redemption.
 TOKEN_UNDERLYING_CODES: dict[str, str] = {
     "AUDD": "AUD",
     "EURC": "EUR",
@@ -4566,8 +4564,7 @@ class CCXTConnector(ExchangeInterface):
         """One currency's balance from a single account read.
 
         ``get_account_balances`` reports every currency the venue lists, zeros
-        included, so a zero and an unlisted currency are told apart without the
-        second ``fetch_balance`` this path used to make.
+        included, so one read tells a zero from an unlisted currency.
         """
         reported = await self.get_account_balances()
         held = reported.get(currency)

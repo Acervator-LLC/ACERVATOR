@@ -553,8 +553,7 @@ places call it: `src/trading/scrumming/execution.py, in _execute_sell` and
 trade whose slippage would be too large. It has refused none.
 
 The guard reads no market. It draws a random number instead.
-`src/core/execution_discipline.py, in fill_price` moves the price by that
-number. The scale of the draw is a fixed figure, `LIVE_SPREAD_PCT`, set to
+The scale of the draw is a fixed figure, `LIVE_SPREAD_PCT`, set to
 0.0008, which is eight hundredths of one percent. The guard then compares the
 drawn figure against a tolerance it looks up per asset class in
 `VERIFY_MIN_PROFIT_BY_CLASS`. A crypto asset reads four percent. A bond reads
@@ -601,7 +600,7 @@ guard needs a real slippage reading, which is the gap between the bot's price
 and the venue's own book. Where that spread comes from is not settled, so the
 guard stays as it is and this page records what it does.
 
-**The guard this section records, the random draw and the sampler that read it, is overtaken.** The section stands as written, less the one sentence that named the removed sampler.
+**The guard this section records, the random draw and the sampler that read it, is overtaken.** The section stands as written, less the two sentences that named the removed sampler and `fill_price`.
 
 Now: neither is in `src/core/execution_discipline.py`. Nothing called them, and the next section records the guard that reads the venue's book.
 
