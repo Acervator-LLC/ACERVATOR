@@ -488,12 +488,6 @@ def land_wire_credits(wires: Any, bot_id: str, balance: FakeBalance) -> float:
         return 0.0
 
 
-# OVERTAKEN: "Sell ``scrum_units`` of ``delta`` at ``price``".
-# ``sized_order`` sizes the sale: ``rules`` floors it onto the venue's recorded
-# size step and refuses it under the venue's recorded minimum, and ``rule``
-# sizes it only where ``rules`` holds no recorded size rule.
-# ``variant_refuses_sale`` replaces ``variant_trades_market`` here, so a sale out
-# of a market ``MarketRules.expires`` names still fills where a fold refuses.
 def apply_scrum(
     bot: PaperBot,
     balance: FakeBalance,
@@ -824,15 +818,16 @@ def refusal_for(
     return ""
 
 
-# OVERTAKEN: "the ``fold_units`` the target buys as one lot at ``price``".
-# ``sized_order`` sizes the opening buy, on ``rules`` where the venue's step was
-# recorded and on ``rule`` where it was not.
 def opening_balance(
     bot: PaperBot, price: float, rule: str, rules: Optional[MarketRules] = None
 ) -> FakeBalance:
-    """A ``FakeBalance`` worth ``bot.target_usd`` at ``price`` under ``rule``,
-    the ``fold_units`` the target buys as one lot at ``price``, plus
-    ``cash_usd`` of the target, the bot's share of the unbounded budget."""
+    """A ``FakeBalance`` of the units ``bot.target_usd`` buys as one lot at
+    ``price``, plus ``cash_usd`` of the target, the bot's share of the unbounded
+    budget.
+
+    ``sized_order`` sizes those units on ``rules`` where the venue's step was
+    recorded, and on ``rule`` where it was not.
+    """
     target_usd = float(bot.target_usd or 0.0)
     units = (
         sized_order(target_usd / float(price), rule, rules).units
