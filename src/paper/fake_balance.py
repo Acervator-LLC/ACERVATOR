@@ -55,7 +55,7 @@ class FakeBalance:
     ``main_lots`` they sit in, the cash its scrums left and folds spent,
     the fold tranches those scrums queued in the shape ``_tick_execute_scrum``
     builds them, the target its folds grow from ``anchor_target_usd``, the
-    growth cycle's consumed cap, standing surplus and side,
+    growth cycle's consumed cap, Surplus past the Cap Room and side,
     ``standing_profits_usd``, the growth ``grow_target`` has applied and the
     steps it recorded in ``target_path``, and the counters ``BotStats`` carries
     on a live bot."""
@@ -70,7 +70,7 @@ class FakeBalance:
     main_lots: list = field(default_factory=list)
     target_usd: float = 0.0
     anchor_target_usd: float = 0.0
-    standing_surplus_usd: float = 0.0
+    surplus_past_cap_usd: float = 0.0
     standing_profits_usd: float = 0.0
     growth_side: Optional[str] = None
     last_trade_side: str = ""

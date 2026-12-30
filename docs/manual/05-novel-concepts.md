@@ -10,7 +10,7 @@ At the core of Acervator is what might not first appear as a multi-faceted conce
 
 Acervator addresses ‘fundamental market unpredictability’ by allowing volatility to “orbit” around a set point we call the Target Balance. This element is what performs the first mental trick. It forces the trader to say and establish that “my position is worth X and I will support X with an equal amount of liquidity” i.e. a Target Balance of $50 is set and a total mental position of $100 is established. Trades will be executed to maintain the truth of the Target Balance always being X. After the initial entry is executed and filled, which Acervator will only do in the lower extent of the Bollinger Band on the chosen timeframe, the Scrumming Bot will persistently shave off and “Fold” back in Y% of profits through repeating Harvest-Fold operations that continue until the bot is deactivated or the market suffers a catastrophic collapse which can and do happen so don’t not leave it unmonitored. It should also be noted that the term ‘harvest’ came to replace ‘scrum’ for the sake of clarity but they may be used interchangeably throughout this text. Essentially a Scrum or Harvest is a sale of a position’s increased value over the Target Balance. The amount that the Scrumming Bot harvests or folds is pinned to the Target Delta or the amount of variation (%delta) from the most recent trade event. Much of the finer details of trade execution can be tuned by the user as expected for any professional application but the primary point here is that the amount of profit folded back is capped by the Maximum Target Growth Per Cycle setting while the ability of Acervator to prevent inverted (profit losing: buying higher than sold / selling lower than bought) trades we also have the Minimum Opposing Trade Distance rule which dictates the next trade must be Z distance from the most recent trade event. In addition, sells are not allowed to occur or be pushed below the Bollinger Band midline while buys are not allowed to occur or be pushed above the midline. As a result of just these few component features, we already have multiple soft, non-TA or non-traditional rules protecting the investor before we even start optimizing the trades themselves (pushing them as close to volatility extents as possible) via Technical Analysis and other inventions.
 
-Now: a fold grows the Target Balance only by its Surplus, and only while Profit Folding Active is on for the bot. The Surplus is what the dollars of the Fold Tranches a fold pays have left after that fold's cost, buy fee included. Only the part that pays Fold Tranches with a Min rebuy $ below the venue's average entry price for the position grows the Target Balance. The Maximum Target Growth Per Cycle caps that growth, and Surplus over the cap waits for the next fold that grows the Target Balance. The midline rule no longer holds a trade. The midline gate holds a Scrum or a Fold only while a phantom lock is on. No part of the program turns one on.
+Now: a fold grows the Target Balance only by its Surplus, and only while Profit Folding Active is on for the bot. The Surplus is what the dollars of the Fold Tranches a fold pays have left after that fold's cost, buy fee included. Only the part that pays Fold Tranches with a Min rebuy $ below the venue's average entry price for the position grows the Target Balance. The Cap Room, which the Maximum Target Growth Per Cycle sets, caps that growth. Surplus past the Cap Room grows no Target Balance, at that fold or a later one. The midline rule no longer holds a trade. The midline gate holds a Scrum or a Fold only while a phantom lock is on. No part of the program turns one on.
 
 Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_surplus_growth`; `src/trading/scrumming/sizing.py, in target_growth_applied`; `src/trading/gate_chain.py, in MidlineGate.evaluate`
 
@@ -831,7 +831,7 @@ The Min rebuy $ is the price at which a Fold reaches the Fold Tranche. It is the
 
 Code: `src/trading/scrumming/sizing.py, in tranche_rebuy_price`
 
-Each Fold Tranche a fill pays takes a part of the fill's Surplus, by the dollars the fill paid it. A Standing Tranche's part goes to Standing Profits and grows nothing, as [Standing Tranches and Standing Profits](#standing-tranches-and-standing-profits) states. The parts of the Fold Tranches below the VWAP grow the Target Balance, up to the Maximum Target Growth Per Cycle. The standing surplus, the Surplus that waits past an earlier cap, drains only beside them. The other parts grow nothing, and they do not join the standing surplus. With no VWAP read, no fill grows the Target Balance.
+Each Fold Tranche a fill pays takes a part of the fill's Surplus, by the dollars the fill paid it. A Standing Tranche's part goes to Standing Profits and grows nothing, as [Standing Tranches and Standing Profits](#standing-tranches-and-standing-profits) states. The parts of the Fold Tranches below the VWAP grow the Target Balance, up to the Cap Room. The other parts grow nothing. With no VWAP read, no fill grows the Target Balance.
 
 Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_surplus_growth`; `src/trading/scrumming/sizing.py, in surplus_share_below_vwap`
 
@@ -854,6 +854,30 @@ Code: `src/trading/scrumming_bot.py, in vwap_growth_line`; `src/trading/scrummin
 Paper and a Back Test or Portfolio Battery walk open the VWAP at the opening fill. A buy moves it, and a sale leaves it where it was, as the venue's Avg Entry does. Each run writes the VWAP into its record, and that tab's Fold Tranches table reads it there.
 
 Code: `src/simulator/back_test.py, in book_vwap_fill`; `src/simulator/back_test.py, in stats_snapshot`; `src/simulator/back_test.py, in run`
+
+#### Surplus first, then the Cap Room
+
+A fold grows the Target Balance by no more than its own Surplus. The Cap Room then caps that growth. The Cap Room is the cycle's cap, which Max Target Growth % sets, less the growth that the cycle has already applied. Surplus past the Cap Room grows no Target Balance, at that fold or a later one.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`; `src/trading/scrumming/sizing.py, in target_growth_applied`; `src/trading/scrumming/sizing.py, in fold_cap_remaining_usd`
+
+```python
+cap_room = fold_cap_remaining_usd(cycle_cap, consumed)
+applied, past_cap = target_growth_applied(surplus_usd, cap_room)
+self._target_balance = float(self._target_balance) + applied
+```
+
+The bot adds the Surplus past the Cap Room of each fold to one figure. The Fold-Tranche Cycle Health panel and the Settings tab show that figure as Surplus past the Cap Room. No fold reads it, and a Detonation clears it. The save holds it, so it comes back after a restart.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`; `src/trading/container/config.py, in saved_surplus_past_cap`
+
+The bot works out the Surplus at each fold, from the figures of that fold's own fill. Each Fold buys the whole Target Delta. The further price sits below a Fold Tranche's price, the more the re-zero costs, and the less Surplus is left of the tranche's dollars. Where the re-zero costs more than those dollars, the Surplus is 0 and the Target Balance does not move.
+
+Code: `src/trading/scrumming/sizing.py, in tranche_surplus_usd`; `src/trading/scrumming/sizing.py, in gain_after_fees_usd`
+
+Each fold writes one TARGET GROWN, TARGET-GROW HELD or COMPOUND SKIPPED line in the bot log. The line names the order, each Fold Tranche that paid the Surplus by the sale that opened it, and the share of each. It also names the part of the Surplus past the Cap Room, and the figure after it.
+
+Code: `src/trading/scrumming_bot.py, in target_growth_line`; `src/trading/scrumming_bot.py, in surplus_shares`
 
 #### How a Fold Tranche is built
 
@@ -948,9 +972,9 @@ Paper and a Back Test or Portfolio Battery walk mark, credit and fund Standing T
 
 Code: `src/simulator/back_test.py, in mark_standing_tranches`; `src/simulator/back_test.py, in grow_target`; `src/simulator/back_test.py, in fund_standing_tranches`; `src/simulator/back_test.py, in variant_owns`
 
-Each Fold Tranches tab shows a Standing Profits field, with the bucket's dollars and the count of Standing Tranches. A Standing Tranche's Projected Accumulation reads zero. Its mouse-over says its Surplus goes to Standing Profits, as [the window's other tabs](06-trading-tab.md#the-windows-other-tabs) state.
+The Fold Tranches tab of a Whole Unit Scrumming bot shows a Standing Profits field, with the bucket's dollars and the count of Standing Tranches. The tab of a standard Scrumming bot shows no Standing Profits field and no Standing Tranche count. A Standing Tranche's Projected Accumulation reads zero. Its mouse-over says its Surplus goes to Standing Profits, as [the window's other tabs](06-trading-tab.md#the-windows-other-tabs) state.
 
-Code: `src/gui/main_tabs/fold_tranches_tab_surface.py, in standing_profits_text`; `src/gui/main_tabs/fold_tranches_tab_surface.py, in fold_projected_accumulation`
+Code: `src/gui/main_tabs/fold_tranches_tab_surface.py, in owns_standing_profits`; `src/gui/main_tabs/fold_tranches_tab_surface.py, in standing_profits_text`; `src/gui/main_tabs/fold_tranches_tab_surface.py, in fold_projected_accumulation`
 
 #### Stack Tranches
 
@@ -1306,7 +1330,7 @@ consensus_conf = abs(net) / voted_weight if voted_weight > 0.0 else 0.0
 
 #### Goodness of fit
 
-Goodness of fit compares the Simulator against the live platform. Its criterion is the Validation baseline: the Simulator's copy of each bot answers each candle where a recorded trade occurred as the Live bot that made the trade did (`src/simulator/validation.py, in baseline`). A candle that differs names its first difference: a setting, an indicator vote or a gate (`src/simulator/validation.py, in missing_order_difference`).
+Goodness of fit compares the Simulator against the live platform. Its criterion is the Validation baseline: the Simulator's copy of each bot answers each candle where a recorded trade occurred as the Live bot that made the trade did (`src/simulator/validation.py, in bot_baseline`). A candle that differs names its first difference: a setting, an indicator vote or a gate (`src/simulator/validation.py, in missing_order_difference`).
 
 Each Back Test and Portfolio Battery run writes one report, a page and a sidecar (`src/simulator/parity_report.py, in ParityReport`). Each Validation run writes its list to the run's own log, each row naming the run (`src/simulator/validation.py, in log_list`).
 
