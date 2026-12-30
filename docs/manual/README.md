@@ -269,6 +269,29 @@ dated = [entry.label for entry in entries if DATED_LABEL.match(entry.label)]
 coded = [entry.label for entry in entries if CODE_FILE_LABEL.search(entry.label)]
 ```
 
+The build draws a Mermaid chart as a butterfly when one box touches every
+arrow. The boxes that point to that box stand on its left, and the boxes it
+points to stand on its right. If one column on each side makes the chart taller
+than its width, each side gets more columns. The build uses the number of
+columns that makes the chart shortest inside the page's frame. When two numbers
+give the same height, it uses the smaller number. The boxes read from left to
+right, one column after the next. In each column they read from top to bottom,
+in the order of the chart's lines. The arrows of each column join one vertical
+line, and these lines join one line at the level of the middle box.
+
+`tools/build_product_manual.py, in butterfly`, which keeps one column on each
+side unless the chart is taller than its width
+
+```python
+standing = ButterflyDrawing(form, hub_box, (left, right), columns)
+tall = max(_stack_height(left), _stack_height(right), hub_box.height)
+if tall <= columns.width:
+    return standing
+shortest = _shortest_sides(
+    sides, (left_gap, right_gap), room - hub_box.width, decisions
+)
+```
+
 The shipped PDF names no traded asset. Every chart and every page carries a
 label such as `A01` in place of an asset's name, and the PDF's own text holds no
 asset name a reader could copy out.
