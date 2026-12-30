@@ -395,12 +395,12 @@ Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`
 
 The cap applies no more than the fold's own Surplus, and no more than the room left in the cycle. The rest adds to the Surplus past the Cap Room, which grows nothing.
 
-Code: `src/trading/scrumming/sizing.py, in target_growth_applied`
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`; `src/trading/scrumming/sizing.py, in target_growth_applied`
 
 ```python
-    room = finite_reading(cap_remaining_usd)
-    applied = min(surplus, room) if room > GROWTH_DUST_USD else 0.0
-    return applied, surplus - applied
+        applied, past_cap = target_growth_applied(surplus_usd, cap_room)
+        self._target_balance = float(self._target_balance) + applied
+        self._fold_cycle_cap_consumed += applied
 ```
 
 Scrum Fold Ratio - This precedes Surplus calculation as described under Max Target Growth %. It determines how much of a given trade’s profits will be redistributed to directly contribute to its own organic compounding. Note that this ratio does not interfere with normal Target Delta re-zeroing. It is intended to only serve as a “cushion” to slow runaway compounding when Wire Credits are being received from multiple sources.

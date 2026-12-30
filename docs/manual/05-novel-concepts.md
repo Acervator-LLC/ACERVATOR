@@ -859,15 +859,12 @@ Code: `src/simulator/back_test.py, in book_vwap_fill`; `src/simulator/back_test.
 
 A fold grows the Target Balance by no more than its own Surplus. The Cap Room then caps that growth. The Cap Room is the cycle's cap, which Max Target Growth % sets, less the growth that the cycle has already applied. Surplus past the Cap Room grows no Target Balance, at that fold or a later one.
 
-Code: `src/trading/scrumming/sizing.py, in target_growth_applied`; `src/trading/scrumming/sizing.py, in fold_cap_remaining_usd`
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`; `src/trading/scrumming/sizing.py, in target_growth_applied`; `src/trading/scrumming/sizing.py, in fold_cap_remaining_usd`
 
 ```python
-surplus = max(0.0, finite_reading(surplus_usd))
-if surplus <= GROWTH_DUST_USD:
-    return 0.0, 0.0
-room = finite_reading(cap_remaining_usd)
-applied = min(surplus, room) if room > GROWTH_DUST_USD else 0.0
-return applied, surplus - applied
+cap_room = fold_cap_remaining_usd(cycle_cap, consumed)
+applied, past_cap = target_growth_applied(surplus_usd, cap_room)
+self._target_balance = float(self._target_balance) + applied
 ```
 
 The bot adds the Surplus past the Cap Room of each fold to one figure. The Fold-Tranche Cycle Health panel and the Settings tab show that figure as Surplus past the Cap Room. No fold reads it, and a Detonation clears it. The save holds it, so it comes back after a restart.
@@ -1333,7 +1330,7 @@ consensus_conf = abs(net) / voted_weight if voted_weight > 0.0 else 0.0
 
 #### Goodness of fit
 
-Goodness of fit compares the Simulator against the live platform. Its criterion is the Validation baseline: the Simulator's copy of each bot answers each candle where a recorded trade occurred as the Live bot that made the trade did (`src/simulator/validation.py, in baseline`). A candle that differs names its first difference: a setting, an indicator vote or a gate (`src/simulator/validation.py, in missing_order_difference`).
+Goodness of fit compares the Simulator against the live platform. Its criterion is the Validation baseline: the Simulator's copy of each bot answers each candle where a recorded trade occurred as the Live bot that made the trade did (`src/simulator/validation.py, in bot_baseline`). A candle that differs names its first difference: a setting, an indicator vote or a gate (`src/simulator/validation.py, in missing_order_difference`).
 
 Each Back Test and Portfolio Battery run writes one report, a page and a sidecar (`src/simulator/parity_report.py, in ParityReport`). Each Validation run writes its list to the run's own log, each row naming the run (`src/simulator/validation.py, in log_list`).
 
