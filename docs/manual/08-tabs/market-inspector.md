@@ -102,7 +102,7 @@ DETAIL_RESULT_NAME = "Result"
 DETAIL_REASON_NAME = "Why it is here"
 ```
 
-None of the four lines shows a name with nothing beside it. For a pair that passed, "Why it is here" names the limit the result cleared. For a pair that did not pass, it names the limit it missed. That limit is the p-value above the significance, the trace statistic short of its critical value, or both. "Result" names the statistic. A test that did not run has no statistic and no reason. Both lines then show a dash, the mark this tab shows for any figure it cannot state.
+None of the four lines shows a name with nothing beside it. For a pair that passed, "Why it is here" names the limit the result cleared. For a pair that did not pass, it names the limit it missed. That limit is the Engle-Granger figure above its limit, the trace statistic short of its critical value, or both. "Result" names the statistic. A test that did not run has no statistic and no reason. Both lines then show a dash, the mark this tab shows for any figure it cannot state.
 
 Code: `src/trading/pair_selection.py, in MethodResult.gate_text`; `src/trading/pair_selection.py, in MethodResult.statistic_text`; `src/trading/pair_selection.py, in GATE_NO_REASON_TEXT`
 
@@ -675,7 +675,7 @@ Code: `src/trading/scrumming/sizing.py, in smallest_order_cost`; `src/trading/sc
     return max(floor, amount)
 ```
 
-The ticker field's table holds only markets quoted in USD, USDC or USDT. Each of those is a dollar, so each answer there turns at one. Each row of the table carries its market's symbol, so the answer reads that market's own quote.
+The ticker field's table holds only markets quoted in US dollars or in the two dollar stablecoins the scan reads. Each of those is a dollar, so each answer there turns at one. Each row of the table carries its market's symbol, so the answer reads that market's own quote.
 
 Code: `src/exchange/market_inspector_fetcher.py, in trading_rules`; `src/gui/main_tabs/market_inspector_surface.py, in ticker_tradeable`
 
@@ -1300,7 +1300,7 @@ def _find_opposing_pairs(self, signals: list, closes_by_symbol: dict) -> list:
     shorts = [s for s in signals if s.direction == "short" and s.score >= 0.3]
 ```
 
-Two markets can move opposite each other for a year with no relationship between them. The test is cointegration, in both of its standard forms, taken from the statsmodels package. A pair passes only when both forms reject the null of no cointegration. Engle-Granger must read at a significance of 0.05 or below. Johansen must read above its 95 per cent critical value for rank zero.
+Two markets can move opposite each other for a year with no relationship between them. The test is cointegration, in both of its standard forms, taken from the statsmodels package. A pair passes only when both forms reject the null of no cointegration. Engle-Granger's figure must read 0.05 or below. Johansen must read above its 95 per cent critical value for rank zero.
 
 Code: `src/trading/pair_selection.py, in cointegration_test`; `src/trading/pair_selection.py, in SIGNIFICANCE`
 
@@ -1326,7 +1326,7 @@ SHORT_SERIES_DETAIL = "series shorter than {minimum} bars"
 FLAT_SERIES_DETAIL = "series holds one repeated price"
 ```
 
-The correlation test needs no package at all. One function works out the coefficient, and its two-sided p-value from the Student t distribution, with numpy alone.
+The correlation test needs no package at all. One function works out the coefficient, and the chance of one as large in either direction, from the Student t distribution, with numpy alone.
 
 Code: `src/trading/pair_selection.py, in pearson_correlation`
 
@@ -4407,7 +4407,6 @@ Code: `src/trading/logo_library.py, in underlying_base`
 | ------------------ | -------- | ---- | ---- |
 | 1000A10 | A10 | A10 is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
 | 1000MOG | MOG | MOG is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
-| 1000PEPE | PEPE | PEPE is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
 | 1000SHIB | SHIB | SHIB is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
 | 00 | 00 | nothing is left after the digits | `src/trading/logo_library.py, in underlying_base` |
 | 1INCH | 1INCH | INCH is not a recorded asset | `src/trading/logo_library.py, in underlying_base` |
