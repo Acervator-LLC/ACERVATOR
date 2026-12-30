@@ -110,6 +110,164 @@ RETIRED_CLASSES = {
 }
 ```
 
+### The Stocks sector's 11 groups
+
+The Stocks sector files each US stock on its list under one of 11 groups. The
+groups are the platform's own, named in plain words. They are Technology, Health,
+Finance, Energy, Materials, Industry, Everyday Goods, Shopping and Leisure, Media
+and Communication, Power and Water, and Property. Each stock also carries its
+company size, its style and its dividend, and the list filters by each.
+
+`src/trading/stock_groups.py, in STOCK_GROUPS` — the groups, in the order the log counts them
+
+```python
+STOCK_GROUPS: tuple[str, ...] = (
+    GROUP_TECHNOLOGY,
+    GROUP_HEALTH,
+    GROUP_FINANCE,
+    GROUP_ENERGY,
+    GROUP_MATERIALS,
+    GROUP_INDUSTRY,
+    GROUP_EVERYDAY,
+    GROUP_LEISURE,
+    GROUP_MEDIA,
+    GROUP_POWER,
+    GROUP_PROPERTY,
+)
+```
+
+A group comes from the industry code the SEC publishes for each listed company.
+The SEC serves the code free through its EDGAR company data, with no account and
+no key. One table files every code on the SEC's code list under a group, and the
+first range holding a code wins. Three codes on that list name no industry: 8880
+for depositary receipts, 8888 for foreign governments and 9721 for international
+affairs. A stock under one of them takes its quote's sector, or no group.
+
+`src/trading/stock_groups.py, in group_of_code` — one code to its group
+
+```python
+def group_of_code(code: Any) -> str:
+    held = _whole_number(code)
+    for first, last, group in INDUSTRY_CODE_GROUPS:
+        if first <= held <= last:
+            return group
+    return ""
+```
+
+Where the quote names a sector, the code checks the group against it. Each of the
+eleven sector words Yahoo names falls under one group. Where the code's group and
+the quote's group differ, the code's group stands. The stock's row records both
+and the reason, and the log writes one line for that stock.
+
+`src/trading/stock_groups.py, in QUOTE_SECTOR_GROUPS` — Yahoo's words
+
+```python
+QUOTE_SECTOR_GROUPS: dict[str, str] = {
+    "technology": GROUP_TECHNOLOGY,
+    "healthcare": GROUP_HEALTH,
+    "financial services": GROUP_FINANCE,
+    "energy": GROUP_ENERGY,
+    "basic materials": GROUP_MATERIALS,
+    "industrials": GROUP_INDUSTRY,
+    "consumer defensive": GROUP_EVERYDAY,
+    "consumer cyclical": GROUP_LEISURE,
+    "communication services": GROUP_MEDIA,
+    "utilities": GROUP_POWER,
+    "real estate": GROUP_PROPERTY,
+}
+```
+
+The SEC asks each program that reads its data to send a name and an email
+address. The contact is one row on the User tab of Settings, saved in the
+settings file on that computer, and one function reads it. No request goes to the
+SEC until the row holds text before and after an at sign. Until then, each stock
+takes the sector its quote names.
+
+`src/trading/stock_groups.py, in sec_contact` — the one reader of the row
+
+```python
+def sec_contact() -> str:
+    from ..core.settings import SEC_CONTACT_SETTING, SettingsManager
+
+    return str(SettingsManager().get(SEC_CONTACT_SETTING, "") or "").strip()
+```
+
+The SEC also asks for no more than ten requests a second. Reads go out one
+eighth of a second apart, so a second holds nine at most. One file names each
+ticker's company number, and one record for each company names its code. The
+platform keeps each for a day, the period the market record keeps, and then reads
+it again.
+The first refusal stops the reads for that list, and every later stock takes its
+quote's sector. Each read writes one line to the API log.
+
+`src/trading/stock_groups.py, in SEC_READ_GAP_S` — the pace and the day
+
+```python
+SEC_MAX_REQUESTS_PER_S = 10
+SEC_READS_PER_S = SEC_MAX_REQUESTS_PER_S - 1
+SEC_READ_GAP_S = 1.0 / (SEC_READS_PER_S - 1)
+SEC_REFRESH_S = REFRESH_S
+```
+
+Size is the company's market value, in the five bands FINRA publishes. Mega is
+$200 billion or more, and large is from $10 billion. Mid is from $2 billion, small
+is from $250 million, and micro is under that.
+
+`src/trading/stock_groups.py, in SIZE_FLOORS_USD` — the band floors in dollars
+
+```python
+SIZE_FLOORS_USD: tuple[tuple[float, str], ...] = (
+    (200e9, SIZE_MEGA),
+    (10e9, SIZE_LARGE),
+    (2e9, SIZE_MID),
+    (250e6, SIZE_SMALL),
+    (0.0, SIZE_MICRO),
+)
+```
+
+Style reads book value against price. The code puts the stocks on the list in
+order of book value to price. The lowest 30 in each 100 are growth, the highest
+30 in each 100 are value, and the rest are blend. Kenneth French's data library
+cuts value and growth at the same two points. A stock with no book value above
+zero carries no style.
+
+`src/trading/stock_groups.py, in style_of` — one stock's style from the two cuts
+
+```python
+    low, high = cuts
+    if high <= low:
+        return STYLE_BLEND
+    if value <= low:
+        return STYLE_GROWTH
+    if value >= high:
+        return STYLE_VALUE
+    return STYLE_BLEND
+```
+
+Dividend reads the dollars a share paid over the last year, and the dollars the
+company says a share will pay. A stock with either above zero pays a dividend. A
+stock with each it reports at zero pays none.
+
+`src/trading/stock_groups.py, in dividend_of` — the two rates
+
+```python
+QUOTE_DIVIDEND_KEYS: tuple[str, ...] = ("trailingAnnualDividendRate", "dividendRate")
+```
+
+The filter keeps the stocks that match each value given, in list order. A filter
+left empty keeps every stock. A stock that lacks a size, style or dividend reading
+matches only an empty filter. No screen calls the filter today.
+
+`src/trading/stock_groups.py, in stocks_matching` — the filter
+
+```python
+    for one in rows or ():
+        profile = getattr(one, "profile", None) or StockProfile()
+        held = {name: str(getattr(profile, name)).casefold() for name in wanted}
+        if held == wanted:
+            kept.append(one)
+```
+
 ## Exchange
 
 `venues_for_class` answers one sector's venue ids. The counts below were read in
@@ -1176,3 +1334,9 @@ claim that the list moves is confirmed; the figure 209 is not.
 | the recorded half of a venue's sectors | `src/gui/main_tabs/asset_class_surface.py, in recorded_venue_classes` |
 | what a venue does serve | `src/gui/main_tabs/asset_class_surface.py, in venue_served_classes` |
 | the drawn Forex panel and its 0-pixel pairs | the Settings dialog, one running process |
+| the 11 stock groups and the code table | `src/trading/stock_groups.py, in INDUSTRY_CODE_GROUPS`, over the codes of https://www.sec.gov/search-filings/standard-industrial-classification-sic-code-list |
+| the SEC's ten requests a second and its contact | https://www.sec.gov/os/accessing-edgar-data |
+| the SEC company record and its code | https://www.sec.gov/search-filings/edgar-application-programming-interfaces |
+| Yahoo's eleven sector words | https://finance.yahoo.com/sectors/ |
+| the five size bands | https://www.finra.org/investors/insights/market-cap |
+| the two style cuts | https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/Data_Library/six_portfolios.html |

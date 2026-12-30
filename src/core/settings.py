@@ -107,6 +107,9 @@ DEFAULT_LOCK_CANDLE_COUNT = 2
 #: The ``AppSettings`` field the header's local total starts its currency at.
 LOCAL_CURRENCY_SETTING = "local_currency"
 
+#: The ``AppSettings`` field holding the name and email address the SEC asks readers to send.
+SEC_CONTACT_SETTING = "sec_contact"
+
 
 @dataclass
 class AppSettings:
@@ -123,6 +126,8 @@ class AppSettings:
     # The fiat code the header's local total starts at;
     # header_strip_surface.settings_currency reads it.
     local_currency: str = "USD"
+    # The contact stock_groups.sec_contact sends to the SEC; empty sends no request.
+    sec_contact: str = ""
     # main.py rewrites this with the running build's version at startup.
     app_version: str = ""
 
