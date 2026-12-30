@@ -986,8 +986,7 @@ return max(0.0, min(take, extra))
 
 A Shadow Tranche holds no wire credit. A credit may land on a marked fold
 tranche and is spent inside it. The units it buys stay with the parent, under
-the growth cap. The exit routes nothing down a wire
-(`src/trading/scrumming/sizing.py, in plan_fold_consumption`).
+the growth cap.
 
 A bullish regime sends every row at or over its floor through the detonation
 executor, in one order. The floor is the row's buy price plus the Minimum

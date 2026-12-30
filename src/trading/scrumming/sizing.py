@@ -1,56 +1,11 @@
 """The Scrum/Fold cycle's sizing arithmetic, one definition of each figure.
 
 ``ScrummingBot.tick``, ``TickPhaseMixin``, ``ExecutionEngineMixin`` and
-``FoldTrancheAccountingMixin`` call these at the sites that computed each figure
-inline, and ``back_test.walk`` calls the same functions over a ``SimPosition``.
-``priced_usd`` through ``cartridge_threshold_usd`` each answer the expression
-their Live site held, in that site's operand order, holding no state.
-``unit_rule`` answers the rule ``CITED_UNIT_RULES`` cites for an asset class on
-a venue, ``scrum_units`` and ``fold_units`` size under that rule through
-``sized_units``. ``plan_source_price`` reads the scrum price a fold plan
-re-enters against, and ``opposing_trade_distances`` reads the distance between
-each fold and that scrum over a run's pairs. ``tradeable_answer`` measures
-``smallest_order_usd`` against an excess for the Market Inspector's ticker rows.
-
-OVERTAKEN: "``unit_rule`` answers the rule ``CITED_UNIT_RULES`` cites for an
-asset class on a venue, ``scrum_units`` and ``fold_units`` size under that rule
-through ``sized_units``".
-``sized_order`` is the one place an order's amount is sized: a market's own
-recorded ``MarketRules`` floor it through ``amount_on_increment`` and refuse it
-through ``steps_below_minimum``, and ``CITED_UNIT_RULES`` answers through
-``sized_units`` only where no record was recorded. Every ``SizedOrder`` carries
-the ``RULE_SOURCE`` that sized it and the refusal reason behind zero units.
-
-OVERTAKEN: "``CITED_UNIT_RULES`` answers through ``sized_units`` only where no
-record was recorded."
-``market_unit_rule`` is the one place that says which rule governs one market:
-``recorded_unit_rule`` reads the venue's own step and ``unit_rule`` answers the
-sector where the venue published none, with ``WHOLE_UNITS`` winning wherever
-either reads it. ``variant_holds_market`` holds ``VARIANT_WHOLE_UNIT`` for such
-a market and ``position_minimum_refusal`` refuses its opening order under
-``opening_position_minimum``, which reads the bot's own
-``whole_unit_opening_units`` and floors it at ``WHOLE_UNIT_POSITION_MINIMUM``.
-
-OVERTAKEN: "``recorded_unit_rule`` reads the venue's own step and ``unit_rule``
-answers the sector where the venue published none".
-``permitted_order_shape`` answers before all of them for a market whose own
-record publishes a permission set, naming the one member of ``SIZE_SHAPES`` that
-set and ``session_size_shapes`` leave, and ``size_shape_refusal`` names the
-permission where they leave none; ``venue_variant`` answers
-``VARIANT_PERMITTED_SHAPE`` for such a market. ``session_unit_rule`` answers
-next, reading ``WHOLE_UNITS`` while the market's own session takes a whole unit
-alone at the moment the order is sized, and ``session_for`` names that session
-off the market's own record with ``CITED_VENUE_SESSIONS`` answering where the
-record carries none.
-
-OVERTAKEN: "``venue_variant`` answers ``VARIANT_PERMITTED_SHAPE`` for such a
-market."
-``sector_variant`` is the one place that names the variant one market trades
-under: ``SECTOR_VARIANTS`` names it off the sector, and ``VARIANT_WHOLE_UNIT``
-answers ahead of the sector while ``whole_unit_order_usd`` costs more than the
-excess. ``venue_variant`` answers the venue's order-formatting mechanic beside
-it, one ``MECHANIC_MARKETS`` name per market, which ``market_permits_close`` and
-``market_replaces_market_order`` read on the order path.
+``FoldTrancheAccountingMixin`` call these, and ``back_test.walk`` calls the same
+functions over a ``SimPosition``. ``sized_order`` alone sizes an order's amount,
+and ``market_unit_rule`` alone names the unit rule governing one market.
+``sector_variant`` names the variant one market trades under, and
+``venue_variant`` its order-formatting mechanic.
 """
 
 from __future__ import annotations
@@ -86,14 +41,10 @@ UNIT_RULES = (FRACTIONAL_UNITS, WHOLE_UNITS)
 #: ninth decimal, the most an Alpaca ``qty`` carries.
 WHOLE_UNIT_GRAIN = 1e-9
 
-#: The two asset classes the determination table cites, spelled as
-#: ``ata_spm.ASSET_CLASSES`` spells them.
+#: The six asset classes, spelled as ``ata_spm.ASSET_CLASSES`` spells them;
+#: ``ata_spm`` imports this module, so it cannot supply them.
 CLASS_CRYPTO = "crypto"
 CLASS_STOCKS = "stocks"
-
-# OVERTAKEN, the comment above reading "The two asset classes the determination
-# table cites": all six of ``ata_spm.ASSET_CLASSES`` are spelled here, and
-# ``ata_spm`` imports this module so the spellings cannot be imported from it.
 CLASS_COMMODITIES = "commodities"
 CLASS_FOREX = "forex"
 CLASS_INDICES = "indices"
@@ -112,11 +63,7 @@ def class_tolerance(asset_class: str) -> float:
 
 
 #: The unit rule each ``(asset class, venue)`` trades under, one row per rule
-#: the manual's determination table cites from the venue's published page. A
-#: pair absent here has no cited rule and is not simulated.
-# OVERTAKEN, the comment above reading "A pair absent here has no cited rule and
-# is not simulated": every one of ``ata_spm.ASSET_CLASSES`` has a Coinbase row,
-# so no sector the venue serves falls to ``NO_SIZE_RULE``.
+#: the manual's determination table cites from the venue's published page.
 CITED_UNIT_RULES: dict[tuple[str, str], str] = {
     (CLASS_CRYPTO, "coinbase"): FRACTIONAL_UNITS,
     # Robinhood publishes asset_increment to 18 decimal places.
@@ -859,11 +806,6 @@ def recorded_unit_rule(recorded: Any) -> Optional[str]:
 
 # ``CLASS_COMMODITIES`` holds a tokenised metal and a dated contract, which
 # size differently, so ``recorded_unit_rule`` answers before the sector row.
-# OVERTAKEN, the docstring below reading "A recorded step is never raised to
-# ``WHOLE_UNITS`` by the sector row": ``session_unit_rule`` raises it, because
-# the market's own session takes a whole unit alone outside its normal hours.
-# A caller naming no ``moment_s`` reads no session, and one naming no ``side``
-# reads no permission set; neither raises a recorded step.
 def market_unit_rule(
     recorded: Any,
     asset_class: str = "",
@@ -875,8 +817,8 @@ def market_unit_rule(
     market publishing a permission set, then ``session_unit_rule`` at
     ``moment_s``, then ``recorded_unit_rule``, else the ``CITED_UNIT_RULES`` row.
 
-    A recorded step is never raised to ``WHOLE_UNITS`` by the sector row, so
-    this answers the rule ``sized_order`` sizes the same amount under.
+    A call naming no ``moment_s`` reads no session, and one naming no ``side``
+    reads no permission set.
     """
     if str(side) in ORDER_SIDES and permits_size_shapes(recorded):
         return shape_unit_rule(permitted_order_shape(recorded, side, moment_s))
@@ -899,7 +841,8 @@ SESSION_US_EQUITY = "us_equity"
 SESSIONS_DECLARED = (SESSION_CONTINUOUS, SESSION_US_EQUITY)
 
 #: The session each ``(asset class, venue)`` publishes, keyed as
-#: ``CITED_UNIT_RULES`` is keyed. A pair absent here publishes no session.
+#: ``CITED_UNIT_RULES`` is; ``session_for`` reads it beside the market's own
+#: record. A pair absent here publishes no session.
 #
 # Alpaca holds a row in each of the four sectors it reaches. Its own Crypto
 # Spot Trading page states "Crypto trading is offered for 24 hours everyday and
@@ -1057,7 +1000,8 @@ ORDER_TYPES_LIMIT_ONLY = "limit only"
 ORDER_TYPES_DECLARED = (ORDER_TYPES_WITH_MARKET, ORDER_TYPES_LIMIT_ONLY)
 
 #: The order types each ``(asset class, venue)`` declares, keyed as
-#: ``CITED_UNIT_RULES`` is keyed. A pair absent here declares nothing, which
+#: ``CITED_UNIT_RULES`` is; ``order_types_for`` reads it beside the market's own
+#: record. A pair absent here declares nothing, which
 #: ``venue_variant`` never reads as declining a type.
 #
 # Gemini holds a row in every sector it serves. Its own Create New Order page
@@ -1562,9 +1506,6 @@ def taker_limit_price(levels: Any, units: Any, tick: Any, side: str) -> Optional
     return price_toward_side(reached, tick, side)
 
 
-# OVERTAKEN, the CITED_VENUE_ORDER_TYPES comment above reading "The order types
-# each ``(asset class, venue)`` declares": the venue's own record declares them
-# through ``declared_order_types``, and the table answers where it declared none.
 def order_types_for(recorded: Any, asset_class: str, venue: str) -> Optional[str]:
     """The order types governing one market: ``recorded.order_types`` where the
     venue declared one ``ORDER_TYPES_DECLARED`` holds, else the
@@ -1588,9 +1529,6 @@ def venue_session(asset_class: str, venue: str) -> Optional[str]:
     return CITED_VENUE_SESSIONS.get((str(asset_class), str(venue)))
 
 
-# OVERTAKEN, the CITED_VENUE_SESSIONS comment above reading "The session each
-# ``(asset class, venue)`` publishes": the venue's own product record publishes
-# it through ``market_session``, and the table answers where it published none.
 def session_for(recorded: Any, asset_class: str, venue: str) -> Optional[str]:
     """The session governing one market: ``recorded.session`` where the venue
     published one ``SESSIONS_DECLARED`` holds, else the ``CITED_VENUE_SESSIONS``
@@ -2247,15 +2185,8 @@ def tradeable_answer(
 ) -> str:
     """Whether ``excess_usd`` meets the smallest order ``rules`` accept.
 
-    ``TRADEABLE_YES`` while the smallest order the venue accepts costs no more
-    than ``excess_usd``, ``TRADEABLE_NO`` while it costs more, and
-    ``TRADEABLE_UNKNOWN`` while no record was read or no price is known.
-
-    OVERTAKEN: "``TRADEABLE_UNKNOWN`` while no record was read or no price is
-    known."
-    ``TRADEABLE_UNKNOWN`` while no record was read, no price is known, or
-    ``smallest_order_usd`` answers None because the venue published no size rule
-    and no minimum cost.
+    ``TRADEABLE_NO_RATE`` while that order's cost has no dollar rate, and
+    ``TRADEABLE_UNKNOWN`` while its cost or ``excess_usd`` is unread.
     """
     if rules is None or not getattr(rules, "read", False):
         return TRADEABLE_UNKNOWN
@@ -2268,19 +2199,6 @@ def tradeable_answer(
         return TRADEABLE_UNKNOWN
     return TRADEABLE_YES if floor_usd <= excess_usd else TRADEABLE_NO
 
-
-#: The bot as written, and the three variants the venue comparison names. Each
-#: variant is named by the venue shape it absorbs.
-# OVERTAKEN, the comment above reading "Each variant is named by the venue shape
-# it absorbs": a variant is named by the SECTOR it serves, and the venue shape it
-# absorbs is a mechanic the variant reads. ``SECTOR_VARIANTS`` names the first
-# axis and ``MECHANIC_MARKETS`` the second.
-# OVERTAKEN, the four names below reading ``VARIANT_NONE``,
-# ``VARIANT_LIMIT_ONLY``, ``VARIANT_CASH_AMOUNT`` and
-# ``VARIANT_ROLLING_POSITION``: each named a venue order-formatting mechanic
-# rather than a sector, so each is a ``MECHANIC_`` name below and none is a
-# variant. ``VARIANT_CASH_AMOUNT`` is gone; ``size_shape_refusal`` names the
-# shape ``permitted_order_shape`` left instead.
 
 #: The variant each sector names, the first axis: a variant exists because a
 #: sector needs one. Every key is spelled as ``ata_spm.ASSET_CLASSES`` spells it.
@@ -2334,9 +2252,7 @@ MECHANIC_MARKETS: dict[str, str] = {
     ),
 }
 
-#: The variants the running program holds: one per sector, the operator's
-#: approved whole-unit variant, and the one a market read with no sector asked
-#: trades under. A sector outside ``SECTOR_VARIANTS`` is absent here, so
+#: A sector outside ``SECTOR_VARIANTS`` is absent here, so
 #: ``variant_holds_market`` refuses it.
 VARIANTS_BUILT = frozenset(SECTOR_VARIANTS.values()) | {
     VARIANT_WHOLE_UNIT,
@@ -2377,20 +2293,6 @@ NO_QUOTE_RATE_FORMAT = (
 )
 
 
-# OVERTAKEN in venue_variant's docstring below: "``VARIANT_WHOLE_UNIT`` while
-# ``tradeable_answer`` reads ``TRADEABLE_NO``, ``VARIANT_LIMIT_ONLY`` while the
-# record declares ``ORDER_TYPES_LIMIT_ONLY``, and ``VARIANT_NONE`` for every
-# other record, an unread one included."
-# ``VARIANT_ROLLING_POSITION`` is answered first, while ``MarketRules.expires``
-# is True; the three answers above follow it unchanged and read no expiry.
-# ``VARIANT_PERMITTED_SHAPE`` follows the expiry, while ``permits_size_shapes``
-# reads a published permission set; a market carrying none reads no further.
-# OVERTAKEN, every sentence above: ``venue_variant`` answers a ``MECHANIC_``
-# name and not a variant, under the same five tests in the same order, so no
-# market's answer moves. ``sector_variant`` answers the variant.
-# ``MECHANIC_EXPIRY`` is answered first, then ``MECHANIC_PERMITTED_SHAPE``, then
-# ``MECHANIC_SMALLEST_ORDER_OVER_EXCESS``, then ``MECHANIC_LIMIT_ONLY``, and
-# ``MECHANIC_NONE`` answers every other record, an unread one included.
 def venue_variant(
     rules: Any,
     price: Optional[float] = None,
@@ -2468,16 +2370,8 @@ def mechanic_market(mechanic: Any) -> str:
     return MECHANIC_MARKETS.get(str(mechanic), "")
 
 
-# OVERTAKEN, quoted whole from this function's own docstring:
-#   "or while ``venue_variant`` reads ``MECHANIC_LIMIT_ONLY`` for the market
-#   itself"
-# True today: the record's own declaration is read here directly, because
-# ``venue_variant`` answers one mechanic per market and four tests win ahead of
-# ``MECHANIC_LIMIT_ONLY``. Interactive Brokers' spot gold is the market that
-# found it: its own Limit Order page lists ``CMDTY`` and its Market Order page
-# does not, so the record declares ``ORDER_TYPES_LIMIT_ONLY``, and at $4,100 an
-# ounce ``MECHANIC_SMALLEST_ORDER_OVER_EXCESS`` won first and a market order
-# would have gone to a venue publishing no market order for it.
+# ``venue_variant`` answers one mechanic, and four tests win ahead of
+# ``MECHANIC_LIMIT_ONLY``, so the record's own declaration is read here too.
 def market_replaces_market_order(
     rules: Any,
     price: Optional[float] = None,
@@ -2644,11 +2538,8 @@ SESSION_REFUSES_SHAPES_FORMAT = (
     "left to name"
 )
 
-#: Why a product permitting a cash amount alone is not sized: the bot names a
-#: unit count and ``VARIANT_CASH_AMOUNT`` has no caller.
-# OVERTAKEN, the comment above: ``VARIANT_CASH_AMOUNT`` is gone, because a cash
-# amount is a venue order-formatting difference and not a sector, so no variant
-# is named here and every ``VARIANTS_BUILT`` name sizes a unit count.
+#: Why a product permitting a cash amount alone is not sized: every
+#: ``VARIANTS_BUILT`` name sizes a unit count.
 CASH_SHAPE_ONLY_FORMAT = (
     "the venue permits a {shape} alone on a {side} of this product, and every "
     "built variant sizes a unit count rather than a cash amount in the quote "
@@ -3174,30 +3065,14 @@ def contract_count_note(units: float, contract_size: Optional[float]) -> str:
     )
 
 
-# OVERTAKEN in sized_order's docstring below: "A market the venue published a
-# ``min_amount`` for and no step is sized by ``rule`` instead."
-# ``whole_unit_over_fractional_step`` sizes a ``WHOLE_UNITS`` market by ``rule``
-# as well, over a published step below one unit, and measures the whole count
-# against ``min_amount`` again.
 def sized_order(units: float, rule: Optional[str], rules: Any = None) -> SizedOrder:
     """``units`` sized to the market's own recorded rules where it has them, and
     to ``rule`` from ``CITED_UNIT_RULES`` where it has none.
 
-    A recorded ``amount_increment`` floors the amount through
-    ``amount_increment`` and a recorded ``min_amount`` refuses it through
-    ``MarketRules.steps_below_minimum``; a pair with neither a recorded rule nor
-    a cited one answers ``NO_SIZE_RULE`` and zero units.
-
-    OVERTAKEN: "A recorded ``amount_increment`` floors the amount through
-    ``amount_increment``."
-    A market the venue published a ``min_amount`` for and no step is sized by
-    ``rule`` instead, so a ``WHOLE_UNITS`` sector still reaches a whole amount.
-
-    OVERTAKEN: "a recorded ``min_amount`` refuses it through
-    ``MarketRules.steps_below_minimum``."
-    ``grained_units`` answers the count both ``MarketRules.steps_below_minimum``
-    and ``amount_on_increment`` read, and a step ``sized_units`` floored is
-    measured against ``min_amount`` again.
+    A recorded step floors the count, ``rule`` sizes it where no step was
+    published or ``whole_unit_over_fractional_step`` reads True, and
+    ``min_amount`` refuses a count below it; a pair with neither rule answers
+    ``NO_SIZE_RULE`` and zero units.
     """
     if recorded_size_rules(rules):
         held = grained_units(units, getattr(rules, "amount_increment", None))

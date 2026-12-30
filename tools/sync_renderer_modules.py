@@ -2,8 +2,7 @@
 
 ``modules_on_disk`` lists every ``.js`` under ``WEB_DIR``, and
 ``modules_named_by_page`` lists the ones ``INDEX_HTML`` already loads; the
-manifest carries the difference. ``tests/test_desktop_shell_assets.py`` fails
-and names the module when the two disagree.
+manifest lists every module on disk, those first.
 """
 
 from __future__ import annotations

@@ -116,6 +116,35 @@ harness_fixtures/truth_archetype/grounding/
   modes/               each bad input with a corrected and a near-miss twin
 ```
 
+`T011` refuses a citation of a path and a symbol, at high, when the path does
+not exist or the file there defines no such symbol.
+`dev_harness/harness/truth_archetype.py, in TruthArchetype._run_file_symbols`
+reads each citation: the path, a comma, the word in and the symbol, in one code
+span or in two.
+
+```
+a citation         `path, in symbol` in one code span, or `path`, in `symbol`
+                   in two, the path ending in a file suffix
+defining it        a def or class anywhere in a Python file, a module-level
+                   name, or a member of a class there; a function, class,
+                   variable or property of a script; a heading of a page; a
+                   key of a YAML or JSON file
+undecided          a path outside the tree, a folder, a partial path no file
+                   ends with, a page holding the symbol in prose alone, or a
+                   symbol in no form the rule reads; each is reported as T000
+skipped            code fences, block quotes and double quotes
+
+dev_harness/harness/truth_archetype.py
+  TruthArchetype._run_file_symbols   reports T011 for each citation left unresolved
+  citation_spans                     finds each citation outside fences and quotes
+  TruthArchetype._cited_verdict      resolves one path and symbol against the tree
+
+harness_fixtures/truth_archetype/citation_in_file/
+  known_bad.md         eight wrong citations; 8 T011 rows
+  known_good.md        one right citation for each kind the rule reads; 0
+  near_miss.md         the wrong citations in a fence, quotes and a block quote; 0
+```
+
 **Measured 2026-09-14: this archetype sat in the tree, named in the project
 skill's own table, and no workflow step required it.** Reports reached the
 operator for a full session carrying claims the tree did not support — a screen
