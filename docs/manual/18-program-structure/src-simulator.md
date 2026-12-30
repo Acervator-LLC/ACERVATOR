@@ -394,7 +394,7 @@ flowchart LR
 
 ### src/simulator/run_process.py
 
-Imported by 3. Imports 26.
+Imported by 3. Imports 25.
 
 ```mermaid
 flowchart LR
@@ -408,7 +408,6 @@ flowchart LR
     n_src_simulator_run_process_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_simulator_run_process_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
     n_src_simulator_run_process_py --> n_src_simulator_clone___init___py["src/simulator/clone/__init__.py"]
-    n_src_simulator_run_process_py --> n_src_simulator_clone_bubble_py["src/simulator/clone/bubble.py"]
     n_src_simulator_run_process_py --> n_src_simulator_clone_core___init___py["src/simulator/clone/core/__init__.py"]
     n_src_simulator_run_process_py --> n_src_simulator_clone_core_event_bus_py["src/simulator/clone/core/event_bus.py"]
     n_src_simulator_run_process_py --> n_src_simulator_clone_exchange___init___py["src/simulator/clone/exchange/__init__.py"]
@@ -483,7 +482,7 @@ flowchart LR
 
 ### src/simulator/sim_bus.py
 
-Imported by 7. Imports 20.
+Imported by 7. Imports 21.
 
 ```mermaid
 flowchart LR
@@ -505,6 +504,7 @@ flowchart LR
     n_src_simulator_sim_bus_py --> n_src_simulator_clone_core___init___py["src/simulator/clone/core/__init__.py"]
     n_src_simulator_sim_bus_py --> n_src_simulator_clone_core_emit_contracts_py["src/simulator/clone/core/emit_contracts.py"]
     n_src_simulator_sim_bus_py --> n_src_simulator_clone_core_event_bus_py["src/simulator/clone/core/event_bus.py"]
+    n_src_simulator_sim_bus_py --> n_src_simulator_clone_core_log_paths_py["src/simulator/clone/core/log_paths.py"]
     n_src_simulator_sim_bus_py --> n_src_simulator_clone_core_logging_engine_py["src/simulator/clone/core/logging_engine.py"]
     n_src_simulator_sim_bus_py --> n_src_simulator_clone_core_signal_contract_py["src/simulator/clone/core/signal_contract.py"]
     n_src_simulator_sim_bus_py --> n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"]

@@ -47,6 +47,7 @@ from .sim_bus import (
     VALIDATION,
     new_run_id,
     run_log_paths,
+    run_logs,
     safe_name,
     utc_stamp,
 )
@@ -111,14 +112,14 @@ class ParityReport:
 
 
 def reports_dir() -> Path:
-    """``SIMULATOR_DIR`` of the run's folder, created; ``SimulatorRefusal``
-    with ``NO_RUN_FOLDER`` while no run holds a folder."""
-    from .clone.bubble import NO_RUN_FOLDER, SimulatorRefusal, run_folder
+    """``SIMULATOR_DIR`` of the held run's ``RunLogs.root``, created;
+    ``SimulatorRefusal`` with ``NO_RUN`` while no run is held."""
+    from .clone.bubble import NO_RUN, SimulatorRefusal
 
-    held = run_folder()
+    held = run_logs()
     if held is None:
-        raise SimulatorRefusal(NO_RUN_FOLDER)
-    path = held / SIMULATOR_DIR
+        raise SimulatorRefusal(NO_RUN)
+    path = held.root / SIMULATOR_DIR
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -961,7 +962,8 @@ def render_header(figures: dict) -> list[str]:
 
 def render_rows(rows: dict) -> list[str]:
     """The ``Run`` lines naming the run's log rows: the run id, the files of
-    the run's folder, the rows emitted per topic and the ``EmitObserver`` reading."""
+    the Simulator's logs the run wrote, the rows emitted per topic and the
+    ``EmitObserver`` reading."""
     run_id = rows.get("run_id") or ""
     if not run_id:
         return [

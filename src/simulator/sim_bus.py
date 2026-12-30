@@ -1,8 +1,8 @@
-"""The Simulator's emitter network and each run's own folder of logs.
+"""The Simulator's emitter network, ``RunEmitter``, and its one set of logs, ``RunLogs``.
 
-``held_run`` opens one run's folder through ``held_run_folder``, holds the
-run's clock, and writes Live's logs there with the copy's ``LogManager`` and
-signal sink, and the Simulator's own lines under ``SIMULATOR_DIR``.
+``held_run`` holds one run's name and clock over the copy's log root, where the
+copy's ``LogManager`` and signal sink write Live's logs with each line naming the
+run, and the Simulator's own lines go under ``SIMULATOR_DIR``.
 ``RunEmitter`` is the run context each runner emits Live's topics through,
 each row while the run's clock reads the row's candle. ``scrum_fixture``,
 ``fold_fixture``, ``tranche_snapshot`` and ``compounding_snapshot`` spell the
@@ -40,21 +40,21 @@ BOT_LOG_TOPIC = "bot.log"
 #: The topics ``CONTRACTS`` declares among the four the Simulator emits.
 SIM_TOPICS = (TRADE_TOPIC, GATE_TOPIC)
 
-#: The run folder's subfolder holding the Simulator's own logs, beside Live's.
+#: The subfolder of the copy's log root holding the Simulator's own logs, beside Live's.
 SIMULATOR_DIR = "simulator"
-#: The Simulator's own log of one run, under ``SIMULATOR_DIR``.
+#: The Simulator's own log, under ``SIMULATOR_DIR``.
 RUN_LOG_FILE = "run.log"
 #: The logger whose records ``held_run`` writes to ``RUN_LOG_FILE``, not ``system.log``.
 SIMULATOR_LOGGER = "acervator.simulator"
-#: The logger the copy's ``LogManager`` writes to the run's ``system.log``.
+#: The logger the copy's ``LogManager`` writes to the copy's ``system.log``.
 SYSTEM_LOGGER = "acervator"
 #: Live's ``system.log`` line, which each ``RUN_LOG_FILE`` line takes.
 RUN_LINE_FORMAT = "%(asctime)s [%(levelname)s] %(message)s"
 #: The Trading Gate Activity line ``run_job`` writes at each run's start.
-FOLDER_LINE_FORMAT = "{run} logs: {path}"
+LOGS_LINE_FORMAT = "{run} logs: {path}, each line naming run {name}"
 MS_PER_S = 1000
 
-#: The mode each run's folder name opens with.
+#: The mode each run's name opens with.
 VALIDATION = "validation"
 BACK_TEST = "back_test"
 PORTFOLIO_BATTERY = "portfolio_battery"
@@ -78,12 +78,12 @@ def safe_name(text: object) -> str:
 
 
 def new_run_id(mode: str) -> str:
-    """The name of the run's folder while a run holds one, else
+    """The held run's ``run_name`` while a run is held, else
     ``<mode>-<utc_stamp()>``, taken when a run starts, before its first row."""
-    from .clone.bubble import run_folder
+    from .clone.bubble import run_name
 
-    held = run_folder()
-    return held.name if held is not None else f"{safe_name(mode)}-{utc_stamp()}"
+    held = run_name()
+    return held if held is not None else f"{safe_name(mode)}-{utc_stamp()}"
 
 
 SCRUM_SIDE = "sell"
@@ -175,11 +175,34 @@ def routed_run(run: str, line: Callable[[str], None]) -> Iterator[SignalSink]:
 
 @dataclass(frozen=True)
 class RunLogs:
-    """One run's folder of logs: ``folder`` holds Live's logs and
-    ``SIMULATOR_DIR``; ``sink`` is the copy's signal sink writing its signals."""
+    """The Simulator's logs while one run is held: ``root`` holds Live's logs and
+    ``SIMULATOR_DIR``, ``sink`` is the copy's signal sink, and ``marks`` is
+    ``file_marks`` of ``root`` at the run's start."""
 
-    folder: Path
+    root: Path
     sink: Any
+    marks: dict
+
+
+_RUN_LOGS: list[RunLogs] = []
+
+
+def run_logs() -> Optional[RunLogs]:
+    """The ``RunLogs`` ``held_run`` holds, None while no run is held."""
+    return _RUN_LOGS[-1] if _RUN_LOGS else None
+
+
+def file_marks(root: Path) -> dict[str, tuple[int, int]]:
+    """Each file under ``root`` outside ``SIMULATOR_DIR``, keyed by its path in
+    ``root``, with its size and its modification time in nanoseconds."""
+    marks: dict[str, tuple[int, int]] = {}
+    for one in sorted(root.rglob("*")):
+        place = one.relative_to(root)
+        if place.parts[0] == SIMULATOR_DIR or not one.is_file():
+            continue
+        held = one.stat()
+        marks[place.as_posix()] = (held.st_size, held.st_mtime_ns)
+    return marks
 
 
 @contextmanager
@@ -189,13 +212,14 @@ def held_run(
     symbol_of: Callable[[str], str],
     start_s: Optional[float] = None,
 ) -> Iterator[RunLogs]:
-    """Open the run's folder ``name`` through ``held_run_folder`` and hold the
-    run's clock at ``start_s``, or at ``time.time()`` when it is None; attach
-    the copy's ``LogManager`` to ``bus`` with ``symbol_of``, install the copy's
-    signal sink, and write ``SIMULATOR_LOGGER`` records to ``RUN_LOG_FILE`` at
-    the system log's sizes. On exit, flush the sink and close every handler the
-    block opened."""
-    from .clone.bubble import RunClock, held_clock, held_run_folder
+    """Hold the run's name ``name`` and its clock at ``start_s``, or at
+    ``time.time()`` when it is None, attach the copy's ``LogManager`` to ``bus``
+    with ``symbol_of``, install the copy's signal sink, and write
+    ``SIMULATOR_LOGGER`` records to ``RUN_LOG_FILE`` under ``SIMULATOR_DIR`` of
+    the copy's log root at the system log's sizes. On exit, flush the sink and
+    close every handler the block opened."""
+    from .clone.bubble import RunClock, RunNamedFormatter, held_clock, held_run_name
+    from .clone.core.log_paths import get_log_root
     from .clone.core.logging_engine import (
         SYSTEM_LOG_BACKUP_COUNT,
         SYSTEM_LOG_MAX_BYTES,
@@ -207,9 +231,11 @@ def held_run(
     system = logging.getLogger(SYSTEM_LOGGER)
     simulator = logging.getLogger(SIMULATOR_LOGGER)
     clock = RunClock(time.time() if start_s is None else start_s)
-    with held_run_folder(name) as folder, held_clock(clock):
-        own = folder / SIMULATOR_DIR
-        own.mkdir()
+    with held_run_name(name), held_clock(clock):
+        root = get_log_root()
+        marks = file_marks(root)
+        own = root / SIMULATOR_DIR
+        own.mkdir(exist_ok=True)
         before = list(system.handlers)
         manager = LogManager()
         opened = [one for one in system.handlers if one not in before]
@@ -223,12 +249,15 @@ def held_run(
             encoding="utf-8",
             errors="replace",
         )
-        own_log.setFormatter(logging.Formatter(RUN_LINE_FORMAT))
+        own_log.setFormatter(RunNamedFormatter(RUN_LINE_FORMAT))
         simulator.addHandler(own_log)
         simulator.propagate = False
+        logs = RunLogs(root, sink, marks)
+        _RUN_LOGS.append(logs)
         try:
-            yield RunLogs(folder, sink)
+            yield logs
         finally:
+            _RUN_LOGS.remove(logs)
             simulator.propagate = True
             simulator.removeHandler(own_log)
             own_log.close()
@@ -241,24 +270,19 @@ def held_run(
 
 
 def run_log_paths() -> dict[str, str]:
-    """Each file of the run's folder outside ``SIMULATOR_DIR``, keyed by its
-    path in the folder, read after the run's signal sink flushes; empty while
-    no run holds a folder."""
-    from .clone.bubble import run_folder
-    from .clone.core.signal_contract import get_sink as run_sink
-
-    folder = run_folder()
-    if folder is None:
+    """Each file under ``run_logs().root`` whose ``file_marks`` entry the held run
+    added or changed, keyed by its path in the root, read after the run's signal
+    sink flushes; empty while no run is held."""
+    held = run_logs()
+    if held is None:
         return {}
-    sink = run_sink()
-    if sink is not None:
-        sink.flush()
-    found: dict[str, str] = {}
-    for one in sorted(folder.rglob("*")):
-        place = one.relative_to(folder)
-        if one.is_file() and place.parts[0] != SIMULATOR_DIR:
-            found[place.as_posix()] = str(one)
-    return found
+    if held.sink is not None:
+        held.sink.flush()
+    return {
+        place: str(held.root / place)
+        for place, mark in file_marks(held.root).items()
+        if held.marks.get(place) != mark
+    }
 
 
 def new_sim_bus() -> EventBus:
@@ -659,12 +683,12 @@ __all__ = [
     "BOT_LINE_FORMAT",
     "BOT_LOG_TOPIC",
     "FILL_LINE_FORMAT",
-    "FOLDER_LINE_FORMAT",
     "FOLD_ACTION",
     "FOLD_FILL_WORD",
     "FOLD_SIDE",
     "FOLD_USD_WORD",
     "GATE_TOPIC",
+    "LOGS_LINE_FORMAT",
     "PORTFOLIO_BATTERY",
     "RETRIEVAL_RUN",
     "RUN_LINE_FORMAT",
@@ -688,6 +712,7 @@ __all__ = [
     "RunEmitter",
     "RunLogs",
     "compounding_snapshot",
+    "file_marks",
     "fill_line",
     "fold_fixture",
     "held_run",
@@ -695,6 +720,7 @@ __all__ = [
     "new_sim_bus",
     "routed_run",
     "run_log_paths",
+    "run_logs",
     "safe_name",
     "scrum_fixture",
     "sim_contracts",
