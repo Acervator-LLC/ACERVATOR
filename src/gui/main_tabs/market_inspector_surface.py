@@ -3424,10 +3424,10 @@ def ranked_order(
 
 def stocks_markets() -> Any:
     """The stocks ``ata_spm.MarketOrder``: ``screener_listings`` ranked by its
-    volume figures, or ``MAPS`` rows in map order when the screener refused.
+    volume figures, or ``portfolio_listings`` in map order when the screener refused.
 
     The source names which list was read and, on the screener, how many
-    sectors its quotes named.
+    stock groups its rows carry.
     """
     rows, figures, refusal = ata_asset_maps.screener_listings()
     if rows:
@@ -3439,11 +3439,7 @@ def stocks_markets() -> Any:
                 source=ata_asset_maps.SCREENER_SOURCE_TEXT, sectors=len(sectors)
             ),
         )
-    held = [
-        one
-        for sector in ata_asset_maps.sectors_for(ata_spm.CLASS_STOCKS)
-        for one in ata_asset_maps.listings_for(sector, ata_spm.CLASS_STOCKS)
-    ]
+    held = ata_asset_maps.portfolio_listings()
     return ata_spm.MarketOrder(
         listings=held,
         source=STOCKS_PORTFOLIO_SOURCE_FORMAT.format(refusal=refusal),

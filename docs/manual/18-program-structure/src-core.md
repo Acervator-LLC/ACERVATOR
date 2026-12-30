@@ -4,7 +4,7 @@ Reference. One chart for each of the 28 Python modules in `src/core/`, read as [
 
 ### src/core/__init__.py
 
-Imported by 150. Imports 0.
+Imported by 151. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -141,6 +141,7 @@ flowchart LR
     n_src_trading_scrumming_wire_routing_py["src/trading/scrumming/wire_routing.py"] --> n_src_core___init___py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_core___init___py
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_core___init___py
+    n_src_trading_stock_groups_py["src/trading/stock_groups.py"] --> n_src_core___init___py
     n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_core___init___py
     n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"] --> n_src_core___init___py
     n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"] --> n_src_core___init___py
@@ -607,7 +608,7 @@ flowchart LR
 
 ### src/core/safe_url.py
 
-Imported by 21. Imports 0.
+Imported by 22. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -628,6 +629,7 @@ flowchart LR
     n_src_trading_ata_spm_send_py["src/trading/ata_spm_send.py"] --> n_src_core_safe_url_py
     n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"] --> n_src_core_safe_url_py
     n_src_trading_logo_library_py["src/trading/logo_library.py"] --> n_src_core_safe_url_py
+    n_src_trading_stock_groups_py["src/trading/stock_groups.py"] --> n_src_core_safe_url_py
     n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"] --> n_src_core_safe_url_py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_core_safe_url_py
     n_tools_exchange_diagnostic_py["tools/exchange_diagnostic.py"] --> n_src_core_safe_url_py
@@ -637,7 +639,7 @@ flowchart LR
 
 ### src/core/settings.py
 
-Imported by 24. Imports 3.
+Imported by 25. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -664,6 +666,7 @@ flowchart LR
     n_src_trading_live_monitor_py["src/trading/live_monitor.py"] --> n_src_core_settings_py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_core_settings_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_core_settings_py
+    n_src_trading_stock_groups_py["src/trading/stock_groups.py"] --> n_src_core_settings_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_core_settings_py
     n_tools_capture_screen_figure_py["tools/capture_screen_figure.py"] --> n_src_core_settings_py
     n_src_core_settings_py --> n_src_core_price_age_py["src/core/price_age.py"]
