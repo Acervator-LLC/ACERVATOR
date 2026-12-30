@@ -5510,7 +5510,7 @@ The record reads the `baseCcy` field, which the venue publishes on all 1152 spot
 rows and on none of its 500 perpetual or 265 dated rows. That is why
 `src/exchange/ccxt_connector.py, at ASSET_CODE_LEG` exists for the global record
 and this one does not need it. Driven both ways through
-`src/exchange/ccxt_connector.py, in CCXTConnector._read_asset_sector_rows`, the
+`src/exchange/ccxt_connector.py, in _read_asset_sector_rows`, the
 `baseCcy` reading and the instrument-id reading produced the same 413 codes and
 an identical map, and no spot row disagreed with the other.
 
