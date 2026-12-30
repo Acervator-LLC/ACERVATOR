@@ -1956,6 +1956,41 @@ if in_zone is None:
 return ZONE_HOLDS_CANCEL if in_zone else ""
 ```
 
+Each zone cancel of a scrum sale or a Fold buy counts one zone re-entry for that trade. The next order of the trade goes in one step nearer the far side of the book for each re-entry counted. A step is one third of the book spread the bot last read, in whole price steps, and never less than one price step. From the third re-entry on, the order stands at the far side: the best ask for a buy, and the best bid for a sale. With no spread read, the spread counts as one price step. With no price step published for the market, the order goes in at the last price.
+
+Code: `src/trading/scrumming/reentry.py, in reentry_price`; `src/trading/scrumming_bot.py, in ScrummingBot._reentry_price`
+
+```python
+far = spread_steps(spread_frac, float(held), float(step))
+each = -(-far // REENTRY_STEPS)
+toward = 1 if side == SIDE_BUY else -1
+for taken in range(min(reentries, REENTRY_STEPS), 0, -1):
+    moved = float(held + toward * min(taken * each, far) * step)
+```
+
+The order re-zeroes the Target Delta at its own price. A sale sells the units above the Target Balance at its price, and a Fold buys the Target Delta read at its price. Where that price leaves no Target Delta to buy, the Fold goes in at the last price.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`; `src/trading/scrumming/reentry.py, in delta_at_price`
+
+No step passes the Minimum Opposing Trade Distance line while that side holds one, and that line is never under two trading fees. No sale step goes under the average entry price raised by two trading fees. A step that would pass a line holds at the last step that does not. Where the first step would pass, the order goes in at the last price.
+
+Code: `src/trading/scrumming/reentry.py, in reentry_bound`
+
+```python
+if side == SIDE_BUY:
+    return fold_rebuy_price(pivot, distance_pct) if pivot > 0.0 else math.inf
+floors = [0.0]
+if pivot > 0.0:
+    floors.append(opposing_sale_price(pivot, distance_pct))
+if entry_price > 0.0:
+    floors.append(opposing_sale_price(entry_price, ROUND_TRIP_FEES * fee_pct))
+return max(floors)
+```
+
+A fill on a side sets that side's count back to zero. So does a read whose Target Delta no longer points to that side. The bot's saved state keeps the count, so a restored bot goes on from it. The CANCEL SENT line names the re-entry the trade's next order takes. The SENT line names how many price steps the order moved, or why it stayed at the last price.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._count_zone_cancel`; `src/trading/scrumming_bot.py, in ScrummingBot._end_reentry_trades`; `src/trading/scrumming/state_io.py, in StateSerializerMixin.import_scrumming_state`
+
 Each order takes its own id, so the venue cannot hand back an order it has already answered. A lost send keeps its id for a retry of the same decision, at any size or price. The id stays until an order comes back for it, or until the holdings audit finds its units and books them. A send the venue refuses gives its id back, unless an earlier send under that id went unanswered. The log names each id as it ends.
 
 Code: `src/exchange/idempotency.py, in IdempotencyLayer.derive_coid`; `src/exchange/idempotency.py, in IdempotencyLayer.withdraw_send`

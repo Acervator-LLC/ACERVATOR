@@ -227,6 +227,7 @@ class StateSerializerMixin:
     _tranches_closed_lifetime: int
     _tranches_created_lifetime: int
     _voting_engine: Any
+    _zone_reentries: dict[str, int]
     bot_id: Any
     config: Any
     retire_tranches_above_held: Callable[..., dict]
@@ -316,6 +317,7 @@ class StateSerializerMixin:
                 as_finite_float(getattr(self, "_opposing_fill_price", 0.0)) or 0.0
             ),
             "opposing_anchor_due": bool(getattr(self, "_opposing_anchor_due", False)),
+            "zone_reentries": dict(self._zone_reentries),
             "tranches_created_lifetime": admitted_counter(
                 getattr(self, "_tranches_created_lifetime", 0),
                 "_tranches_created_lifetime",
@@ -618,6 +620,15 @@ class StateSerializerMixin:
             float(_fill_saved) if _fill_saved is not None and _fill_saved > 0.0 else 0.0
         )
         self._opposing_anchor_due = bool(data.get("opposing_anchor_due", False))
+        saved_reentries = data.get("zone_reentries")
+        if not isinstance(saved_reentries, dict):
+            saved_reentries = {}
+        self._zone_reentries = {
+            side: admitted_counter(
+                saved_reentries.get(side, 0), "zone_reentries", self.bot_id
+            )
+            for side in self._zone_reentries
+        }
         if self._opposing_fill_price <= 0.0 and not self._opposing_anchor_due:
             self._restore_opposing_fill(data)
         # as_finite_float: a non-finite or negative detonation_last_check_ts

@@ -1984,10 +1984,10 @@ class TickPhaseMixin:
         position_boost: float,
         _scrum_chain_result: Any,
     ) -> None:
-        """Sell ``_trade_room_units``, capped at ``tolerance_units`` of ``delta``, at ``ticker.last`` as one sale opening no Stack Tranche."""
-        from .sizing import tolerance_units, units_above_target
+        """Sell ``_trade_room_units``, capped at ``tolerance_units`` of ``delta``, at ``_reentry_price`` as one sale opening no Stack Tranche."""
+        from .sizing import SIDE_SELL, tolerance_units, units_above_target
 
-        price = float(ticker.last)
+        price, reentry = await self._reentry_price(SIDE_SELL, float(ticker.last))
         scrum_asset = units_above_target(
             self._current_holdings,
             self._target_balance,
@@ -2011,7 +2011,6 @@ class TickPhaseMixin:
             logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
 
         from ..gate_vocabulary import open_order_hold
-        from .sizing import SIDE_SELL
 
         open_units = self._open_order_units(SIDE_SELL)
         unrested = self._trade_room_units(price)
@@ -2041,9 +2040,7 @@ class TickPhaseMixin:
         _scrum_skipped_below_min = False
         try:
             _qrate_for_cost = float(self._quote_to_usd or 1.0)
-            _scrum_notional_usd = priced_usd(
-                unrested, float(ticker.last), _qrate_for_cost
-            )
+            _scrum_notional_usd = priced_usd(unrested, price, _qrate_for_cost)
             _rules_sc = await self._get_market_rules(self.config.symbol)
             _min_amt_sc = _rules_sc.min_amount
             if _min_amt_sc is not None:
@@ -2055,7 +2052,7 @@ class TickPhaseMixin:
                 _min_cost_sc is not None and _scrum_notional_usd < _min_cost_sc
             )
             _below_min_amt_sc = _min_amt_sc is not None and _scrum_notional_usd < (
-                _min_amt_sc * float(ticker.last)
+                _min_amt_sc * price
             )
             if _below_min_cost_sc or _below_min_amt_sc:
                 _scrum_skipped_below_min = True
@@ -2115,12 +2112,15 @@ class TickPhaseMixin:
             if farthest is None:
                 self.refusal_step(SIDE_SELL, self.config.symbol, UNDER_VENUE_MINIMUM)
             return
+        from .reentry import SCRUM_LABEL
+
         watch = self.order_watch(ticker)
+        watch.reentry = reentry
         sell_fill = await self._execute_sell(
             unrested,
-            ticker.last,
+            price,
             summary,
-            label="SCRUM",
+            label=SCRUM_LABEL,
             decision=EXCESS_SALE,
             watch=watch,
             booker="_book_scrum_fill",
@@ -2628,9 +2628,10 @@ class TickPhaseMixin:
     async def _tick_calibrating_fold(
         self, ticker: Any, summary: Any, delta: float, taper: float, room_usd: float
     ) -> bool:
-        """Buy ``delta`` less ``_open_order_units`` of open buys, times ``taper``, at most ``room_usd`` less ``hedge_held_usd``, in ``tolerance_units``; True stops the tick."""
+        """Buy ``delta`` at ``_reentry_price`` less open buys, times ``taper``, within ``room_usd`` less ``hedge_held_usd``; True stops the tick."""
         from ..gate_vocabulary import FOLD_BUY_REFUSED, open_order_hold
         from ..vote_boost import FOLD_SIDE
+        from .reentry import delta_at_price
         from .sizing import (
             CALIBRATING_BUY,
             hedge_held_usd,
@@ -2638,8 +2639,13 @@ class TickPhaseMixin:
             tolerance_units,
         )
 
-        price = float(ticker.last)
+        last = float(ticker.last)
         rate = float(self._quote_to_usd or 1.0)
+        price, reentry = await self._reentry_price(SIDE_BUY, last)
+        moved = delta_at_price(delta, self._current_holdings, last, price, rate)
+        if not moved < 0.0:
+            price, reentry, moved = last, "", delta
+        delta = moved
         denom = price * rate
         open_units = self._open_order_units(SIDE_BUY)
         held_usd = (
@@ -2702,7 +2708,7 @@ class TickPhaseMixin:
 
         booking: dict[str, Any] = {
             "buy_cost": float(buy_cost),
-            "intended": float(ticker.last),
+            "intended": price,
         }
         plan = self._reached_fold_plan(
             ticker, with_marked=shadow_switched_on(self.config)
@@ -2722,12 +2728,15 @@ class TickPhaseMixin:
                 f"queued Fold Tranche(s) its price reaches; the rest stay queued."
             ),
         )
+        from .reentry import CALIBRATING_FOLD_PATH
+
         watch = self.order_watch(ticker)
+        watch.reentry = reentry
         buy_fill = await self._execute_buy(
             buy_cost,
-            ticker.last,
+            price,
             summary,
-            trace_context={"path": "calibrating_fold", "delta": f"${delta:+.4f}"},
+            trace_context={"path": CALIBRATING_FOLD_PATH, "delta": f"${delta:+.4f}"},
             booker="_book_calibrating_fill",
             booking=booking,
             decision=rezero_buy_decision(

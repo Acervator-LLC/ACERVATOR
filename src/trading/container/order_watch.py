@@ -57,7 +57,8 @@ class OrderWatch:
     age of a price stopped it, ``cash`` that text where the venue's free cash did,
     ``sent`` the ``sent_phrase`` of the order its newest send handed the venue,
     ``open_order_hold`` the ``open_order_hold`` words of an open order that stopped it,
-    and ``logged`` the cause ``BotContainer.refusal_step`` wrote to the order log for it.
+    ``logged`` the cause ``BotContainer.refusal_step`` wrote to the order log for it,
+    and ``reentry`` what ``sent`` adds for the zone re-entry step that priced the order.
     """
 
     trips: int
@@ -69,6 +70,7 @@ class OrderWatch:
     sent: str = ""
     open_order_hold: str = ""
     logged: str = ""
+    reentry: str = ""
 
     def price_wait(self) -> str:
         """Why no order starts on ``reads`` now, empty while one may."""
