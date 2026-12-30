@@ -241,6 +241,7 @@ class StateSerializerMixin:
         ``scrumming_state`` key.
         """
         from ..indicators.zscore import saved_market_turns
+        from ..stack_math import saved_standing_profits
         from ..tranche_budget import fold_tranche_dollars
         from .restart_restore import RESTORE_DONE_ATTRIBUTE, RESTORE_DONE_KEY
 
@@ -254,9 +255,7 @@ class StateSerializerMixin:
             "standing_surplus_usd": float(
                 getattr(self, "_standing_surplus_usd", 0.0) or 0.0
             ),
-            "standing_profits_usd": float(
-                as_finite_float(getattr(self, "_standing_profits_usd", 0.0)) or 0.0
-            ),
+            **saved_standing_profits(getattr(self, "_standing_profits_usd", 0.0)),
             "fold_cycle_cap_consumed": float(
                 getattr(self, "_fold_cycle_cap_consumed", 0.0) or 0.0
             ),
