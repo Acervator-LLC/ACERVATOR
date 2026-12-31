@@ -869,6 +869,14 @@ def opening_balance(
     return balance
 
 
+def paper_weights() -> dict[str, float]:
+    """Paper's own twelve weights, ``paper_options.ta_weights`` seeded once from Live's ``weights_in_force``."""
+    from ..trading.ta_engine import weights_in_force
+    from .paper_options import ta_weights
+
+    return ta_weights(weights_in_force)
+
+
 def tick(
     bot: PaperBot,
     balance: FakeBalance,
@@ -921,7 +929,7 @@ def tick(
         )
     window = list(candles[-WINDOW_CANDLES:])
     reading = bb_reading(window, bot)
-    voter = engine if engine is not None else VotingEngine()
+    voter = engine if engine is not None else VotingEngine(weights=paper_weights())
     summary = voter.compute_all(
         window,
         bot.ta_timeframe,
@@ -1226,7 +1234,7 @@ class PaperRunner:
         self._thread: Optional[threading.Thread] = None
         #: The block of each running bot's last full check, by ``bot_id``.
         self._full_block: dict[str, float] = {}
-        self._engine = VotingEngine()
+        self._engine = VotingEngine(weights=paper_weights())
 
     @property
     def run(self) -> PaperRun:
@@ -1242,6 +1250,13 @@ class PaperRunner:
     def thread(self) -> Optional[threading.Thread]:
         """The worker thread, None before ``start``."""
         return self._thread
+
+    def take_weights(self) -> dict[str, float]:
+        """``paper_weights``, handed to ``_engine`` through ``set_weights`` where they differ from its own."""
+        held = paper_weights()
+        if held != self._engine.weights:
+            self._engine.set_weights(held)
+        return held
 
     def running(self) -> bool:
         """True while the worker thread is alive."""
@@ -1428,9 +1443,10 @@ class PaperRunner:
     def work(self, bot: PaperBot, because: str) -> PaperTick:
         """One full check of ``bot``: the adapter's ``ticker`` and
         ``candles`` read on this thread for the cause ``because`` names, led by
-        ``stop_candles``, the balance opened at ``last`` on the first, ``tick``
-        over them, ``record`` on the run, ``fit_fold_budget`` of the fleet,
-        ``on_trade`` per fill and ``on_tick`` after.
+        ``stop_candles``, the balance opened at ``last`` on the first,
+        ``take_weights``, ``tick`` over them, ``record`` on the run,
+        ``fit_fold_budget`` of the fleet, ``on_trade`` per fill and ``on_tick``
+        after.
 
         ``post_stats`` carries the opening snapshot on the tick the balance
         opens, with ``SNAPSHOT_START`` and ``RUNNING_STATE``, and one snapshot
@@ -1468,6 +1484,7 @@ class PaperRunner:
                 self._wires.attach_bot(bot.bot_id, balance)
                 land_wire_credits(self._wires, bot.bot_id, balance)
         held = balance or FakeBalance()
+        self.take_weights()
         seen = tick(
             bot,
             held,

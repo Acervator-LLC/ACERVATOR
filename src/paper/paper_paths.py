@@ -24,6 +24,9 @@ PAPER_TRADER_LOG_NAME = "paper_trader.log"
 #: The paper fleet file under ``PAPER_ROOT``, in ``bot_state.json``'s shape.
 PAPER_FLEET_NAME = "paper_fleet.json"
 
+#: Paper's own options file under ``PAPER_ROOT``, apart from Live's settings file.
+PAPER_OPTIONS_NAME = "paper_options.json"
+
 
 def get_paper_root(root: Optional[Path] = None) -> Path:
     """Return ``root``, the ``PAPER_ROOT_ENV`` path or ``PAPER_ROOT``, created."""
@@ -46,12 +49,19 @@ def paper_fleet_path(root: Optional[Path] = None) -> Path:
     return get_paper_root(root) / PAPER_FLEET_NAME
 
 
+def paper_options_path(root: Optional[Path] = None) -> Path:
+    """Return ``PAPER_OPTIONS_NAME`` under ``get_paper_root(root)``."""
+    return get_paper_root(root) / PAPER_OPTIONS_NAME
+
+
 __all__ = [
     "PAPER_FLEET_NAME",
+    "PAPER_OPTIONS_NAME",
     "PAPER_ROOT",
     "PAPER_ROOT_ENV",
     "PAPER_TRADER_LOG_NAME",
     "get_paper_root",
     "paper_fleet_path",
+    "paper_options_path",
     "paper_trader_log_path",
 ]

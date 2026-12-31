@@ -4,11 +4,15 @@ The Settings window sets who you are, which venues the app can reach, how new bo
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog`
 
-The top row of the window holds ten tabs. Three of them are sections: Simulator, Paper and Live. A section draws its own row of sub-tabs under the top row, in the same style. Under the pages sit one Cancel button and one Save button.
+The top row of the window holds nine tabs. Three of them are sections: Simulator, Paper and Live. A section draws its own row of sub-tabs under the top row, in the same style. Under the pages sit one Cancel button and one Save button.
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._setup_ui`; `src/gui/main_tabs/settings_dialog_surface.py, in TOP_TABS`
 
-Each sub-tab opens one page. The Simulator section holds the Options page. The Paper section and the Live section each hold the Exchanges page.
+The window opens wide enough to show the whole top row on one line, with no scroll arrows. The Qt build reads the width from its own tab bar, and the React build reads it from the drawn page. Neither build opens wider than the free width of the screen.
+
+Code: `src/gui/settings_dialog.py, in SettingsDialog._fit_tab_row`; `src/gui/react_settings_dialog.py, in SettingsDialogReact._fit_top_row`
+
+Each sub-tab opens one page. The Simulator section holds the Options page and a TA Weights page. The Paper section and the Live section each hold the Exchanges page and a TA Weights page.
 
 Code: `src/gui/main_tabs/settings_dialog_surface.py, in SECTION_PAGES`
 
@@ -25,10 +29,9 @@ Code: `src/core/settings.py, in AppSettings`
 | Tab | What it sets | Code |
 | --- | --- | --- |
 | User | Your name, the Fleet Lock password and the currency of the header's local total. | `src/gui/settings_dialog.py, in SettingsDialog._create_user_tab` |
-| Simulator | A section. Its Options page sets how many Simulator bots run at once. | `src/gui/settings_dialog.py, in SettingsDialog._create_sim_options_tab` |
-| Paper | A section. Its Exchanges page holds each venue's keys, for one asset class. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab` |
-| Live | A section. Its Exchanges page is the one Paper shows. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab` |
-| TA Indicators | How much each of the twelve indicator votes counts. | `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab` |
+| Simulator | A section. Its Options page sets how many Simulator bots run at once. Its TA Weights page sets the weights of the Back Test and of the Portfolio Battery. | `src/gui/settings_dialog.py, in SettingsDialog._create_sim_options_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab` |
+| Paper | A section. Its Exchanges page holds each venue's keys, for one asset class. Its TA Weights page sets the weights Paper's bots vote at. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab` |
+| Live | A section. Its Exchanges page is the one Paper shows. Its TA Weights page sets the weights Live's bots vote at. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab` |
 | Phantom Bots | The phantom choices a new bot's wizard opens on. | `src/gui/settings_dialog.py, in SettingsDialog._create_phantom_tab` |
 | Theme | The colour theme and the accent colour. | `src/gui/settings_dialog.py, in SettingsDialog._create_theme_tab` |
 | Sound | Which events play a sound, and how loud. | `src/gui/settings_dialog.py, in SettingsDialog._create_sound_tab` |
@@ -42,6 +45,10 @@ Code: `src/gui/main_tabs/settings_dialog_surface.py, in TAB_TOOLTIPS`
 Paper's Exchanges and Live's Exchanges are one page with one set of controls. A key added under one shows under the other. In the Qt build, the page moves into the section you open. In the React build, the page draws again for that section.
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._seat_section_pages`; `src/gui/react_settings_dialog.py, in SettingsDialogReact.show_tab`
+
+The three TA Weights pages are not one page. Each section draws its own sliders and keeps them in its own file, so a change under one section changes no other section's weights.
+
+Code: `src/gui/main_tabs/settings_dialog_surface.py, in SECTION_OWN_PAGES`; `src/gui/settings_dialog.py, in SettingsDialog._weight_set_stores`
 
 Only the Exchanges page changes with the asset class. It shows the venues of the class that was active when the window opened. When a Start opens the window, it shows the bot's own class instead.
 
@@ -193,6 +200,14 @@ The Options page writes the Simulator's own file, never the settings file. Save 
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._sim_option_rows`; `src/simulator/sim_options.py, in store_simultaneous_bots`
 
+The Simulator's TA Weights page writes the same file. Save puts the Back Test's twelve weights under one key and the Portfolio Battery's under another.
+
+Code: `src/gui/settings_dialog.py, in SettingsDialog._weight_set_stores`; `src/simulator/sim_options.py, in store_ta_weights`
+
+Paper's TA Weights page writes Paper's own file, `paper_options.json`, in the .acervator_paper folder of your home folder.
+
+Code: `src/paper/paper_options.py, in store_ta_weights`; `src/paper/paper_paths.py, in paper_options_path`
+
 The settings file refuses a key it does not declare. It also refuses a value of the wrong type.
 
 Code: `src/core/settings.py, in SettingsManager.set`
@@ -221,7 +236,7 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._store_exchange`; `src/gui/
 | `exchanges` | Exchanges | At each press, with no Save. | `src/core/settings.py, in SettingsManager.add_exchange`; `src/core/settings.py, in SettingsManager.remove_exchange` |
 | `default_target_balance` | No page writes it. | At the next bot wizard. | `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_target_balance` |
 | `bot_visibility` | No page writes it. | At the next bot wizard. | `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_visibility` |
-| `ta_indicator_weights` | TA Indicators | At Save, on every Scrumming bot. | `src/trading/bot_container.py, in BotManager.push_ta_weights` |
+| `ta_indicator_weights` | TA Weights, under Live | At Save, on every Live Scrumming bot. | `src/trading/bot_container.py, in BotManager.push_ta_weights` |
 | `default_enable_phantoms` | Phantom Bots | At the next bot wizard. | `src/gui/bot_wizard.py, in PhantomConfigPage` |
 | `default_phantom_timeframe` | Phantom Bots | At the next bot wizard. | `src/gui/bot_wizard.py, in PhantomConfigPage` |
 | `default_lock_candle_count` | Phantom Bots | At the next bot wizard. | `src/gui/bot_wizard.py, in PhantomConfigPage` |
@@ -231,6 +246,9 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._store_exchange`; `src/gui/
 | `message_channels` | SMS | At Save. | `src/gui/main_window.py, in MainWindow._on_settings_changed` |
 | `ai_monitor` | AI Monitor | At Save. | `src/trading/bot_container.py, in BotManager.configure_live_monitor` |
 | `simultaneous_bots`, in `sim_options.json` | Options, under Simulator | At the start of the next Validation run. | `src/simulator/bot_workers.py, in worker_count` |
+| `back_test_ta_weights`, in `sim_options.json` | TA Weights, under Simulator | At the start of the next Back Test walk. | `src/simulator/back_test.py, in run_weights` |
+| `portfolio_battery_ta_weights`, in `sim_options.json` | TA Weights, under Simulator | At the start of the next Portfolio Battery walk. | `src/simulator/portfolio_battery.py, in run_symbol` |
+| `ta_indicator_weights`, in `paper_options.json` | TA Weights, under Paper | At the next vote of each Paper bot. | `src/paper/paper_run.py, in PaperRunner.take_weights` |
 
 The Fleet Lock group writes its own key file, not the settings file.
 
@@ -602,15 +620,37 @@ Each bot carries its own Profit Folding Active box, as [Rows only a running bot 
 
 Code: `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settings_tab`
 
-### Settings > TA Indicators
+### Settings > Simulator, Paper and Live > TA Weights
 
 ![Settings, the TA Indicators page.](p38-i0.png)
+
+Each of the three sections holds its own TA Weights page. Each set of twelve sliders on it is read by that section's bots alone.
+
+Code: `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab`; `src/gui/main_tabs/settings_dialog_surface.py, in SECTION_WEIGHT_SETS`
+
+| Page | What it holds | Code |
+| --- | --- | --- |
+| Live | One set: the weights Live's bots vote at. Reads `ta_indicator_weights`. | `src/gui/settings_dialog.py, in SettingsDialog._stored_groups` |
+| Paper | One set: the weights every Paper bot votes at. Reads `ta_indicator_weights` in `paper_options.json`. | `src/paper/paper_options.py, in ta_weights` |
+| Simulator | Three headings, one for each run mode. Validation shows words and no slider. Back Test and Portfolio Battery each hold one set. Reads `back_test_ta_weights` and `portfolio_battery_ta_weights` in `sim_options.json`. | `src/simulator/sim_options.py, in ta_weights` |
+
+Under Validation the page reads: "Validation reads no set from this page. It votes at the weights each bot's record holds, else at the built-in figures." A Validation run builds each bot from its own record, so no slider sets its weights.
+
+Code: `src/gui/main_tabs/settings_dialog_surface.py, in READ_ONLY_WEIGHT_NOTES`; `src/simulator/run_process.py, in copy_seats`
+
+The first time Paper's set, the Back Test's set or the Portfolio Battery's set is read, it takes the twelve weights Live's bots vote at, once, and keeps them in its own file. After that, a change on Live's page leaves it as it is.
+
+Code: `src/paper/paper_options.py, in ta_weights`; `src/simulator/sim_options.py, in ta_weights`
+
+The page scrolls, because the Simulator's two sets of sliders are taller than the window.
+
+Code: `src/gui/main_tabs/settings_dialog_surface.py, in SCROLLING_TABS`
 
 Each slider runs from 0.00 to 2.00 and sets how much that indicator's vote counts. The first column gives each slider's opening value in brackets.
 
 Code: `src/gui/main_tabs/settings_dialog_surface.py, in TA_SLIDER_RANGE`; `src/trading/ta_engine.py, in DEFAULT_WEIGHTS`
 
-Save hands all twelve to every Scrumming bot at once. A bot at its target shows its old reading until the next candle. Reads `ta_indicator_weights`.
+On Live's page, Save hands all twelve to every Live Scrumming bot at once. A bot at its target shows its old reading until the next candle.
 
 Code: `src/trading/bot_container.py, in BotManager.push_ta_weights`
 
@@ -635,12 +675,14 @@ Code: `src/trading/ta_engine.py, in VotingEngine`
 
 | Vote | Which figures it reads | Code |
 | --- | --- | --- |
-| A running Scrumming bot | These sliders. | `src/trading/scrumming_bot.py, in ScrummingBot.set_ta_weights` |
+| A running Live Scrumming bot | Live's sliders. | `src/trading/scrumming_bot.py, in ScrummingBot.set_ta_weights` |
 | A new Scrumming bot from the Live wizard | Twelve zeros, until the next Save on this window. | `src/gui/main_tabs/bot_wizard_surface.py, in with_new_bot_weights` |
 | A running phantom | The figures its set carried when it started. | `src/trading/scrumming_bot.py, in ScrummingBot.set_ta_weights` |
-| A bot's first-entry check | These sliders, through the same vote as its later trades, at every Max Cartridge Size. | `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read` |
-| A Simulator run | These sliders, read from the settings file when the run starts. | `src/simulator/back_test.py, in walk`; `src/trading/ta_engine.py, in weights_in_force` |
-| A Paper run | The opening values. | `src/paper/paper_run.py, in PaperRunner.__init__` |
+| A bot's first-entry check | Live's sliders, through the same vote as its later trades, at every Max Cartridge Size. | `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read` |
+| A Back Test walk | The Back Test's sliders, read when the walk starts. | `src/simulator/back_test.py, in walk`; `src/simulator/back_test.py, in run_weights` |
+| A Portfolio Battery walk | The Portfolio Battery's sliders, read when the walk starts. | `src/simulator/portfolio_battery.py, in run_symbol` |
+| A Validation run | The weights each bot's record holds, else the opening values. | `src/simulator/run_process.py, in copy_seats` |
+| A Paper run | Paper's sliders, read before each vote. | `src/paper/paper_run.py, in PaperRunner.take_weights` |
 | An Extractor | The opening values. | `src/trading/extractor_bot.py, in ExtractorBot.__init__` |
 | A Market Inspector scan | The opening values. | `src/trading/ata_spm.py, in evaluate` |
 

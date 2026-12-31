@@ -363,7 +363,7 @@ FIRST_BUY_HOLD_WORDS: dict[str, str] = {
     FIRST_BUY_NO_PRICE: "the ticker holds no price",
     FIRST_BUY_CONTRACT_CLOSING: "this contract closes for the bot",
     FIRST_BUY_NO_WEIGHTS: (
-        "every TA Indicator weight is zero, so press Save on the TA Indicators page"
+        "every TA weight is zero, so press Save on Live's TA Weights page"
     ),
     FIRST_BUY_SHORT_CANDLES: "too few candles for the vote",
     FIRST_BUY_CANDLES_UNREAD: "the candles could not be read",

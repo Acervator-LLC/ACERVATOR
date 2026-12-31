@@ -233,12 +233,12 @@ WALK_SECONDS_PER_THOUSAND = 5.4
 #: The signal one bot's whole walk emits through ``signal_contract``.
 BOT_WALKED_SIGNAL = "sim.backtest.bot_walked"
 
-#: The Trading Gate Activity line ``run`` writes once, naming the weighting the rerun
-#: votes at. No gate record carries the weighting its decision was made under,
+#: The Trading Gate Activity line ``run`` writes once, naming the weighting the Back
+#: Test votes at. No gate record carries the weighting its decision was made under,
 #: so this reading is today's figures over past candles.
 WEIGHTING_LINE_FORMAT = (
-    "Indicator weighting: this rerun votes at the {names} weights your "
-    "settings hold now, {changed} of them away from the built-in figures. No "
+    "Indicator weighting: this Back Test votes at the {names} weights its TA "
+    "Weights hold now, {changed} of them away from the built-in figures. No "
     "recorded gate decision carries the weighting it was made under, so a "
     "weight you have changed since then moves this reading."
 )
@@ -1981,12 +1981,20 @@ def opening_position(
     return position
 
 
-def weighting_line() -> str:
-    """``WEIGHTING_LINE_FORMAT`` over the twelve weights ``weights_in_force``
-    holds and the count ``weights_away_from_default`` answers."""
-    from ..trading.ta_engine import weights_away_from_default, weights_in_force
+def run_weights(key: Optional[str] = None) -> dict[str, float]:
+    """The Simulator's twelve weights under ``key``, else ``BACK_TEST_WEIGHTS_KEY``, seeded once from Live's ``weights_in_force``."""
+    from ..trading.ta_engine import weights_in_force
+    from .sim_options import BACK_TEST_WEIGHTS_KEY, ta_weights
 
-    held = weights_in_force()
+    return ta_weights(key or BACK_TEST_WEIGHTS_KEY, weights_in_force)
+
+
+def weighting_line() -> str:
+    """``WEIGHTING_LINE_FORMAT`` over the twelve weights ``run_weights``
+    holds and the count ``weights_away_from_default`` answers."""
+    from ..trading.ta_engine import weights_away_from_default
+
+    held = run_weights()
     return WEIGHTING_LINE_FORMAT.format(
         names=len(held), changed=weights_away_from_default(held)
     )
@@ -2032,10 +2040,9 @@ def walk(
     before its gates, as ``ScrummingBot.tick`` orders them. A ``wires`` manager
     holds ``position`` through ``attach_bot`` for the length of the walk and
     gives it back through ``release_bot``, and ``land_wire_credits`` runs once
-    before the first tick. Both voters are built on ``weights``, or on
-    ``weights_in_force`` when it is None, so the rerun votes at the figures a
-    live bot votes at."""
-    from ..trading.ta_engine import VotingEngine, weights_in_force
+    before the first tick. Both voters are built on ``weights``, or on the
+    Back Test's ``run_weights`` when it is None."""
+    from ..trading.ta_engine import VotingEngine
     from ..trading.vote_boost import zone_state
 
     if len(candles) < MIN_CANDLES:
@@ -2049,7 +2056,7 @@ def walk(
             candles_read=len(candles),
             unit_rule=rule,
         )
-    voting_weights = weights_in_force() if weights is None else dict(weights)
+    voting_weights = run_weights() if weights is None else dict(weights)
     engine = VotingEngine(weights=voting_weights)
     phantom_engine = VotingEngine(weights=voting_weights)
     timeframe = bot.ta_timeframe or DEFAULT_TIMEFRAME
