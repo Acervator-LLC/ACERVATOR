@@ -729,10 +729,6 @@ class ValidationRun:
     report: Any = None
     #: The lines ``rezero_misses.run_lines`` gives for the run's bots.
     miss_lines: tuple[str, ...] = ()
-    #: Each ``directed_back_test.Proposal`` that ``rezero_misses.run_proposals`` gives for the run's bots.
-    proposals: tuple = ()
-    #: The ``directed_back_test.RunTapes`` of ``proposals``, None where the run holds none.
-    tapes: Any = None
 
     @property
     def lines(self) -> list[str]:
