@@ -216,9 +216,17 @@ FUTURES_CLASSES = tuple(
 
 #: The list ``futures_listings`` reads, as the note under the field names it.
 FUTURES_PRESS_SOURCE = "the contract markets of the venue the Exchange box names"
+#: The lists ``ata_asset_maps.index_list`` and ``futures_listings`` read for indices, as the note names them.
+INDEX_PRESS_SOURCE = (
+    "the St. Louis Fed's FRED API, the Wikipedia list of stock market indices "
+    "and the contract markets of the venue the Exchange box names"
+)
 
-#: The classes whose list a press reads off a venue, and what the note names.
-CLASS_PRESS_SOURCES = {one: FUTURES_PRESS_SOURCE for one in FUTURES_CLASSES}
+#: The classes whose list a press reads off a venue or a source, and what the note names.
+CLASS_PRESS_SOURCES = {
+    one: (INDEX_PRESS_SOURCE if one == ata_spm.CLASS_INDICES else FUTURES_PRESS_SOURCE)
+    for one in FUTURES_CLASSES
+}
 #: What the field carries for the sectors a class declares and lists no market
 #: for. The count is drawn under the field rather than the sector left out of
 #: the menu with no word said about it.
@@ -408,6 +416,7 @@ LIST_ORDER_FORMAT = "{order}; {listed}"
 LIST_SOURCES_FORMAT = "{total} market(s) from {counts}"
 LIST_SOURCE_COUNT_FORMAT = "{source} {count}"
 LIST_REFUSED_FORMAT = "{source} refused: {refusal}"
+LIST_UNSCANNED_FORMAT = "cannot scan {total}: {counts}"
 LIST_NO_SOURCE_TEXT = "no source"
 LIST_PART_JOIN = ", "
 LIST_TAIL_JOIN = "; "
@@ -3457,6 +3466,16 @@ def list_sources(found: Any) -> str:
         LIST_REFUSED_FORMAT.format(source=source, refusal=refusal)
         for source, refusal in found.refusals.items()
     )
+    if found.unscanned:
+        kinds = LIST_PART_JOIN.join(
+            LIST_SOURCE_COUNT_FORMAT.format(source=kind, count=count)
+            for kind, count in found.unscanned.items()
+        )
+        parts.append(
+            LIST_UNSCANNED_FORMAT.format(
+                total=sum(found.unscanned.values()), counts=kinds
+            )
+        )
     return LIST_TAIL_JOIN.join(parts)
 
 
@@ -3529,6 +3548,12 @@ def commodity_markets(pace: Any = None) -> Any:
     return listed_order(found, figures, COMMODITY_ORDER_SOURCE_FORMAT.format(bars=bars))
 
 
+def index_markets(pace: Any = None) -> Any:
+    """The indices ``ata_spm.MarketOrder``: the rows ``ata_asset_maps.index_list`` reads, in list order."""
+    found = ata_asset_maps.index_list(pace)
+    return listed_order(found, {}, ata_spm.MAP_ORDER_SOURCE_TEXT)
+
+
 def stocks_in_group(order: Any, group: Any) -> Any:
     """``order`` kept to the listings ``stocks_matching`` holds for ``group``, unchanged for no group."""
     from dataclasses import replace
@@ -3590,12 +3615,14 @@ def merge_orders(base: Any, joined: Any, asset_class: Any) -> Any:
     """``base`` with ``joined``'s rows and figures folded in, largest first.
 
     ``ranked_order`` reranks both lists, the source carries ``joined``'s source,
-    and the class's ``deployability_line`` ends the line.
+    and the class's ``deployability_line`` ends the line; an empty indices
+    ``base`` keeps its own source, which names each list source and refusal.
     """
     rows = list(base.listings) + list(joined.listings)
     figures = dict(base.figures)
     figures.update(joined.figures)
-    if not base.listings:
+    listed = ata_spm.asset_class_named(asset_class) == ata_spm.CLASS_INDICES
+    if not base.listings and not listed:
         source = joined.source
     elif joined.listings:
         source = FUTURES_JOINED_SOURCE_FORMAT.format(
@@ -3696,6 +3723,8 @@ def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
         base = forex_markets()
     elif ata_spm.asset_class_named(asset_class) == ata_spm.CLASS_COMMODITIES:
         base = commodity_markets(pace)
+    elif ata_spm.asset_class_named(asset_class) == ata_spm.CLASS_INDICES:
+        base = index_markets(pace)
     else:
         rows = [
             one

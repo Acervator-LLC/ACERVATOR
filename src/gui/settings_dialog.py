@@ -412,6 +412,16 @@ if _HAS_QT:
             self._sec_contact = QLineEdit()
             self._sec_contact.setPlaceholderText(contact["placeholder"])
             form.addRow(contact["label"], self._sec_contact)
+            fred = sds.spec_for(sds.FRED_API_KEY_NAME)
+            self._fred_api_key = QLineEdit()
+            self._fred_api_key.setAccessibleName(fred["label"].rstrip(":"))
+            self._fred_api_key.setEchoMode(QLineEdit.Password)
+            self._fred_api_key.setPlaceholderText(fred["placeholder"])
+            self._fred_api_key.setToolTip(fred["tooltip"])
+            form.addRow(fred["label"], self._fred_api_key)
+            notice = QLabel(sds.FRED_NOTICE, w)
+            notice.setWordWrap(True)
+            form.addRow(notice)
             form.addRow(self._create_fleet_lock_group(w))
             return w
 
@@ -1966,7 +1976,11 @@ if _HAS_QT:
             key. ``_save`` and ``_load_current`` walk these same rows, so no row
             can be written without also being loaded.
             """
-            from src.core.settings import LOCAL_CURRENCY_SETTING, SEC_CONTACT_SETTING
+            from src.core.settings import (
+                FRED_API_KEY_SETTING,
+                LOCAL_CURRENCY_SETTING,
+                SEC_CONTACT_SETTING,
+            )
             from src.gui.main_tabs.settings_dialog_surface import (
                 ACCENT_DEFAULT,
                 LOCAL_CURRENCY_DEFAULT,
@@ -1993,6 +2007,12 @@ if _HAS_QT:
                     SEC_CONTACT_SETTING,
                     lambda: self._sec_contact.text().strip(),
                     self._sec_contact.setText,
+                    "",
+                ),
+                (
+                    FRED_API_KEY_SETTING,
+                    lambda: self._fred_api_key.text().strip(),
+                    self._fred_api_key.setText,
                     "",
                 ),
                 (

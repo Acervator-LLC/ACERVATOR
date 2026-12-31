@@ -3,8 +3,8 @@
 ``listings_for`` answers one sector's ``AssetListing`` rows, ``venue_candles``
 reads one listed name's candles through ``YahooChartAdapter``, and a row
 carrying ``NO_VENUE`` is reported by ``ata_spm.evaluate`` and never scanned.
-``stock_list``, ``forex_list`` and ``commodity_list`` read those Sectors' lists
-at press time, each row naming its source in ``AssetListing.source``.
+``stock_list``, ``forex_list``, ``commodity_list`` and ``index_list`` read those
+Sectors' lists at press time, each row naming its source in ``AssetListing.source``.
 ``futures_listings`` reads the named venue's contract markets at press time.
 """
 
@@ -295,6 +295,7 @@ FORM_EQUITY = "equity"
 FORM_ETF = "etf"
 FORM_FUTURE = "future"
 FORM_PERPETUAL = "perpetual future"
+FORM_INDEX = "index"
 
 #: The words a row and an offer draw for each ``FORM_`` key.
 FORM_LABELS: dict[str, str] = {
@@ -303,6 +304,7 @@ FORM_LABELS: dict[str, str] = {
     FORM_ETF: "ETF",
     FORM_FUTURE: "future",
     FORM_PERPETUAL: "perpetual",
+    FORM_INDEX: "index",
 }
 
 #: The forms a contract row ``futures_listings`` reads takes.
@@ -1484,14 +1486,24 @@ def fund_listings(timeout_s: float = SCREENER_TIMEOUT_S) -> tuple[list, dict, st
     return rows, {k: v for k, v in figures.items() if v > NO_VOLUME_FIGURE}, refusal
 
 
+#: One listed index no walk scans, in the system log: its name, its source's code, the source, why.
+INDEX_UNSCANNED_LOG = "index list: %s, %s from %s, cannot be scanned: %s"
+
+
 class ClassList:
-    """One Sector's press-time rows, their figures, each source's row count and each refusal."""
+    """One Sector's press-time rows, their figures, each source's row count, each refusal, and unscanned counts by kind."""
 
     def __init__(self) -> None:
         self.rows: list = []
         self.figures: dict = {}
         self.counts: dict = {}
         self.refusals: dict = {}
+        self.unscanned: dict = {}
+
+    def unscan(self, entry: Any, source: str, kind: str, why: str) -> None:
+        """Count ``entry``, which ``source`` lists and no walk scans, under ``kind``, and log ``why``."""
+        self.unscanned[kind] = self.unscanned.get(kind, 0) + 1
+        logger.info(INDEX_UNSCANNED_LOG, entry.name, entry.code, source, why)
 
     def add(self, source: str, rows: Any) -> None:
         """Append each row of ``rows`` no held row names, counted under ``source``."""
@@ -1680,6 +1692,190 @@ def commodity_list(timeout_s: float = SCREENER_TIMEOUT_S) -> ClassList:
     if refusal:
         found.refuse(FUND_ROWS_SOURCE, refusal)
     found.hold()
+    return found
+
+
+#: Each kind of listed index no walk scans, as the order line counts it.
+UNSCANNED_NO_TICKER = "no chart ticker"
+UNSCANNED_NO_CHART = "no Yahoo chart"
+UNSCANNED_NOT_INDEX = "not an index on Yahoo"
+UNSCANNED_NO_ANSWER = "no answer from Yahoo"
+INDEX_NO_TICKER_TEXT = "{source} pairs it with no chart ticker"
+INDEX_NO_CHART_TEXT = "Yahoo serves no chart for {ticker}"
+INDEX_NO_CURRENCY_TEXT = "Yahoo names no currency for {ticker}"
+INDEX_NOT_INDEX_TEXT = "Yahoo charts {ticker} as {kind}, not an index"
+INDEX_NO_ANSWER_TEXT = "Yahoo did not answer for {ticker}: {refusal}"
+CHART_INDEX_TYPE = "INDEX"
+CHART_TYPE_KEY = "instrumentType"
+CHART_CURRENCY_KEY = "currency"
+CHART_NO_TYPE_TEXT = "nothing"
+#: The five daily bars one chart read asks for to learn a ticker's instrument type and currency.
+CHART_CHECK_PARAMS = {"range": "5d", "interval": "1d"}
+CHART_CHECK_REASON = (
+    "ATA-SPM Scan All: whether Yahoo charts {ticker} as an index, and its currency"
+)
+CHART_CHECK_USAGE = (
+    "Decides whether Scan All lists the index, and the currency its candles carry"
+)
+NOT_FOUND_HTTP_CODE = 404
+_CHARTED: dict[str, tuple[float, tuple]] = {}
+_CHARTED_LOCK = threading.Lock()
+_INDEX_KEPT: dict[str, tuple[float, ClassList]] = {}
+_INDEX_LOCK = threading.Lock()
+
+
+def fred_api_key() -> str:
+    """The FRED API key the User tab saved under ``FRED_API_KEY_SETTING``, empty while none is typed."""
+    from ..core.settings import FRED_API_KEY_SETTING, SettingsManager
+
+    return str(SettingsManager().get(FRED_API_KEY_SETTING, "") or "").strip()
+
+
+def _chart_meta(ticker: str) -> dict:
+    """The meta block ``YahooChartAdapter.BASE_URL`` answers for ``ticker`` over ``CHART_CHECK_PARAMS``."""
+    query = urllib.parse.urlencode(CHART_CHECK_PARAMS)
+    address = f"{YahooChartAdapter.BASE_URL}/{urllib.parse.quote(ticker)}?{query}"
+    request = SafeRequest(address)
+    request.add_header("User-Agent", USER_AGENT)
+    with safe_urlopen(request, timeout=SCREENER_TIMEOUT_S) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    results = ((payload or {}).get("chart") or {}).get("result") or []
+    return dict((results[0] or {}).get("meta") or {}) if results else {}
+
+
+def _chart_answer(ticker: str, meta: dict) -> tuple:
+    """``(currency, kind, why)`` one chart ``meta`` block answers for ``ticker``; an empty ``kind`` charts an index."""
+    shown = str(meta.get(CHART_TYPE_KEY) or "")
+    currency = str(meta.get(CHART_CURRENCY_KEY) or "")
+    if not meta:
+        return "", UNSCANNED_NO_CHART, INDEX_NO_CHART_TEXT.format(ticker=ticker)
+    if shown != CHART_INDEX_TYPE:
+        kind = shown or CHART_NO_TYPE_TEXT
+        return (
+            "",
+            UNSCANNED_NOT_INDEX,
+            INDEX_NOT_INDEX_TEXT.format(ticker=ticker, kind=kind),
+        )
+    if not currency:
+        return "", UNSCANNED_NO_CHART, INDEX_NO_CURRENCY_TEXT.format(ticker=ticker)
+    return currency, "", ""
+
+
+def _chart_check(ticker: str) -> tuple:
+    """``(ticker, answer, refusal)`` for one chart read: ``_chart_answer``, ``refusal`` naming a failed read."""
+    import http.client
+    import urllib.error
+
+    _venue_wait()
+    start = time.monotonic()
+    meta: dict = {}
+    refusal = ""
+    try:
+        meta = _chart_meta(ticker)
+    except urllib.error.HTTPError as exc:
+        if exc.code != NOT_FOUND_HTTP_CODE:
+            refusal = f"{type(exc).__name__}: {exc}"
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        refusal = f"{type(exc).__name__}: {exc}"
+    answer = (
+        (
+            "",
+            UNSCANNED_NO_ANSWER,
+            INDEX_NO_ANSWER_TEXT.format(ticker=ticker, refusal=refusal),
+        )
+        if refusal
+        else _chart_answer(ticker, meta)
+    )
+    get_api_log().record(
+        exchange=VENUE_YAHOO,
+        action=VENUE_ACTION,
+        reason=CHART_CHECK_REASON.format(ticker=ticker),
+        endpoint=CHART_CHECK_PARAMS["interval"],
+        params={"symbol": ticker, **CHART_CHECK_PARAMS},
+        result=answer[2] or answer[0],
+        elapsed_ms=(time.monotonic() - start) * 1000,
+        level=API_LEVEL_WARNING if answer[1] else API_LEVEL_SUCCESS,
+        data_usage=CHART_CHECK_USAGE,
+    )
+    return ticker, answer, refusal
+
+
+def index_chart(ticker: str, pace: Any = None) -> tuple:
+    """``_chart_check``'s ``(currency, kind, why)`` for ``ticker`` through ``pace``; an answer from a read is kept a day."""
+    from ..exchange.market_record import REFRESH_S
+    from .ata_spm import paced_read
+
+    with _CHARTED_LOCK:
+        held = _CHARTED.get(ticker)
+    if held is not None and time.monotonic() - held[0] < REFRESH_S:
+        return held[1]
+    _ticker, answer, refusal = paced_read(
+        pace, VENUE_YAHOO, lambda: _chart_check(ticker)
+    )
+    if not refusal:
+        with _CHARTED_LOCK:
+            _CHARTED[ticker] = (time.monotonic(), answer)
+    return answer
+
+
+def index_row(entry: Any, currency: str, source: str) -> AssetListing:
+    """One index ``entry`` as the ``VENUE_YAHOO`` row its ticker charts on in ``currency``, naming ``source``."""
+    return AssetListing(
+        symbol=str(entry.ticker),
+        quote=str(currency),
+        venue=VENUE_YAHOO,
+        ticker=str(entry.ticker),
+        volumed=False,
+        form=FORM_INDEX,
+        underlying=str(entry.name),
+        asset_class=CLASS_INDICES,
+        source=str(source),
+    )
+
+
+def _index_rows(read: Any, found: ClassList, pace: Any) -> list:
+    """The rows of one index ``read`` that ``index_chart`` charts as indices; each other entry goes to ``found.unscan``."""
+    listed = {str(one.symbol) for one in found.rows}
+    named = {str(one.underlying).casefold() for one in found.rows}
+    rows: list = []
+    for entry in read.names:
+        if entry.ticker in listed or (
+            not entry.ticker and entry.name.casefold() in named
+        ):
+            continue
+        if not entry.ticker:
+            why = INDEX_NO_TICKER_TEXT.format(source=read.source)
+            found.unscan(entry, read.source, UNSCANNED_NO_TICKER, why)
+            continue
+        listed.add(entry.ticker)
+        currency, kind, why = index_chart(entry.ticker, pace)
+        if kind:
+            found.unscan(entry, read.source, kind, why)
+            continue
+        rows.append(index_row(entry, currency, read.source))
+        named.add(entry.name.casefold())
+    return rows
+
+
+def index_list(pace: Any = None) -> ClassList:
+    """The indices FRED's category and the Wikipedia list name that Yahoo charts, each naming its source."""
+    from ..exchange.market_lists import fred_indices, wikipedia_indices
+    from ..exchange.market_record import REFRESH_S
+
+    with _INDEX_LOCK:
+        held = _INDEX_KEPT.get(CLASS_INDICES)
+    if held is not None and time.monotonic() - held[0] < REFRESH_S:
+        return held[1]
+    found = ClassList()
+    for read in (fred_indices(fred_api_key()), wikipedia_indices()):
+        if read.names:
+            found.add(read.source, _index_rows(read, found, pace))
+        else:
+            found.refuse(read.source, read.refusal)
+    found.hold()
+    if not found.refusals and UNSCANNED_NO_ANSWER not in found.unscanned:
+        with _INDEX_LOCK:
+            _INDEX_KEPT[CLASS_INDICES] = (time.monotonic(), found)
     return found
 
 
