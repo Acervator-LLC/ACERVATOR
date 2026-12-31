@@ -609,18 +609,74 @@ def _gate_lights(entry: Optional[dict]) -> Optional[dict]:
     }
 
 
-def _gates_cell(row: dict, bot_id: str, gate_index: dict) -> tuple[HistoryCell, Any]:
-    ts = float(row.get("timestamp", 0) or 0)
-    entry = lookup_gate_entry(gate_index, bot_id, ts)
+def _reading(row: dict, key: str) -> Optional[dict]:
+    """The JSON map ``row`` holds under ``key``, None where it holds none."""
+    import json
+
+    text = row.get(key)
+    if not text:
+        return None
+    try:
+        held = json.loads(text)
+    except (TypeError, ValueError):
+        return None
+    return held if isinstance(held, dict) else None
+
+
+def _moment_text(stamp: Any) -> str:
+    """``stamp`` as the UTC ISO text a log entry's ``timestamp`` carries, "" where it is no positive number."""
+    from datetime import timezone
+    from src.simulator.clone.bubble import ClockDatetime as datetime
+
+    from ..exchange.history_store import finite
+
+    value = finite(stamp)
+    if value is None or value <= 0:
+        return ""
+    return datetime.fromtimestamp(value, tz=timezone.utc).isoformat()
+
+
+def record_gate_entry(row: dict, bot_id: str) -> Optional[dict]:
+    """The gate reading ``row``'s own record holds, shaped as a gate log entry, else None."""
+    from ..exchange.history_store import GATE_READING_KEY, READ_AT_KEY
+
+    held = _reading(row, GATE_READING_KEY)
+    if held is None:
+        return None
+    moment = _moment_text(held.pop(READ_AT_KEY, None))
+    data = {"symbol": str(row.get("symbol", "") or ""), **held}
+    return {"timestamp": moment, "bot_id": bot_id, "data": data}
+
+
+def record_voting_entry(row: dict, bot_id: str) -> Optional[dict]:
+    """The voting panel ``row``'s own record holds, shaped as a voting log entry, else None."""
+    from ..exchange.history_store import (
+        READ_AT_KEY,
+        VOTING_PANEL_KEY,
+        VOTING_READING_KEY,
+    )
+
+    held = _reading(row, VOTING_READING_KEY)
+    if held is None:
+        return None
+    panel = held.get(VOTING_PANEL_KEY)
+    data = {
+        "side": str(row.get("side", "") or ""),
+        "panel": panel if isinstance(panel, dict) else {},
+    }
+    moment = _moment_text(held.get(READ_AT_KEY))
+    return {"timestamp": moment, "bot_id": bot_id, "data": data}
+
+
+def _gates_cell(entry: Optional[dict]) -> HistoryCell:
     text = gate_cell_text(entry)
-    cell = HistoryCell(
+    return HistoryCell(
         "gates",
         _gate_lights(entry),
         text,
         _gate_color(text),
         gate_cell_tooltip(entry),
     )
-    return cell, entry
 
 
 def _voting_color(text: str) -> Optional[str]:
@@ -632,11 +688,7 @@ def _voting_color(text: str) -> Optional[str]:
     return None
 
 
-def _voting_cell(row: dict, bot_id: str, voting_index: dict) -> HistoryCell:
-    ts = float(row.get("timestamp", 0) or 0)
-    entry = lookup_voting_entry(
-        voting_index, bot_id, ts, str(row.get("side", "") or "")
-    )
+def _voting_cell(entry: Optional[dict]) -> HistoryCell:
     text = voting_cell_text(entry)
     panel = (entry.get("data") or {}).get("panel") if entry else None
     return HistoryCell(
@@ -664,7 +716,14 @@ def build_row(
     gate_index = gate_index if gate_index is not None else {}
     voting_index = voting_index if voting_index is not None else {}
     bot_id = resolve_bot_id_for_row(bot_manager, row)
-    gates_cell, gate_entry = _gates_cell(row, bot_id, gate_index)
+    ts = float(row.get("timestamp", 0) or 0)
+    side = str(row.get("side", "") or "")
+    gate_entry = record_gate_entry(row, bot_id) or lookup_gate_entry(
+        gate_index, bot_id, ts
+    )
+    voting_entry = record_voting_entry(row, bot_id) or lookup_voting_entry(
+        voting_index, bot_id, ts, side
+    )
     cells = [
         _timestamp_cell(row),
         _plain_cell("exchange", row, "exchange"),
@@ -677,8 +736,8 @@ def build_row(
         _fee_cell(row),
         _trade_id_cell(row),
         _grade_cell(row_index, page_rows, row),
-        gates_cell,
-        _voting_cell(row, bot_id, voting_index),
+        _gates_cell(gate_entry),
+        _voting_cell(voting_entry),
     ]
     return HistoryRow(
         trade_id=str(row.get("id", "")),
@@ -819,6 +878,8 @@ __all__ = [
     "page_count",
     "page_label",
     "page_slice",
+    "record_gate_entry",
+    "record_voting_entry",
     "sort_trades",
     "summary_line",
     "summary_text",
