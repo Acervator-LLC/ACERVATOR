@@ -64,11 +64,8 @@ from src.core.io_utils import atomic_write_json
 from src.core.retry import exponential_delay, retry_sync
 from src.core.safe_url import SafeRequest, safe_urlopen
 from src.exchange.history_store import (
-    READS_SUFFIX,
     RECORDS_SUFFIX,
-    covering,
     finite,
-    merged_spans,
     read_lines,
 )
 from src.trading import trade_grader
@@ -3184,8 +3181,6 @@ RATIO_MIN_SIDE_FILLS = 4
 WORKED_BUYS = ((10.0, 1.0), (20.0, 3.0))
 STORE_MARKETS = "*/*" + RECORDS_SUFFIX
 MARKET_NOTE = re.compile(r" on (?P<market>\S+) at ")
-EXPORT_MARKET = "a market the store does not hold"
-EXPORT_SPAN = "a span the store does not hold"
 EMU_PER_INCH = Inches(1)
 EMU_PER_PIXEL = EMU_PER_INCH // FIGURE_DPI
 SLIDE_CHART_TOP = Inches(1.76)
@@ -3383,8 +3378,7 @@ class Perspective:
 
 @dataclass(frozen=True)
 class RecordEntry:
-    """One record ``fill``, the ``market`` it traded on, and its venue ``order_id``,
-    empty for an export fill."""
+    """One record ``fill``, the ``market`` it traded on, and its venue ``order_id``."""
 
     fill: Fill
     market: str
@@ -3602,46 +3596,24 @@ class RecordWindow:
 
 @dataclass(frozen=True)
 class StoreMarket:
-    """One History store market file's ``market`` name, ``base``, fills, whole ``reads``,
-    venue, and each fill's order id."""
+    """One History store market file's ``market`` name, ``base``, ``market_rows`` and
+    venue."""
 
     market: str
     base: str
-    fills: tuple[Fill, ...]
-    reads: tuple[tuple[float, float], ...]
+    rows: tuple[dict[str, Any], ...]
     exchange: str = ""
-    order_ids: tuple[str, ...] = ()
-
-    def __post_init__(self) -> None:
-        """Refuse ``order_ids`` that do not name one order per fill."""
-        if self.order_ids and len(self.order_ids) != len(self.fills):
-            message = (
-                f"{self.market} names {len(self.order_ids)} orders for"
-                f" {len(self.fills)} fills"
-            )
-            raise ValueError(message)
 
 
 @dataclass(frozen=True)
 class StoreReading:
-    """The market ``files`` ``read_store`` read, the dollar ``markets`` among them, and
-    the ``unread`` lines."""
+    """The market ``files`` ``read_store`` read, the dollar ``markets`` among them, the
+    ``unread`` lines, and every file's ``rows``."""
 
     files: int
     markets: tuple[StoreMarket, ...]
     unread: int
-
-
-@dataclass(frozen=True)
-class BackupStretch:
-    """The newest export's ``fills`` of one ``asset`` that the record takes for
-    ``cause``."""
-
-    asset: str
-    cause: str
-    fills: int
-    opened: datetime
-    closed: datetime
+    rows: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -3650,11 +3622,10 @@ class RecordReading:
     once."""
 
     store_files: int
-    store_fills: int
     unread_lines: int
+    year: int
+    year_fills: int
     earlier_fills: int
-    export_fills: int
-    export_drops: Counter[str]
     fills: int
     bases: int
     opened: datetime
@@ -3664,9 +3635,8 @@ class RecordReading:
 
 @dataclass(frozen=True)
 class Evidence:
-    """The record's labels, fills, reading, export stretches, candle rows and
-    ``HodlComparison``, read once for ``write_evidence_figures`` and
-    ``write_evidence_deck``."""
+    """The record's labels, fills, reading, candle rows, ``HodlComparison`` and base fill
+    counts, read once for ``write_evidence_figures`` and ``write_evidence_deck``."""
 
     exports: int
     labels: dict[str, str]
@@ -3677,10 +3647,10 @@ class Evidence:
     pairs: tuple[tuple[str, BasePairs], ...] = ()
     market_cycles: tuple[tuple[str, int], ...] = ()
     live_evidence_fills: tuple[Fill, ...] = ()
-    backup: tuple[BackupStretch, ...] = ()
     hodl: HodlComparison = HodlComparison((), (), 0.0, 0.0, 0.0)
     falls: tuple[HeldFall, ...] = ()
     causes: tuple[FewerCause, ...] = ()
+    base_fills: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -5581,6 +5551,7 @@ def _draw_vwap(
     label: str,
     fills: Sequence[Fill],
     rows: Sequence[Sequence[float]],
+    fill_total: int,
     pairs: Sequence[CyclePair] = (),
     ratio: float | None = None,
     cycles: int = 0,
@@ -5599,7 +5570,7 @@ def _draw_vwap(
     note = _draw_band(price, candle_band(candles))
     _draw_candles(price, drawn)
     pens = _draw_orders(price, venue_orders(fills))
-    marker = "o" if len(fills) <= STEP_DOT_MAX_FILLS else "None"
+    marker = "o" if fill_total <= STEP_DOT_MAX_FILLS else "None"
     for side, line in (("buy", buy_v), ("sell", sell_v)):
         price.plot(
             stamps,
@@ -5616,7 +5587,7 @@ def _draw_vwap(
     _draw_uncovered(price, uncovered_spans(rows, fills))
     _label_price_axis(price, [fill.price for fill in fills])
     price.set_ylabel(f"{label} price, USD")
-    price.set_title(f"{label} — {len(fills)} fills, {note}")
+    price.set_title(f"{label} — {fill_total} fills, {note}")
     _place_legend(figure, *price.get_legend_handles_labels(), layout.legend)
     pair_handles, pair_names = changes.get_legend_handles_labels()
     if pair_handles:
@@ -5708,9 +5679,9 @@ def chart_pictures(
     ``combined``, each with its note."""
     groups = label_groups(evidence.labels, evidence.fills)
     rows = label_candles(evidence.labels, evidence.filled_candles)
-    ratios = {
-        row.label: sell_over_buy(row)
-        for row in base_rows(evidence.fills, evidence.labels)
+    counted = {
+        row.label: row
+        for row in base_rows(evidence.fills, evidence.labels, dict(evidence.base_fills))
     }
     pairs = {label: one.pairs for label, one in evidence.pairs}
     cycles = dict(evidence.market_cycles)
@@ -5727,9 +5698,10 @@ def chart_pictures(
             label,
             held,
             rows[label],
-            pairs.get(label, ()),
-            ratios.get(label),
-            cycles.get(label, 0),
+            fill_total=counted[label].fills,
+            pairs=pairs.get(label, ()),
+            ratio=sell_over_buy(counted[label]),
+            cycles=cycles.get(label, 0),
         )
         gaps = uncovered_text(uncovered_spans(rows[label], held))
         out.append((name, chart_png(chart, base.frame), gaps))
@@ -6230,27 +6202,8 @@ def store_market_name(raw: bytes) -> tuple[str, str]:
     return "", ""
 
 
-def whole_reads(records: Path) -> tuple[tuple[float, float], ...]:
-    """Return the merged spans the ``READS_SUFFIX`` file beside ``records`` holds, or
-    none where it is absent or unreadable."""
-    path = records.with_name(records.name.removesuffix(RECORDS_SUFFIX) + READS_SUFFIX)
-    try:
-        held = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return ()
-    spans = held.get("reads") if isinstance(held, dict) else None
-    if not isinstance(spans, list):
-        return ()
-    pairs = [
-        (finite(one[0]), finite(one[1]))
-        for one in spans
-        if isinstance(one, list) and len(one) == 2
-    ]
-    return tuple(merged_spans(pair for pair in pairs if None not in pair))
-
-
 def store_fill(row: Mapping[str, Any], base: str) -> Fill:
-    """Return a ``read_lines`` fill row as a ``Fill`` of ``base``, its stamp cut to the
+    """Return a ``market_rows`` row as a ``Fill`` of ``base``, its stamp cut to the
     whole second."""
     dollars = str(row["fee_currency"]).upper() in QUOTE_ASSETS
     return Fill(
@@ -6264,31 +6217,28 @@ def store_fill(row: Mapping[str, Any], base: str) -> Fill:
 
 
 def read_store(history_dir: Path) -> StoreReading:
-    """Return each dollar market file under ``history_dir`` as ``read_lines`` reads it,
-    and write nothing there."""
+    """Return every market file's ``market_rows`` under ``history_dir``, the dollar
+    markets apart, and write nothing there."""
+    from src.exchange.history_store import market_rows
+
     paths = sorted(history_dir.glob(STORE_MARKETS))
     markets: list[StoreMarket] = []
+    every: list[dict[str, Any]] = []
     unread = 0
     for path in paths:
         raw = path.read_bytes()
         exchange, symbol = store_market_name(raw)
         record, _, damaged = read_lines(raw, exchange, symbol)
         unread += len(damaged)
+        rows = tuple(market_rows(record, 0.0))
+        every.extend(rows)
         base, _, quote = symbol.upper().partition("/")
         if not base or quote not in QUOTE_ASSETS or base in QUOTE_ASSETS:
             continue
-        rows = tuple(record.fills.values())
         markets.append(
-            StoreMarket(
-                f"{base}-{quote}",
-                base,
-                tuple(store_fill(row, base) for row in rows),
-                whole_reads(path),
-                exchange=exchange,
-                order_ids=tuple(str(row["order_id"]) for row in rows),
-            )
+            StoreMarket(f"{base}-{quote}", base, exchange=exchange, rows=rows)
         )
-    return StoreReading(len(paths), tuple(markets), unread)
+    return StoreReading(len(paths), tuple(markets), unread, tuple(every))
 
 
 def record_window(now: datetime) -> RecordWindow:
@@ -6300,45 +6250,15 @@ def record_window(now: datetime) -> RecordWindow:
     return RecordWindow(opens, ends)
 
 
-def record_fills(
-    store: StoreReading,
-    exported: Sequence[tuple[Fill, str]],
-    window: RecordWindow,
-) -> tuple[list[RecordEntry], list[BackupStretch]]:
-    """Return the ``window`` fills as ``RecordEntry`` values, each taken once from
-    ``store`` or ``exported``, and the export stretches taken."""
-    held = {market.market: market for market in store.markets}
-    export_end = max((fill.when for fill, _ in exported), default=None)
-    entries: list[RecordEntry] = []
-    for market in store.markets:
-        orders = market.order_ids or ("",) * len(market.fills)
-        for fill, order_id in zip(market.fills, orders, strict=True):
-            whole = covering(market.reads, fill.when.timestamp()) is not None
-            after_export = export_end is None or fill.when > export_end
-            if window.opens <= fill.when < window.ends and (whole or after_export):
-                entries.append(RecordEntry(fill, market.market, order_id))
-    taken: dict[tuple[str, str], list[Fill]] = {}
-    for fill, market_name in exported:
-        if not window.opens <= fill.when < window.ends:
-            continue
-        owner = held.get(market_name)
-        if owner is None:
-            cause = EXPORT_MARKET
-        elif covering(owner.reads, fill.when.timestamp()) is None:
-            cause = EXPORT_SPAN
-        else:
-            continue
-        entries.append(RecordEntry(fill, market_name, ""))
-        taken.setdefault((fill.asset, cause), []).append(fill)
-    stretches = [
-        BackupStretch(
-            asset,
-            cause,
-            len(group),
-            min(one.when for one in group),
-            max(one.when for one in group),
-        )
-        for (asset, cause), group in sorted(taken.items())
+def record_fills(store: StoreReading, window: RecordWindow) -> list[RecordEntry]:
+    """Return each dollar market row of ``store`` inside ``window`` as a ``RecordEntry``,
+    oldest first."""
+    opens, ends = window.opens.timestamp(), window.ends.timestamp()
+    entries = [
+        RecordEntry(store_fill(row, market.base), market.market, str(row["order_id"]))
+        for market in store.markets
+        for row in market.rows
+        if opens <= row["timestamp"] < ends
     ]
     entries.sort(
         key=lambda one: (
@@ -6349,37 +6269,47 @@ def record_fills(
             one.fill.qty,
         )
     )
-    return entries, stretches
+    return entries
 
 
 def record_reading(
     store: StoreReading,
     fills: Sequence[Fill],
-    stretches: Sequence[BackupStretch],
-    drops: Counter[str],
     window: RecordWindow,
+    now: datetime,
 ) -> RecordReading:
-    """Return the ``RecordReading`` of the record ``fills`` and ``stretches`` drew from
-    ``store`` and the newest export."""
-    export_fills = sum(one.fills for one in stretches)
-    earlier = sum(
-        1
-        for market in store.markets
-        for fill in market.fills
-        if fill.when < window.opens
-    )
+    """Return the ``RecordReading`` of ``store`` and the record ``fills``, each count of
+    fills from ``fill_count``."""
+    from src.exchange.history_store import fill_count, year_start_s
+
+    opens, ends = window.opens.timestamp(), window.ends.timestamp()
+    charted = [row for market in store.markets for row in market.rows]
     return RecordReading(
         store_files=store.files,
-        store_fills=len(fills) - export_fills,
         unread_lines=store.unread,
-        earlier_fills=earlier,
-        export_fills=export_fills,
-        export_drops=drops,
-        fills=len(fills),
+        earlier_fills=fill_count(store.rows, 0.0, opens),
+        fills=fill_count(charted, opens, ends),
         bases=len({fill.asset for fill in fills}),
         opened=min(fill.when for fill in fills),
         closed=max(fill.when for fill in fills),
         window=window,
+        year=now.astimezone(timezone.utc).year,
+        year_fills=fill_count(store.rows, year_start_s(now.timestamp())),
+    )
+
+
+def base_fill_counts(
+    store: StoreReading, window: RecordWindow
+) -> tuple[tuple[str, int], ...]:
+    """Return each charted base with the ``fill_count`` of its rows inside ``window``."""
+    from src.exchange.history_store import fill_count
+
+    by_base: dict[str, list[dict[str, Any]]] = {}
+    for market in store.markets:
+        by_base.setdefault(market.base, []).extend(market.rows)
+    opens, ends = window.opens.timestamp(), window.ends.timestamp()
+    return tuple(
+        sorted((base, fill_count(rows, opens, ends)) for base, rows in by_base.items())
     )
 
 
@@ -6389,18 +6319,15 @@ def read_evidence(
     history_dir: Path | None = None,
     now: datetime | None = None,
 ) -> Evidence | None:
-    """Return the record's ``Evidence`` from ``history_dir`` and the newest export, its
-    pairs at ``motd_pct``, or None."""
+    """Return the record's ``Evidence`` from ``history_dir``, its labels from the
+    exports, its pairs at ``motd_pct``, or None."""
     indexed, labels = labelled_exports(evidence_dir)
     store = (
         read_store(history_dir) if history_dir is not None else StoreReading(0, (), 0)
     )
-    exported: list[tuple[Fill, str]] = []
-    drops: Counter[str] = Counter()
-    if indexed:
-        exported, drops = market_fills(newest_export(indexed))
-    window = record_window(now or datetime.now(timezone.utc))
-    entries, stretches = record_fills(store, exported, window)
+    moment = now or datetime.now(timezone.utc)
+    window = record_window(moment)
+    entries = record_fills(store, window)
     fills = [entry.fill for entry in entries]
     if not fills:
         return None
@@ -6437,7 +6364,7 @@ def read_evidence(
         exports=len(indexed),
         labels=labels,
         fills=fills,
-        reading=record_reading(store, fills, stretches, drops, window),
+        reading=record_reading(store, fills, window, moment),
         candles=candles,
         filled_candles=filled,
         pairs=tuple(
@@ -6449,10 +6376,10 @@ def read_evidence(
             for asset, held in ranked
         ),
         live_evidence_fills=tuple(indexed[newest_export(dated)]) if dated else (),
-        backup=tuple(stretches),
         hodl=hodl,
         falls=held_falls(orders, hodl, filled, window.ends),
         causes=fewer_causes(hodl, orders),
+        base_fills=base_fill_counts(store, window),
     )
 
 
@@ -6570,7 +6497,7 @@ def write_evidence_figures(
     if evidence is None:
         missing = evidence_dir / TRANSACTIONS_FOLDER
         return [
-            (name, f"absent - no fill in the History store or under {missing}")
+            (name, f"absent - no History store fill in the record; {missing} adds none")
             for name in names
         ]
     out = _write_asset_vwap(figures_dir, evidence)
@@ -6609,7 +6536,11 @@ def day_label(when: datetime) -> str:
     return f"{when:%d %b}".lstrip("0")
 
 
-def base_rows(fills: Sequence[Fill], labels: Mapping[str, str]) -> list[BaseRow]:
+def base_rows(
+    fills: Sequence[Fill],
+    labels: Mapping[str, str],
+    totals: Mapping[str, int],
+) -> list[BaseRow]:
     """Return one ``BaseRow`` per labelled base, most fills first.
 
     ``trajectory`` supplies both running averages, so a row and a chart line read the
@@ -6626,7 +6557,7 @@ def base_rows(fills: Sequence[Fill], labels: Mapping[str, str]) -> list[BaseRow]
         out.append(
             BaseRow(
                 label=labels[asset],
-                fills=len(held),
+                fills=totals[asset],
                 buys=sum(1 for f in held if f.side == "buy"),
                 sells=sum(1 for f in held if f.side == "sell"),
                 first_buy_vwap=drawn_buys[0] if drawn_buys else 0.0,
@@ -6643,53 +6574,39 @@ def base_rows(fills: Sequence[Fill], labels: Mapping[str, str]) -> list[BaseRow]
 def _reading_lines(reading: RecordReading) -> list[str]:
     """Return the ``RecordReading`` rows as the measurement table and the record slide
     write them."""
-    causes = "; ".join(
-        f"{cause} {count}" for cause, count in sorted(reading.export_drops.items())
-    )
     return [
         f"History store market files | {reading.store_files}",
-        f"Fills from the History store | {reading.store_fills:,}",
-        f"Fills from the newest export | {reading.export_fills:,}",
-        f"Fills on a charted base | {reading.fills:,}",
+        f"History store fills in {reading.year} to date | {reading.year_fills:,}",
+        f"Fills in the record | {reading.fills:,}",
         f"Charted bases | {reading.bases}",
         f"First fill | {day_label(reading.opened)}",
         f"Last fill | {day_label(reading.closed)}",
         f"The record ends before | {day_label(reading.window.ends)}",
         f"Store fills before {reading.window.opens.year} | {reading.earlier_fills:,}",
         f"Store lines no reading reads | {reading.unread_lines}",
-        f"Export rows carrying no fill | {sum(reading.export_drops.values())}",
-        f"Drops by cause | {causes or 'none'}",
     ]
 
 
-def backup_lines(evidence: Evidence) -> list[str]:
-    """Return one line per ``BackupStretch`` of ``evidence``: its label, fills, dates
-    and cause."""
-    return [
-        f"{evidence.labels[one.asset]}: {one.fills} fills,"
-        f" {day_label(one.opened)} to {day_label(one.closed)}, {one.cause}"
-        for one in evidence.backup
-    ]
+def store_line(evidence: Evidence | None, history_dir: Path | None) -> str:
+    """Return the line stating the History store's fill counts ``read_evidence`` read
+    through ``fill_count``."""
+    if history_dir is None:
+        return "history store: no folder named, so the record holds no fill"
+    if evidence is None:
+        return "history store: no fill in the record's window"
+    reading = evidence.reading
+    return (
+        f"history store: {reading.store_files} market files,"
+        f" {reading.year_fills:,} fills in {reading.year} to date,"
+        f" {reading.earlier_fills:,} before {reading.window.opens.year},"
+        f" {reading.unread_lines} lines unread; the record holds {reading.fills:,}"
+        f" fills and ends before {day_label(reading.window.ends)}"
+    )
 
 
 def record_lines(evidence: Evidence | None, history_dir: Path | None) -> list[str]:
-    """Return the line naming what ``read_evidence`` read from the History store, each
-    ``backup_lines`` entry, and the HODL tally."""
-    if history_dir is None:
-        head = (
-            "history store: no folder named, so the newest export is the whole record"
-        )
-    elif evidence is None:
-        head = "history store: no fill in the record's window"
-    else:
-        reading = evidence.reading
-        head = (
-            f"history store: {reading.store_files} market files,"
-            f" {reading.store_fills:,} fills in the record,"
-            f" {reading.earlier_fills:,} before {reading.window.opens.year},"
-            f" {reading.unread_lines} lines unread; the record ends before"
-            f" {day_label(reading.window.ends)}"
-        )
+    """Return ``store_line`` and the HODL, fall and cause tallies of ``evidence``."""
+    head = store_line(evidence, history_dir)
     if evidence is None:
         return [head]
     hodl = evidence.hodl
@@ -6706,7 +6623,6 @@ def record_lines(evidence: Evidence | None, history_dir: Path | None) -> list[st
     )
     return [
         head,
-        *(f"export fills {line}" for line in backup_lines(evidence)),
         tally,
         fall_tally(evidence.falls),
         cause_tally(evidence.causes),
@@ -6936,11 +6852,10 @@ def measurement_lines(evidence: Evidence | None, evidence_dir: Path) -> list[str
     base named by its label."""
     if evidence is None:
         missing = evidence_dir / TRANSACTIONS_FOLDER
-        return [f"absent - no fill in the History store or under {missing}"]
-    rows = base_rows(evidence.fills, evidence.labels)
+        return [f"absent - no History store fill in the record; {missing} adds none"]
+    rows = base_rows(evidence.fills, evidence.labels, dict(evidence.base_fills))
     out = [f"exports read: {evidence.exports}", ""]
     out += _reading_lines(evidence.reading)
-    out += [f"export fills {line}" for line in backup_lines(evidence)]
     out += [
         "",
         "| Asset | Fills | Buy | Sell | First buy VWAP | Final buy VWAP "
@@ -7432,7 +7347,7 @@ def _deck_band_bars(prs: Presentation, source: DeckSource) -> None:
         (band_tally(held, rows[label]) for label, held in source.groups.items()),
         EMPTY_TALLY,
     )
-    fills = sum(len(held) for held in source.groups.values())
+    fills = source.evidence.reading.fills
     slide = blank(prs)
     heading(
         slide,
@@ -8212,11 +8127,14 @@ def write_evidence_deck(
     """Write the evidence slides, ``captures`` and the TA report from ``ta_page`` to
     ``deck`` once ``deck_frame_faults`` reads none."""
     if evidence is None:
-        return "absent - no fill in the History store or the newest export"
+        return "absent - no History store fill in the record"
     if account_dollars and inside_repository(deck):
         return f"refused - {deck} is inside the repository, so it takes no dollars"
     groups = label_groups(evidence.labels, evidence.fills)
-    rows = {row.label: row for row in base_rows(evidence.fills, evidence.labels)}
+    rows = {
+        row.label: row
+        for row in base_rows(evidence.fills, evidence.labels, dict(evidence.base_fills))
+    }
     chart = portfolio if account_dollars else None
     held = perspective if account_dollars else None
     source = DeckSource(evidence, dict(pictures), groups, rows, chart, held)
@@ -8518,7 +8436,7 @@ def fill_candle_cache(
     evidence = read_evidence(evidence_dir, history_dir=history_dir)
     if evidence is None:
         missing = evidence_dir / TRANSACTIONS_FOLDER
-        yield f"absent - no fill in the History store or under {missing}"
+        yield f"absent - no History store fill in the record; {missing} adds none"
         return
     cache_dir = evidence_dir / CANDLE_CACHE_FOLDER
     closed_ms = bar_start_ms(datetime.now(timezone.utc)) - BAND_BAR_MS
@@ -8662,6 +8580,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.measure:
         evidence = read_evidence(args.evidence_dir, args.motd, args.history_dir)
+        print(console_safe(store_line(evidence, args.history_dir)))
         for line in measurement_lines(evidence, args.evidence_dir):
             print(console_safe(line))
         chart = read_portfolio(args.evidence_dir)

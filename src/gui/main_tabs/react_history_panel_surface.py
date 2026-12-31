@@ -377,7 +377,7 @@ def build_view_model(
             for c in hrc.COLUMNS
         ],
         "page": rendered.as_dict(),
-        "summary": hrc.summary_line(retained, len(trades), last_fetched_ts, now_ts),
+        "summary": hrc.summary_line(retained, trades, last_fetched_ts, now_ts),
         "filters": filters.as_dict(),
         "filter_options": hrc.filter_options(trades),
         "loaded": len(trades),
