@@ -28,6 +28,7 @@
   var METHOD_FIELD = "method";
   var MINIMUM_SIZE = "minimum_size";
   var PAINTED = "painted";
+  var PHANTOM_SETS_FIELD = "phantom_sets";
   var PLACEHOLDERS = "placeholders";
   var PRINTS = "prints";
   var PROCESSED_EVENTS = "processed_events";
@@ -78,6 +79,7 @@
     MESSAGE_BOXES,
     MINIMUM_SIZE,
     PAINTED,
+    PHANTOM_SETS_FIELD,
     PLACEHOLDERS,
     PRINTS,
     PROCESSED_EVENTS,
@@ -118,6 +120,7 @@
     HEADINGS,
     LAYOUT,
     PAINTED,
+    PHANTOM_SETS_FIELD,
     PLACEHOLDERS,
     SECTIONS,
     SPACING,
@@ -1982,9 +1985,28 @@
     );
   }
 
+  // The layout role that draws the section on show's own Phantom Bots page.
+  var PHANTOM_ROWS_ROLE = "phantom_rows";
+
+  // The section's Phantom Bots page layout, empty for a section that holds none.
+  function phantomSet(section) {
+    return listField(objectField(model(), PHANTOM_SETS_FIELD), String(section));
+  }
+
   function Item(props) {
     var node = props.node;
     var role = at(node, ZERO);
+    if (role === PHANTOM_ROWS_ROLE) {
+      var phantomPage = phantomSet(props.section);
+      return phantomPage.length
+        ? element(Block, {
+            node: phantomPage,
+            tab: props.tab,
+            section: props.section,
+            part: BLOCK_PART
+          })
+        : null;
+    }
     if (role === STRETCH_ROLE) {
       return element(Stretch, null);
     }

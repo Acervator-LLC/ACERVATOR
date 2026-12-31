@@ -127,13 +127,13 @@ LIVE_SECTION = "Live"
 
 #: Each section on the top row, and the pages its own row of sub-tabs holds.
 SECTION_PAGES = {
-    SIMULATOR_SECTION: (SIM_OPTIONS_TAB, TA_TAB),
-    PAPER_SECTION: (EXCHANGE_TAB, TA_TAB),
-    LIVE_SECTION: (EXCHANGE_TAB, TA_TAB),
+    SIMULATOR_SECTION: (SIM_OPTIONS_TAB, TA_TAB, PHANTOM_TAB),
+    PAPER_SECTION: (EXCHANGE_TAB, TA_TAB, PHANTOM_TAB),
+    LIVE_SECTION: (EXCHANGE_TAB, TA_TAB, PHANTOM_TAB),
 }
 
 #: The ``SECTION_PAGES`` pages each section builds with its own controls and store.
-SECTION_OWN_PAGES = (TA_TAB,)
+SECTION_OWN_PAGES = (TA_TAB, PHANTOM_TAB)
 
 #: The top row in painted order, each entry a page or a ``SECTION_PAGES`` section.
 TOP_TABS = (
@@ -141,7 +141,6 @@ TOP_TABS = (
     SIMULATOR_SECTION,
     PAPER_SECTION,
     LIVE_SECTION,
-    PHANTOM_TAB,
     THEME_TAB,
     SOUND_TAB,
     SMS_TAB,
@@ -149,7 +148,11 @@ TOP_TABS = (
 )
 
 #: The section a page opens under when a caller names the page and no section.
-PAGE_HOME_SECTION = {EXCHANGE_TAB: LIVE_SECTION, TA_TAB: LIVE_SECTION}
+PAGE_HOME_SECTION = {
+    EXCHANGE_TAB: LIVE_SECTION,
+    TA_TAB: LIVE_SECTION,
+    PHANTOM_TAB: LIVE_SECTION,
+}
 
 
 def _pages_in_order() -> tuple:
@@ -231,15 +234,15 @@ TAB_TOOLTIPS = {
     SIM_OPTIONS_TAB: "How many Simulator bots run at once.",
     PAPER_SECTION: (
         "The Paper Trader's settings. Its Exchanges page is the one Live shows, "
-        "with the same venue keys. Its TA Weights are Paper's own."
+        "with the same venue keys. Its TA Weights and Phantom Bots are Paper's own."
     ),
     LIVE_SECTION: (
-        "Live's settings: the venue keys Live trades with, and the TA Weights "
-        "Live's bots vote at."
+        "Live's settings: the venue keys Live trades with, the TA Weights "
+        "Live's bots vote at, and the phantom choices a new Live bot starts with."
     ),
     EXCHANGE_TAB: "Add, test and remove exchange keys, and see each venue's state.",
     TA_TAB: "How much each indicator's vote counts, for this section's bots alone.",
-    PHANTOM_TAB: "Phantom bot choices each new bot starts with.",
+    PHANTOM_TAB: "Phantom bot choices each new bot of this section starts with.",
     THEME_TAB: "The colour theme and accent colour.",
     SOUND_TAB: "Which events play a sound, and how loud.",
     SMS_TAB: (
@@ -539,6 +542,88 @@ LOCK_CANDLE_DEFAULT = AppSettings().default_lock_candle_count
 
 #: The phantom master box's opening state and its fallback, declared once.
 PHANTOM_ENABLE_DEFAULT = AppSettings().default_enable_phantoms
+
+PHANTOM_ENABLE_NAME = "phantoms_enabled"
+PHANTOM_TIMEFRAME_NAME = "phantom_timeframe"
+LOCK_CANDLES_NAME = "lock_candles"
+PHANTOM_ENABLE_TEXT = "Enable Phantom Bots for Scrumming"
+LOCK_CANDLES_LABEL = "Lock duration (candles):"
+LOCK_CANDLES_RANGE = (1, 10)
+
+#: Each section's Phantom Bots set is named by the prefix its controls carry.
+LIVE_PHANTOMS = ""
+PAPER_PHANTOMS = "paper_"
+SIM_PHANTOMS = "sim_"
+
+#: The Phantom Bots set each section's page shows and saves.
+SECTION_PHANTOM_SETS = {
+    SIMULATOR_SECTION: SIM_PHANTOMS,
+    PAPER_SECTION: PAPER_PHANTOMS,
+    LIVE_SECTION: LIVE_PHANTOMS,
+}
+
+#: The words a set's Phantom Bots page draws above its controls.
+PHANTOM_SET_NOTES = {
+    SIM_PHANTOMS: (
+        "Each new Simulator bot opens its wizard on these choices. Validation "
+        "reads none of them: each bot runs on the phantom values Live recorded "
+        "for it."
+    ),
+}
+
+#: Each Phantom Bots control's ``AppSettings`` field, control name and fallback.
+PHANTOM_FIELDS = (
+    ("default_enable_phantoms", PHANTOM_ENABLE_NAME, PHANTOM_ENABLE_DEFAULT),
+    ("default_phantom_timeframe", PHANTOM_TIMEFRAME_NAME, PHANTOM_TIMEFRAME_DEFAULT),
+    ("default_lock_candle_count", LOCK_CANDLES_NAME, LOCK_CANDLE_DEFAULT),
+)
+
+
+def phantom_control_name(name: str, phantom_set: str = LIVE_PHANTOMS) -> str:
+    """The control name of ``phantom_set``'s Phantom Bots control ``name``."""
+    return phantom_set + name
+
+
+def phantom_specs(phantom_set: str = LIVE_PHANTOMS) -> tuple:
+    """The three control specs of ``phantom_set``'s Phantom Bots page, in painted order."""
+    return (
+        {
+            "tab": PHANTOM_TAB,
+            "group": None,
+            "label": None,
+            "name": phantom_control_name(PHANTOM_ENABLE_NAME, phantom_set),
+            "tooltip": (
+                "Whether a new Scrumming bot starts with its phantom bots running."
+            ),
+            "kind": CHECK,
+            "text": PHANTOM_ENABLE_TEXT,
+            "checked": PHANTOM_ENABLE_DEFAULT,
+        },
+        {
+            "tab": PHANTOM_TAB,
+            "group": None,
+            "label": None,
+            "name": phantom_control_name(PHANTOM_TIMEFRAME_NAME, phantom_set),
+            "kind": COMBO_DATA,
+            "items": PHANTOM_TIMEFRAME_ITEMS,
+            "current_data": PHANTOM_TIMEFRAME_DEFAULT,
+            "tooltip": "The one phantom timeframe a new bot starts with",
+        },
+        {
+            "tab": PHANTOM_TAB,
+            "group": LOCK_GROUP_TITLE,
+            "label": LOCK_CANDLES_LABEL,
+            "name": phantom_control_name(LOCK_CANDLES_NAME, phantom_set),
+            "tooltip": (
+                "Candles a higher-timeframe lock lasts, for new bots. Nothing creates a "
+                "lock today."
+            ),
+            "kind": SPIN,
+            "range": LOCK_CANDLES_RANGE,
+            "value": LOCK_CANDLE_DEFAULT,
+        },
+    )
+
 
 THEME_ITEMS = (
     ("Cyberpunk Dark", "cyberpunk_dark"),
@@ -1055,9 +1140,7 @@ PERSISTED_ROWS = (
     (LOCAL_CURRENCY_SETTING, "local_currency", LOCAL_CURRENCY_DEFAULT),
     (SEC_CONTACT_SETTING, SEC_CONTACT_NAME, EMPTY_TEXT),
     (FRED_API_KEY_SETTING, FRED_API_KEY_NAME, EMPTY_TEXT),
-    ("default_enable_phantoms", "phantoms_enabled", PHANTOM_ENABLE_DEFAULT),
-    ("default_phantom_timeframe", "phantom_timeframe", PHANTOM_TIMEFRAME_DEFAULT),
-    ("default_lock_candle_count", "lock_candles", LOCK_CANDLE_DEFAULT),
+    *PHANTOM_FIELDS,
     (THEME_KEY, "theme_combo", THEME_DEFAULT),
     ("accent_color", "accent_color", ACCENT_DEFAULT),
 )
@@ -1349,39 +1432,11 @@ CONTROL_SPECS: tuple[dict, ...] = (
         "placeholder": VERIFICATION_CODE_PLACEHOLDER,
         "tooltip": VERIFICATION_CODE_TOOLTIP,
     },
-    {
-        "tab": PHANTOM_TAB,
-        "group": None,
-        "label": None,
-        "name": "phantoms_enabled",
-        "tooltip": "Whether a new Scrumming bot starts with its phantom bots running.",
-        "kind": CHECK,
-        "text": "Enable Phantom Bots for Scrumming",
-        "checked": PHANTOM_ENABLE_DEFAULT,
-    },
-    {
-        "tab": PHANTOM_TAB,
-        "group": None,
-        "label": None,
-        "name": "phantom_timeframe",
-        "kind": COMBO_DATA,
-        "items": PHANTOM_TIMEFRAME_ITEMS,
-        "current_data": PHANTOM_TIMEFRAME_DEFAULT,
-        "tooltip": "The one phantom timeframe a new bot starts with",
-    },
-    {
-        "tab": PHANTOM_TAB,
-        "group": LOCK_GROUP_TITLE,
-        "label": "Lock duration (candles):",
-        "name": "lock_candles",
-        "tooltip": (
-            "Candles a higher-timeframe lock lasts, for new bots. Nothing creates a "
-            "lock today."
-        ),
-        "kind": SPIN,
-        "range": (1, 10),
-        "value": LOCK_CANDLE_DEFAULT,
-    },
+    *(
+        spec
+        for phantom_set in SECTION_PHANTOM_SETS.values()
+        for spec in phantom_specs(phantom_set)
+    ),
     {
         "tab": THEME_TAB,
         "group": None,
@@ -2057,7 +2112,44 @@ BUTTON = "button"
 STRETCH = "stretch"
 BANNER = "banner"
 TA_ROWS = "ta_rows"
+PHANTOM_ROWS = "phantom_rows"
 SOUND_ROW = "sound_row"
+
+
+def phantom_layout(phantom_set: str = LIVE_PHANTOMS) -> tuple:
+    """``phantom_set``'s Phantom Bots page: its note, the enable box, the timeframe and the lock group."""
+    note = PHANTOM_SET_NOTES.get(phantom_set)
+    return (
+        COLUMN,
+        (
+            *(((LABEL, note),) if note else ()),
+            (CONTROL, phantom_control_name(PHANTOM_ENABLE_NAME, phantom_set)),
+            (LABEL, PHANTOM_HEADING),
+            (CONTROL, phantom_control_name(PHANTOM_TIMEFRAME_NAME, phantom_set)),
+            (
+                GROUP,
+                LOCK_GROUP_TITLE,
+                (
+                    FORM,
+                    ((CONTROL, phantom_control_name(LOCK_CANDLES_NAME, phantom_set)),),
+                ),
+            ),
+        ),
+    )
+
+
+#: The key the payload carries each section's ``phantom_layout`` under.
+PHANTOM_SETS = "phantom_sets"
+
+
+def phantom_sets_payload() -> dict:
+    """Each ``SECTION_PHANTOM_SETS`` section's ``phantom_layout``, as nested lists."""
+    return {
+        section: _plain(phantom_layout(phantom_set))
+        for section, phantom_set in SECTION_PHANTOM_SETS.items()
+    }
+
+
 ADD_GROUP_BY_WING = "add_group"
 
 TEST_BUTTON_TEXT = "Test Connection"
@@ -2156,16 +2248,7 @@ LAYOUT = {
         ),
     ),
     TA_TAB: (SCROLL, (COLUMN, ((LABEL, TA_HEADING), (TA_ROWS,), (STRETCH,)))),
-    PHANTOM_TAB: (
-        COLUMN,
-        (
-            (CONTROL, "phantoms_enabled"),
-            (LABEL, PHANTOM_HEADING),
-            (CONTROL, "phantom_timeframe"),
-            (GROUP, LOCK_GROUP_TITLE, (FORM, ((CONTROL, "lock_candles"),))),
-            (STRETCH,),
-        ),
-    ),
+    PHANTOM_TAB: (COLUMN, ((PHANTOM_ROWS,), (STRETCH,))),
     THEME_TAB: (
         COLUMN,
         (
@@ -4714,6 +4797,9 @@ class _Walker:
                 self.emit("slider", EMPTY_TEXT)
                 self.emit(LABEL, printed)
             return
+        if role == PHANTOM_ROWS:
+            self.block(phantom_layout())
+            return
         if role == SOUND_ROW:
             for printed, _name, _tip in SOUND_TEST_BUTTONS:
                 self.emit(BUTTON, printed)
@@ -4782,6 +4868,7 @@ def build_view_model(model: SettingsDialogModel) -> dict:
         },
         TA_ROWS: weight_rows(model.values),
         TA_SETS: weight_sets_payload(),
+        PHANTOM_SETS: phantom_sets_payload(),
         "sound_test_buttons": [list(one) for one in SOUND_TEST_BUTTONS],
         "spacing": {
             "content": dict(CONTENT_SPACING),

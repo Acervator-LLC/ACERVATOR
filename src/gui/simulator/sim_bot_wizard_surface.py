@@ -132,9 +132,11 @@ def venue_timeframes(exchanges: Iterable[dict]) -> dict[str, list[str]]:
 
 
 def stored_defaults() -> dict:
-    """The operator's stored settings, read through ``SettingsManager.get_all``
-    as the window reads them for the wizard; nothing is written."""
-    return SettingsManager().get_all()
+    """``SettingsManager.get_all`` with the Simulator's own ``sim_options.phantom_defaults`` laid over it, seeded once from Live's."""
+    from ...simulator import sim_options
+
+    held = SettingsManager().get_all()
+    return {**held, **sim_options.phantom_defaults(lambda: held)}
 
 
 def scrumming_holders(
