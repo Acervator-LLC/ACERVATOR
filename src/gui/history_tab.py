@@ -774,14 +774,13 @@ if _HAS_QT:
                 self._filtered, key[1], self._bot_manager, gate_index, voting_index
             )
 
-        def _paint_chrome(self, total: int, max_page: int) -> None:
+        def _paint_chrome(self, max_page: int) -> None:
             """Write the page counter, the two pager buttons and the summary."""
-            self._page_label.setText(hrc.page_label(self._page, total))
+            self._page_label.setText(hrc.page_label(self._page, self._filtered))
             self._prev_btn.setEnabled(self._page > 0)
             self._next_btn.setEnabled(self._page < max_page)
             summary = hrc.summary_text(
-                total,
-                len(self._all_trades),
+                self._all_trades,
                 self._filtered_totals,
                 self._last_fetched_ts,
             )
@@ -1204,7 +1203,7 @@ if _HAS_QT:
             if not self._table.row_count(_emit_drawn):
                 _emit_drawn(-1)
 
-            self._paint_chrome(total, last_page)
+            self._paint_chrome(last_page)
             if self._join_due:
                 self._join_due = False
                 self._start_join_index_build()

@@ -286,9 +286,7 @@ def build_view_model(
             for c in hrc.COLUMNS
         ],
         "page": rendered.as_dict(),
-        "summary": hrc.summary_text(
-            len(retained), len(trades), totals, last_fetched_ts, now_ts
-        ),
+        "summary": hrc.summary_text(trades, totals, last_fetched_ts, now_ts),
         "filters": filters.as_dict(),
         "filter_options": hrc.filter_options(trades) if options is None else options,
         "loaded": len(trades),

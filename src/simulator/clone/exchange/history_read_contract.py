@@ -322,12 +322,16 @@ def page_slice(filtered: list[dict], page: int) -> list[dict]:
     return filtered[start:end]
 
 
-def page_label(page: int, total: int) -> str:
-    """The footer's page counter, or "No matches" when ``total`` is zero."""
-    if total == 0:
+def page_label(page: int, kept: list[dict]) -> str:
+    """The footer's page counter over ``kept``, its fills by ``fill_count``, or "No matches" with none."""
+    from ..exchange.history_store import fill_count
+
+    fills = fill_count(kept, 0.0)
+    if fills == 0:
         return "No matches"
+    total = len(kept)
     page = clamp_page(page, total)
-    return f"Page {page + 1} / {page_count(total)} ({total} fills)"
+    return f"Page {page + 1} / {page_count(total)} ({fills} fills)"
 
 
 @dataclass(frozen=True)
@@ -367,31 +371,29 @@ def counted(count: int, noun: str) -> str:
 
 
 def summary_text(
-    total: int,
-    loaded: int,
+    loaded: list[dict],
     totals: SummaryTotals,
     last_fetched_ts: float = 0.0,
     now_ts: Optional[float] = None,
 ) -> str:
-    """The line above the table from ``total`` shown fills, their ``totals`` and the fetch age.
+    """The line above the table: the kept ``totals``, the ``fill_count`` of ``loaded``, and the fetch age."""
+    from ..exchange.history_store import fill_count
 
-    Trades and the fills they hold read as two figures where they differ, and the trades no bot made follow the two sides.
-    """
     if now_ts is None:
         now_ts = time.time()
     if last_fetched_ts > 0:
         fetched_str = f"fetched {int(now_ts - last_fetched_ts)}s ago"
     else:
         fetched_str = "no fetch yet"
-    if totals.orders == total:
-        shown = counted(total, "trade")
+    if totals.orders == totals.fills:
+        shown = counted(totals.fills, "trade")
     else:
-        shown = f"{counted(totals.orders, 'trade')} in {counted(total, 'fill')}"
+        shown = f"{counted(totals.orders, 'trade')} in {counted(totals.fills, 'fill')}"
     no_bot = ""
     if totals.orders_no_bot:
         no_bot = f"{counted(totals.orders_no_bot, 'trade')} no bot made · "
     return (
-        f"{shown} shown, of {counted(loaded, 'fill')} loaded · "
+        f"{shown} shown, of {counted(fill_count(loaded, 0.0), 'fill')} loaded · "
         f"BUYs: {totals.buy_count} (${totals.buy_usd:,.2f}) · "
         f"SELLs: {totals.sell_count} (${totals.sell_usd:,.2f}) · "
         f"{no_bot}{fetched_str}"
@@ -400,17 +402,12 @@ def summary_text(
 
 def summary_line(
     filtered: list[dict],
-    loaded: int,
+    loaded: list[dict],
     last_fetched_ts: float = 0.0,
     now_ts: Optional[float] = None,
 ) -> str:
-    """The line above the table: retained of loaded, both sides, fetch age.
-
-    ``summary_text`` prints it from the ``summary_totals`` of ``filtered``.
-    """
-    return summary_text(
-        len(filtered), loaded, summary_totals(filtered), last_fetched_ts, now_ts
-    )
+    """``summary_text`` of the ``loaded`` rows and the ``summary_totals`` of ``filtered``."""
+    return summary_text(loaded, summary_totals(filtered), last_fetched_ts, now_ts)
 
 
 def build_join_indexes(page_rows: list[dict]) -> tuple[dict, dict]:
@@ -793,7 +790,7 @@ def build_page_steps(
         pages=pages,
         total=total,
         page_size=PAGE_SIZE,
-        page_label=page_label(page, total),
+        page_label=page_label(page, filtered),
         prev_enabled=page > 0,
         next_enabled=page < pages - 1,
     )
