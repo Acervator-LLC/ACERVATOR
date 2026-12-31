@@ -123,7 +123,8 @@ inside it, and the screen's state.
 ## Part 4 structure maps
 
 Drawn by `python -m tools.butterfly_charts` from the code as it stands, one
-chart for each module and each script.
+chart for each module and each script. In the Simulator's copy, only the files
+the copy owns have a chart.
 [18-program-structure.md](18-program-structure.md) is the contents page. Each
 chart sits under a level 3 heading, below the levels the contents list, so the
 manual's contents name each page and no module:
@@ -144,17 +145,7 @@ manual's contents name each page and no module:
 | [18-program-structure/src-gui-widgets.md](18-program-structure/src-gui-widgets.md) | The modules in `src/gui/widgets/` |
 | [18-program-structure/src-paper.md](18-program-structure/src-paper.md) | The modules in `src/paper/` |
 | [18-program-structure/src-simulator.md](18-program-structure/src-simulator.md) | The modules in `src/simulator/` |
-| [18-program-structure/src-simulator-clone.md](18-program-structure/src-simulator-clone.md) | The modules at the top of `src/simulator/clone/` |
-| [18-program-structure/src-simulator-clone-core.md](18-program-structure/src-simulator-clone-core.md) | The modules in `src/simulator/clone/core/` |
-| [18-program-structure/src-simulator-clone-exchange.md](18-program-structure/src-simulator-clone-exchange.md) | The modules in `src/simulator/clone/exchange/` |
-| [18-program-structure/src-simulator-clone-gui.md](18-program-structure/src-simulator-clone-gui.md) | The modules at the top of `src/simulator/clone/gui/` |
-| [18-program-structure/src-simulator-clone-gui-main_tabs.md](18-program-structure/src-simulator-clone-gui-main_tabs.md) | The modules in `src/simulator/clone/gui/main_tabs/` |
-| [18-program-structure/src-simulator-clone-stocks.md](18-program-structure/src-simulator-clone-stocks.md) | The modules in `src/simulator/clone/stocks/` |
-| [18-program-structure/src-simulator-clone-trading.md](18-program-structure/src-simulator-clone-trading.md) | The modules at the top of `src/simulator/clone/trading/` |
-| [18-program-structure/src-simulator-clone-trading-container.md](18-program-structure/src-simulator-clone-trading-container.md) | The modules in `src/simulator/clone/trading/container/` |
-| [18-program-structure/src-simulator-clone-trading-indicators.md](18-program-structure/src-simulator-clone-trading-indicators.md) | The modules in `src/simulator/clone/trading/indicators/` |
-| [18-program-structure/src-simulator-clone-trading-scrumming.md](18-program-structure/src-simulator-clone-trading-scrumming.md) | The modules in `src/simulator/clone/trading/scrumming/` |
-| [18-program-structure/src-simulator-clone-trading-stone_tablets.md](18-program-structure/src-simulator-clone-trading-stone_tablets.md) | The modules in `src/simulator/clone/trading/stone_tablets/` |
+| [18-program-structure/src-simulator-clone.md](18-program-structure/src-simulator-clone.md) | The files the Simulator's copy owns in `src/simulator/clone/`, and the tool that writes the rest of the copy |
 | [18-program-structure/src-stocks.md](18-program-structure/src-stocks.md) | The modules in `src/stocks/` |
 | [18-program-structure/src-trading.md](18-program-structure/src-trading.md) | The modules at the top of `src/trading/` |
 | [18-program-structure/src-trading-container.md](18-program-structure/src-trading-container.md) | The modules in `src/trading/container/` |
