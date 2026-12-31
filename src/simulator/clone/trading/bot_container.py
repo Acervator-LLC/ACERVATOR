@@ -2655,8 +2655,8 @@ class BotContainer:
             # Runtime values the bot trades against; config.target_balance
             # above is the operator's unchanged input.
             "live_target_balance": float(getattr(self, "_target_balance", 0.0) or 0.0),
-            "standing_surplus_usd": float(
-                getattr(self, "_standing_surplus_usd", 0.0) or 0.0
+            "surplus_past_cap_usd": float(
+                getattr(self, "_surplus_past_cap_usd", 0.0) or 0.0
             ),
             "fold_cycle_cap_consumed": float(
                 getattr(self, "_fold_cycle_cap_consumed", 0.0) or 0.0

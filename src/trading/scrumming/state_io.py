@@ -241,6 +241,7 @@ class StateSerializerMixin:
         ``BotContainer.get_full_state`` stores the result under the
         ``scrumming_state`` key.
         """
+        from ..container.config import SURPLUS_PAST_CAP_KEY
         from ..indicators.zscore import saved_market_turns
         from ..stack_math import saved_standing_profits
         from ..tranche_budget import fold_tranche_dollars
@@ -253,8 +254,8 @@ class StateSerializerMixin:
             "zscore_turns": saved_market_turns(
                 self.config.exchange_id, self.config.symbol
             ),
-            "standing_surplus_usd": float(
-                getattr(self, "_standing_surplus_usd", 0.0) or 0.0
+            SURPLUS_PAST_CAP_KEY: float(
+                getattr(self, "_surplus_past_cap_usd", 0.0) or 0.0
             ),
             **saved_standing_profits(getattr(self, "_standing_profits_usd", 0.0)),
             "fold_cycle_cap_consumed": float(
@@ -537,17 +538,9 @@ class StateSerializerMixin:
                 )
         self._target_balance = _restored_target
 
-        try:
-            self._standing_surplus_usd = float(
-                data.get(
-                    "standing_surplus_usd", getattr(self, "_standing_surplus_usd", 0.0)
-                )
-                or 0.0
-            )
-            if self._standing_surplus_usd < 0.0:
-                self._standing_surplus_usd = 0.0
-        except (TypeError, ValueError):
-            self._standing_surplus_usd = 0.0
+        from ..container.config import saved_surplus_past_cap
+
+        self._surplus_past_cap_usd = saved_surplus_past_cap(data)
         self._standing_profits_usd = max(
             0.0, as_finite_float(data.get("standing_profits_usd", 0.0)) or 0.0
         )
