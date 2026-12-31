@@ -80,12 +80,18 @@ NOT_RECORDED = (
         "the other settings between fills",
         "each change of a setting no gate row holds, with its moment",
     ),
-    ("the phantom settings", "phantoms_enabled, phantom_timeframes and lock_candle_count"),
+    (
+        "the phantom settings",
+        "phantoms_enabled, phantom_timeframes and lock_candle_count",
+    ),
     (
         "the balances",
         "the venue's free, used and total of each currency, and the units a bot holds",
     ),
-    ("the ledger between fills", "main_lots, entry_price and the rest of a bot's ledger"),
+    (
+        "the ledger between fills",
+        "main_lots, entry_price and the rest of a bot's ledger",
+    ),
     ("the run state", "whether each bot ran, paused, stopped or sat idle"),
     ("the Smart Wires and wire ledgers", "each wire and each bot's wire ledger"),
     ("the Dynamic ReWire group", "the group of bots Dynamic ReWire wires"),
