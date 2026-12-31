@@ -1780,11 +1780,15 @@ def rate_snapshot(statuses: list) -> Any:
     return CurrencyRateMonitor().update_from_prices(btc, eth, source=source)
 
 
-def _tablet_reading(source: Any, entry: Any, timeframe: str) -> tuple:
-    """``multi_tf_summary`` over ``window_of`` the tablet with the tablet as its history, and the window rows."""
+def _tablet_reading(
+    source: Any, entry: Any, timeframe: str, mode: str, bot_id: str
+) -> tuple:
+    """``multi_tf_summary`` over ``window_of`` the tablet at ``mode_weighting`` for its newest row; the window rows; that weighting."""
     held = source.candles(entry)
     rows = sim.window_of(held)
-    return sim.multi_tf_summary(rows, timeframe, held), rows
+    weighting = sim.mode_weighting(mode, bot_id, int(rows[-1][0]) if rows else None)
+    summary = sim.multi_tf_summary(rows, timeframe, held, weights=weighting["weights"])
+    return summary, rows, weighting
 
 
 def _empty_feed(bot: Any, cause: str, detail: dict, reason: str = "") -> dict:
@@ -1927,14 +1931,13 @@ def copy_trade(fill: Any) -> Any:
     )
 
 
-def ivp_feed(source: Any, bot: Any, now: Optional[float] = None) -> dict:
+def ivp_feed(source: Any, bot: Any, now: Optional[float] = None, *, mode: str) -> dict:
     """The voting panel's reading for ``bot`` over the tablet ``tablet_for``
-    finds, with each phantom timeframe merged and ``composite_net`` over the
-    phantom rows, or the one empty-state cause; a reading carries ``summary``,
-    ``stored``, ``when``, ``age`` and ``message`` for ``show_stored``.
+    finds, at ``mode``'s TA Weights, with each phantom timeframe merged and
+    ``composite_net`` over the phantom rows, or the one empty-state cause; a
+    reading carries ``summary``, ``stored``, ``when``, ``age`` and ``message``.
 
-    ``message`` carries the tablet's last day and
-    ``sim.WEIGHTING_NOT_RECORDED_TEXT``."""
+    ``message`` carries the tablet's last day and the ``mode_weighting`` line."""
     import time
 
     from ...trading.phantom_balance import (
@@ -1957,7 +1960,9 @@ def ivp_feed(source: Any, bot: Any, now: Optional[float] = None) -> dict:
     entry = sim.tablet_for(source, bot.exchange_id, bot.asset, timeframe)
     if entry is None:
         return _empty_feed(bot, "", detail, sim.NO_TABLET_TEXT)
-    summary, rows = _tablet_reading(source, entry, timeframe)
+    summary, rows, weighting = _tablet_reading(
+        source, entry, timeframe, mode, str(bot.bot_id)
+    )
     if len(rows) < sim.MIN_CANDLES:
         reason = sim.SHORT_TABLET_FORMAT.format(
             asset=entry.asset, year=entry.year, count=len(rows), need=sim.MIN_CANDLES
@@ -1982,7 +1987,9 @@ def ivp_feed(source: Any, bot: Any, now: Optional[float] = None) -> dict:
                     PHANTOM_SKIPPED_FORMAT, bot.asset, phantom_tf, bot.exchange_id
                 )
                 continue
-            phantom_summary, _rows = _tablet_reading(source, phantom_entry, phantom_tf)
+            phantom_summary, _rows, _weighting = _tablet_reading(
+                source, phantom_entry, phantom_tf, mode, str(bot.bot_id)
+            )
             if not phantom_summary:
                 continue
             phantoms[phantom_tf] = phantom_summary[phantom_tf]
@@ -2006,7 +2013,7 @@ def ivp_feed(source: Any, bot: Any, now: Optional[float] = None) -> dict:
         "message": (
             sim.TABLET_ENDS_FORMAT.format(day=sim.iso_day(rows[-1][0]))
             + " "
-            + sim.WEIGHTING_NOT_RECORDED_TEXT
+            + weighting["line"]
         ),
         "tablet": entry.file,
         "skipped_phantoms": skipped,

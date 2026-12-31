@@ -2270,7 +2270,9 @@ if _HAS_WEBENGINE:
                 feed: dict = {"cause": "no_selection", "detail": {}, "reason": ""}
             else:
                 feed = tab_surface.ivp_feed(
-                    self._tablet_source, self._fleet_source.bot_for(bot_id)
+                    self._tablet_source,
+                    self._fleet_source.bot_for(bot_id),
+                    mode=self.mode(),
                 )
             if feed.get("summary"):
                 self._panel.no_data_cause = ""

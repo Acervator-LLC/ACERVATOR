@@ -316,12 +316,18 @@ SHORT_TABLET_FORMAT = "{asset} {year} holds {count} candles; {need} are needed."
 #: candle the reading was computed on.
 TABLET_ENDS_FORMAT = "Stone Tablet ends {day}."
 
-#: Beside a tablet reading: no gate record carries the indicator weighting its
-#: decision was made under, so ``multi_tf_summary`` votes at the weights held
-#: now.
-WEIGHTING_NOT_RECORDED_TEXT = (
-    "Votes computed at the indicator weights your settings hold now. No "
-    "recorded decision carries the weighting it was made under."
+#: Beside a tablet reading: the TA Weights ``mode_weighting`` voted it at, by mode.
+WEIGHTING_TEXT = {
+    MODE_VALIDATION: (
+        "Votes computed at the TA Weights Live recorded for this bot by the "
+        "tablet's last candle."
+    ),
+    MODE_BACK_TEST: "Votes computed at the Back Test's TA Weights.",
+    MODE_PORTFOLIO_BATTERY: "Votes computed at the Portfolio Battery's TA Weights.",
+}
+UNRECORDED_WEIGHTING_TEXT = (
+    "Votes computed at the TA Weights your settings hold now. Live recorded none "
+    "for this bot by the tablet's last candle."
 )
 
 LAYER_INDICATORS = "indicators"
@@ -710,24 +716,62 @@ def tablet_turns(history: Sequence[Sequence[float]], timeframe: str) -> Any:
     return held.copy()
 
 
+def recorded_weights(bot_id: str, at_ms: Optional[int] = None) -> dict:
+    """The newest TA Weights the YTD snapshot holds for ``bot_id`` at or before ``at_ms``; empty with none."""
+    from ...simulator.ytd_snapshot import WEIGHTS_VALUE, bot_records, snapshot_path
+
+    found: dict = {}
+    if not bot_id:
+        return found
+    for one in bot_records(snapshot_path(), str(bot_id)):
+        if at_ms is not None and one.at_ms > at_ms:
+            break
+        if one.kind == WEIGHTS_VALUE and isinstance(one.value, dict):
+            found = dict(one.value)
+    return found
+
+
+def mode_weighting(mode: str, bot_id: str = "", at_ms: Optional[int] = None) -> dict:
+    """``mode``'s TA Weights as ``weights`` and its ``WEIGHTING_TEXT`` line: ``run_weights`` per walk, ``recorded_weights`` for Validation."""
+    from ...simulator.sim_options import BACK_TEST_WEIGHTS_KEY, BATTERY_WEIGHTS_KEY
+
+    keys = {
+        MODE_BACK_TEST: BACK_TEST_WEIGHTS_KEY,
+        MODE_PORTFOLIO_BATTERY: BATTERY_WEIGHTS_KEY,
+    }
+    if mode in keys:
+        return {
+            "weights": back_test.run_weights(keys[mode]),
+            "line": WEIGHTING_TEXT[mode],
+        }
+    recorded = recorded_weights(bot_id, at_ms)
+    if recorded:
+        return {"weights": recorded, "line": WEIGHTING_TEXT[MODE_VALIDATION]}
+    from ...trading.ta_engine import weights_in_force
+
+    return {"weights": weights_in_force(), "line": UNRECORDED_WEIGHTING_TEXT}
+
+
 def multi_tf_summary(
     candles: Sequence[Sequence[float]],
     timeframe: str,
     history: Sequence[Sequence[float]] = (),
+    *,
+    weights: dict,
 ) -> dict:
-    """The ``weights_in_force`` vote on ``candles``, a ``reads_history`` voter reading the newest ``READ_CANDLES`` rows of ``history`` beside its ``tablet_turns``, keyed by ``timeframe`` with each signal's ``details``.
+    """The vote at ``weights`` on ``candles``, a ``reads_history`` voter reading the newest ``READ_CANDLES`` rows of ``history`` beside its ``tablet_turns``, keyed by ``timeframe`` with each signal's ``details``.
 
     An empty dict comes back when ``candles_from_raw`` or ``compute_all`` raises.
     """
     try:
         from ...trading.candle_feed import READ_CANDLES, history_candles
         from ...trading.indicators.types import candles_from_raw
-        from ...trading.ta_engine import VotingEngine, weights_in_force
+        from ...trading.ta_engine import VotingEngine
 
         parsed = candles_from_raw([list(row) for row in candles])
         held = history_candles(history[-READ_CANDLES:]) if history else None
         turns = tablet_turns(history, timeframe) if history else None
-        summary = VotingEngine(weights=weights_in_force()).compute_all(
+        summary = VotingEngine(weights=dict(weights)).compute_all(
             parsed, timeframe, history=held, turns=turns
         )
     except Exception as exc:  # noqa: BLE001 - a bad tablet draws the empty state
@@ -761,23 +805,25 @@ def indicator_payload(
     symbol: str,
     refusal: str,
     history: Sequence[Sequence[float]] = (),
+    mode: str = MODE_VALIDATION,
 ) -> dict:
-    """The Indicator Voting Panel drawn from ``candles``, or the empty state.
+    """The Indicator Voting Panel drawn from ``candles`` at ``mode_weighting`` of ``mode``, its line on the banner, or the empty state.
 
     A non-empty ``refusal`` reaches ``show_no_data`` and no reading is computed.
-    A drawn reading carries ``WEIGHTING_NOT_RECORDED_TEXT`` on the banner, so
-    the weighting behind the figures is named beside them.
     """
     model = ivp.IndicatorPanelModel()
     if refusal:
         model.show_no_data(refusal)
         return ivp.build_payload(model)
-    summary = multi_tf_summary(candles, timeframe, history)
+    weighting = mode_weighting(mode, at_ms=int(candles[-1][0]) if candles else None)
+    summary = multi_tf_summary(
+        candles, timeframe, history, weights=weighting["weights"]
+    )
     if not summary:
         model.show_no_data(NO_TABLET_TEXT)
         return ivp.build_payload(model)
     model.set_summary(summary, symbol)
-    model.staleness_line = WEIGHTING_NOT_RECORDED_TEXT
+    model.staleness_line = weighting["line"]
     return ivp.build_payload(model)
 
 
@@ -1491,6 +1537,7 @@ def build_view_model(
             entry.asset if entry is not None else "",
             refusal,
             rows,
+            chosen_mode,
         ),
         "issue": ISSUE,
         "layer": chosen_layer,

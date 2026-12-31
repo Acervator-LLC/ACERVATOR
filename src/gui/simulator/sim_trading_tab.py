@@ -2029,7 +2029,7 @@ class SimTradingTab(QWidget):
                 )
             return run
         feed = tab_surface.ivp_feed(
-            self._tablet_source, self._fleet_source.bot_for(chosen)
+            self._tablet_source, self._fleet_source.bot_for(chosen), mode=self.mode()
         )
         if feed.get("summary"):
             panel.show_stored(
