@@ -976,14 +976,83 @@ TARGET_ATTRIBUTES = (
 )
 TRANCHE_ATTRIBUTES = ("_fold_tranches", "_stack_tranches")
 WIRE_ATTRIBUTES = ("_pending_wire_credits", "_pending_wire_ledger")
+#: The prefix of the copy's ``ScrummingBot`` attribute each seated ledger field names.
+LEDGER_ATTRIBUTE_PREFIX = "_"
+
+#: The saved setting whose absence leaves a bot's phantom switch as it is, and the keyword it reaches.
+PHANTOM_SWITCH = "phantoms_enabled"
+PHANTOM_SWITCH_KEYWORD = "enable_phantoms"
+
+#: The ``MarketRules`` field marking rules that were read.
+READ_FIELD = "read"
+
+
+def held_states() -> tuple[str, ...]:
+    """The run states in which Live's bot sent nothing, so the copy's bot is paused."""
+    from .trading.container.config import BotState
+    from .trading.container.fleet_changes import REMOVED_STATE
+
+    return (
+        BotState.IDLE.value,
+        BotState.PAUSED.value,
+        BotState.STOPPED.value,
+        REMOVED_STATE,
+    )
+
+
+def line_rules(held: Any) -> Optional[MarketRules]:
+    """One rules line's map as ``MarketRules`` through the store's reader of each rules group; None where unread."""
+    from dataclasses import fields
+
+    from .exchange.market_rules_store import (
+        FLAG_RULE_FIELDS,
+        SHAPE_RULE_FIELDS,
+        TEXT_RULE_FIELDS,
+        TIER_RULE_FIELDS,
+        recorded_shapes,
+        recorded_tiers,
+        rule_flag,
+        rule_text,
+        rule_value,
+    )
+
+    if not isinstance(held, dict) or rule_flag(held.get(READ_FIELD)) is False:
+        return None
+    readers: dict[str, Callable[[Any], Any]] = {
+        **dict.fromkeys(TEXT_RULE_FIELDS, rule_text),
+        **dict.fromkeys(FLAG_RULE_FIELDS, rule_flag),
+        **dict.fromkeys(SHAPE_RULE_FIELDS, recorded_shapes),
+        **dict.fromkeys(TIER_RULE_FIELDS, recorded_tiers),
+    }
+    return MarketRules(
+        **{
+            one.name: readers.get(one.name, rule_value)(held.get(one.name))
+            for one in fields(MarketRules)
+            if one.name != READ_FIELD
+        }
+    )
+
+
+def seat_phantoms(bot: Any, settings: dict) -> None:
+    """Give ``bot.update_phantom_config`` each phantom value ``settings`` holds, leaving each one it lacks."""
+    from .trading.container.config import phantom_restore_kwargs
+
+    kwargs = phantom_restore_kwargs(settings, str(getattr(bot, "bot_id", "")))
+    if PHANTOM_SWITCH not in settings:
+        kwargs.pop(PHANTOM_SWITCH_KEYWORD, None)
+    held = {name: value for name, value in kwargs.items() if value is not None}
+    if held:
+        bot.update_phantom_config(**held)
 
 
 def seat_value(bot: Any, point: Any) -> None:
     """Write one ``ytd_snapshot.RecordedValue`` onto ``bot``: settings onto its config, the rest onto a ``ScrummingBot``."""
     from src.simulator.ytd_snapshot import (
+        LEDGER_VALUE,
         SETTINGS_VALUE,
         TARGET_VALUE,
         TRANCHES_VALUE,
+        UNSEATED_LEDGER,
         WEIGHTS_VALUE,
         WIRE_VALUE,
     )
@@ -995,11 +1064,20 @@ def seat_value(bot: Any, point: Any) -> None:
         for name, value in point.value.items():
             if hasattr(bot.config, name):
                 setattr(bot.config, name, value)
+        if isinstance(bot, ScrummingBot):
+            seat_phantoms(bot, point.value)
         return
     if not isinstance(bot, ScrummingBot):
         return
     written: Sequence[tuple[str, Any]] = ()
-    if point.kind == WEIGHTS_VALUE:
+    if point.kind == LEDGER_VALUE:
+        written = [
+            (LEDGER_ATTRIBUTE_PREFIX + name, value)
+            for name, value in point.value.items()
+            if name not in UNSEATED_LEDGER
+            and hasattr(bot, LEDGER_ATTRIBUTE_PREFIX + name)
+        ]
+    elif point.kind == WEIGHTS_VALUE:
         bot.set_ta_weights(dict(point.value))
     elif point.kind == TARGET_VALUE:
         written = [
@@ -1030,6 +1108,9 @@ class SeatRun:
     handle: TabletVenue
     bot: Any
     seated: int = 0
+    #: The run state of Live's bot the seat last took, and whether the seat paused the copy's ``bot``.
+    run_state: str = ""
+    paused_by_seat: bool = False
 
     def fund(self) -> None:
         """Deposit ``target_usd`` in units at ``open_price``, else the market's price, and ``budget_usd``, else ``target_usd``, in cash."""
@@ -1044,13 +1125,41 @@ class SeatRun:
         return float(self.seat.config.target_balance if held is None else held)
 
     def seat_due(self) -> None:
-        """``seat_value`` each of the seat's ``points`` the run's clock has reached, in order."""
+        """``seat_point`` each of the seat's ``points`` the run's clock has reached, in order."""
         points = self.seat.points
         while self.seated < len(points) and reached(
             self.account.clock, points[self.seated].at_ms
         ):
-            seat_value(self.bot, points[self.seated])
+            self.seat_point(points[self.seated])
             self.seated += 1
+
+    def seat_point(self, point: Any) -> None:
+        """Rules onto ``market`` and the bot's cache, a run state into ``run_state``, else ``seat_value``."""
+        from src.simulator.ytd_snapshot import RULES_VALUE, RUN_STATE_VALUE
+
+        if point.kind == RUN_STATE_VALUE:
+            self.run_state = str(point.value)
+            return
+        if point.kind != RULES_VALUE:
+            seat_value(self.bot, point)
+            return
+        rules = line_rules(point.value)
+        if rules is None:
+            return
+        self.market.rules = rules
+        cache = getattr(self.bot, "_market_rules_cache", None)
+        if isinstance(cache, dict):
+            cache[str(self.seat.config.symbol)] = rules
+
+    async def hold_state(self) -> None:
+        """Pause the copy's ``bot`` while ``run_state`` is one of ``held_states``, and resume it when the seat's pause ends."""
+        held = self.run_state in held_states()
+        if held and not self.paused_by_seat:
+            await self.bot.pause()
+            self.paused_by_seat = True
+        elif not held and self.paused_by_seat:
+            await self.bot.resume()
+            self.paused_by_seat = False
 
     def next_seat_ms(self) -> int:
         """The moment of the seat's next point to seat, zero with none left."""
@@ -1091,6 +1200,7 @@ async def _ticked(
             started.append(run)
         for run in started:
             run.seat_due()
+            await run.hold_state()
         for run in [one for one in started if reached(clock, one.seat.end_ms)]:
             await run.bot.stop()
             started.remove(run)
