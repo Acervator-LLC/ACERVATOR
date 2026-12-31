@@ -809,8 +809,10 @@ def validate(
     writer: Any,
     shipper: Any,
 ) -> Any:
-    """Validation: ``bring_current`` over ``job``'s bots, then ``run_on_copy`` over the tablets it answers."""
+    """Validation: ``bring_current`` over ``job``'s bots, ``ytd_snapshot.collate`` of their records, then ``run_on_copy``."""
+    from . import ytd_snapshot
     from .tablet_check import bring_current
+    from .validation import record_market
     from .ytd_trade_source import YtdTradeSource
 
     history = YtdTradeSource()
@@ -819,6 +821,14 @@ def validate(
         Path(job.tablet_root),
         history,
         lambda text, level: send(LINE, text, level),
+        stop.is_set,
+    )
+    shipper.ship()
+    ytd_snapshot.collate(
+        history,
+        [record_market(record) for record in job.records],
+        ytd_snapshot.snapshot_path(),
+        lambda text: send(LINE, text, LINE_LEVEL),
         stop.is_set,
     )
     shipper.ship()
