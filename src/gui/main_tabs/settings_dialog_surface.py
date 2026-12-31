@@ -470,8 +470,9 @@ WEIGHT_SET_TITLES = {
 #: The sets a TA Weights page shows and never edits, each with the words it draws.
 READ_ONLY_WEIGHT_NOTES = {
     VALIDATION_WEIGHTS: (
-        "Validation reads no set from this page. It votes at the weights each "
-        "bot's record holds, else at the built-in figures."
+        "Validation reads no set from this page. Each bot votes at the TA "
+        "Weights Live recorded for it, which the YTD snapshot seats at each "
+        "candle."
     ),
 }
 

@@ -634,9 +634,9 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab`; `src/gui/m
 | Paper | One set: the weights every Paper bot votes at. Reads `ta_indicator_weights` in `paper_options.json`. | `src/paper/paper_options.py, in ta_weights` |
 | Simulator | Three headings, one for each run mode. Validation shows words and no slider. Back Test and Portfolio Battery each hold one set. Reads `back_test_ta_weights` and `portfolio_battery_ta_weights` in `sim_options.json`. | `src/simulator/sim_options.py, in ta_weights` |
 
-Under Validation the page reads: "Validation reads no set from this page. It votes at the weights each bot's record holds, else at the built-in figures." A Validation run builds each bot from its own record, so no slider sets its weights.
+Under Validation the page reads: "Validation reads no set from this page. Each bot votes at the TA Weights Live recorded for it, which the YTD snapshot seats at each candle." A Validation run seats each bot's TA Weights from Live's own records, so no slider sets them.
 
-Code: `src/gui/main_tabs/settings_dialog_surface.py, in READ_ONLY_WEIGHT_NOTES`; `src/simulator/run_process.py, in copy_seats`
+Code: `src/gui/main_tabs/settings_dialog_surface.py, in READ_ONLY_WEIGHT_NOTES`; `src/simulator/clone/venue.py, in seat_value`
 
 The first time Paper's set, the Back Test's set or the Portfolio Battery's set is read, it takes the twelve weights Live's bots vote at, once, and keeps them in its own file. After that, a change on Live's page leaves it as it is.
 
@@ -681,7 +681,7 @@ Code: `src/trading/ta_engine.py, in VotingEngine`
 | A bot's first-entry check | Live's sliders, through the same vote as its later trades, at every Max Cartridge Size. | `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read` |
 | A Back Test walk | The Back Test's sliders, read when the walk starts. | `src/simulator/back_test.py, in walk`; `src/simulator/back_test.py, in run_weights` |
 | A Portfolio Battery walk | The Portfolio Battery's sliders, read when the walk starts. | `src/simulator/portfolio_battery.py, in run_symbol` |
-| A Validation run | The weights each bot's record holds, else the opening values. | `src/simulator/run_process.py, in copy_seats` |
+| A Validation run | The TA Weights Live recorded for the bot, seated from the YTD snapshot at each candle. | `src/simulator/clone/venue.py, in seat_value`; `src/simulator/ytd_snapshot.py, in weights_of` |
 | A Paper run | Paper's sliders, read before each vote. | `src/paper/paper_run.py, in PaperRunner.take_weights` |
 | An Extractor | The opening values. | `src/trading/extractor_bot.py, in ExtractorBot.__init__` |
 | A Market Inspector scan | The opening values. | `src/trading/ata_spm.py, in evaluate` |
