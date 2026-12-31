@@ -16,6 +16,7 @@ from tools.build_variants import (
     unique_output_basename,
 )
 from tools.spec_common import (
+    bake_code_record_datas,
     bake_version_datas,
     build_graceful_datas,
     excludes_for,
@@ -58,6 +59,7 @@ a = Analysis(
     datas=(
         build_graceful_datas(PROJECT_ROOT, ACERVATOR_VARIANT)
         + bake_version_datas(PROJECT_ROOT)
+        + bake_code_record_datas(PROJECT_ROOT)
         + bake_variant_datas(PROJECT_ROOT, ACERVATOR_VARIANT)
     ),
     hiddenimports=(
