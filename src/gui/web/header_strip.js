@@ -135,6 +135,16 @@
   var SEGMENT_ROW = "row";
   var SEGMENT_COLUMN = "grid_column";
   var SEGMENT_SPAN = "column_span";
+  // The open group layer, its group, and the request each cell of the square sends.
+  var LAYER_FIELD = "layer";
+  var LAYER_PARAM_FIELD = "layer_param";
+  var GROUP_FIELD = "group";
+  var GROUP_PARAM_FIELD = "group_param";
+  var PRESS = "press";
+  var ARROWS = "arrows";
+  var ARROW_WIDTH = "arrow_width_px";
+  var ENABLED = "enabled";
+  var ROLE = "role";
 
   var MISSING_FAULT = "missing";
   var NULL_FAULT = "null";
@@ -197,6 +207,8 @@
   var TOP_ROW_PART = "top-row";
   var DOT_PART = "privacy-dot";
   var MODE_BUTTON_PART = "mode-button";
+  var ARROW_PART = "layer-arrow";
+  var ARROW_CELL_PART = "layer-arrows";
 
   var SPENDABLE_MODULE = "spendable_profits";
   var STAT_CARD_MODULE = "dashboard_stat_card";
@@ -219,6 +231,9 @@
   var FRAME_SHAPE_ATTR = "data-frame-shape";
   var MODE_ATTR = "data-mode";
   var CLASS_ATTR = "data-asset-class";
+  var GROUP_ATTR = "data-group";
+  var LAYER_ATTR = "data-layer";
+  var ROLE_ATTR = "data-role";
   var WINDOW_TITLE_ATTR = "data-window-title";
   var DECLARED_SLOTS_ATTR = "data-declared-slots";
   var HELD_SLOTS_ATTR = "data-held-slots";
@@ -934,16 +949,81 @@
     });
   }
 
-  // One segment per asset class, placed at its own grid row and column. The
-  // group's element carries the active class, so a reader finds it without
-  // walking the segments.
+  // Asks METHOD with the request one cell of the square carries, then redraws.
+  function cellPressed(request) {
+    var reachable =
+      Boolean(global.acervator) && typeof global.acervator.call === "function";
+    if (!reachable || !isPlainObject(request)) {
+      return Promise.resolve(null);
+    }
+    return global.acervator.call(METHOD, copyOf(request)).then(function (model) {
+      setHeader(model);
+      redraw();
+      return model;
+    });
+  }
+
+  // One cell's grid row and column, written onto `style`.
+  function placed(each, style) {
+    style.gridRow = String(cell(each[SEGMENT_ROW]) + 1);
+    style.gridColumn =
+      String(cell(each[SEGMENT_COLUMN]) + 1) +
+      " / span " +
+      String(cell(each[SEGMENT_SPAN], 1));
+    return style;
+  }
+
+  // The layer's arrow cell: each arrow sends the request it carries, and a
+  // greyed arrow sends none.
+  function ArrowCell(props) {
+    var each = props.cell;
+    var style = placed(each, styleOf(each[STYLE_SHEET]));
+    style.display = FLEX;
+    style.flexDirection = ROW;
+    style.justifyContent = CENTRE;
+    style.minWidth = props.minWidth;
+    var arrows = listField(each, ARROWS).map(function (arrow) {
+      var enabled = arrow[ENABLED] === true;
+      var arrowStyle = styleOf(arrow[STYLE_SHEET]);
+      arrowStyle.width = length(each[ARROW_WIDTH]);
+      var one = {
+        key: text(arrow[ROLE]),
+        type: "button",
+        disabled: !enabled,
+        title: label(arrow[TOOLTIP]),
+        style: arrowStyle,
+        onClick: function () {
+          return enabled ? cellPressed(arrow[PRESS]) : Promise.resolve(null);
+        }
+      };
+      one[PART_ATTR] = ARROW_PART;
+      one[ROLE_ATTR] = text(arrow[ROLE]);
+      one["aria-label"] = label(arrow[TOOLTIP]);
+      return element("button", one, text(arrow[TEXT]));
+    });
+    var cellProps = { style: style };
+    cellProps[PART_ATTR] = ARROW_CELL_PART;
+    return element("div", cellProps, arrows);
+  }
+
+  // One segment per asset class, or the open layer's groups and arrow cell,
+  // each placed at its own grid row and column. The group's element carries
+  // the active class, so a reader finds it without walking the segments.
   function ModeButton(props) {
     var model = isPlainObject(props.button) ? props.button : {};
     var action = text(
       isPlainObject(props.actions) ? props.actions[MODE_ACTION] : undefined
     );
     var buttons = listField(model, BUTTONS).map(function (each) {
+      if (Array.isArray(each[ARROWS])) {
+        return element(ArrowCell, {
+          key: ARROW_CELL_PART,
+          cell: each,
+          minWidth: length(model[MINIMUM_WIDTH])
+        });
+      }
       var key = text(each[CLASS_KEY]);
+      var group = text(each[GROUP_FIELD]);
       var style = styleOf(each[STYLE_SHEET]);
       if (each[CHECKED]) {
         var fill = checkedStyle(each[STYLE_SHEET]);
@@ -962,23 +1042,23 @@
       // none keeps its ellipsis, which is `ClassGroupBar._fitted`'s own rule.
       style.whiteSpace =
         text(each[TEXT]).indexOf(" ") >= 0 ? "normal" : "nowrap";
-      style.gridRow = String(cell(each[SEGMENT_ROW]) + 1);
-      style.gridColumn =
-        String(cell(each[SEGMENT_COLUMN]) + 1) +
-        " / span " +
-        String(cell(each[SEGMENT_SPAN], 1));
+      placed(each, style);
       var one = {
-        key: key,
+        key: group === undefined ? key : key + COLON + group,
         className: MODE_CLASS,
         style: style,
         title: label(each[TOOLTIP]),
         type: "button",
         onClick: function () {
+          if (isPlainObject(each[PRESS])) {
+            return cellPressed(each[PRESS]);
+          }
           return modePressed(model, key);
         }
       };
       one[PART_ATTR] = MODE_BUTTON_PART;
       one[CLASS_ATTR] = key;
+      one[GROUP_ATTR] = group;
       one[ARIA_PRESSED] = text(each[CHECKED]);
       return element("button", one, text(each[TEXT]));
     });
@@ -1022,6 +1102,8 @@
     };
     groupProps[PART_ATTR] = MODE_BUTTON_PART + "-group";
     groupProps[MODE_ATTR] = text(model[MODE]);
+    groupProps[LAYER_ATTR] = text(model[LAYER_FIELD]);
+    groupProps[GROUP_ATTR] = text(model[GROUP_FIELD]);
     groupProps[WINDOW_TITLE_ATTR] = text(model[WINDOW_TITLE]);
     groupProps[ACTION_ATTR] = action;
     return element("div", groupProps, buttons);
@@ -1596,6 +1678,16 @@
     if (text(button[MODE_PARAM_FIELD]) !== undefined && text(button[MODE]) !== undefined) {
       asked[text(button[MODE_PARAM_FIELD])] = text(button[MODE]);
     }
+    [
+      [LAYER_PARAM_FIELD, LAYER_FIELD],
+      [GROUP_PARAM_FIELD, GROUP_FIELD]
+    ].forEach(function (pair) {
+      var param = text(button[pair[0]]);
+      var held = text(button[pair[1]]);
+      if (param !== undefined) {
+        asked[param] = held === undefined ? EMPTY : held;
+      }
+    });
     if (text(tick[TICK_PARAM]) !== undefined) {
       asked[text(tick[TICK_PARAM])] = tick[TICK_SEEN];
     }

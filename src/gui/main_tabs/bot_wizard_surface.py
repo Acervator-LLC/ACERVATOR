@@ -572,6 +572,54 @@ COMBO_DEFAULT_INDEX[READ_COMBO_NAME] = len(COMBO_FIELDS[READ_COMBO_NAME]) - 1
 #: ``base_items_for`` refills off the picked venue's own market rows.
 BASE_COMBO_NAME = "base"
 
+#: The first row of a stock wizard's asset page, which ``sub_sector_items`` fills.
+SUB_SECTOR_COMBO = "sub_sector"
+ALL_SUB_SECTORS_TEXT = "All sub-sectors"
+SUB_SECTOR_TOOLTIP = (
+    "Narrows Target Asset to the stocks the Stocks list files under one sub-sector."
+)
+COMBO_FIELDS[SUB_SECTOR_COMBO] = ((ALL_SUB_SECTORS_TEXT, ""),)
+COMBO_DEFAULT_INDEX[SUB_SECTOR_COMBO] = 0
+
+
+def sub_sector_items(sector: Any) -> list:
+    """``ALL_SUB_SECTORS_TEXT``, then each of ``class_groups(sector)``, empty for a sector with no groups."""
+    from .asset_class_surface import class_groups
+
+    groups = class_groups(normalise_sector(sector))
+    if not groups:
+        return []
+    return [[ALL_SUB_SECTORS_TEXT, EMPTY_TEXT]] + [[one, one] for one in groups]
+
+
+def markets_in_sub_sector(rows: Any, sector: Any, sub_sector: Any) -> list:
+    """The market ``rows`` whose base ``group_members`` files under ``sub_sector``, every row for none."""
+    from .class_filter_surface import group_members
+
+    held = [row for row in (readable_list(rows) or []) if isinstance(row, dict)]
+    picked = str(sub_sector or EMPTY_TEXT)
+    if not picked:
+        return held
+    members = group_members(normalise_sector(sector), picked)
+    return [row for row in held if bag_text(row, MARKET_BASE_KEY).upper() in members]
+
+
+def read_sub_sectors(sector: Any) -> int:
+    """``read_groups`` of ``sector`` while ``groups_unread`` holds, answering the rows filed."""
+    from .class_filter_surface import groups_unread, read_groups
+
+    asked = normalise_sector(sector)
+    return read_groups(asked) if groups_unread(asked) else 0
+
+
+def page_rows(page: Any, sector: Any) -> tuple:
+    """``PAGE_ROWS`` of ``page``, the asset page opening on ``SUB_SECTOR_COMBO`` where ``sub_sector_items`` holds any."""
+    rows = tuple(PAGE_ROWS.get(page, ()))
+    if page == ASSET and sub_sector_items(sector):
+        return (SUB_SECTOR_COMBO,) + rows
+    return rows
+
+
 TEXT_FIELDS: dict[str, str] = {}
 PLACEHOLDERS: dict[str, str] = {}
 
@@ -769,6 +817,7 @@ ROW_LABELS = {
     **{name: details.spec_for(name)["row_label"] for name in DETAILS_NUMBER_FIELDS},
 }
 ROW_LABELS[EXTRACTOR_FEE_FIELD] = ROW_LABELS["trading_fee"]
+ROW_LABELS[SUB_SECTOR_COMBO] = "Sub-sector:"
 
 CHECK_TEXTS = {
     "stack_mode": BOT_WIZARD_DESCRIPTIONS["stack_mode"],
@@ -835,6 +884,7 @@ TOOL_TIPS = {
         name: details.TOOLTIPS[name]
         for name in (*DETAILS_OPTION_NAMES, details.WHOLE_UNIT_CONTROL)
     },
+    SUB_SECTOR_COMBO: SUB_SECTOR_TOOLTIP,
 }
 
 INFO_BUTTON_COLOR = "#00ccff"
@@ -904,6 +954,8 @@ NO_PAIRS_IN_BASE_FORMAT = "No {sector} market quoted in {base}"
 NO_SECTOR_MARKET_FORMAT = "No {sector} market recorded for {exchange}"
 #: What the Target Asset row draws where no venue is named.
 NO_VENUE_MARKET_FORMAT = "No venue is named, so no {sector} market is listed"
+#: What the Target Asset row draws where the picked sub-sector holds no listed market.
+NO_SUB_SECTOR_MARKET_FORMAT = "No {sector} market in {sub_sector} is quoted in {base}"
 POOL_SIGIL = "*"
 
 #: What a market no built bot variant trades carries beside its own entry. The
@@ -1572,7 +1624,9 @@ def opening_base_index(labels: Any, rows: Any, picked: Any = "") -> int:
     return 0
 
 
-def no_pairs_reason(rows: Any, base: Any, sector: Any, venue: Any) -> str:
+def no_pairs_reason(
+    rows: Any, base: Any, sector: Any, venue: Any, sub_sector: Any = EMPTY_TEXT
+) -> str:
     """Why the Target Asset row draws no market: ``NO_VENUE_MARKET_FORMAT`` where ``venue`` names no venue.
 
     ``NO_SECTOR_MARKET_FORMAT`` where the venue recorded no market in the sector,
@@ -1586,6 +1640,12 @@ def no_pairs_reason(rows: Any, base: Any, sector: Any, venue: Any) -> str:
     if not readable_list(rows):
         return NO_SECTOR_MARKET_FORMAT.format(
             sector=named, exchange=str(venue).capitalize()
+        )
+    if str(sub_sector or EMPTY_TEXT):
+        return NO_SUB_SECTOR_MARKET_FORMAT.format(
+            sector=named,
+            sub_sector=sub_sector,
+            base=str(base or "").strip().upper(),
         )
     return NO_PAIRS_IN_BASE_FORMAT.format(
         sector=named, base=str(base or "").strip().upper()
@@ -2212,6 +2272,7 @@ class BotWizardModel:
         self.ta_notice = EMPTY_TEXT
         self.read_timeframe_items = list(COMBO_FIELDS[READ_COMBO_NAME])
         self.base_items = list(COMBO_FIELDS["base"])
+        self.sub_sector_items = sub_sector_items(self.sector)
         self.exchange_index = 0 if self.exchanges else -1
         self.pool_exchange_index = 0 if self.exchanges else -1
         self.target_symbols: list[str] = []
@@ -2270,6 +2331,11 @@ class BotWizardModel:
             self.calls.append(
                 [COMBO_SET_CURRENT_INDEX, name, COMBO_DEFAULT_INDEX[name]]
             )
+        if self.sub_sector_items:
+            self.calls.append([COMBO_CLEAR, SUB_SECTOR_COMBO])
+            for label, data in self.sub_sector_items:
+                self.calls.append([COMBO_ADD_ITEM, SUB_SECTOR_COMBO, label, data])
+            self.calls.append([COMBO_SET_CURRENT_INDEX, SUB_SECTOR_COMBO, 0])
         for name, text in TEXT_FIELDS.items():
             self.calls.append([TEXT_SET_TEXT, name, text])
         self._apply_stored_target_balance()
@@ -2427,7 +2493,7 @@ class BotWizardModel:
         self.calls.append([COMBO_SET_CURRENT_INDEX, name, self.combo_indexes[name]])
         if name == TA_COMBO_NAME:
             self._refill_read_items()
-        if name == BASE_COMBO_NAME:
+        if name in (BASE_COMBO_NAME, SUB_SECTOR_COMBO):
             self.filter_assets()
         elif name == "pool_base":
             self.refresh_alt_list()
@@ -2448,6 +2514,8 @@ class BotWizardModel:
             return self.read_timeframe_items
         if name == BASE_COMBO_NAME:
             return self.base_items
+        if name == SUB_SECTOR_COMBO and self.sub_sector_items:
+            return self.sub_sector_items
         return None
 
     def _refill_read_items(self) -> None:
@@ -2588,11 +2656,16 @@ class BotWizardModel:
         base = self.combo_text(BASE_COMBO_NAME).strip().upper()
         rows = self.markets.get(found, [])
         self.calls.append([COMBO_CLEAR, "asset_target"])
-        kept = [
-            row
-            for row in rows
-            if row.get(MARKET_QUOTE_KEY) == base and bag_text(row, MARKET_BASE_KEY)
-        ]
+        picked = str(self.combo_data(SUB_SECTOR_COMBO) or EMPTY_TEXT)
+        kept = markets_in_sub_sector(
+            [
+                row
+                for row in rows
+                if row.get(MARKET_QUOTE_KEY) == base and bag_text(row, MARKET_BASE_KEY)
+            ],
+            self.sector,
+            picked,
+        )
         kept.sort(
             key=lambda row: bag_number(row, MARKET_VOLUME_KEY) or 0.0, reverse=True
         )
@@ -2625,7 +2698,7 @@ class BotWizardModel:
             self.target_rules.append(recorded_market_rules(recorded, row))
             self.calls.append([COMBO_ADD_ITEM, "asset_target", label, named])
         if not kept:
-            absence = no_pairs_reason(rows, base, self.sector, found)
+            absence = no_pairs_reason(rows, base, self.sector, found, picked)
             self.target_items.append([absence, NO_PAIRS_DATA])
             self.target_symbols.append(EMPTY_TEXT)
             self.target_reasons.append(unnamed_venue_reason(found))
@@ -3530,7 +3603,7 @@ def page_state(model: BotWizardModel) -> dict:
         "titles": dict(PAGE_TITLES),
         "subtitles": dict(PAGE_SUBTITLES),
         "groups": {name: list(found) for name, found in PAGE_GROUPS.items()},
-        "rows": {name: list(found) for name, found in PAGE_ROWS.items()},
+        "rows": {name: list(page_rows(name, model.sector)) for name in PAGE_ROWS},
         "current": model.current_page,
         "current_id": model.current_page_id(),
         "history": list(model.history),
@@ -3573,6 +3646,8 @@ def asset_page_state(model: BotWizardModel) -> dict:
         "exchange_items": model.exchange_items(),
         "base_combo": BASE_COMBO_NAME,
         "base_items": [list(one) for one in model.base_items],
+        "sub_sector_combo": SUB_SECTOR_COMBO,
+        "sub_sector_items": [list(one) for one in model.sub_sector_items],
         "target_items": [list(one) for one in model.target_items],
         "target_symbols": list(model.target_symbols),
         "target_symbol": model.target_symbol(),
