@@ -261,13 +261,37 @@ def start_run_button() -> dict:
     }
 
 
+#: The way-in action of Validation's Push to Back Test button.
+PUSH_TO_BACK_TEST_ACTION = "push_to_back_test"
+PUSH_TO_BACK_TEST_TOOLTIP = (
+    "Runs one proposal of the finished Validation run as a Validation Directed "
+    "Back Test."
+)
+
+
+def push_to_back_test_button() -> dict:
+    """The way-in row's Push to Back Test button under ``PUSH_TO_BACK_TEST_ACTION``, at the way-in buttons' size."""
+    from ...simulator.directed_back_test import PUSH_TEXT
+
+    return {
+        "action": PUSH_TO_BACK_TEST_ACTION,
+        "text": PUSH_TEXT,
+        "tooltip": PUSH_TO_BACK_TEST_TOOLTIP,
+        "accessible_name": sim.button_name(PUSH_TO_BACK_TEST_ACTION),
+        "minimum_width_px": live.ADD_BUTTON_MIN_WIDTH_PX,
+        "minimum_height_px": WAY_IN_BUTTON_HEIGHT_PX,
+    }
+
+
 def way_in_buttons(mode: str = sim.MODES[0], held: int = 0) -> list:
     """The way-in row's buttons as the page draws them, while ``held``
     records are held: ``clear_fleet_button`` first, then the ways in
-    ``mode`` offers from ``sim.reserved_rows``, then ``start_run_button``;
+    ``mode`` offers from ``sim.reserved_rows``, then ``start_run_button``,
+    then ``push_to_back_test_button`` under Validation;
     an empty list with nothing held, so the row is absent and the card shows."""
     if int(held or 0) <= 0:
         return []
+    pushes = [push_to_back_test_button()] if mode == sim.MODE_VALIDATION else []
     return (
         [clear_fleet_button()]
         + [
@@ -282,6 +306,7 @@ def way_in_buttons(mode: str = sim.MODES[0], held: int = 0) -> list:
             for row in sim.reserved_rows(mode)
         ]
         + [start_run_button()]
+        + pushes
     )
 
 

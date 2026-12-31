@@ -186,6 +186,8 @@
   var EXCHANGE_ITEMS = "exchange_items";
   // The money-leg drop-down, refilled off the picked venue's own market rows.
   var BASE_COMBO = "base_combo";
+  var SUB_SECTOR_COMBO = "sub_sector_combo";
+  var SUB_SECTOR_ITEMS = "sub_sector_items";
   var BASE_ITEMS = "base_items";
   var TARGET_ITEMS = "target_items";
   var TARGET_INDEX = "target_index";
@@ -599,6 +601,12 @@
       var bases = listField(bag(ASSET_PAGE), BASE_ITEMS);
       if (bases.length) {
         return bases;
+      }
+    }
+    if (name === bag(ASSET_PAGE)[SUB_SECTOR_COMBO]) {
+      var groups = listField(bag(ASSET_PAGE), SUB_SECTOR_ITEMS);
+      if (groups.length) {
+        return groups;
       }
     }
     return listField(objectField(bag(FIELDS), COMBOS), name);

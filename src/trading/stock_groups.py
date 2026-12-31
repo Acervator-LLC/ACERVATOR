@@ -292,6 +292,9 @@ class _SecReads:
 _SEC = _SecReads()
 _SEC_LOCK = threading.Lock()
 
+_FILED: dict = {}
+_FILED_LOCK = threading.Lock()
+
 
 def sec_contact() -> str:
     """The SEC contact the User tab saved, the one place ``SEC_CONTACT_SETTING``
@@ -657,7 +660,15 @@ def grouped(rows: Any, quotes: Any, timeout_s: float) -> list:
             logger.info(DIFFERS_LOG, one.symbol, profile.reason)
         out.append(replace(one, sector=profile.group or one.sector, profile=profile))
     _log_summary([one.profile for one in out])
+    with _FILED_LOCK:
+        _FILED.update({str(one.symbol).strip().upper(): one for one in out})
     return out
+
+
+def filed_rows() -> tuple:
+    """Every row ``grouped`` returned, the newest one for each upper-case symbol."""
+    with _FILED_LOCK:
+        return tuple(_FILED.values())
 
 
 def stocks_matching(
@@ -678,3 +689,12 @@ def stocks_matching(
         if held == wanted:
             kept.append(one)
     return kept
+
+
+def members_of(group: Any) -> frozenset:
+    """The upper-case symbols of the ``filed_rows`` that ``stocks_matching`` keeps
+    for ``group``."""
+    return frozenset(
+        str(one.symbol).strip().upper()
+        for one in stocks_matching(filed_rows(), group=group)
+    )

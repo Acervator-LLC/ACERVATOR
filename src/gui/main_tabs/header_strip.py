@@ -8,10 +8,12 @@ from typing import Any, Callable
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QFrame,
     QGridLayout,
     QHBoxLayout,
     QPushButton,
     QSizePolicy,
+    QStackedLayout,
     QVBoxLayout,
     QWidget,
 )
@@ -42,11 +44,38 @@ class ClassGroupBar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._labels: dict = {}
+        self._pages = QStackedLayout(self)
+        self._pages.setContentsMargins(0, 0, 0, 0)
         self.setAccessibleName("Asset class group")
         self.setAccessibleDescription(
             "One segment per asset class, in one square. The active class "
             "filters the exchanges and bots every tab shows."
         )
+
+    def add_page(self, page: QWidget) -> None:
+        """Stack ``page`` in the square, drawn only while ``show_page`` names it."""
+        self._pages.addWidget(page)
+
+    def show_page(self, page: QWidget) -> None:
+        """Draw ``page`` in the square through ``_fit_page``, then fit every label to its segment."""
+        self._pages.setCurrentWidget(page)
+        self._fit_page(page)
+        self._elide()
+
+    def fit_pages(self) -> None:
+        """Run ``_fit_page`` on every stacked page, shown or not, then fit every label to its segment."""
+        for at in range(self._pages.count()):
+            held = self._pages.widget(at)
+            if held is not None:
+                self._fit_page(held)
+        self._elide()
+
+    def _fit_page(self, page: QWidget) -> None:
+        """Lay ``page`` out across the whole square, so each button holds its own segment's width."""
+        page.setGeometry(self.rect())
+        held = page.layout()
+        if held is not None:
+            held.setGeometry(page.rect())
 
     def set_labels(self, labels: dict) -> None:
         """Hold the full name every button draws before elision."""
@@ -149,10 +178,13 @@ class HeaderStripMixin:
     _status_log: Any
     _settings: Any
 
-    # _build_class_group assigns these three.
+    # _build_class_group assigns these.
     _class_group: dict
     _class_group_widget: Any
     _asset_class: str
+    _class_sector_page: Any
+    _class_layer_pages: dict
+    _class_group_buttons: dict
 
     # _build_header_strip fills these: one line per COUNTER_CARDS entry, and
     # the grey counters panel under COUNTERS_SLOT.
@@ -166,10 +198,12 @@ class HeaderStripMixin:
         sits at its ``segment_cell`` in a ``QGridLayout`` of zero spacing.
         """
         from .asset_class_surface import (
+            asset_classes,
             class_buttons,
             grid_margins_px,
             grid_shape,
             group_side_px,
+            has_group_layer,
             normalise,
             segment_size_px,
         )
@@ -183,7 +217,9 @@ class HeaderStripMixin:
 
         rows, columns = grid_shape()
         holder = ClassGroupBar()
-        grid = QGridLayout(holder)
+        sectors = QWidget()
+        sectors.setAccessibleName("Asset class sectors")
+        grid = QGridLayout(sectors)
         grid.setContentsMargins(*grid_margins_px())
         grid.setHorizontalSpacing(CLASS_GROUP_SPACING)
         grid.setVerticalSpacing(CLASS_GROUP_SPACING)
@@ -220,19 +256,100 @@ class HeaderStripMixin:
                 int(model["column_span"]),
             )
 
+        holder.add_page(sectors)
+        self._class_sector_page = sectors
+        self._class_layer_pages = {}
+        self._class_group_buttons = {}
+        for key in asset_classes():
+            if has_group_layer(key):
+                self._class_layer_pages[key] = self._build_group_layer(key)
+                holder.add_page(self._class_layer_pages[key])
+
         holder.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         holder.set_side(group_side_px())
-        # activate before set_labels: each name is fitted to the width its own
-        # segment ends at, not the width it holds before the grid runs.
-        grid.activate()
-        holder.set_labels(
-            {
-                button: self._class_names[key]
-                for key, button in self._class_group.items()
-            }
-        )
+        # fit_pages lays out every grid before set_labels, so each name is
+        # fitted to the width its own segment ends at.
+        holder.fit_pages()
+        labels = {
+            button: self._class_names[key] for key, button in self._class_group.items()
+        }
+        for held in self._class_group_buttons.values():
+            labels.update({button: group for group, button in held.items()})
+        holder.set_labels(labels)
         self._class_group_widget = holder
         return holder
+
+    def _build_group_layer(self, key: str) -> QWidget:
+        """Build one class's layer page: each ``group_buttons`` cell at its place in a ``QGridLayout``."""
+        from .asset_class_surface import (
+            LAYER_CELLS,
+            display_name,
+            grid_margins_px,
+            grid_shape,
+            group_buttons,
+            segment_size_px,
+        )
+
+        page = QWidget()
+        page.setAccessibleName(f"{display_name(key)} groups")
+        rows, columns = grid_shape(LAYER_CELLS)
+        grid = QGridLayout(page)
+        grid.setContentsMargins(*grid_margins_px(LAYER_CELLS))
+        grid.setHorizontalSpacing(CLASS_GROUP_SPACING)
+        grid.setVerticalSpacing(CLASS_GROUP_SPACING)
+        for at in range(columns):
+            grid.setColumnStretch(at, 1)
+        for at in range(rows):
+            grid.setRowStretch(at, 1)
+        segment_w, segment_h = segment_size_px(LAYER_CELLS)
+        held: dict = {}
+        for model in group_buttons(key):
+            if "arrows" in model:
+                cell: QWidget = self._arrow_pair(model)
+            else:
+                button = QPushButton(model["text"])
+                button.setCheckable(True)
+                button.setStyleSheet(model["style_sheet"])
+                set_description(button, model["tooltip"])
+                button.clicked.connect(partial(self._on_group_clicked, model["group"]))
+                held[model["group"]] = button
+                cell = button
+            cell.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+            cell.setMinimumSize(segment_w, segment_h)
+            grid.addWidget(
+                cell,
+                int(model["row"]),
+                int(model["grid_column"]),
+                1,
+                int(model["column_span"]),
+            )
+        self._class_group_buttons[key] = held
+        return page
+
+    def _arrow_pair(self, model: dict) -> QFrame:
+        """Build the layer's arrow cell, where a press on ``ARROW_BACK`` runs ``_on_layer_back``."""
+        from .asset_class_surface import ARROW_BACK
+
+        frame = QFrame()
+        frame.setStyleSheet(model["style_sheet"])
+        frame.setAccessibleName("Layer arrows")
+        row = QHBoxLayout(frame)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        row.addStretch(1)
+        for arrow in model["arrows"]:
+            button = QPushButton(arrow["text"])
+            button.setStyleSheet(arrow["style_sheet"])
+            button.setEnabled(bool(arrow["enabled"]))
+            button.setFixedWidth(int(model["arrow_width_px"]))
+            button.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+            button.setAccessibleName(arrow["tooltip"])
+            set_description(button, arrow["tooltip"])
+            if arrow["role"] == ARROW_BACK:
+                button.clicked.connect(self._on_layer_back)
+            row.addWidget(button)
+        row.addStretch(1)
+        return frame
 
     def active_sector(self) -> str:
         """The asset class the operator has active, never a guessed default.
@@ -258,12 +375,25 @@ class HeaderStripMixin:
         if callable(chooser):
             chooser(name)
 
+    def _on_group_clicked(self, group: str) -> None:
+        """Hand one group button's press to the window's ``select_class_group``."""
+        chooser = getattr(self, "select_class_group", None)
+        if callable(chooser):
+            chooser(group)
+
+    def _on_layer_back(self) -> None:
+        """Hand the red arrow's press to the window's ``close_class_layer``."""
+        closer = getattr(self, "close_class_layer", None)
+        if callable(closer):
+            closer()
+
     def select_asset_class(self, name: Any) -> None:
         """Make one asset class active, and store it for the next launch.
 
         The layer a class carries becomes the current ``_trading_stack`` page;
         a class with no layer draws ``_show_unlayered_class``.
         """
+        from . import class_filter_surface
         from .asset_class_surface import (
             has_layer,
             layer_page,
@@ -275,6 +405,7 @@ class HeaderStripMixin:
         key = normalise(name)
         self._asset_class = key
         self._trading_mode = key
+        class_filter_surface.set_active_group("")
 
         stack = getattr(self, "_trading_stack", None)
         if stack is not None:
@@ -291,9 +422,51 @@ class HeaderStripMixin:
         self._status_log.log(selection_log(key), "info")
         self._store_asset_class(key)
         self._sync_class_group()
+        self._show_class_page(key)
         self._retitle_add_exchange()
         self._push_live_tab({"layer": key, "asset_class": key})
         self._update_mode_btn_style()
+
+    def select_class_group(self, group: Any) -> None:
+        """Make one group of the active class the active group, and check its button."""
+        from . import class_filter_surface
+        from .asset_class_surface import group_log
+
+        held = class_filter_surface.set_active_group(group)
+        self._sync_group_buttons()
+        self._status_log.log(group_log(self._asset_class, held), "info")
+
+    def close_class_layer(self) -> None:
+        """Clear the active group and draw the sector buttons, ``_asset_class`` still checked."""
+        from . import class_filter_surface
+        from .asset_class_surface import group_log
+
+        class_filter_surface.set_active_group("")
+        holder = getattr(self, "_class_group_widget", None)
+        if holder is not None:
+            holder.show_page(self._class_sector_page)
+        self._sync_group_buttons()
+        self._status_log.log(group_log(self._asset_class, ""), "info")
+
+    def _show_class_page(self, key: Any) -> None:
+        """Draw ``key``'s page from ``_class_layer_pages``, else the sector page."""
+        holder = getattr(self, "_class_group_widget", None)
+        if holder is None:
+            return
+        page = (getattr(self, "_class_layer_pages", None) or {}).get(key)
+        holder.show_page(page if page is not None else self._class_sector_page)
+        self._sync_group_buttons()
+
+    def _sync_group_buttons(self) -> None:
+        """Check the button ``active_group`` names on every layer, and clear the rest."""
+        from . import class_filter_surface
+
+        active = class_filter_surface.active_group()
+        for held in (getattr(self, "_class_group_buttons", None) or {}).values():
+            for group, button in held.items():
+                was = button.blockSignals(True)
+                button.setChecked(group == active)
+                button.blockSignals(was)
 
     def _store_asset_class(self, key: Any) -> None:
         """Write the active asset class into settings for the next launch."""

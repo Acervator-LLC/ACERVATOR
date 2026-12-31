@@ -1233,6 +1233,18 @@ def main() -> int:
         f"History starts on {record_first_launch()}, the day this computer first "
         "launched the platform"
     )
+
+    from src.core.log_paths import get_trade_dir
+    from src.exchange.history_store import get_store
+    from src.trading.gate_row_facts import counts_line, write_once
+
+    try:
+        _facts_counts = write_once(get_store(), get_trade_dir())
+    except Exception:
+        logger.exception("History store: the one-time write of gate facts raised")
+        _facts_counts = None
+    if _facts_counts is not None:
+        log_manager.info(counts_line(_facts_counts))
     log_manager.info(
         f"Startup cleanup: {PYCACHE_SWEEP_KEPT} compiled file(s) kept, "
         f"{PYCACHE_SWEEP_REBUILT} rebuilt, {PYCACHE_SWEEP_DELETED} deleted, "

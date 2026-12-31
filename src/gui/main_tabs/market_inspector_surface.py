@@ -403,6 +403,7 @@ STOCKS_SCREENER_SOURCE_FORMAT = "{source}, {sectors} sector(s)"
 STOCKS_PORTFOLIO_SOURCE_FORMAT = (
     "RA portfolio equities in map order, the screener refused: {refusal}"
 )
+STOCKS_GROUP_SOURCE_FORMAT = "{source}, the {group} group only"
 FUTURES_ORDER_SOURCE_FORMAT = "{source}, {expiring} expiring, {perpetual} perpetual"
 FUTURES_REFUSED_SOURCE_FORMAT = "no contract list: {refusal}"
 FUTURES_NONE_IN_CLASS_FORMAT = "{venue} lists no contract market in {asset_class}"
@@ -3451,6 +3452,26 @@ def stocks_markets() -> Any:
     )
 
 
+def stocks_in_group(order: Any, group: Any) -> Any:
+    """``order`` kept to the listings ``stocks_matching`` holds for ``group``, unchanged for no group."""
+    from dataclasses import replace
+
+    from ...trading.stock_groups import stocks_matching
+
+    picked = str(group or "")
+    if not picked:
+        return order
+    kept = stocks_matching(order.listings, group=picked)
+    held = {ata_spm.symbol_of(one) for one in kept}
+    return replace(
+        order,
+        listings=kept,
+        figures={name: value for name, value in order.figures.items() if name in held},
+        unfigured=sum(1 for name in held if name not in order.figures),
+        source=STOCKS_GROUP_SOURCE_FORMAT.format(source=order.source, group=picked),
+    )
+
+
 def futures_markets(asset_class: Any, reads: Any = None) -> Any:
     """The futures ``ata_spm.MarketOrder`` for one class: the rows
     ``futures_listings`` reads off the venue in ``reads`` and places under it,
@@ -3585,7 +3606,9 @@ def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
     if str(asset_class) == ata_spm.CLASS_CRYPTO:
         base = crypto_markets(reads)
     elif str(asset_class) == ata_spm.CLASS_STOCKS:
-        base = stocks_markets()
+        from .class_filter_surface import held_group
+
+        base = stocks_in_group(stocks_markets(), held_group(asset_class))
     else:
         rows = [
             one

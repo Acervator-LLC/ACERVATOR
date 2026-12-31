@@ -1214,6 +1214,31 @@ One square holds six segments: Crypto, Stock, Commodities, Forex, Indices and Fu
 
 Code: `src/gui/main_tabs/header_strip.py, in HeaderStripMixin.select_asset_class`; `src/gui/main_tabs/class_filter_tab.py, in ClassFilterTabMixin`; `src/gui/main_tabs/asset_class_surface.py, in class_state`
 
+A press on Stock does what a press on any sector does. Then the square shows the Stock layer in the same area. The layer holds 12 equal rectangles. Eleven of them hold the stock groups, and the twelfth holds two small arrows. The left arrow is red. A press on it shows the six sectors again, and Stock stays active. The right arrow is blue and greyed out, because the Stock layer has one page.
+
+Code: `src/gui/main_tabs/asset_class_surface.py, in group_buttons`; `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_group_layer`; `src/gui/main_tabs/header_strip.py, in HeaderStripMixin.close_class_layer`
+
+A press on a group filters the tabs again, as a sector press does. Each tab that follows the sector then keeps only the bots and trades whose stock is in that group. The bot lists, Swarm, Charts, the header figures, Paper, Sim and History follow the group. The Inspector's next Stocks scan walks only the stocks of that group. A tab with nothing to show names the group in its note. A press on Stock again shows every group, and the red arrow does too.
+
+Code: `src/gui/main_tabs/class_filter_tab.py, in ClassFilterTabMixin.select_class_group`; `src/gui/main_tabs/class_filter_surface.py, in rows_in_group`; `src/trading/stock_groups.py, in members_of`
+
+```python
+    members = group_members(key, picked)
+    return [
+        one
+        for one in held
+        if isinstance(one, dict) and symbol_base(one.get("symbol")) in members
+    ]
+```
+
+A stock's group comes from the Stocks list. When no stock is filed under a group yet, a press on Stock reads the Stocks list away from the window's thread. It uses the reader of the Inspector's Stocks scan. Then it files the stock of each Stock bot that the list does not hold. The status bar says what it waits for, and the tabs filter again when the read is done. A stock that no group holds stays under Stock, in no group. No SEC request goes out until the SEC contact is set.
+
+Code: `src/gui/main_tabs/class_filter_tab.py, in ClassFilterTabMixin._read_class_groups`; `src/gui/main_tabs/class_filter_surface.py, in read_groups`; `src/gui/main_tabs/market_inspector_surface.py, in stocks_markets`
+
+The Electron shell draws the same layer from the same cells. A press there redraws the shell's square, as a sector press there does.
+
+Code: `src/gui/main_tabs/header_strip_surface.py, in mode_card`; `src/gui/web/header_strip.js, in ArrowCell`
+
 The Privacy Mode button sits under the square, level with the main tabs, and spans the square's width. It shows while the Live tab is shown, so it hides on the Charts tab. A press hides every registered field, or shows them all again when all are hidden. The button reads Privacy: On only when all are hidden, and Privacy: Off otherwise. Its mouse-over starts with Privacy Mode.
 
 Code: `src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._on_privacy_slot_pressed`; `src/gui/main_tabs/exchange_tab_surface.py, in privacy_slot_label`
@@ -2095,7 +2120,7 @@ Each read of the venue's open orders on the bot's market sets the Status tab's A
 
 Code: `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._take_listing`; `src/trading/bot_container.py, in BotContainer._note_listing`
 
-The order log starts a new file at 50 MB and keeps five old files, as the trade log does. An order the venue fills at once writes about 1.1 KB. A limit sale that waits open and then fills writes about 3 KB. A refusal writes one line of about 0.5 KB at most. A second refusal on the same side for the same cause writes nothing, until another step or another cause on that side comes first.
+The order log starts a new file at 50 MB and keeps five old files. An order the venue fills at once writes about 1.1 KB. A limit sale that waits open and then fills writes about 3 KB. A refusal writes one line of about 0.5 KB at most. A second refusal on the same side for the same cause writes nothing, until another step or another cause on that side comes first.
 
 Code: `src/core/logging_engine.py, in NDJSONWriter`; `src/core/logging_engine.py, in LogManager.log_order_step`; `src/trading/bot_container.py, in BotContainer.refusal_step`
 
@@ -2750,6 +2775,7 @@ Code: `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/bot_wizard.p
 
 | Row | What it does | Code |
 | --- | --- | --- |
+| Sub-sector | This row shows for a stock bot on the Live tab only, as the page's first row. The Paper and Sim wizards do not show it. It offers All sub-sectors, then the 11 stock groups. A pick keeps in Target Asset only the stocks that the Stocks list files under that group. A stock the list does not hold shows under All sub-sectors only. When no stock is filed yet, the page reads the Stocks list away from the window's thread, and lists the markets again when the read is done. | `src/gui/main_tabs/bot_wizard_surface.py, in sub_sector_items`; `src/gui/main_tabs/bot_wizard_surface.py, in markets_in_sub_sector`; `src/gui/bot_wizard.py, in AssetSelectionPage._build_sub_sector_row` |
 | Exchange | Lists the stored venues that serve the class. When you pick one, the page lists the markets [the market record](#the-market-record) holds for that venue in that class. It does this in both builds, and it asks the venue nothing. The Qt build reads the record away from the window's thread. Its status line says what it waits for, and Next waits until the rows arrive. | `src/gui/main_window.py, in MainWindow._matching_exchanges`; `src/gui/bot_wizard.py, in AssetSelectionPage._fetch_markets`; `src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows` |
 | No venue picked | +Bot refuses before the wizard opens when no stored venue serves the class. So only the Electron shell's bridge can ask for a wizard with no venue. Then the page's checks say that no venue is named, and read no venue's rules. Finish refuses. | `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/main_tabs/bot_wizard_surface.py, in unnamed_venue_reason` |
 | Base Currency | Lists seven fixed currencies first. Then it lists every other currency that the venue quotes a market in, even a currency with only one market. It opens on a currency the venue quotes. | `src/gui/main_tabs/bot_wizard_surface.py, in base_items_for`; `src/gui/main_tabs/bot_wizard_surface.py, in opening_base_index` |

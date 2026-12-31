@@ -348,6 +348,7 @@ if _HAS_QT:
             self._view_build_id: int = 0
             self._landing_build_id: int = 0
             self._asset_class = class_filter_surface.active()
+            self._asset_group = class_filter_surface.active_group()
             self._page = 0
             self._fetch_in_flight = False
             self._last_fetched_ts: float = 0.0
@@ -442,8 +443,10 @@ if _HAS_QT:
             Answers the rows kept for ``name`` and the rows ``_all_trades`` holds.
             """
             key = class_filter_surface.normalise(name)
-            moved = key != self._asset_class
+            group = class_filter_surface.held_group(key)
+            moved = key != self._asset_class or group != self._asset_group
             self._asset_class = key
+            self._asset_group = group
             if self._view is not None:
                 if moved:
                     self._show_view()
@@ -992,7 +995,14 @@ if _HAS_QT:
             if view is None:
                 return
             key = self._asset_class
-            self._hold_rows(view.rows_of(key), view.totals_of(key))
+            rows = view.rows_of(key)
+            kept = class_filter_surface.rows_in_group(rows, key, self._asset_group)
+            totals = (
+                view.totals_of(key)
+                if len(kept) == len(rows)
+                else hrc.summary_totals(kept)
+            )
+            self._hold_rows(kept, totals)
             with contextlib.suppress(Exception):
                 from src.core.signal_contract import emit as _hist_emit
 

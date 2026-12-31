@@ -83,6 +83,54 @@ PIECE_FIELDS = (
     "timestamp",
 )
 
+#: The piece line key holding the facts of the tick that placed the piece's order.
+FACTS_KEY = "facts"
+
+#: The ``FACTS_KEY`` keys naming where the facts came from, when they were read, the build and the settings.
+SOURCE_KEY = "source"
+READ_AT_KEY = "read_at"
+BUILD_KEY = "build"
+SETTINGS_KEY = "settings"
+
+#: The ``SOURCE_KEY`` values: read when the venue answered the order, or copied from the booking's gate row.
+PLACEMENT_SOURCE = "placement"
+GATE_ROW_SOURCE = "gate_row"
+
+#: The gate row fields a piece's facts hold under the gate row's own names.
+GATE_ROW_FACT_FIELDS = (
+    "asset_class",
+    "scrum_armed",
+    "fold_armed",
+    "scrum_blockers",
+    "fold_blockers",
+    "scrum_fixture",
+    "fold_fixture",
+    "indicators",
+    "tranche_snapshot",
+    "compounding_snapshot",
+    "slippage_guard",
+    "evaluated_at_tick",
+)
+
+#: The saved state keys a piece's facts hold: the open tranches and the wire credits.
+SAVED_STATE_FACT_KEYS = (
+    "fold_tranches",
+    "stack_tranches",
+    "pending_wire_credits",
+    "pending_wire_ledger",
+)
+
+
+def plain_facts(facts: Any) -> Optional[dict]:
+    """``facts`` as plain JSON values, None where it is no map or JSON cannot hold it."""
+    if not isinstance(facts, dict):
+        return None
+    try:
+        held = json.loads(json.dumps(facts, default=str))
+    except (TypeError, ValueError, RecursionError):
+        return None
+    return held if isinstance(held, dict) else None
+
 
 def unread_units(units: float, filled: float, held: float) -> float:
     """The part of a ``units`` piece, ending at ``filled`` units of its order, past the ``held`` units a reading already counts."""
@@ -283,6 +331,36 @@ def stored_line(kind: str, row: dict, fields: tuple) -> bytes:
     held = {name: row.get(name) for name in fields}
     held["kind"] = kind
     return json.dumps(held, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def piece_key(row: dict) -> tuple:
+    """The bot, venue order id and time naming one ``piece_row``."""
+    return (row["bot_id"], row["order_id"], row["timestamp"])
+
+
+def line_with_facts(line: bytes, market: tuple, facts: dict) -> Optional[bytes]:
+    """``line`` with ``FACTS_KEY`` added from ``facts`` by ``piece_key``, where it is a piece of ``market`` lacking one."""
+    try:
+        held = json.loads(line)
+    except ValueError:
+        return None
+    if (
+        not isinstance(held, dict)
+        or held.get("kind") != PIECE_KIND
+        or FACTS_KEY in held
+    ):
+        return None
+    if (str(held.get("exchange") or ""), str(held.get("symbol") or "")) != market:
+        return None
+    row = piece_row(held)
+    plain = plain_facts(facts.get(piece_key(row))) if row is not None else None
+    if plain is None:
+        return None
+    fields = tuple(name for name in held if name != "kind") + (FACTS_KEY,)
+    added = stored_line(PIECE_KIND, {**held, FACTS_KEY: plain}, fields)
+    kept = json.loads(added)
+    kept.pop(FACTS_KEY, None)
+    return added if kept == held else None
 
 
 @dataclass
@@ -646,8 +724,10 @@ class HistoryStore:
         if joined != record.reads and self._write_spans(exchange, symbol, joined):
             record.reads = joined
 
-    def record_piece(self, fill: Any, filled: float, at: float) -> bool:
-        """Append the piece ``fill`` names, booked at ``at`` with its order ``filled`` units in; answers whether it landed."""
+    def record_piece(
+        self, fill: Any, filled: float, at: float, facts: Any = None
+    ) -> bool:
+        """Append the piece ``fill`` names at ``at``, its order ``filled`` units in, with ``plain_facts`` of ``facts``; answers if it landed."""
         held = piece_row(
             {
                 "bot_id": getattr(fill, "bot_id", ""),
@@ -669,9 +749,16 @@ class HistoryStore:
                 getattr(fill, "venue_order_id", ""),
             )
             return False
+        plain = plain_facts(facts)
         with self._lock:
             record = self._market(held["exchange"], held["symbol"])
-            line = stored_line(PIECE_KIND, held, PIECE_FIELDS)
+            line = (
+                stored_line(PIECE_KIND, held, PIECE_FIELDS)
+                if plain is None
+                else stored_line(
+                    PIECE_KIND, {**held, FACTS_KEY: plain}, PIECE_FIELDS + (FACTS_KEY,)
+                )
+            )
             if not self._append(
                 self.market_path(held["exchange"], held["symbol"]), [line]
             ):
@@ -679,6 +766,49 @@ class HistoryStore:
             record.pieces.append(held)
             self.rows_version += 1
             return True
+
+    def markets(self) -> list:
+        """Every stored market's exchange and symbol, sorted, each file listed once per process."""
+        with self._lock:
+            self._list_markets()
+            return sorted(self._markets)
+
+    def market_pieces(self, exchange: str, symbol: str) -> list:
+        """A copy of each ``piece_row`` one stored market holds, in file order."""
+        with self._lock:
+            return [dict(one) for one in self._market(exchange, symbol).pieces]
+
+    def add_piece_facts(self, exchange: str, symbol: str, facts: dict) -> int:
+        """Rewrite one market's file with ``line_with_facts`` of each line, changing nothing else; answers the lines changed."""
+        path = self.market_path(exchange, symbol)
+        with self._lock:
+            try:
+                lines = path.read_bytes().split(b"\n")
+            except OSError as exc:
+                logger.warning(
+                    "History store: %s could not be read for its facts (%s)",
+                    path.name,
+                    exc,
+                )
+                return 0
+            changed = 0
+            for at, line in enumerate(lines):
+                added = line_with_facts(line, (exchange, symbol), facts)
+                if added is not None:
+                    lines[at] = added
+                    changed += 1
+            if not changed:
+                return 0
+            try:
+                atomic_write_bytes(path, b"\n".join(lines))
+            except OSError as exc:
+                logger.warning(
+                    "History store: %s kept its lines without facts (%s)",
+                    path.name,
+                    exc,
+                )
+                return 0
+            return changed
 
     def _list_markets(self) -> None:
         """Load every market a records file under ``root`` holds, once per process."""
@@ -809,12 +939,16 @@ def get_store() -> HistoryStore:
 
 __all__ = [
     "BOT_KEY",
+    "BUILD_KEY",
     "COMPLETE_KEY",
     "COUNTING_KEY",
     "COUNTING_MARK",
     "COUNT_FIELDS",
     "DUST_UNITS",
+    "FACTS_KEY",
     "FILLS_KEY",
+    "GATE_ROW_FACT_FIELDS",
+    "GATE_ROW_SOURCE",
     "HistoryStore",
     "MarketRecord",
     "NO_BOT_KEY",
@@ -822,14 +956,22 @@ __all__ = [
     "OTHER_HOLDER",
     "OrderLine",
     "PIECE_KEY",
+    "PLACEMENT_SOURCE",
+    "READ_AT_KEY",
+    "SAVED_STATE_FACT_KEYS",
+    "SETTINGS_KEY",
     "SETTLE_LAG_S",
+    "SOURCE_KEY",
     "TradeCounts",
     "figure_text",
     "get_store",
     "line_counts",
+    "line_with_facts",
     "market_rows",
     "order_key",
     "order_lines",
+    "piece_key",
+    "plain_facts",
     "published_counts",
     "published_figure",
     "published_text",

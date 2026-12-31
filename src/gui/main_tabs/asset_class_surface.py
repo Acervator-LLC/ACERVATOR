@@ -506,6 +506,24 @@ ARTICLE_DEFAULT = "a"
 ARTICLE_VOWEL = "an"
 ARTICLE_VOWEL_LETTERS = "aeio"
 
+#: The groups one page of a sector's layer holds; the next cell holds the arrows.
+LAYER_PAGE_GROUPS = 11
+#: The cells one page of a layer draws: its groups, then the arrow pair.
+LAYER_CELLS = LAYER_PAGE_GROUPS + 1
+
+ARROW_BACK = "back"
+ARROW_NEXT = "next"
+ARROW_BACK_COLOUR = ds.DANGER
+ARROW_NEXT_COLOUR = ds.INFO
+ARROW_GREYED_COLOUR = ds.TEXT_DISABLED
+
+GROUP_TOOLTIP = "Show only the {group} group of {name} on every tab."
+BACK_TOOLTIP = "Back to the sector buttons."
+NEXT_TOOLTIP = "The next page of {name} groups."
+ONE_PAGE_TOOLTIP = "{name} has one page of groups."
+GROUP_LOG = "→ {name} LAYER: the {group} group"
+ALL_GROUPS_LOG = "→ {name} LAYER: every group"
+
 NO_VENUE_NOTE = "No configured venue serves {name} yet."
 NO_LAYER_NOTE = "{name} has no trading layer yet."
 SERVED_NOTE = "{count} venue(s) serve {name}."
@@ -1170,6 +1188,124 @@ def class_buttons(active: Any = None) -> list:
         class_button(name, active, segment_cell(at, len(held)))
         for at, name in enumerate(held)
     ]
+
+
+def class_groups(name: Any) -> tuple:
+    """The groups one asset class's layer offers, empty for a class with none."""
+    from src.trading.ata_spm import CLASS_STOCKS
+
+    if normalise(name) != CLASS_STOCKS:
+        return ()
+    from src.trading.stock_groups import STOCK_GROUPS
+
+    return tuple(STOCK_GROUPS)
+
+
+def has_group_layer(name: Any) -> bool:
+    """Whether a press on one asset class opens a layer of its groups."""
+    return bool(class_groups(name))
+
+
+def layer_page_count(name: Any) -> int:
+    """How many pages of ``LAYER_PAGE_GROUPS`` groups one class's layer holds."""
+    return math.ceil(len(class_groups(name)) / LAYER_PAGE_GROUPS)
+
+
+def group_button(
+    name: Any, group: Any, active_group: Any = "", cell: Any = None
+) -> dict:
+    """One group button of a class's layer at ``cell``, checked while it is ``active_group``."""
+    key = normalise(name)
+    place = cell if isinstance(cell, dict) else segment_cell(0, 1)
+    shown = display_name(key)
+    held = str(group)
+    button = {
+        "class": key,
+        "group": held,
+        "text": held,
+        "checked": held == str(active_group or ""),
+        "tooltip": GROUP_TOOLTIP.format(group=held, name=shown),
+        "accent": accent(key),
+        "style_sheet": button_style(accent(key), place),
+    }
+    button.update({field: place[field] for field in CELL_KEYS if field in place})
+    return button
+
+
+def arrow_style(colour: Any) -> str:
+    """One layer arrow's skin: its glyph in ``colour`` on the cell's own ground."""
+    tint = str(colour)
+    return (
+        "QPushButton { background: transparent; border: none; "
+        f"color: {tint}; font-weight: bold; font-size: {SEGMENT_FONT_PX}px; "
+        "padding: 0px; }"
+        f"QPushButton:hover {{ background: {rgba(tint, HOVER_TINT_ALPHA)}; }}"
+    )
+
+
+def arrow_cell_style(cell: Any = None) -> str:
+    """The border the arrow pair's cell carries at ``cell``, as a group button's."""
+    return f"QFrame {{ background: transparent; {segment_box(cell)}}}"
+
+
+def arrow_cell(name: Any, cell: Any = None) -> dict:
+    """The layer's twelfth cell: the stepper's arrows, ``ARROW_NEXT`` greyed while ``layer_page_count`` is one."""
+    from .market_inspector_surface import stepper_skin
+
+    key = normalise(name)
+    place = cell if isinstance(cell, dict) else segment_cell(0, 1)
+    skin = stepper_skin()
+    shown = display_name(key)
+    more = layer_page_count(key) > 1
+    held = {
+        "class": key,
+        "arrows": [
+            {
+                "role": ARROW_BACK,
+                "text": skin["back_text"],
+                "tooltip": BACK_TOOLTIP,
+                "enabled": True,
+                "style_sheet": arrow_style(ARROW_BACK_COLOUR),
+            },
+            {
+                "role": ARROW_NEXT,
+                "text": skin["next_text"],
+                "tooltip": (NEXT_TOOLTIP if more else ONE_PAGE_TOOLTIP).format(
+                    name=shown
+                ),
+                "enabled": more,
+                "style_sheet": arrow_style(
+                    ARROW_NEXT_COLOUR if more else ARROW_GREYED_COLOUR
+                ),
+            },
+        ],
+        "arrow_width_px": skin["button_width_px"],
+        "style_sheet": arrow_cell_style(place),
+    }
+    held.update({field: place[field] for field in CELL_KEYS if field in place})
+    return held
+
+
+def group_buttons(name: Any, active_group: Any = "") -> list:
+    """One button per group on the layer's first page, then ``arrow_cell``, each at its ``segment_cell``."""
+    key = normalise(name)
+    groups = class_groups(key)[:LAYER_PAGE_GROUPS]
+    if not groups:
+        return []
+    cells = [
+        group_button(key, group, active_group, segment_cell(at, LAYER_CELLS))
+        for at, group in enumerate(groups)
+    ]
+    cells.append(arrow_cell(key, segment_cell(LAYER_CELLS - 1, LAYER_CELLS)))
+    return cells
+
+
+def group_log(name: Any, group: Any) -> str:
+    """The line the status log carries when the active group changes."""
+    shown = display_name(name).upper()
+    if not str(group or ""):
+        return ALL_GROUPS_LOG.format(name=shown)
+    return GROUP_LOG.format(name=shown, group=group)
 
 
 def window_title(name: Any) -> str:
