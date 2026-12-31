@@ -316,28 +316,37 @@ SHORT_TABLET_FORMAT = "{asset} {year} holds {count} candles; {need} are needed."
 #: candle the reading was computed on.
 TABLET_ENDS_FORMAT = "Stone Tablet ends {day}."
 
-#: Beside a tablet reading: no gate record carries the indicator weighting its
-#: decision was made under, so ``multi_tf_summary`` votes at the weights held
-#: now.
-WEIGHTING_NOT_RECORDED_TEXT = (
-    "Votes computed at the indicator weights your settings hold now. No "
-    "recorded decision carries the weighting it was made under."
+#: Beside a tablet reading: the TA Weights ``mode_weighting`` voted it at, by mode.
+WEIGHTING_TEXT = {
+    MODE_VALIDATION: (
+        "Votes computed at the TA Weights Live recorded for this bot by the "
+        "tablet's last candle."
+    ),
+    MODE_BACK_TEST: "Votes computed at the Back Test's TA Weights.",
+    MODE_PORTFOLIO_BATTERY: "Votes computed at the Portfolio Battery's TA Weights.",
+}
+UNRECORDED_WEIGHTING_TEXT = (
+    "Votes computed at the TA Weights your settings hold now. Live recorded none "
+    "for this bot by the tablet's last candle."
 )
 
 LAYER_INDICATORS = "indicators"
 LAYER_PLAYBACK = "playback"
 LAYERS = (LAYER_INDICATORS, LAYER_PLAYBACK)
 
-#: The flip's text on each layer: the directive's word for the two windows on
-#: the panel, where the header row's room under a monospace theme is 90 px,
-#: and the panel's own word on the layer.
-FLIP_BUTTON_TEXT = {
-    LAYER_INDICATORS: "Replay",
-    LAYER_PLAYBACK: "Indicators",
+#: Each layer button's word: the name of the layer a press on it shows.
+LAYER_BUTTON_TEXT = {
+    LAYER_INDICATORS: "Indicators",
+    LAYER_PLAYBACK: "Replay",
 }
-FLIP_BUTTON_TOOLTIPS = {
-    LAYER_INDICATORS: "Shows the replay layer: VWAP, Stone Tablet playback and the Replay Log.",
-    LAYER_PLAYBACK: "Shows the indicator voting panel again.",
+LAYER_BUTTON_TOOLTIPS = {
+    LAYER_INDICATORS: "Shows the Indicators layer: the TA-IVP panel's votes for the selected bot.",
+    LAYER_PLAYBACK: "Shows the Replay layer: the VWAP window over the Replay chart, with the YTD's trades and the run's.",
+}
+#: The word the old tab's one flip button reads on each layer: the other layer's name.
+FLIP_BUTTON_TEXT = {
+    LAYER_INDICATORS: LAYER_BUTTON_TEXT[LAYER_PLAYBACK],
+    LAYER_PLAYBACK: LAYER_BUTTON_TEXT[LAYER_INDICATORS],
 }
 
 VWAP_TITLE = "VWAP"
@@ -446,6 +455,15 @@ def window_of(candles: Sequence[Sequence[float]]) -> list[list[float]]:
     """The last ``WINDOW_CANDLES`` rows of ``candles``, oldest first."""
     rows = [list(row) for row in candles]
     return rows[-WINDOW_CANDLES:]
+
+
+def rows_until(
+    candles: Sequence[Sequence[float]], until_ms: Optional[int]
+) -> list[Sequence[float]]:
+    """The rows of ``candles`` opened at or before ``until_ms``; every row when ``until_ms`` is None."""
+    if until_ms is None:
+        return list(candles)
+    return [row for row in candles if int(row[0]) <= int(until_ms)]
 
 
 def typical_price(row: Sequence[float]) -> float:
@@ -698,24 +716,62 @@ def tablet_turns(history: Sequence[Sequence[float]], timeframe: str) -> Any:
     return held.copy()
 
 
+def recorded_weights(bot_id: str, at_ms: Optional[int] = None) -> dict:
+    """The newest TA Weights the YTD snapshot holds for ``bot_id`` at or before ``at_ms``; empty with none."""
+    from ...simulator.ytd_snapshot import WEIGHTS_VALUE, bot_records, snapshot_path
+
+    found: dict = {}
+    if not bot_id:
+        return found
+    for one in bot_records(snapshot_path(), str(bot_id)):
+        if at_ms is not None and one.at_ms > at_ms:
+            break
+        if one.kind == WEIGHTS_VALUE and isinstance(one.value, dict):
+            found = dict(one.value)
+    return found
+
+
+def mode_weighting(mode: str, bot_id: str = "", at_ms: Optional[int] = None) -> dict:
+    """``mode``'s TA Weights as ``weights`` and its ``WEIGHTING_TEXT`` line: ``run_weights`` per walk, ``recorded_weights`` for Validation."""
+    from ...simulator.sim_options import BACK_TEST_WEIGHTS_KEY, BATTERY_WEIGHTS_KEY
+
+    keys = {
+        MODE_BACK_TEST: BACK_TEST_WEIGHTS_KEY,
+        MODE_PORTFOLIO_BATTERY: BATTERY_WEIGHTS_KEY,
+    }
+    if mode in keys:
+        return {
+            "weights": back_test.run_weights(keys[mode]),
+            "line": WEIGHTING_TEXT[mode],
+        }
+    recorded = recorded_weights(bot_id, at_ms)
+    if recorded:
+        return {"weights": recorded, "line": WEIGHTING_TEXT[MODE_VALIDATION]}
+    from ...trading.ta_engine import weights_in_force
+
+    return {"weights": weights_in_force(), "line": UNRECORDED_WEIGHTING_TEXT}
+
+
 def multi_tf_summary(
     candles: Sequence[Sequence[float]],
     timeframe: str,
     history: Sequence[Sequence[float]] = (),
+    *,
+    weights: dict,
 ) -> dict:
-    """The ``weights_in_force`` vote on ``candles``, a ``reads_history`` voter reading the newest ``READ_CANDLES`` rows of ``history`` beside its ``tablet_turns``, keyed by ``timeframe`` with each signal's ``details``.
+    """The vote at ``weights`` on ``candles``, a ``reads_history`` voter reading the newest ``READ_CANDLES`` rows of ``history`` beside its ``tablet_turns``, keyed by ``timeframe`` with each signal's ``details``.
 
     An empty dict comes back when ``candles_from_raw`` or ``compute_all`` raises.
     """
     try:
         from ...trading.candle_feed import READ_CANDLES, history_candles
         from ...trading.indicators.types import candles_from_raw
-        from ...trading.ta_engine import VotingEngine, weights_in_force
+        from ...trading.ta_engine import VotingEngine
 
         parsed = candles_from_raw([list(row) for row in candles])
         held = history_candles(history[-READ_CANDLES:]) if history else None
         turns = tablet_turns(history, timeframe) if history else None
-        summary = VotingEngine(weights=weights_in_force()).compute_all(
+        summary = VotingEngine(weights=dict(weights)).compute_all(
             parsed, timeframe, history=held, turns=turns
         )
     except Exception as exc:  # noqa: BLE001 - a bad tablet draws the empty state
@@ -749,23 +805,25 @@ def indicator_payload(
     symbol: str,
     refusal: str,
     history: Sequence[Sequence[float]] = (),
+    mode: str = MODE_VALIDATION,
 ) -> dict:
-    """The Indicator Voting Panel drawn from ``candles``, or the empty state.
+    """The Indicator Voting Panel drawn from ``candles`` at ``mode_weighting`` of ``mode``, its line on the banner, or the empty state.
 
     A non-empty ``refusal`` reaches ``show_no_data`` and no reading is computed.
-    A drawn reading carries ``WEIGHTING_NOT_RECORDED_TEXT`` on the banner, so
-    the weighting behind the figures is named beside them.
     """
     model = ivp.IndicatorPanelModel()
     if refusal:
         model.show_no_data(refusal)
         return ivp.build_payload(model)
-    summary = multi_tf_summary(candles, timeframe, history)
+    weighting = mode_weighting(mode, at_ms=int(candles[-1][0]) if candles else None)
+    summary = multi_tf_summary(
+        candles, timeframe, history, weights=weighting["weights"]
+    )
     if not summary:
         model.show_no_data(NO_TABLET_TEXT)
         return ivp.build_payload(model)
     model.set_summary(summary, symbol)
-    model.staleness_line = WEIGHTING_NOT_RECORDED_TEXT
+    model.staleness_line = weighting["line"]
     return ivp.build_payload(model)
 
 
@@ -985,7 +1043,10 @@ def improvement_for(outcome: Any, bot_id: str, timeframe: str) -> Optional[float
 
 
 def replay_figures(
-    bot: Any, fills: Sequence[Any], improvement: Optional[float]
+    bot: Any,
+    fills: Sequence[Any],
+    improvement: Optional[float],
+    clock_ms: Optional[int] = None,
 ) -> dict:
     """The header's figures for ``bot`` over its ``fills``:
     ``opposing_trade_distances`` over ``trade_pairs``, the ``improvement``
@@ -999,7 +1060,17 @@ def replay_figures(
         "mean_pct": distances["mean_pct"],
         "median_pct": distances["median_pct"],
         "improvement_pct": improvement,
+        "clock_ms": clock_ms,
     }
+
+
+#: The tablet rows the Replay chart reads, up to the shown bot's run time where one is held.
+CHART_ROWS = 300
+
+#: The playback's refusal while a run's candle leaves too few candles of the tablet on show.
+RUN_SHORT_FORMAT = (
+    "The run has reached {count} candles of {asset} {year}; {need} are needed to draw."
+)
 
 
 def replay_feed(
@@ -1010,28 +1081,33 @@ def replay_feed(
     outcome: Any = None,
     last_bot_id: str = "",
     selected_bot_id: str = "",
+    clocks: Optional[dict] = None,
 ) -> dict:
     """The two windows' payloads for the item ``key`` names: ``vwap_payload``
     and ``playback_payload`` over ``window_of`` the tablet, empty with no
     entry or under ``MIN_CANDLES``, with ``entry`` and ``refusal`` beside them,
     the playback marking ``fills_for`` the ``shown_bot`` at the entry's
     timeframe and ``figures`` reading ``replay_figures`` over the same fills
-    with ``improvement_for`` the bot's run in ``outcome``."""
+    with ``improvement_for`` the bot's run in ``outcome``. With ``clocks``
+    naming the shown bot, the window ends at that bot's run candle."""
     entry = source.entry_for(key) if key else None
-    candles = window_of(source.candles(entry)) if entry is not None else []
-    refusal = ""
-    if entry is None:
-        refusal = NO_TABLET_TEXT
-    elif len(candles) < MIN_CANDLES:
-        refusal = SHORT_TABLET_FORMAT.format(
-            asset=entry.asset, year=entry.year, count=len(candles), need=MIN_CANDLES
-        )
-    drawable: list[list[float]] = [] if refusal else candles
     bot = (
         shown_bot(bots, entry.asset, entry.exchange_id, last_bot_id, selected_bot_id)
         if entry is not None
         else None
     )
+    clock_ms = (clocks or {}).get(bot.bot_id) if bot is not None else None
+    reached = rows_until(source.candles(entry), clock_ms) if entry is not None else []
+    candles = window_of(reached)
+    refusal = ""
+    if entry is None:
+        refusal = NO_TABLET_TEXT
+    elif len(candles) < MIN_CANDLES:
+        short_format = SHORT_TABLET_FORMAT if clock_ms is None else RUN_SHORT_FORMAT
+        refusal = short_format.format(
+            asset=entry.asset, year=entry.year, count=len(candles), need=MIN_CANDLES
+        )
+    drawable: list[list[float]] = [] if refusal else candles
     shown = (
         fills_for(fills, bot.bot_id, entry.timeframe)
         if bot is not None and entry is not None
@@ -1050,7 +1126,10 @@ def replay_feed(
         "window": len(candles),
         "vwap": vwap_payload(drawable),
         "playback": playback_payload(drawable, shown),
-        "figures": replay_figures(bot, shown, improvement),
+        "figures": replay_figures(bot, shown, improvement, clock_ms),
+        "bot_id": str(bot.bot_id) if bot is not None else "",
+        "shown": list(shown),
+        "chart_rows": [] if refusal else [list(row) for row in reached[-CHART_ROWS:]],
         "colours": replay_colours(),
         "button_text": (
             UPDATE_TABLET_TEXT if entry is not None else RETRIEVE_TABLET_TEXT
@@ -1458,6 +1537,7 @@ def build_view_model(
             entry.asset if entry is not None else "",
             refusal,
             rows,
+            chosen_mode,
         ),
         "issue": ISSUE,
         "layer": chosen_layer,

@@ -1,6 +1,6 @@
 // Draws the Simulator's Indicator Voting Panel from the sim_indicator_panel.state
-// payload. Forked from indicator_panel.js; the header also seats the flip button
-// to the replay layer behind the panel, first in the row at the panel's
+// payload. Forked from indicator_panel.js; the header also seats the layer buttons
+// for the replay layer behind the panel, first in the row at the panel's
 // top-left corner, and the bot selector asks the host for the chosen bot's
 // reading.
 (function (global) {
@@ -10,8 +10,9 @@
 
   var ALPHA_UNIT = "alpha_unit";
   var ARROW_ALPHA = "arrow_alpha";
-  var FLIP_BUTTON = "flip_button";
-  var FLIP_TOOLTIP = "tooltip";
+  var LAYER_BUTTONS = "layer_buttons";
+  var LAYER = "layer";
+  var CHECKED = "checked";
   var BACKGROUND_ALPHA = "background_alpha";
   var BACKGROUND_RGB = "background_rgb";
   var BARS = "bars";
@@ -87,7 +88,6 @@
   var TABLES = "tables";
   var TARGETS = "targets";
   var TEXT = "text";
-  var OTHER_TEXT = "other_text";
   var STYLE_SHEET = "style_sheet";
   var TEXT_COLOR = "text_color";
   var TIMEFRAME = "timeframe";
@@ -111,12 +111,12 @@
     COLORS,
     CONTAINER,
     "direction_symbols",
-    FLIP_BUTTON,
     "group_colors",
     HEADER,
     "header_tooltips",
     "indicator_cols",
     KIND,
+    LAYER_BUTTONS,
     LOCKS,
     "logger_name",
     "method",
@@ -164,13 +164,15 @@
   var PANEL_PART = "indicator-panel";
   var HEADER_PART = "indicator-header";
   var TITLE_PART = "indicator-title";
-  var FLIP_PART = "sim-flip-button";
-  var FLIP_ACTION = "flip_layer";
+  var LAYER_BUTTONS_PART = "sim-layer-buttons";
+  var LAYER_BUTTON_PART = "sim-layer-button";
+  var SHOW_LAYER_ACTION = "show_layer";
+  var REPLAY_LAYER_PARAM = "replay_layer";
+  var ARIA_PRESSED = "aria-pressed";
   var SELECT_ACTION = "select_bot";
   var ACTION_PARAM = "action";
   var BOT_ID_PARAM = "bot_id";
   var FLIP_RECT_PARAM = "flip_rect";
-  var OTHER_TEXT_ATTR = "data-other-text";
   var SELECTOR_PART = "indicator-bot-selector";
   var DOT_PART = "indicator-privacy-dot";
   var STALENESS_PART = "indicator-staleness";
@@ -540,26 +542,28 @@
     ]);
   }
 
-  // The pressed flip button's rect in the layer stack's coordinates, read by
-  // the tab module that owns the stack; null before that module loads.
-  function flipRectOf(button) {
+  // The layer buttons' rect in the layer stack's coordinates, read by the tab
+  // module that owns the stack; null before that module loads.
+  function flipRectOf(group) {
     var tab = global.acervatorSimTrading;
     if (!tab || typeof tab.flipRect !== "function") {
       return null;
     }
-    return tab.flipRect(button);
+    return tab.flipRect(group);
   }
 
-  // The ask that flips the tab to the replay layer behind this panel, carrying
-  // the pressed button's rect; the tab's host emits it, answers and redraws.
-  function askFlip(event) {
+  // The ask that shows `layer`, carrying the layer buttons' rect; the tab's
+  // host emits it, answers and redraws.
+  function askLayer(layer, event) {
     if (!global.acervator || typeof global.acervator.call !== "function") {
       loadFault = NO_BRIDGE;
       return Promise.resolve(null);
     }
     var params = {};
-    params[ACTION_PARAM] = FLIP_ACTION;
-    var rect = flipRectOf(event && event.currentTarget ? event.currentTarget : null);
+    params[ACTION_PARAM] = SHOW_LAYER_ACTION;
+    params[REPLAY_LAYER_PARAM] = text(layer);
+    var pressed = event && event.currentTarget ? event.currentTarget : null;
+    var rect = flipRectOf(pressed ? pressed.parentNode : null);
     if (rect) {
       params[FLIP_RECT_PARAM] = rect;
     }
@@ -580,17 +584,29 @@
   }
 
   // Seated first in the header, before the title, where the Qt fork inserts
-  // its flip button; `data-other-text` lets the sheet reserve the other
-  // layer's word so the replay layer's button draws the same width.
-  function FlipButton(props) {
-    var button = objectField(props.model, FLIP_BUTTON);
-    var buttonProps = { type: BUTTON_TAG, onClick: askFlip };
-    buttonProps[PART_ATTR] = FLIP_PART;
-    buttonProps[SLOT_ATTR] = FLIP_PART;
-    buttonProps[ARIA_LABEL] = text(button[NAME]);
-    buttonProps[OTHER_TEXT_ATTR] = text(button[OTHER_TEXT]);
-    buttonProps.title = label(button[FLIP_TOOLTIP]);
-    return element(BUTTON_TAG, buttonProps, text(button[TEXT]));
+  // its layer buttons; each button shows the layer it names, and the one on
+  // show reads pressed.
+  function LayerButtons(props) {
+    var groupProps = { role: "group" };
+    groupProps[PART_ATTR] = LAYER_BUTTONS_PART;
+    groupProps[SLOT_ATTR] = LAYER_BUTTONS_PART;
+    groupProps[ARIA_LABEL] = LAYER_BUTTONS_PART;
+    var buttons = listField(props.model, LAYER_BUTTONS).map(function (one) {
+      var held = isPlainObject(one) ? one : {};
+      var buttonProps = {
+        key: text(held[LAYER]),
+        type: BUTTON_TAG,
+        onClick: function (event) {
+          askLayer(held[LAYER], event);
+        }
+      };
+      buttonProps[PART_ATTR] = LAYER_BUTTON_PART;
+      buttonProps[ARIA_LABEL] = text(held[NAME]);
+      buttonProps[ARIA_PRESSED] = held[CHECKED] === true ? "true" : "false";
+      buttonProps.title = label(held[TOOLTIP]);
+      return element(BUTTON_TAG, buttonProps, text(held[TEXT]));
+    });
+    return element(DIV_TAG, groupProps, buttons);
   }
 
   function PrivacyDot(props) {
@@ -893,7 +909,7 @@
     return element(DIV_TAG, partProps, props.children);
   }
 
-  // The flip button and title, the Timing row, and the dot, Bot: label and
+  // The layer buttons and title, the Timing row, and the dot, Bot: label and
   // selector: an even share each, or headerSpans of the host's anchors.
   function HeaderRow(props) {
     var model = props.model;
@@ -935,8 +951,8 @@
     var headProps = { style: style, ref: holder };
     headProps[PART_ATTR] = HEADER_PART;
     headProps[FLOOR_ATTR] = String(measured.floor);
-    var flip = isPlainObject(model[FLIP_BUTTON])
-      ? element(FlipButton, { key: FLIP_PART, model: model })
+    var flip = Array.isArray(model[LAYER_BUTTONS])
+      ? element(LayerButtons, { key: LAYER_BUTTONS_PART, model: model })
       : null;
     var textPx = number(head.text_font_px, FULL);
     var botLabel = {
@@ -2067,8 +2083,8 @@
     Panel: Panel,
     HeaderRow: HeaderRow,
     TimingRow: TimingRow,
-    FlipButton: FlipButton,
-    askFlip: askFlip,
+    LayerButtons: LayerButtons,
+    askLayer: askLayer,
     askSelect: askSelect,
     BotSelector: BotSelector,
     PrivacyDot: PrivacyDot,
