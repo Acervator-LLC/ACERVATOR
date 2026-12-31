@@ -254,6 +254,9 @@ METHOD = "header.strip"
 #: The published figures held per bot id, read for the selected bot or, with none, the active sector's bots.
 PER_BOT_SOURCES = (CYCLE_LENGTHS_KEY,)
 
+#: The published figures the three cycle lines read, through ``cycle_amount`` alone.
+CYCLE_SOURCES = ("cycles_today", "total_cycles", CYCLE_LENGTHS_KEY)
+
 #: The payload keys ``profits_payload`` fills for the tranche trio, and the aggregate key each reads.
 TRANCHE_FOLD_KEY = "tranche_fold"
 TRANCHE_STACK_KEY = "tranche_stack"
@@ -1077,11 +1080,11 @@ ZONE_OUTSIDE_TOOLTIP = (
 )
 CYCLES_TODAY_TOOLTIP = (
     "Cycles ended since 00:00 on this computer's clock: band touches in a row "
-    "make one point, three points one cycle."
+    "make one point, three points one cycle, its third point beginning the next."
 )
 CYCLES_TOOLTIP = (
-    "Cycles since each bot was created, from its 5-minute candles touching its "
-    "Bollinger Bands, never from its trades."
+    "Cycles since each bot was created, from candles of its TA Timeframe "
+    "touching its Bollinger Bands, never from its trades."
 )
 CYCLE_TIME_TOOLTIP = (
     "Mean cycle length of the selected bot; with none selected, of the selected "
@@ -2157,32 +2160,35 @@ def strip_column_views(cells: dict) -> list:
     return views
 
 
-def cycle_time_s(
-    lengths: Any, bot_id: Any = "", statuses: Any = None
-) -> Optional[float]:
-    """``mean_cycle_s`` of the fleet bot ``bot_id`` names, else of each ``bots_of_class`` row in ``statuses``."""
-    held = lengths if isinstance(lengths, dict) else {}
+def cycle_bots(bot_id: Any = "", statuses: Any = None) -> list:
+    """The bots CYCLE TIME reads: ``bot_id`` where ``statuses`` holds it, else each ``bots_of_class`` row."""
     rows = [row for row in (statuses or []) if isinstance(row, dict)]
     chosen = str(bot_id or "")
     if chosen and (
         statuses is None or chosen in {str(row.get("bot_id")) for row in rows}
     ):
-        named = [chosen]
-    else:
-        named = [
-            str(row.get("bot_id")) for row in class_filter_surface.bots_of_class(rows)
-        ]
-    return mean_cycle_s(held[name] for name in named if name in held)
+        return [chosen]
+    return [str(row.get("bot_id")) for row in class_filter_surface.bots_of_class(rows)]
+
+
+def cycle_amount(figures: Any, source_key: str, bot_ids: Any = None) -> Any:
+    """A ``CYCLE_SOURCES`` figure of ``figures``: a count as summed, else ``mean_cycle_s`` of the lengths ``bot_ids`` name."""
+    held = aggregate_amount(figures, source_key)
+    if source_key not in PER_BOT_SOURCES:
+        return held
+    lengths = held if isinstance(held, dict) else {}
+    named = list(lengths) if bot_ids is None else [str(one) for one in bot_ids]
+    return mean_cycle_s(lengths[name] for name in named if name in lengths)
 
 
 def counter_amount(
     stats: Optional[dict], card: dict, bot_id: Any = "", statuses: Any = None
 ) -> Any:
-    """The figure one ``COUNTER_CARDS`` entry reads, or ``None``; a ``PER_BOT_SOURCES`` figure reads ``cycle_time_s``."""
-    held = aggregate_amount(stats, card["source_key"])
-    if card["source_key"] not in PER_BOT_SOURCES:
-        return held
-    return cycle_time_s(held, bot_id, statuses)
+    """The figure one ``COUNTER_CARDS`` entry reads, or ``None``; a ``CYCLE_SOURCES`` line reads ``cycle_amount`` over ``cycle_bots``."""
+    key = card["source_key"]
+    if key in CYCLE_SOURCES:
+        return cycle_amount(stats, key, cycle_bots(bot_id, statuses))
+    return aggregate_amount(stats, key)
 
 
 def counter_figures(stats: Optional[dict], exchange_count: Any) -> dict:

@@ -384,7 +384,7 @@ After the baseline, a Validation run looks for potential re-zero misses. It read
 
 Code: `src/simulator/rezero_misses.py, in seat_misses`; `src/simulator/rezero_misses.py, in not_held_reason`
 
-The run reads cycles as the header's cycle counts read them, through the Simulator's own copy of that code. [The Trading page](../06-trading-tab.md) says what a cycle is. The count starts at the candle where the copy's bot starts, at the bot's BB Tolerance. A cycle that holds none of the copy's fills is a missed cycle.
+The run reads cycles by the rule the header's cycle counts read, through the Simulator's own copy of that code, from 5-minute candles. [The Trading page](../06-trading-tab.md) says what a cycle is. The count starts at the candle where the copy's bot starts, at the bot's BB Tolerance. A cycle that holds none of the copy's fills is a missed cycle.
 
 Code: `src/simulator/rezero_misses.py, in read_cycles`; `src/simulator/clone/trading/market_cycles.py, in missed_spans`
 
