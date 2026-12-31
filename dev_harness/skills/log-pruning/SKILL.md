@@ -34,6 +34,11 @@ because the codebase has THREE writers and only one is bounded:
 Two writers never received a bound, and that is the entire defect. One file,
 two mechanisms, and the unbounded one sits 60 lines from the bounded one.
 
+**The gate logs left the bounded row on 2026-12-30.** He ruled that they are
+never pruned, so each rotation keeps every earlier file; see WHAT MUST NEVER BE
+PRUNED below. The bound above still holds for the logs the Simulator does not
+read.
+
 **`NDJSONWriter` IS NOT A DROP-IN FOR A LOGGING HANDLER.** It writes NDJSON
 records. `system.log` is a `logging` stream, so its bound is the standard
 library's `RotatingFileHandler`. Copy the PARAMETERS that are proven here
@@ -107,6 +112,15 @@ is not a measurement.
 - The ledger that records what was promoted to live.
 - Anything under `~/.acervator/` — that is state, not logs. `bot_state.json`
   is the stone tablet and is READ-ONLY to every tool.
+- **Live's gate logs, and every other log the Simulator reads beside the
+  History data.** Operator, 2026-12-30 (#117 directive comment 8241562107):
+  *"The gate logs should not be getting pruned.  They are paired with YTD and
+  are critical to the Simulator.  I do not recall directing these to be
+  pruned."* Measured that day: `NDJSONWriter` kept five 50 MiB gate backups,
+  about ten days, and his gate logs held no row from 10 October to 19 December
+  2026. #117 rows 86 and 91 (7d54a9a0) made each rotation of these logs keep
+  every earlier file. A cap written for a stream is never applied to a record
+  another feature reads: ask which feature reads a log before bounding it.
 
 ## BEFORE DELETING ANYTHING
 

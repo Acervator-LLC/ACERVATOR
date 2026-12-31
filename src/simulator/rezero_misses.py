@@ -22,6 +22,7 @@ from .clone.trading.otd_math import (
 from .clone.trading.scrumming.sizing import target_delta_pct
 from .clone.trading.ta_engine import collate, three_agree
 from .clone.venue import side_name
+from .directed_back_test import SETTING_CHANGE, WEIGHT_CHANGE
 from .validation import (
     BUY,
     CANDLE_MS,
@@ -82,9 +83,6 @@ FLAG_OF_GATE = {
 }
 #: Each ``ROW_FLAGS`` setting's block and field in a gate row.
 FLAG_FIELDS = {name: (block, field) for name, block, field in ROW_FLAGS}
-
-WEIGHT_CHANGE = "weight"
-SETTING_CHANGE = "setting"
 
 HELD_BY_DISTANCE = (
     "the Minimum Opposing Trade Distance held this trade, and no change moves a "
@@ -205,11 +203,12 @@ class Change:
 
 @dataclass(frozen=True)
 class Fill:
-    """One fill of the copy's bot: its time, its History side and its price."""
+    """One fill of the copy's bot: its time, its History side, its price and its units."""
 
     at_ms: int
     side: str
     price: float
+    units: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -378,6 +377,7 @@ def venue_fills(trades: Sequence[Any]) -> list[Fill]:
             int(round(float(one.timestamp) * MS_PER_S)),
             side_name(one.side),
             float(one.price),
+            float(one.amount),
         )
         for one in trades
     ]
@@ -423,7 +423,9 @@ def figure(row: dict, block: str, name: str) -> Optional[float]:
 
 
 def panel_signals(panel: Any) -> list[Signal]:
-    """One ``Signal`` for each indicator of a gate row's ``panel`` that holds a direction, a confidence and a weight."""
+    """One ``Signal`` for each indicator of a gate row's ``panel`` that holds a direction, a confidence and a weight, ``abstained`` where its cell holds ``ABSTAINED_KEY``."""
+    from .clone.trading.scrumming.snapshots import ABSTAINED_KEY
+
     signals: list[Signal] = []
     if not isinstance(panel, dict):
         return signals
@@ -449,14 +451,19 @@ def panel_signals(panel: Any) -> list[Signal]:
                 confidence=float(confidence),
                 weight=float(weight),
                 timestamp=0.0,
+                abstained=held.get(ABSTAINED_KEY) is True,
             )
         )
     return signals
 
 
 def carriers(signals: Sequence[Signal], direction: SignalDirection) -> int:
-    """How many of ``signals`` vote ``direction`` at a weight above zero."""
-    return sum(1 for one in signals if one.weight > 0.0 and one.direction == direction)
+    """How many of ``signals`` vote ``direction`` at a weight above zero, an ``abstained`` one never counted."""
+    return sum(
+        1
+        for one in signals
+        if one.weight > 0.0 and not one.abstained and one.direction == direction
+    )
 
 
 def vote_carries(signals: Sequence[Signal], direction: SignalDirection) -> bool:
@@ -476,7 +483,7 @@ def scaled(
     return [
         (
             replace(one, weight=math.floor(one.weight * steps) / SCALE_STEPS)
-            if one.direction == against and one.weight > 0.0
+            if one.direction == against and one.weight > 0.0 and not one.abstained
             else one
         )
         for one in signals
@@ -744,6 +751,45 @@ def run_misses(baselines: Sequence[Any], outcomes: dict[str, Any]) -> list[BotMi
         reason = not_held_reason(baseline) or NOT_READ_TEXT
         found.append(BotMisses(baseline.bot_id, baseline.symbol, reason=reason))
     return found
+
+
+def run_proposals(bots: Sequence[BotMisses]) -> tuple:
+    """One ``Proposal`` for each ``Miss`` of ``bots`` that holds a ``Change``."""
+    from .directed_back_test import Proposal
+
+    return tuple(
+        Proposal(
+            bot_id=bot.bot_id,
+            symbol=bot.symbol,
+            trade=miss.trade,
+            side=miss.side,
+            candle_ms=miss.candle_ms,
+            cycle_start_ms=miss.cycle.start_ms,
+            cycle_end_ms=miss.cycle.end_ms,
+            changes=tuple(one.row() for one in miss.changes),
+        )
+        for bot in bots
+        for miss in bot.misses
+        if miss.changes
+    )
+
+
+def free_misses(
+    bot_id: str,
+    symbol: str,
+    seats: Sequence[Any],
+    fills: Sequence[Fill],
+    gate_rows: Sequence[tuple[int, dict]],
+    end_ms: int,
+    unseated: str = "",
+) -> BotMisses:
+    """``bot_misses`` of the one seat a worker ran with no overlay, else why it is ``unseated``."""
+    if not seats:
+        return BotMisses(bot_id, symbol, reason=unseated or NOT_READ_TEXT)
+    seat = seats[0]
+    return bot_misses(
+        bot_id, symbol, seat, fills, gate_rows, min(int(end_ms), int(seat.end_ms))
+    )
 
 
 def run_lines(run_id: str, bots: Sequence[BotMisses]) -> list[str]:
