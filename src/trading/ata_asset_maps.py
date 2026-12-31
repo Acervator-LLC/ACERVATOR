@@ -1695,8 +1695,6 @@ def commodity_list(timeout_s: float = SCREENER_TIMEOUT_S) -> ClassList:
     return found
 
 
-#: The setting the Settings window saves the FRED API key under, which ``fred_api_key`` reads.
-FRED_API_KEY_SETTING = "fred_api_key"
 #: Each kind of listed index no walk scans, as the order line counts it.
 UNSCANNED_NO_TICKER = "no chart ticker"
 UNSCANNED_NO_CHART = "no Yahoo chart"
@@ -1727,8 +1725,8 @@ _INDEX_LOCK = threading.Lock()
 
 
 def fred_api_key() -> str:
-    """The FRED API key Settings saved under ``FRED_API_KEY_SETTING``, empty while none is typed."""
-    from ..core.settings import SettingsManager
+    """The FRED API key the User tab saved under ``FRED_API_KEY_SETTING``, empty while none is typed."""
+    from ..core.settings import FRED_API_KEY_SETTING, SettingsManager
 
     return str(SettingsManager().get(FRED_API_KEY_SETTING, "") or "").strip()
 

@@ -949,7 +949,7 @@ FRED_TICKERS: dict[str, str] = {
 }
 ```
 
-The FRED API asks for a key from a free account on the St. Louis Fed's site. The program reads the key from Settings and holds none in its code, and the key never reaches the API log. The Settings window holds no field for the key yet, so the order line names the FRED API as waiting for a key. Each FRED read writes the notice the FRED terms ask for to the system log.
+The FRED API asks for a key from a free account on the St. Louis Fed's site. You type the key in the FRED API Key row on the User tab of Settings, which hides it on screen and shows the FRED notice under it. The program holds no key in its code, and the key never reaches a log. Until a key is typed, the order line names the FRED API as waiting for one. Each FRED read also writes the FRED notice to the system log.
 
 Code: `src/trading/ata_asset_maps.py, in fred_api_key`; `src/exchange/market_lists.py, in FRED_NOTICE`
 

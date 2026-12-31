@@ -109,6 +109,9 @@ LOCAL_CURRENCY_SETTING = "local_currency"
 #: The ``AppSettings`` field holding the name and email address the SEC asks readers to send.
 SEC_CONTACT_SETTING = "sec_contact"
 
+#: The ``AppSettings`` field holding the FRED API key the User tab saves.
+FRED_API_KEY_SETTING = "fred_api_key"
+
 
 @dataclass
 class AppSettings:
@@ -127,6 +130,8 @@ class AppSettings:
     local_currency: str = "USD"
     # The contact stock_groups.sec_contact sends to the SEC; empty sends no request.
     sec_contact: str = ""
+    # The key ata_asset_maps.fred_api_key sends to the FRED API; empty sends no request.
+    fred_api_key: str = ""
     # main.py rewrites this with the running build's version at startup.
     app_version: str = ""
 
