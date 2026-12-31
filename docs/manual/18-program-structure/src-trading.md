@@ -481,13 +481,14 @@ flowchart LR
 
 ### src/trading/bot_variants.py
 
-Imported by 10. Imports 2.
+Imported by 11. Imports 2.
 
 ```mermaid
 flowchart LR
     n_src_trading_bot_variants_py["src/trading/bot_variants.py"]
     n_src_gui_live_settings_settings_tab_py["src/gui/live_settings/settings_tab.py"] --> n_src_trading_bot_variants_py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_trading_bot_variants_py
+    n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"] --> n_src_trading_bot_variants_py
     n_src_gui_main_tabs_live_settings_tab_surface_py["src/gui/main_tabs/live_settings_tab_surface.py"] --> n_src_trading_bot_variants_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_bot_variants_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_bot_variants_py
@@ -769,7 +770,7 @@ flowchart LR
 
 ### src/trading/otd_math.py
 
-Imported by 25. Imports 0.
+Imported by 26. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -790,6 +791,7 @@ flowchart LR
     n_src_trading_scrumming_distribution_py["src/trading/scrumming/distribution.py"] --> n_src_trading_otd_math_py
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_otd_math_py
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_otd_math_py
+    n_src_trading_scrumming_reentry_py["src/trading/scrumming/reentry.py"] --> n_src_trading_otd_math_py
     n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_otd_math_py
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_trading_otd_math_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_otd_math_py
@@ -894,7 +896,7 @@ flowchart LR
 
 ### src/trading/scrumming_bot.py
 
-Imported by 9. Imports 47.
+Imported by 9. Imports 48.
 
 ```mermaid
 flowchart LR
@@ -944,6 +946,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"]
+    n_src_trading_scrumming_bot_py --> n_src_trading_scrumming_reentry_py["src/trading/scrumming/reentry.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"]

@@ -572,15 +572,18 @@ class ValidationRun:
     run_id: str = ""
     stopped: bool = False
     report: Any = None
+    #: The lines ``rezero_misses.run_lines`` gives for the run's bots.
+    miss_lines: tuple[str, ...] = ()
 
     @property
     def lines(self) -> list[str]:
-        """``STOPPED_FORMAT`` when ``stopped``, each bot's ``BotBaseline.lines``, then ``LIST_LINE_FORMAT`` where ``bots`` holds one, each naming ``run_id``."""
+        """``STOPPED_FORMAT`` when ``stopped``, each bot's ``BotBaseline.lines``, then ``LIST_LINE_FORMAT`` where ``bots`` holds one, each naming ``run_id``, then ``miss_lines``."""
         read = [STOPPED_FORMAT.format(run_id=self.run_id)] if self.stopped else []
         for bot in self.bots:
             read.extend(bot.lines(self.run_id))
         if self.bots:
             read.append(LIST_LINE_FORMAT.format(run_id=self.run_id))
+        read.extend(self.miss_lines)
         return read
 
 
