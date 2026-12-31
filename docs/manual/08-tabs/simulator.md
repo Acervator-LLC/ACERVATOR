@@ -530,7 +530,7 @@ A Validation run's process starts one worker process for each bot of the run who
 
 Code: `src/simulator/bot_workers.py, in run_side_by_side`; `src/simulator/bot_workers.py, in room_for_one`; `src/simulator/run_process.py, in launch`
 
-How many bots run at once is the number in the Simulator's own options. It is never more than the bots that open, and never less than one. The options are the file `sim_options.json` in the Simulator's folder, `.acervator_logs/sim` in your home folder, apart from Live's settings. No screen sets the number yet, so it reads 1, and the bots run one after another, each in its own worker.
+How many bots run at once is the number in the Simulator's own options. It is never more than the bots that open, and never less than one. The options are the file `sim_options.json` in the Simulator's folder, `.acervator_logs/sim` in your home folder, apart from Live's settings. The Options page under the Simulator section of the Settings window sets the number, as [Settings > Simulator > Options](settings.md#settings--simulator--options) says. With no number stored, it reads 1, and the bots run one after another, each in its own worker.
 
 ```python
 OPTIONS_FILE = "sim_options.json"
@@ -539,7 +539,7 @@ DEFAULT_SIMULTANEOUS_BOTS = 1
 MEMORY_CEILING = 0.75
 ```
 
-Code: `src/simulator/bot_workers.py, in worker_count`; `src/simulator/sim_options.py, in simultaneous_bots`
+Code: `src/simulator/bot_workers.py, in worker_count`; `src/simulator/sim_options.py, in simultaneous_bots`; `src/simulator/sim_options.py, in store_simultaneous_bots`
 
 Stop on a bot of the run tells the process to stop. The walk ends at the candle it reached, and the process sends its report and ends. In a Validation run, the process tells each running worker to stop, and starts no other worker. When the program that started it closes, the process stops in the same way, and so does each worker.
 

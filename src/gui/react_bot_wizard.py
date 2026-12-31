@@ -289,6 +289,34 @@ if _HAS_WEBENGINE:
             self._web.setHtml(dialog_html(theme))
             layout.addWidget(self._web, 1)
             self.finished.connect(self.end_price_waits)
+            self._sub_sector_wait: Any = None
+            self.ask_sub_sectors()
+
+        def ask_sub_sectors(self) -> bool:
+            """Run ``read_sub_sectors`` off the window's thread while ``groups_unread`` holds, then ``redraw``."""
+            from .main_tabs.class_filter_surface import (
+                GROUP_READ_DOING,
+                GROUP_READ_SOURCE,
+                groups_unread,
+            )
+            from .venue_wait import VenueWait
+
+            if not surface.sub_sector_items(self._sector):
+                return False
+            if not groups_unread(self._sector):
+                return False
+            wait = VenueWait(
+                self,
+                GROUP_READ_SOURCE,
+                GROUP_READ_DOING,
+                lambda: surface.read_sub_sectors(self._sector),
+                lambda _filed: self.redraw(),
+                lambda exc: logger.warning("stock groups not read: %s", exc),
+                logger.debug,
+            )
+            self._sub_sector_wait = wait
+            wait.start()
+            return True
 
         def set_exchange_source(self, connectors: Any, schedule: Any) -> None:
             """Take the getter of the window's held connections and the ``schedule`` ``picked_price`` asks through."""
@@ -300,6 +328,8 @@ if _HAS_WEBENGINE:
             del code
             for wait in self._price_waits.values():
                 wait.end()
+            if self._sub_sector_wait is not None:
+                self._sub_sector_wait.end()
 
         def ask_picked_price(self) -> bool:
             """Ask ``picked_reads`` once for the picked market's row while it holds no price and no note."""
@@ -363,7 +393,7 @@ if _HAS_WEBENGINE:
             asked.setdefault("markets", self._markets)
             asked.setdefault("timeframes", self._timeframes)
             asked.setdefault("sector", self._sector)
-            return surface.view_model(asked, variant_row=True)
+            return surface.view_model(asked, variant_row=True, sub_sector_row=True)
 
         def payload(self) -> dict:
             """The payload the page was last drawn from."""
