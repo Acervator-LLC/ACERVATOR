@@ -61,9 +61,7 @@ def apply_chart(chart: Any, payload: dict) -> None:
     """Hand ``chart`` one ``chart_payload``: its symbol, timeframe, candles, YTD marks and the refusal that names an empty chart."""
     chart.symbol = str(payload.get("symbol") or "")
     chart.set_timeframe(str(payload.get("timeframe") or ""))
-    chart.set_candles(
-        [copy_chart.Candle(*row) for row in payload.get("candles") or []]
-    )
+    chart.set_candles([copy_chart.Candle(*row) for row in payload.get("candles") or []])
     chart.set_trade_history_markers(list(payload.get("ytd_marks") or []))
     if not payload.get("candles"):
         chart.set_error(str(payload.get("refusal") or ""))

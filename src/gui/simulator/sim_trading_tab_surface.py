@@ -1876,8 +1876,7 @@ def chart_payload(feed: dict, booked: Any) -> dict:
         "symbol": "" if entry is None else sim.tablet_key(entry),
         "timeframe": "" if entry is None else str(entry.timeframe),
         "candles": [
-            [int(row[0]) // MS_PER_S, *(float(one) for one in row[1:6])]
-            for row in rows
+            [int(row[0]) // MS_PER_S, *(float(one) for one in row[1:6])] for row in rows
         ],
         "ytd_marks": [
             {

@@ -941,7 +941,9 @@ def walk_votes(data: Any) -> Any:
     panel = dict(held.get("panel") or {})
     if not panel:
         return None
-    signals = [Signal(**one) for one in panel.pop("signals", []) if isinstance(one, dict)]
+    signals = [
+        Signal(**one) for one in panel.pop("signals", []) if isinstance(one, dict)
+    ]
     summary = VotingSummary(signals=signals, **panel)
     return run_votes(
         held.get("bot_id"),
