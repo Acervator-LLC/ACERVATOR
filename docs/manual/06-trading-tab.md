@@ -2095,7 +2095,7 @@ Each read of the venue's open orders on the bot's market sets the Status tab's A
 
 Code: `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._take_listing`; `src/trading/bot_container.py, in BotContainer._note_listing`
 
-The order log starts a new file at 50 MB and keeps five old files, as the trade log does. An order the venue fills at once writes about 1.1 KB. A limit sale that waits open and then fills writes about 3 KB. A refusal writes one line of about 0.5 KB at most. A second refusal on the same side for the same cause writes nothing, until another step or another cause on that side comes first.
+The order log starts a new file at 50 MB and keeps five old files. An order the venue fills at once writes about 1.1 KB. A limit sale that waits open and then fills writes about 3 KB. A refusal writes one line of about 0.5 KB at most. A second refusal on the same side for the same cause writes nothing, until another step or another cause on that side comes first.
 
 Code: `src/core/logging_engine.py, in NDJSONWriter`; `src/core/logging_engine.py, in LogManager.log_order_step`; `src/trading/bot_container.py, in BotContainer.refusal_step`
 

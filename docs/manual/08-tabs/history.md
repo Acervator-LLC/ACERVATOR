@@ -483,6 +483,49 @@ A piece line holds the bot, the venue order id, the exchange, the market and the
 
 Code: `src/exchange/history_store.py, in PIECE_FIELDS`; `src/exchange/history_store.py, in HistoryStore.record_piece`
 
+A piece line written at a fill also holds the facts of the tick that placed its order. The bot reads them when the venue answers the order. An order that stays open keeps them on its resting record. So a piece booked at a later tick, or after a restart, holds the facts of the tick that placed it.
+
+Code: `src/trading/bot_container.py, in BotContainer._hold_order_facts`; `src/trading/bot_container.py, in BotContainer._fill_facts`
+
+The facts hold the gate row's fields under the gate row's own names. These are the armed flags, blockers and records of the scrum and fold chains, and each indicator's vote, confidence and weight. They are also the compounding snapshot, with the grown Target Balance and the anchor, the tranche totals, the slippage guard, the sector and the tick. Then come the bot's saved settings, its open Fold Tranches and Stack Tranches, its wire credits, the build and the moment the bot read them.
+
+Code: `src/exchange/history_store.py, in GATE_ROW_FACT_FIELDS`; `src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin._tick_facts`
+
+```python
+FACTS_KEY = "facts"
+
+SOURCE_KEY = "source"
+READ_AT_KEY = "read_at"
+BUILD_KEY = "build"
+SETTINGS_KEY = "settings"
+
+PLACEMENT_SOURCE = "placement"
+GATE_ROW_SOURCE = "gate_row"
+
+SAVED_STATE_FACT_KEYS = (
+    "fold_tranches",
+    "stack_tranches",
+    "pending_wire_credits",
+    "pending_wire_ledger",
+)
+```
+
+An Extractor bot runs no gate chain, so its piece line holds its settings, the build and the moment. A piece of an order sent before this build holds no facts. Every reader of the trade record reads a line with the facts as it reads one without, because it reads each piece from its named fields alone.
+
+Code: `src/trading/bot_container.py, in BotContainer._placement_facts`; `src/exchange/history_store.py, in piece_row`
+
+The first launch of a build that writes the facts copies, once, the facts of each gate row written at a fill onto the stored piece of that fill. It runs before any bot starts. A file in the history folder then marks it done, so it never runs again.
+
+Code: `main.py, in main`; `src/trading/gate_row_facts.py, in write_once`
+
+A gate row names no order, so the order log joins the two. One booking writes the gate row, then the order's FILLED step, then the piece line, within 2 seconds. The copy is made only where the order's FILLED step follows its ANSWERED step, with nothing of that bot between them but the order's OPEN step. So the gate row comes from the tick that placed the order, and a piece booked after its order stood open takes nothing.
+
+Code: `src/trading/gate_row_facts.py, in booked_rows`; `src/trading/gate_row_facts.py, in sent_in_call`
+
+A gate row holds no settings, tranche records, wire credits or build. So a copied piece holds the gate row's fields, its moment and the source gate_row. The copy adds the facts to a line that holds none and keeps every other field. Where the new line, less the facts, would read differently, the old line stays.
+
+Code: `src/exchange/history_store.py, in line_with_facts`; `src/exchange/history_store.py, in HistoryStore.add_piece_facts`
+
 A read that the venue answered in full is kept in a file beside the market's file, as its span.
 
 Code: `src/exchange/history_store.py, in HistoryStore._join_read`; `src/exchange/history_store.py, in READS_SUFFIX`

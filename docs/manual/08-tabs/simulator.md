@@ -488,12 +488,13 @@ Code: `src/simulator/sim_bus.py, in RunEmitter`; `src/simulator/run_process.py, 
 Each log in the set rotates at the size and the backup count of Live's same file, because the copy's writers are Live's. The Simulator's own log rotates as Live's system log does.
 
 ```
-console/system.log, trade/*.log, each gate.log, signals/session.jsonl   50 MiB, 5 backups
+each gate.log, trade/trade.log, trade/voting.log                       50 MiB, every backup kept
+console/system.log, the other trade/*.log, signals/session.jsonl       50 MiB, 5 backups
 signals/session.digest.jsonl                                           16 MiB, 5 backups
 simulator/run.log                                                      50 MiB, 5 backups
 ```
 
-Code: `src/simulator/clone/core/logging_engine.py, in NDJSONWriter`; `src/simulator/clone/core/signal_contract.py, in SignalSink`
+Code: `src/simulator/clone/core/logging_engine.py, in backups_kept`; `src/simulator/clone/core/logging_engine.py, in rotate_log`; `src/simulator/clone/core/signal_contract.py, in SignalSink`
 
 The signal files also remove a backup older than 14 days, as Live's do. The copy reads those days on the run's clock, so a run over older candles removes none. The trade record, the daily profit and loss files and the reports do not rotate, as Live's do not, and nothing removes them. A Back Test of one bot over the 288 candles of 15 November 2026 added about 2.3 MB to the set. Its report pair took about 32 KB.
 
@@ -847,6 +848,10 @@ Each setting below takes its value from the newest gate row that carries it.
 | Target Balance, the growth cap, Profit Folding | The gate row's compounding snapshot: its anchor target, its growth cap and its Profit Folding flag. | `src/simulator/ytd_trade_source.py, in ROW_FIGURES`; `src/simulator/ytd_trade_source.py, in ROW_FLAGS` |
 | The five TA flags of the scrum and fold chains | The gate row's scrum and fold records. | `src/simulator/ytd_trade_source.py, in ROW_FLAGS` |
 | Scrumming Interval | The interval in a quiet tick's below-interval exit. | `src/simulator/ytd_trade_source.py, in INTERVAL_TEXT` |
+
+A piece line also holds the facts of the tick that placed its order, as [Where the trade record is kept](history.md#where-the-trade-record-is-kept) says. A run does not read them yet. So each setting above still comes from the newest gate row that carries it.
+
+Code: `src/exchange/history_store.py, in FACTS_KEY`; `src/simulator/ytd_trade_source.py, in row_settings`
 
 Every other setting takes the value that the same bot holds in the live fleet file. The press reads that file once, with the read that Import Live Fleet uses, and writes nothing to it. The Simulator's own copy of Live's restore reads each saved bot.
 
