@@ -135,6 +135,7 @@ def get_trade_dir() -> Path:
     Sub-files written here:
       * ``trade.log``        — every executed trade (existing pipeline)
       * ``orders.log``       — every step of every order, ``ORDER_LOG_NAME``
+      * ``trading_variables.log`` — each change a bot trades by, ``VARIABLES_LOG_NAME``
       * ``gate/<exchange>/<sector>/gate.log`` — every gate decision
       * ``pnl/<day>.ndjson`` — daily PnL snapshots (existing PnLCascade)
     """
@@ -145,6 +146,9 @@ def get_trade_dir() -> Path:
 
 ORDER_LOG_NAME = "orders.log"
 """The ``trade/`` file holding one line per step of every order, sent to closed."""
+
+VARIABLES_LOG_NAME = "trading_variables.log"
+"""The ``trade/`` file holding one line per change to a variable a Live bot trades by."""
 
 GATE_DIR_NAME = "gate"
 """The ``trade/`` subdir holding one directory per exchange."""
