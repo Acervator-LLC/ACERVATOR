@@ -171,7 +171,7 @@ lower = zone.lower or touched
 waits = zone.fold_deeper and not touched
 ```
 
-A new bot starts with all twelve TA weights at zero, so it has no vote. It makes no first buy until you press Save on the TA Indicators page, and its log says so. With twelve zero weights, no holding makes a bot read as made. After Save, a bot that finds its whole Target Balance at the venue reads as made at its next check. A bot that finds less waits, and then a Fold buys the rest. A bot saved as made keeps that reading. Once the first-buy check clears, the Fold goes out as entry 11 describes under How a fold pays Fold Tranches.
+A new bot starts with all twelve TA weights at zero, so it has no vote. It makes no first buy until you press Save on Live's TA Weights page, and its log says so. With twelve zero weights, no holding makes a bot read as made. After Save, a bot that finds its whole Target Balance at the venue reads as made at its next check. A bot that finds less waits, and then a Fold buys the rest. A bot saved as made keeps that reading. Once the first-buy check clears, the Fold goes out as entry 11 describes under How a fold pays Fold Tranches.
 
 Code: `src/trading/ta_engine.py, in new_bot_weights`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_standing`
 

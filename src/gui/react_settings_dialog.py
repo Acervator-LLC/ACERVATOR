@@ -59,6 +59,9 @@ DIALOG_BODY = f'<div id="{DIALOG_ROOT_ID}"></div>'
 #: The count of drawn controls, read back off the page.
 CONTROL_COUNT_JS = "document.querySelectorAll('[data-part=\"control\"]').length"
 
+#: The pixels the page's top row of tabs needs in one line, read off the drawn page.
+TOP_ROW_WIDTH_JS = "window.acervatorSettingsDialog.topRowWidth(document)"
+
 #: What ``QListWidget.currentRow`` reports while no line is selected.
 NO_SELECTED_ROW = -1
 
@@ -941,11 +944,15 @@ if _HAS_QT and _HAS_WEBENGINE:
                     else PagePress
                 )
                 setattr(self, "_" + name, press(self, name))
-            # _stored_groups reads the weights out of this dict, so the page
-            # holders go in it under the same keys the Qt sliders use.
-            self._ta_weight_sliders = {
-                indicator: self._holders[surface.ta_slider_name(indicator)]
-                for indicator, _weight in surface.TA_INDICATOR_WEIGHTS
+            # _ta_weight_rows reads each set's page holders here, keyed as Qt's are.
+            self._weight_sliders = {
+                weight_set: {
+                    indicator: self._holders[
+                        surface.ta_slider_name(indicator, weight_set)
+                    ]
+                    for indicator, _weight in surface.TA_INDICATOR_WEIGHTS
+                }
+                for weight_set in surface.EDITED_WEIGHT_SETS
             }
 
         def _run(self, script: str) -> None:
@@ -957,3 +964,17 @@ if _HAS_QT and _HAS_WEBENGINE:
                 logger.warning("React Settings dialog page failed to load")
                 return
             self.redraw()
+            self._web.page().runJavaScript(TOP_ROW_WIDTH_JS, self._fit_top_row)
+
+        def _fit_top_row(self, needed: Any) -> None:
+            """Widen the window to ``needed``, the page's one-line top row, inside the screen's free width."""
+            if isinstance(needed, bool) or not isinstance(needed, (int, float)):
+                return
+            screen = self.screen()
+            room = screen.availableGeometry().width() if screen is not None else needed
+            self.resize(surface.fitted_width(self.width(), needed, room), self.height())
+            logger.info(
+                surface.TOP_ROW_FIT_FORMAT.format(
+                    needed=int(needed), free=int(room), width=self.width()
+                )
+            )

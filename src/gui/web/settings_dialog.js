@@ -39,6 +39,7 @@
   var SPACING = "spacing";
   var STYLES = "styles";
   var TA_ROWS_FIELD = "ta_rows";
+  var TA_SETS_FIELD = "ta_sets";
   var TABS = "tabs";
   var TAB_TOOLTIPS = "tab_tooltips";
   var TEXT_ROWS = "text_rows";
@@ -88,6 +89,7 @@
     SPACING,
     STYLES,
     TA_ROWS_FIELD,
+    TA_SETS_FIELD,
     TABS,
     TAB_TOOLTIPS,
     TEXT_ROWS,
@@ -120,6 +122,7 @@
     SECTIONS,
     SPACING,
     STYLES,
+    TA_SETS_FIELD,
     TAB_TOOLTIPS,
     TEXTS,
     THREADS,
@@ -1822,54 +1825,100 @@
     return element(DIV_TAG, rowProps, drawn);
   }
 
-  function TaRows() {
+  // Each set a section's TA Weights page holds: heading, read-only words, slider names.
+  function taSets(section) {
+    return listField(objectField(model(), TA_SETS_FIELD), String(section));
+  }
+
+  function TaRow(props) {
+    var row = props.row;
+    var rowProps = partProps(TA_ROW_PART, {
+      display: FLEX,
+      flexDirection: ROW_DIRECTION
+    });
+    var sliderName = at(row, THIRD);
+    // ControlRow and FormRow name a row by its control, and taRowNamed
+    // matches this attribute, not the printed label at index ZERO.
+    rowProps[NAME_ATTR] = text(sliderName);
+    rowProps[INDEX_ATTR] = text(at(row, STEP));
+    var labelProps = partProps(TA_LABEL_PART);
+    labelProps[KEY_ATTR] = text(at(row, ZERO));
+    var sliderProps = partProps(TA_SLIDER_PART);
+    sliderProps.type = RANGE_TYPE;
+    sliderProps.defaultValue = text(at(row, STEP));
+    sliderProps[INDEX_ATTR] = text(at(row, STEP));
+    // The host's change listener reports a node only once it carries both,
+    // so these two are what carry a dragged weight back to the dialog.
+    var sliderSpec = specFor(sliderName);
+    var sliderRange = isPlainObject(sliderSpec) ? sliderSpec[RANGE] : undefined;
+    sliderProps[NAME_ATTR] = text(sliderName);
+    sliderProps[KIND_ATTR] = SLIDER_KIND;
+    sliderProps[TITLE_ATTR] = text(tooltipOf(sliderName));
+    if (Array.isArray(sliderRange)) {
+      sliderProps.min = text(at(sliderRange, ZERO));
+      sliderProps.max = text(at(sliderRange, STEP));
+    }
+    var valueProps = partProps(TA_VALUE_PART);
+    valueProps[KEY_ATTR] = text(at(row, ZERO));
+    return element(
+      DIV_TAG,
+      rowProps,
+      element(SPAN_TAG, labelProps, text(at(row, ZERO))),
+      element(INPUT_TAG, sliderProps),
+      element(SPAN_TAG, valueProps, text(at(row, SECOND)))
+    );
+  }
+
+  // The slider names one set of taSets carries, empty for a set that draws none.
+  function taSetNames(set) {
+    var names = at(set, SECOND);
+    return Array.isArray(names) ? names : [];
+  }
+
+  // One set's read-only words, then one TaRow for each slider it names.
+  function taSetBody(set) {
+    var drawn = [];
+    var words = label(at(set, STEP));
+    if (words !== undefined) {
+      drawn.push(element(PlainLabel, { key: LABEL_PART, words: words }));
+    }
+    taSetNames(set).forEach(function (name) {
+      var row = taRowNamed(name);
+      if (Array.isArray(row)) {
+        drawn.push(element(TaRow, { key: text(name), row: row }));
+      }
+    });
+    return drawn;
+  }
+
+  // The section on show's sets, each with a heading drawn as a group box.
+  function TaRows(props) {
     var outer = partProps(TA_ROWS_PART, {
       display: FLEX,
       flexDirection: COLUMN_DIRECTION
     });
-    outer[COUNT_ATTR] = text(taRows().length);
-    return element(
-      DIV_TAG,
-      outer,
-      taRows().map(function (row, index) {
-        var rowProps = partProps(TA_ROW_PART, {
-          display: FLEX,
-          flexDirection: ROW_DIRECTION
+    var drawn = [];
+    var count = ZERO;
+    taSets(props.section).forEach(function (set, index) {
+      var body = taSetBody(set);
+      var heading = label(at(set, ZERO));
+      count += taSetNames(set).length;
+      if (heading === undefined) {
+        body.forEach(function (one) {
+          drawn.push(one);
         });
-        var sliderName = at(row, THIRD);
-        rowProps.key = String(index);
-        // ControlRow and FormRow name a row by its control, and taRowNamed
-        // matches this attribute, not the printed label at index ZERO.
-        rowProps[NAME_ATTR] = text(sliderName);
-        rowProps[INDEX_ATTR] = text(at(row, STEP));
-        var labelProps = partProps(TA_LABEL_PART);
-        labelProps[KEY_ATTR] = text(at(row, ZERO));
-        var sliderProps = partProps(TA_SLIDER_PART);
-        sliderProps.type = RANGE_TYPE;
-        sliderProps.defaultValue = text(at(row, STEP));
-        sliderProps[INDEX_ATTR] = text(at(row, STEP));
-        // The host's change listener reports a node only once it carries both,
-        // so these two are what carry a dragged weight back to the dialog.
-        var sliderSpec = specFor(sliderName);
-        var sliderRange = isPlainObject(sliderSpec) ? sliderSpec[RANGE] : undefined;
-        sliderProps[NAME_ATTR] = text(sliderName);
-        sliderProps[KIND_ATTR] = SLIDER_KIND;
-        sliderProps[TITLE_ATTR] = text(tooltipOf(sliderName));
-        if (Array.isArray(sliderRange)) {
-          sliderProps.min = text(at(sliderRange, ZERO));
-          sliderProps.max = text(at(sliderRange, STEP));
-        }
-        var valueProps = partProps(TA_VALUE_PART);
-        valueProps[KEY_ATTR] = text(at(row, ZERO));
-        return element(
-          DIV_TAG,
-          rowProps,
-          element(SPAN_TAG, labelProps, text(at(row, ZERO))),
-          element(INPUT_TAG, sliderProps),
-          element(SPAN_TAG, valueProps, text(at(row, SECOND)))
-        );
-      })
-    );
+        return;
+      }
+      var bodyProps = partProps(GROUP_BODY_PART, {
+        display: FLEX,
+        flexDirection: COLUMN_DIRECTION
+      });
+      drawn.push(
+        groupFrame(heading, element(DIV_TAG, bodyProps, body), String(index))
+      );
+    });
+    outer[COUNT_ATTR] = text(count);
+    return element(DIV_TAG, outer, drawn);
   }
 
   function SoundRow() {
@@ -1894,8 +1943,8 @@
     );
   }
 
-  function Group(props) {
-    var title = props.title === ADD_GROUP_ROLE ? textNamed(ADD_GROUP_ROLE) : props.title;
+  // A group box titled title around body, padded and spaced as the surface declares.
+  function groupFrame(title, body, key) {
     var margins = groupMargins(title);
     var groupProps = partProps(GROUP_PART, {
       display: FLEX,
@@ -1906,6 +1955,7 @@
       paddingBottom: length(at(margins, THIRD)),
       gap: length(groupSpacing(title))
     });
+    groupProps.key = key;
     groupProps[KEY_ATTR] = text(title);
     groupProps[SPACING_ATTR] = text(groupSpacing(title));
     groupProps[MARGINS_ATTR] = margins.length ? margins.join(PATH_SPLIT) : undefined;
@@ -1915,7 +1965,20 @@
       DIV_TAG,
       groupProps,
       element(SPAN_TAG, titleProps, text(title)),
-      element(Block, { node: props.node, tab: props.tab, part: GROUP_BODY_PART })
+      body
+    );
+  }
+
+  function Group(props) {
+    var title = props.title === ADD_GROUP_ROLE ? textNamed(ADD_GROUP_ROLE) : props.title;
+    return groupFrame(
+      title,
+      element(Block, {
+        node: props.node,
+        tab: props.tab,
+        section: props.section,
+        part: GROUP_BODY_PART
+      })
     );
   }
 
@@ -1944,17 +2007,23 @@
       return element(TextRow, { name: at(node, STEP) });
     }
     if (role === ROW_ROLE) {
-      return element(Block, { node: node, tab: props.tab, part: BLOCK_PART });
+      return element(Block, {
+        node: node,
+        tab: props.tab,
+        section: props.section,
+        part: BLOCK_PART
+      });
     }
     if (role === GROUP_ROLE) {
       return element(Group, {
         title: at(node, STEP),
         node: at(node, SECOND),
-        tab: props.tab
+        tab: props.tab,
+        section: props.section
       });
     }
     if (role === TA_ROWS_ROLE) {
-      return element(TaRows, null);
+      return element(TaRows, { section: props.section });
     }
     if (role === SOUND_ROW_ROLE) {
       return element(SoundRow, null);
@@ -1988,7 +2057,12 @@
       return element(
         DIV_TAG,
         scrollProps,
-        element(Block, { node: at(node, STEP), tab: props.tab, part: BLOCK_PART })
+        element(Block, {
+          node: at(node, STEP),
+          tab: props.tab,
+          section: props.section,
+          part: BLOCK_PART
+        })
       );
     }
     var blockProps = partProps(props.part, {
@@ -2003,7 +2077,12 @@
       DIV_TAG,
       blockProps,
       items.map(function (one, index) {
-        return element(Item, { key: String(index), node: one, tab: props.tab });
+        return element(Item, {
+          key: String(index),
+          node: one,
+          tab: props.tab,
+          section: props.section
+        });
       })
     );
   }
@@ -2044,7 +2123,12 @@
     return element(
       DIV_TAG,
       one,
-      element(Block, { node: node, tab: props.tab, part: BLOCK_PART })
+      element(Block, {
+        node: node,
+        tab: props.tab,
+        section: props.section,
+        part: BLOCK_PART
+      })
     );
   }
 
@@ -2160,6 +2244,7 @@
           return element(TabPage, {
             key: String(index),
             tab: tab,
+            section: props.section,
             current: tab === props.tab
           });
         })
@@ -2472,6 +2557,32 @@
     asked = null;
   }
 
+  function partIn(root, part) {
+    return root.querySelector(SELECT_OPEN + PART_ATTR + SELECT_IS + part + SELECT_CLOSE);
+  }
+
+  // The pixels root's top row of tabs takes on one line, the dialog's padding included.
+  function topRowWidth(root) {
+    if (!root || typeof root.querySelector !== FUNCTION_KIND) {
+      return ZERO;
+    }
+    var dialog = partIn(root, DIALOG_PART);
+    var bar = dialog ? partIn(dialog, TAB_BAR_PART) : null;
+    if (!bar) {
+      return ZERO;
+    }
+    var view = root.defaultView || global;
+    var gap = parseFloat(view.getComputedStyle(bar).columnGap) || ZERO;
+    var outer = view.getComputedStyle(dialog);
+    var sides =
+      (parseFloat(outer.paddingLeft) || ZERO) + (parseFloat(outer.paddingRight) || ZERO);
+    var tabs = Array.prototype.slice.call(bar.children);
+    var width = tabs.reduce(function (sum, one) {
+      return sum + one.getBoundingClientRect().width;
+    }, ZERO);
+    return Math.ceil(width + gap * Math.max(ZERO, tabs.length - STEP) + sides);
+  }
+
   global.acervatorSetSettingsDialog = setDialog;
   global.acervatorLoadSettingsDialog = loadDialog;
   global.acervatorSettingsDialog = {
@@ -2518,6 +2629,7 @@
     textRowNames: textRowNames,
     taRows: taRows,
     taRowNamed: taRowNamed,
+    taSets: taSets,
     soundButtons: soundButtons,
     soundButtonNamed: soundButtonNamed,
     exchangeStatusPage: exchangeStatusPage,
@@ -2560,6 +2672,7 @@
     renderDialog: renderDialog,
     spaceIn: spaceIn,
     fill: fill,
-    forget: forget
+    forget: forget,
+    topRowWidth: topRowWidth
   };
 })(window);
