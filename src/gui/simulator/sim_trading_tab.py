@@ -1849,7 +1849,28 @@ class SimTradingTab(QWidget):
         self._layer_splitter.addWidget(self._replay_scroll)
         self._layer_splitter.setSizes(surface.LAYER_SPLITTER_SIZES)
         column.addWidget(self._layer_splitter, 1)
+        column.addLayout(self._cycle_map_row(panel_header.contentsMargins()))
         return pane
+
+    def _cycle_map_row(self, margins: Any) -> QHBoxLayout:
+        """The row under the Replay chart holding the Cycle Map box, as the Charts tab's row holds its own."""
+        from PySide6.QtWidgets import QCheckBox
+
+        from .sim_replay_chart import CYCLE_MAP, CYCLE_MAP_BOX_NAME, cycle_map_style
+
+        self._cycle_map_on = CYCLE_MAP.starts_on
+        self._cycle_map_box = QCheckBox(CYCLE_MAP.label)
+        self._cycle_map_box.setObjectName(CYCLE_MAP_BOX_NAME)
+        self._cycle_map_box.setAccessibleName(CYCLE_MAP_BOX_NAME)
+        set_description(self._cycle_map_box, CYCLE_MAP.tooltip)
+        self._cycle_map_box.setStyleSheet(cycle_map_style(self._playback_view))
+        self._cycle_map_box.setChecked(self._cycle_map_on)
+        self._cycle_map_box.toggled.connect(self._on_cycle_map_toggled)
+        row = QHBoxLayout()
+        row.setContentsMargins(margins)
+        row.addWidget(self._cycle_map_box)
+        row.addStretch()
+        return row
 
     def _is_equity_exchange(self, exchange_id: str) -> bool:
         """Return True if this exchange ID belongs to the stock/equity layer."""
@@ -2117,7 +2138,9 @@ class SimTradingTab(QWidget):
             clocks=self._run_clocks,
         )
         self._replay = feed
-        chart = tab_surface.chart_payload(feed, self._ytd_trades(feed["bot_id"]))
+        chart = tab_surface.chart_payload(
+            feed, self._ytd_trades(feed["bot_id"]), self._cycle_map_on
+        )
         self._vwap_view.set_payload(feed["vwap"])
         self._playback_view.show_chart(chart)
         self._replay_figures.setText(tab_surface.replay_figures_text(feed["figures"]))
@@ -2149,6 +2172,11 @@ class SimTradingTab(QWidget):
         """The chooser moved: draw the item it names."""
         key = self._tablet_chooser.itemData(index) if index >= 0 else ""
         self._tablet_key = str(key or "")
+        self._feed_replay()
+
+    def _on_cycle_map_toggled(self, on: bool) -> None:
+        """The Cycle Map box moved: hold ``on`` and draw the replay again."""
+        self._cycle_map_on = bool(on)
         self._feed_replay()
 
     def _follow_bot_tablet(self, bot_id: str = "") -> None:

@@ -1053,6 +1053,10 @@ if _HAS_WEBENGINE:
             self._ytd_cache: dict[str, list] = {}
             #: The last ``chart_payload`` painted and its ``chart_image``, so an unchanged chart is not painted again.
             self._chart_held: dict = {}
+            from .sim_replay_chart import CYCLE_MAP
+
+            #: The Cycle Map box's state, which ``chart_payload`` and ``cycle_map_box`` read.
+            self._cycle_map_on = CYCLE_MAP.starts_on
             self._feed_mode = ""
             self._feed_ended = False
             self._bot_manager = SimBotManager(self._fleet_source)
@@ -2707,13 +2711,18 @@ if _HAS_WEBENGINE:
                 selected_bot_id=str(self._panel.selected_bot_id or ""),
                 clocks=self._run_clocks,
             )
+            from .sim_replay_chart import cycle_map_box
+
             self._replay = feed
-            chart = tab_surface.chart_payload(feed, self._ytd_trades(feed["bot_id"]))
+            chart = tab_surface.chart_payload(
+                feed, self._ytd_trades(feed["bot_id"]), self._cycle_map_on
+            )
             reading = tab_surface.chart_reading(chart)
             model = tab_surface.replay_model(
                 feed, self._choices, self.retrieval_running()
             )
             model["playback"] = {"image": self._chart_image(chart), **reading}
+            model["cycle_map_box"] = cycle_map_box(self._cycle_map_on)
             self.show_tab({tab_surface.REPLAY_PARAM: model})
             pushed = dict(self._state.replay or {})
             _pin_emit(
@@ -2734,6 +2743,11 @@ if _HAS_WEBENGINE:
         def _choose_tablet(self, key: str) -> dict:
             """The page's chooser moved: draw the item ``key`` names."""
             self._tablet_key = str(key or "")
+            return self._feed_replay()
+
+        def _toggle_cycle_map(self, on: bool) -> dict:
+            """The page's Cycle Map box moved: hold ``on`` and draw the replay again."""
+            self._cycle_map_on = bool(on)
             return self._feed_replay()
 
         def _follow_bot_tablet(self) -> None:
@@ -2965,6 +2979,9 @@ if _HAS_WEBENGINE:
                     self._choose_tablet(str(chosen_tablet))
                 if params.get(tab_surface.RETRIEVE_PARAM):
                     self._retrieve_tablet()
+                cycle_map = params.get(tab_surface.CYCLE_MAP_PARAM)
+                if cycle_map is not None:
+                    self._toggle_cycle_map(bool(cycle_map))
                 shown = params.get(EXCHANGE_PARAM)
                 if shown is not None:
                     self.show_tab({EXCHANGE_PARAM: str(shown)})
