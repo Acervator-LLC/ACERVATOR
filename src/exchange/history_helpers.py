@@ -32,8 +32,7 @@ connector's call-queue cap drops the symbol's rows, so one refusal earns a
 second wait for room."""
 
 JOIN_TOLERANCE_SECONDS = 60.0
-"""Largest gap ``_best_entry_within_window`` accepts between a trade and a log
-entry, and the backdate the index builders apply to ``since``."""
+"""Largest gap ``_best_entry_within_window`` accepts between a trade and a log entry, and each side of a ``join_spans`` span."""
 
 ORDER_ID_KEYS = ("order", "client_order_id", "order_id")
 """The ``Trade.raw`` keys ``venue_order_id`` reads, in order: ccxt's, then a broker's two."""
@@ -436,82 +435,72 @@ def _parse_entry_ts(s: str) -> Optional[float]:
         return None
 
 
-def _earliest_page_ts(page_rows: list[dict]) -> Optional[float]:
-    stamps = [
-        float(r.get("timestamp", 0) or 0)
-        for r in page_rows
-        if (r.get("timestamp") or 0) > 0
-    ]
-    return min(stamps) if stamps else None
+def unread_stamps(rows: list, reading_key: str) -> list:
+    """The positive stamps of ``rows`` whose own record holds no reading under ``reading_key``."""
+    stamps = (
+        float(row.get("timestamp", 0) or 0) for row in rows if not row.get(reading_key)
+    )
+    return [stamp for stamp in stamps if stamp > 0]
+
+
+def join_spans(stamps: list) -> list:
+    """The spans ``JOIN_TOLERANCE_SECONDS`` each side of each of ``stamps``, sorted and joined by ``merged_spans``."""
+    from .history_store import merged_spans
+
+    return merged_spans(
+        (stamp - JOIN_TOLERANCE_SECONDS, stamp + JOIN_TOLERANCE_SECONDS)
+        for stamp in stamps
+    )
+
+
+def _bucketed(entries: Any) -> dict:
+    """``entries`` filed as ``{(bot_id, ts // 60): [entry]}``, leaving out one with no bot or readable time."""
+    idx: dict = {}
+    for entry in entries:
+        bot_id = str(entry.get("bot_id", "") or "")
+        if not bot_id:
+            continue
+        ts = _parse_entry_ts(entry.get("timestamp", ""))
+        if ts is None:
+            continue
+        idx.setdefault((bot_id, int(ts) // 60), []).append(entry)
+    return idx
 
 
 def build_page_gate_index(page_rows: list[dict]) -> dict:
-    """Bucket ``live_gate_decisions`` entries as ``{(bot_id, ts // 60): [entry]}``.
+    """``gate_decisions_in`` over ``join_spans`` of the ``page_rows`` lacking a gate reading, ``_bucketed``; a failed read gives {}."""
+    from .history_store import GATE_READING_KEY
 
-    ``since`` backs off ``JOIN_TOLERANCE_SECONDS`` from the earliest
-    ``page_rows`` timestamp, and any failure gives an empty dict.
-    """
-    if not page_rows:
+    spans = join_spans(unread_stamps(page_rows, GATE_READING_KEY))
+    if not spans:
         return {}
-    min_ts = _earliest_page_ts(page_rows)
-    since = None
-    if min_ts is not None:
-        since = datetime.fromtimestamp(
-            max(0.0, min_ts - JOIN_TOLERANCE_SECONDS), tz=timezone.utc
-        )
     try:
-        from src.trading.live_log_reader import live_gate_decisions
-    except Exception:
+        from src.trading.live_log_reader import gate_decisions_in
+    except ImportError:
         return {}
-    idx: dict = {}
     try:
-        for entry in live_gate_decisions(since=since, validate=False):
-            bot_id = str(entry.get("bot_id", "") or "")
-            if not bot_id:
-                continue
-            ts = _parse_entry_ts(entry.get("timestamp", ""))
-            if ts is None:
-                continue
-            idx.setdefault((bot_id, int(ts) // 60), []).append(entry)
-    except Exception as _exc:
+        return _bucketed(gate_decisions_in(spans))
+    except (OSError, ValueError) as _exc:
         logger.debug("history_helpers: gate index build fail-soft: %s", _exc)
         return {}
-    return idx
 
 
 def build_page_voting_index(page_rows: list[dict]) -> dict:
-    """Bucket ``live_voting_panel_snapshots`` entries the same way as
-    ``build_page_gate_index``.
+    """``voting_snapshots_in`` over ``join_spans`` of the ``page_rows`` lacking a voting reading, ``_bucketed``; a failed read gives {}."""
+    from .history_store import VOTING_READING_KEY
 
-    ``since`` backs off ``JOIN_TOLERANCE_SECONDS`` from the earliest
-    ``page_rows`` timestamp, and any failure gives an empty dict.
-    """
-    if not page_rows:
+    spans = join_spans(unread_stamps(page_rows, VOTING_READING_KEY))
+    if not spans:
         return {}
-    min_ts = _earliest_page_ts(page_rows)
-    since = None
-    if min_ts is not None:
-        since = datetime.fromtimestamp(
-            max(0.0, min_ts - JOIN_TOLERANCE_SECONDS), tz=timezone.utc
-        )
     try:
-        from src.trading.live_log_reader import live_voting_panel_snapshots
-    except Exception:
+        from src.trading.live_log_reader import voting_snapshots_in
+    except ImportError:
         return {}
-    idx: dict = {}
     try:
-        for entry in live_voting_panel_snapshots(since=since):
-            bot_id = str(entry.get("bot_id", "") or "")
-            if not bot_id:
-                continue
-            ts = _parse_entry_ts(entry.get("timestamp", ""))
-            if ts is None:
-                continue
-            idx.setdefault((bot_id, int(ts) // 60), []).append(entry)
-    except Exception as _exc:
+        return _bucketed(voting_snapshots_in(spans))
+    except (OSError, ValueError) as _exc:
         logger.debug("history_helpers: voting index build fail-soft: %s", _exc)
         return {}
-    return idx
 
 
 def _best_entry_within_window(
@@ -769,6 +758,8 @@ __all__ = [
     "market_of",
     "store_reads",
     "resolve_bot_id_for_row",
+    "unread_stamps",
+    "join_spans",
     "build_page_gate_index",
     "build_page_voting_index",
     "lookup_gate_entry",

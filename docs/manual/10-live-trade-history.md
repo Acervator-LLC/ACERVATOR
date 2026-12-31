@@ -974,6 +974,10 @@ The History tab joins each fill to its bot's nearest gate decision. [The History
 
 Code: `src/gui/history_tab.py, in read_join_indexes`; `src/exchange/history_helpers.py, in lookup_gate_entry`
 
+A fill whose own trade record line holds the gate fields of the tick that placed its order takes them from that line, and the tab reads no gate log for it.
+
+Code: `src/exchange/history_read_contract.py, in record_gate_entry`; `src/exchange/history_store.py, in history_readings`
+
 Where the join finds no decision, the mouse-over says that no gate record joined to the trade. It gives two possible reasons: gate logging was not running, or the trade fired on a path that skips the gate chain.
 
 Code: `src/exchange/history_helpers.py, in gate_cell_tooltip`
@@ -1036,7 +1040,8 @@ Code: `src/core/log_paths.py, in gate_log_files`
 
 | Reader | What it builds | Code |
 | --- | --- | --- |
-| The live gate reader | The entries that the History tab and the parity tools join against | `src/trading/live_log_reader.py, in live_gate_decisions` |
+| The live gate reader | Every entry from a set moment on, which the count of gate decisions by bot reads | `src/trading/live_log_reader.py, in live_gate_decisions` |
+| The live gate reader over set times | The entries inside the times the History tab and the History page index need, from the files that can hold them | `src/trading/live_log_reader.py, in gate_decisions_in` |
 | The History page index | The index by bot and minute for one page of rows | `src/exchange/history_helpers.py, in build_page_gate_index` |
 | The History tab's join | The gate and voting indexes that the History tab holds for its pages | `src/gui/history_tab.py, in read_join_indexes` |
 | The Simulator's gate source | The Simulator's read-only records of recorded decisions | `src/simulator/gate_log_source.py, in GateLogSource.files` |

@@ -1,7 +1,7 @@
 """The read-only reader of the live log root at ``LIVE_LOG_ROOT``.
 
-``live_gate_decisions``, ``live_trades`` and ``live_voting_panel_snapshots``
-yield a fresh dict per entry and write nothing. ``_validate_gate_entry`` and
+``live_gate_decisions``, ``live_trades``, ``gate_decisions_in`` and
+``voting_snapshots_in`` yield a fresh dict per entry and write nothing. ``_validate_gate_entry`` and
 ``_validate_trade_entry`` raise ``SchemaDriftError`` on an entry that does
 not match the pinned field lists. ``live_autonomous_trades`` drops the rows
 whose ``operator_initiated`` is true.
@@ -10,8 +10,11 @@ whose ``operator_initiated`` is true.
 from __future__ import annotations
 
 import json
+import math
+from bisect import bisect_right
+from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Iterator, Optional
+from typing import TYPE_CHECKING, Any, Iterable, Iterator, Optional
 
 from src.core.log_paths import (
     GATE_ARCHIVE_DIR_NAME,
@@ -211,6 +214,13 @@ def _parse_line(line: str) -> Optional[dict]:
     return obj if isinstance(obj, dict) else None
 
 
+def _closed(path: Path) -> bool:
+    """True for a rotated file or a ``GATE_ARCHIVE_DIR_NAME`` member, which no writer appends to."""
+    return (
+        path.suffix.lstrip(".").isdigit() or path.parent.name == GATE_ARCHIVE_DIR_NAME
+    )
+
+
 def _file_predates(path: Path, since: datetime) -> bool:
     """True when an entire rotated file is older than ``since``.
 
@@ -224,16 +234,34 @@ def _file_predates(path: Path, since: datetime) -> bool:
     the members of a ``GATE_ARCHIVE_DIR_NAME`` directory, which are closed
     and immutable, are eligible.
     """
-    closed = (
-        path.suffix.lstrip(".").isdigit() or path.parent.name == GATE_ARCHIVE_DIR_NAME
-    )
-    if not closed:
+    if not _closed(path):
         return False
     try:
         mtime = path.stat().st_mtime
     except OSError:
         return False
     return mtime < since.timestamp()
+
+
+def _stamp_text(line: str) -> str:
+    """The text of the ``timestamp`` value in ``line``'s first 64 characters, "" where they hold none."""
+    head = line[:64]
+    i = head.find('"timestamp"')
+    if i < 0:
+        return ""
+    j = head.find('"', i + 11)
+    if j < 0:
+        return ""
+    k = head.find('"', j + 1)
+    if k < 0:
+        return ""
+    return head[j + 1 : k]
+
+
+def _stamp_s(line: str) -> Optional[float]:
+    """``_stamp_text`` of ``line`` as unix seconds, None where it reads as no moment."""
+    moment = _parse_ts(_stamp_text(line))
+    return moment.timestamp() if moment is not None else None
 
 
 def _line_predates(line: str, since_prefix: str) -> bool:
@@ -243,20 +271,71 @@ def _line_predates(line: str, since_prefix: str) -> bool:
     is compared lexicographically against ``since_prefix``. Returns False,
     keeping the line, for anything this cannot read as older.
     """
-    head = line[:64]
-    i = head.find('"timestamp"')
-    if i < 0:
-        return False
-    j = head.find('"', i + 11)
-    if j < 0:
-        return False
-    k = head.find('"', j + 1)
-    if k < 0:
-        return False
-    stamp = head[j + 1 : k]
+    stamp = _stamp_text(line)
     if len(stamp) < 10 or stamp[4] != "-" or stamp[7] != "-":
         return False
     return stamp < since_prefix
+
+
+#: Seconds a line's stamp may fall behind an earlier line's stamp in one log file.
+STAMP_ORDER_SLACK_S = 60.0
+
+
+@dataclass
+class SpanRead:
+    """The log files one span read ``opened`` and ``passed`` over, and the lines it ``parsed``."""
+
+    opened: int = 0
+    passed: int = 0
+    parsed: int = 0
+
+
+def _file_reaches(path: Path, spans: list) -> bool:
+    """True where ``path``, from its first stamp less ``STAMP_ORDER_SLACK_S`` to its last write if closed, meets ``spans``."""
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            first = _stamp_s(handle.readline().strip())
+        last = path.stat().st_mtime if _closed(path) else math.inf
+    except (OSError, ValueError):
+        return True
+    low = -math.inf if first is None else first - STAMP_ORDER_SLACK_S
+    return any(start <= last and end >= low for start, end in spans)
+
+
+def _span_lines(path: Path, spans: list) -> Iterator[str]:
+    """The lines of ``path`` stamped inside sorted, apart ``spans``, read until one passes the last by ``STAMP_ORDER_SLACK_S``."""
+    starts = [start for start, _end in spans]
+    stop = spans[-1][1] + STAMP_ORDER_SLACK_S
+    for line in _iter_ndjson_lines(path):
+        stamp = _stamp_s(line)
+        if stamp is None:
+            yield line
+            continue
+        if stamp > stop:
+            return
+        at = bisect_right(starts, stamp) - 1
+        if at >= 0 and stamp <= spans[at][1]:
+            yield line
+
+
+def _entries_in(
+    paths: list, spans: Iterable[tuple], read: Optional[SpanRead]
+) -> Iterator[dict]:
+    """Each entry of ``paths`` stamped inside ``spans``, opening only files ``_file_reaches`` admits, counted in ``read``."""
+    from src.exchange.history_store import merged_spans
+
+    tally = read if read is not None else SpanRead()
+    joined = merged_spans(spans)
+    for path in paths:
+        if not joined or not _file_reaches(path, joined):
+            tally.passed += 1
+            continue
+        tally.opened += 1
+        for line in _span_lines(path, joined):
+            entry = _parse_line(line)
+            if entry is not None:
+                tally.parsed += 1
+                yield entry
 
 
 def _rotated_files_for(path: Path) -> list[Path]:
@@ -328,25 +407,18 @@ def live_gate_decisions(
             yield entry
 
 
-def live_voting_panel_snapshots(since: Optional[datetime] = None) -> Iterator[dict]:
-    """Yield the per-fired-trade snapshots from ``LIVE_VOTING_LOG``.
+def gate_decisions_in(
+    spans: Iterable[tuple], read: Optional[SpanRead] = None
+) -> Iterator[dict]:
+    """Each ``live_gate_log_files`` entry stamped inside ``spans`` of unix seconds, as ``_entries_in`` reads them."""
+    yield from _entries_in(live_gate_log_files(), spans, read)
 
-    Each entry is ``{timestamp, category, bot_id, data}`` with
-    ``data.panel`` holding the VotingSummary at fire time; no validator is
-    pinned for this shape.
 
-    Args:
-        since: If set, only yield entries with timestamp >= since.
-
-    Yields a fresh dict per entry, over the rotated copies as well.
-    """
-    for path in _rotated_files_for(LIVE_VOTING_LOG):
-        for entry in _iter_ndjson(path):
-            if since is not None:
-                ts = _parse_ts(entry.get("timestamp", ""))
-                if ts is None or ts < since:
-                    continue
-            yield entry
+def voting_snapshots_in(
+    spans: Iterable[tuple], read: Optional[SpanRead] = None
+) -> Iterator[dict]:
+    """Each ``LIVE_VOTING_LOG`` snapshot, rotated copies included, stamped inside ``spans`` of unix seconds."""
+    yield from _entries_in(_rotated_files_for(LIVE_VOTING_LOG), spans, read)
 
 
 def live_trades(
