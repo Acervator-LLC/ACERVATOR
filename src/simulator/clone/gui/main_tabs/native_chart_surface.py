@@ -285,6 +285,8 @@ SUB_PANE_FOLD_PX = 28
 SUB_PANE_PX = SUB_PANE_READABLE_PX
 PRICE_PANE_PAINT_FLOOR_PX = 120
 PRICE_PANE_LAYOUT_FLOOR_PX = 220
+#: The key the price area's height carries among the pane heights a grip drag sets.
+PRICE_PANE_KEY = "price"
 #: The sub-panes in the order CHART_OVERLAYS offers them.
 SUB_PANE_ORDER = ("vortex", "macd", "stochrsi")
 
@@ -1447,31 +1449,48 @@ def pan_start(
     return max(0, min(candle_count - count, (drag_start_visible_start or 0) + moved))
 
 
-def resize_height(start_height_px: int | None, start_y: int, mouse_y: int) -> int:
-    """The widget height a grip drag asks for, never under the floor."""
-    return max(
-        MINIMUM_HEIGHT_PX, (start_height_px or MINIMUM_HEIGHT_PX) + (mouse_y - start_y)
+def pane_floor_px(key: str) -> int:
+    """The least height a grip drag leaves pane ``key``: the price area's paint floor, else ``SUB_PANE_FOLD_PX``."""
+    return PRICE_PANE_PAINT_FLOOR_PX if key == PRICE_PANE_KEY else SUB_PANE_FOLD_PX
+
+
+def grip_bands(feet: Sequence, height_px: float) -> list:
+    """One ``RESIZE_GRIP_PX`` band above each ``(key, foot)`` pane foot, then the bottom bar for the last key."""
+    bands = [
+        {"key": str(key), "top": float(foot) - RESIZE_GRIP_PX, "bot": float(foot)}
+        for key, foot in feet
+    ]
+    if bands:
+        bands.append(
+            {
+                "key": bands[-1]["key"],
+                "top": float(height_px) - RESIZE_GRIP_PX,
+                "bot": float(height_px),
+            }
+        )
+    return bands
+
+
+def grip_at(mouse_y: float, bands: Sequence) -> Optional[str]:
+    """The key of the first ``grip_bands`` band holding ``mouse_y``, else None."""
+    for band in bands:
+        if float(band["top"]) <= float(mouse_y) <= float(band["bot"]):
+            return str(band["key"])
+    return None
+
+
+def dragged_heights(start: dict, key: str, drag_px: float) -> dict:
+    """``start`` with pane ``key`` moved by ``drag_px`` and held at ``pane_floor_px``; every other pane keeps its height."""
+    held = {str(one): int(px) for one, px in start.items()}
+    held[key] = max(pane_floor_px(key), int(round(held.get(key, 0) + float(drag_px))))
+    return held
+
+
+def in_sub_pane(mouse_y: float, sub_panes: Sequence) -> bool:
+    """True when ``mouse_y`` falls inside one ``sub_panes`` entry's ``top`` to ``bot`` band."""
+    return any(
+        float(one["top"]) <= float(mouse_y) < float(one["bot"]) for one in sub_panes
     )
-
-
-def in_grip(mouse_y: int, height_px: int) -> bool:
-    """Whether a pointer row sits in the bottom resize strip."""
-    return mouse_y >= height_px - RESIZE_GRIP_PX
-
-
-def sub_pane_height(dragged_height_px: int, readable_height_px: int) -> int:
-    """The sub-pane height a grip drag to ``dragged_height_px`` asks for.
-
-    Every sub-pane keeps the share of the widget it holds at
-    ``readable_height_px``, the height the panes draw at with each sub-pane at
-    ``SUB_PANE_READABLE_PX``, so a drag of the bottom bar grows the price pane
-    and every sub-pane together and never returns under
-    ``SUB_PANE_READABLE_PX``.
-    """
-    if readable_height_px <= 0:
-        return SUB_PANE_READABLE_PX
-    scaled = SUB_PANE_READABLE_PX * int(dragged_height_px) // int(readable_height_px)
-    return max(SUB_PANE_READABLE_PX, scaled)
 
 
 def header_parts(

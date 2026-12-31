@@ -510,6 +510,10 @@ SAVED_STATE_FACT_KEYS = (
 )
 ```
 
+The saved settings in the facts are the bot's A, as [A bot's settings A, B and C](#a-bots-settings-a-b-and-c) says. They hold every field of its configuration and its phantom values.
+
+Code: `src/trading/bot_container.py, in BotContainer._placement_facts`; `src/trading/container/fleet_changes.py, in flat_settings`
+
 An Extractor bot runs no gate chain, so its piece line holds its settings, the build and the moment. A piece of an order sent before this build holds no facts. Every reader of the trade record reads a line with the facts as it reads one without, because it reads each piece from its named fields alone.
 
 Code: `src/trading/bot_container.py, in BotContainer._placement_facts`; `src/exchange/history_store.py, in piece_row`
@@ -541,6 +545,62 @@ Code: `src/simulator/ytd_trade_source.py, in YtdTradeSource`
 The exchange history folder holds an older format, one file for each exchange, market and year. An import kept in the tree, outside the running program, fills it from an exchange's transactions export. Nothing in the running program calls the import, and the Simulator reads none of those files.
 
 Code: `src/core/log_paths.py, in get_exchange_history_dir`; `src/exchange/ytd_trade_store.py, in YtdTrade`; `unreached/exchange/ytd_csv_import.py, in import_ytd_csv`
+
+### The trading variables log
+
+The trading variables log keeps each change to a value a Live bot trades by. It is one file, trading_variables.log, in the trade folder of the log folder, beside the trade log. Its writer keeps every rotated file and removes none, as it keeps the gate logs.
+
+Code: `src/core/trading_variables.py, in VariablesLog`; `src/core/logging_engine.py, in KEPT_LOGS`
+
+Each line names its kind, the exchange, the bot and its moment.
+
+| Kind | Written | Holds | Code |
+| --- | --- | --- | --- |
+| launch | once at each launch, before the fleet loads | the build and the Dynamic ReWire group | `main.py, in main` |
+| loaded | for each bot the launch loads | the bot's settings A, B and C | `src/trading/container/fleet_changes.py, in FleetChanges.keep_loaded` |
+| settings | at each fleet save that finds a bot's settings changed | each changed setting before and after, and the new A, B and C | `src/trading/container/fleet_changes.py, in FleetChanges.keep_bot` |
+| ta_weights | at launch and at each save of the TA Weights | the weights the fleet votes with | `src/trading/bot_container.py, in BotManager.set_ta_weights` |
+| rewire | at each Dynamic ReWire change | the group as saved | `src/trading/dynamic_rewire.py, in DynamicRewire.update` |
+| wires | at the first fleet save after launch, and at each one that finds a change | every Smart Wire and each bot's wire ledger | `src/trading/container/fleet_changes.py, in FleetChanges.keep_wires` |
+| ledger | at the first fleet save after launch, and at each one that finds a change | the bot's ledger | `src/trading/container/fleet_changes.py, in ledger_of` |
+| run_state | at the first fleet save after launch, at each one that finds a change, and when a bot leaves the fleet | running, paused, stopped, idle or removed | `src/trading/container/fleet_changes.py, in FleetChanges.keep_fleet` |
+| balance | at each venue balance answer that moves a figure | the currency and its free, used and total figures | `src/exchange/data_pool.py, in MarketDataPool._write_balance_entry` |
+| rules | at each bot's first read of its market's rules in a launch | every rule the venue publishes for that market | `src/trading/bot_container.py, in BotContainer._keep_market_rules` |
+
+The fleet saves every 60 seconds and at each press that saves it. So a settings, ledger or run state line comes within 60 seconds of its change.
+
+Code: `main.py, in main`; `src/trading/container/restore.py, in StateRestoreMixin.save_all_state`
+
+A bot's ledger is the part of its saved state that a fill, a press, a wire credit, a despawn or an audit moves. It holds the grown Target Balance, its anchor, the cycle cap used and the units held. It holds the Fold and Stack Tranches, the wire credits and the hedge reserve. It also holds the Manual Fire target, the breaker latches and the resting orders. A resting order's line leaves out its placement facts, which the fill's piece line keeps. An Extractor's ledger holds its positions without their live prices, its free chunk and its watch list.
+
+Code: `src/trading/container/fleet_changes.py, in LEDGER_KEYS`; `src/trading/container/fleet_changes.py, in extractor_ledger`
+
+A launch writes one launch line and one ta_weights line, and one loaded line and one rules line for each bot. The other lines come only when a value moves.
+
+Each writer runs after the value it keeps is read. A line that cannot be written leaves one warning in the system log, and changes nothing a bot reads.
+
+Code: `src/core/trading_variables.py, in VariablesLog.keep`
+
+### A bot's settings A, B and C
+
+If we maintain an A, B, C setting paradigm with A being current and C being two changes old, this will give you fall backs and reference points.
+
+Each bot's saved record keeps three sets of its settings. A is the current set, B the set before the last change, and C the set two changes old. Each set holds the second it took effect. The settings are every field of the bot's configuration and the phantom values beside them.
+
+Code: `src/trading/container/fleet_changes.py, in SETTINGS_HISTORY_KEY`; `src/trading/bot_container.py, in BotContainer.settings_record`
+
+At each fleet save, the program compares the bot's settings with its A. Where they differ, A becomes B, B becomes C, and the new settings become A, dated with that save. The same save writes a settings line.
+
+Code: `src/trading/container/fleet_changes.py, in FleetChanges.keep_bot`; `src/trading/container/fleet_changes.py, in shifted_history`
+
+A saved bot with no settings history loads with its present settings as A, dated unknown. It has no B or C until its first change. A bot made on the wizard starts with A dated at its creation.
+
+Code: `src/trading/container/fleet_changes.py, in loaded_history`; `src/trading/container/fleet_changes.py, in FleetChanges.keep_loaded`
+
+```python
+def shifted_history(history: list, settings: dict, since: float) -> list:
+    return [settings_entry(settings, since), *history][:SETTINGS_HELD]
+```
 
 ### The orders the Exchanges window lists
 

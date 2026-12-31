@@ -2560,7 +2560,7 @@ Code: `src/gui/indicator_panel.py, in IndicatorVotingPanel._setup_ui`
 
 | Control | What it does | Code |
 | --- | --- | --- |
-| Title | Reads TA-IVP at 15 pixels, centred in the room left of the Timing row. Text wider than its part wraps onto another line. On the React Sim page the flip button shares the title's room, and the vertical bar stops where both fit whole. | `src/gui/main_tabs/indicator_panel_surface.py, in header_spans`; `src/gui/widgets/header_parts.py, in HeaderParts`; `src/gui/web/sim_trading_tab.js, in contentFloor` |
+| Title | Reads TA-IVP at 15 pixels, centred in the room left of the Timing row. Text wider than its part wraps onto another line. On the React Sim page the two layer buttons share the title's room, and the vertical bar stops where they and the title fit whole. | `src/gui/main_tabs/indicator_panel_surface.py, in header_spans`; `src/gui/widgets/header_parts.py, in HeaderParts`; `src/gui/web/sim_trading_tab.js, in contentFloor` |
 | Timing row | Shows the phase that the selected bot's last read stands in, with its bar and its percent, on one line, as [The Timing row](#the-timing-row) sets out. Its mouse-over also gives the zone timing's line, boost and waiting bar, and the vote and its confidence, as figures. After a switch of bot, the row reads no reading yet until that bot's next refresh. | `src/gui/main_tabs/indicator_panel_surface.py, in timing_payload`; `src/gui/main_tabs/indicator_panel_surface.py, in TIMING_TOOLTIP_FORMAT` |
 | Bot selector | Picks the bot whose votes draw. It lists every Scrumming bot, on every class. Each entry is the bot's pair alone, with no bot id. Where two bots trade one pair, the later ones read the pair with #2, #3 and on, in the order the bot list holds them. On Live that is the order the bots were added. Each entry sits centred in its field, in the closed selector and in the open list, in both builds. The closed selector draws no drop-down arrow in either build. | `src/gui/indicator_panel.py, in IndicatorVotingPanel.update_bot_list`; `src/gui/main_tabs/indicator_panel_surface.py, in selector_labels`; `src/gui/main_tabs/indicator_panel_surface.py, in SELECTOR_TEXT_ALIGNMENT` |
 | Previous, next | Step the selector one bot, and stop at each end. | `src/gui/indicator_panel.py, in IndicatorVotingPanel._step_bot` |
@@ -2697,7 +2697,7 @@ The selector is as tall as the Privacy Mode button, 27 pixels, and sits centred 
 
 Code: `src/gui/main_tabs/indicator_panel_surface.py, in selector_text_px`; `src/gui/main_tabs/indicator_panel_surface.py, in SELECTOR_ARROW_WIDTH_PX`; `src/gui/main_tabs/indicator_panel_surface.py, in SELECTOR_HEIGHT_PX`
 
-The header is as tall as its tallest part, with 2 pixels above and below. On Live and Paper, and on every React page, that part is the 27-pixel selector. On the Qt Sim page it is the 35-pixel flip button. Text wider than its part does not make the header taller.
+The header is as tall as its tallest part, with 2 pixels above and below. On Live and Paper, and on every React page, that part is the 27-pixel selector. On the Qt Sim page it is the pair of layer buttons. Text wider than its part does not make the header taller.
 
 Code: `src/gui/widgets/header_parts.py, in AnchoredParts.sizeHint`
 

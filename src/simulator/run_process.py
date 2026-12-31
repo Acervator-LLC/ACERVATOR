@@ -308,8 +308,11 @@ def run_handlers(
     stats: Callable[[Any], Any],
     finished: Callable[[Any], Any],
     failed_line: Callable[[str], str],
+    votes: Callable[[Any], Any],
+    copy_fill: Callable[[Any], Any],
 ) -> dict[str, Callable[..., Any]]:
     """The handlers of a Validation or Back Test ``RunProcess``; ``held["wires"]`` takes the wire manager sent back."""
+    from .run_feed import COPY_FILL, VOTES
 
     def done(outcome: Any, wires: Any) -> None:
         held["wires"] = wires
@@ -325,6 +328,8 @@ def run_handlers(
         LINE: line,
         TRADE: trade,
         STATS: stats,
+        VOTES: votes,
+        COPY_FILL: copy_fill,
         FINISHED: done,
         FAILED: broke,
         LOST: broke,
@@ -340,8 +345,10 @@ def battery_handlers(
     venue_call: Callable[[Any], Any],
     finished: Callable[[Any], Any],
     failed_line: Callable[[str], str],
+    votes: Callable[[Any], Any],
 ) -> dict[str, Callable[..., Any]]:
     """The handlers of a Portfolio Battery ``RunProcess``; a failed or lost run writes ``failed_line`` only."""
+    from .run_feed import VOTES
 
     def done(outcome: Any, _wires: Any) -> None:
         finished(outcome)
@@ -353,6 +360,7 @@ def battery_handlers(
         LINE: line,
         TRADE: trade,
         STATS: stats,
+        VOTES: votes,
         PORTFOLIO_STARTED: started,
         PORTFOLIO_FINISHED: portfolio_finished,
         VENUE_CALL: venue_call,
@@ -735,6 +743,7 @@ def run_on_copy(
             stop,
             shipper,
             bot_workers.SideProgress(tell, len(opened), COPY_PROGRESS_EVERY_S),
+            send,
         )
         for span in opened:
             outcome = found.get(span.bot_id, UNLAUNCHED_TEXT)
@@ -809,8 +818,10 @@ def validate(
     writer: Any,
     shipper: Any,
 ) -> Any:
-    """Validation: ``bring_current`` over ``job``'s bots, then ``run_on_copy`` over the tablets it answers."""
+    """Validation: ``bring_current`` over ``job``'s bots, ``ytd_snapshot.collate`` of their records, then ``run_on_copy``."""
+    from . import ytd_snapshot
     from .tablet_check import bring_current
+    from .validation import record_market
     from .ytd_trade_source import YtdTradeSource
 
     history = YtdTradeSource()
@@ -819,6 +830,14 @@ def validate(
         Path(job.tablet_root),
         history,
         lambda text, level: send(LINE, text, level),
+        stop.is_set,
+    )
+    shipper.ship()
+    ytd_snapshot.collate(
+        history,
+        [record_market(record) for record in job.records],
+        ytd_snapshot.snapshot_path(),
+        lambda text: send(LINE, text, LINE_LEVEL),
         stop.is_set,
     )
     shipper.ship()
@@ -922,13 +941,68 @@ def tape_start_s(job: RunJob) -> Optional[float]:
     return min(firsts) / MS_PER_S if firsts else None
 
 
-def live_routes(sink: Any, bus: Any, relay: StatsRelay) -> Callable[[], None]:
-    """Hand Live's ``set_sink`` the run's ``sink`` and ``relay`` each ``STATS_TOPIC`` event on ``bus``; answers the call that hands ``set_sink`` None."""
+def walk_votes(data: Any) -> Any:
+    """The ``RunVotes`` of one walk's ``VOTING_TOPIC`` event ``data``, its panel rebuilt for ``summary_row``; None with no panel."""
+    from ..trading.indicators.types import Signal, VotingSummary
+    from ..trading.phantom_balance import summary_row
+    from .run_feed import MS_PER_S, run_votes
+
+    held = data if isinstance(data, dict) else {}
+    panel = dict(held.get("panel") or {})
+    if not panel:
+        return None
+    signals = [
+        Signal(**one) for one in panel.pop("signals", []) if isinstance(one, dict)
+    ]
+    summary = VotingSummary(signals=signals, **panel)
+    return run_votes(
+        held.get("bot_id"),
+        held.get("symbol"),
+        summary.timeframe,
+        int(held.get("candle_ts_ms") or 0) / MS_PER_S,
+        {summary.timeframe: {**summary_row(summary), "locks": []}},
+    )
+
+
+class VotesRelay:
+    """Sends each bot's newest ``walk_votes`` as ``VOTES`` once per ``every_s``, and every held one on ``flush``."""
+
+    def __init__(self, send: Callable[..., None], every_s: float) -> None:
+        self._send = send
+        self._every_s = float(every_s)
+        self._pending: dict[str, Any] = {}
+        self._sent_at = time.monotonic()
+
+    def take(self, event: Any) -> None:
+        """Hold the ``walk_votes`` of ``event`` as its bot's newest, then ``flush`` once ``every_s`` has passed."""
+        votes = walk_votes(getattr(event, "data", None))
+        if votes is None:
+            return
+        self._pending[votes.bot_id] = votes
+        if time.monotonic() - self._sent_at >= self._every_s:
+            self.flush()
+
+    def flush(self) -> None:
+        """Send every held ``RunVotes`` through ``_send`` and empty ``_pending``."""
+        from .run_feed import VOTES
+
+        for votes in self._pending.values():
+            self._send(VOTES, votes)
+        self._pending.clear()
+        self._sent_at = time.monotonic()
+
+
+def live_routes(
+    sink: Any, bus: Any, relay: StatsRelay, votes: VotesRelay
+) -> Callable[[], None]:
+    """Hand ``set_sink`` the run's ``sink``, ``relay`` each ``STATS_TOPIC`` event and ``votes`` each ``VOTING_TOPIC`` event; answers the call undoing it."""
     from ..core.signal_contract import set_sink
     from .back_test import STATS_TOPIC
+    from .sim_bus import VOTING_TOPIC
 
     set_sink(sink)
     bus.subscribe(STATS_TOPIC, relay.take)
+    bus.subscribe(VOTING_TOPIC, votes.take)
     return lambda: set_sink(None)
 
 
@@ -1037,7 +1111,8 @@ def run_job(job: RunJob, send: Callable[..., None], stop: threading.Event) -> No
         name, bus, lambda bot_id: symbols.get(str(bot_id), ""), tape_start_s(job)
     ) as run:
         relay = StatsRelay(tell, job.stats_every_s)
-        unroute = live_routes(run.sink, bus, relay)
+        votes = VotesRelay(tell, job.stats_every_s)
+        unroute = live_routes(run.sink, bus, relay, votes)
         tell(
             LINE,
             LOGS_LINE_FORMAT.format(run=job.run, path=run.root, name=name),
@@ -1048,11 +1123,13 @@ def run_job(job: RunJob, send: Callable[..., None], stop: threading.Event) -> No
         except Exception as exc:
             logger.exception("%s run failed: %s", job.run, exc)
             relay.flush()
+            votes.flush()
             tell(FAILED, str(exc), job.wires)
             return
         finally:
             unroute()
         relay.flush()
+        votes.flush()
         tell(FINISHED, outcome, job.wires)
 
 

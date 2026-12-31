@@ -42,6 +42,7 @@ from src.gui.main_tabs.native_chart_surface import (
     PANEL_SOURCE_FIELD,
     POSITION_INVISIBLE_KEY,
     PRICE_FORMAT_BANDS,
+    PRICE_PANE_KEY,
     PRICE_PANE_LAYOUT_FLOOR_PX,
     PRICE_PANE_PAINT_FLOOR_PX,
     RIGHT_MARGIN_PX,
@@ -64,15 +65,18 @@ from src.gui.main_tabs.native_chart_surface import (
     candle_count_text,
     clamp_y_zoom,
     device_pen_width,
+    dragged_heights,
     effective_visible_count,
     effective_visible_start,
     fmt_price,
     gmt_label,
+    grip_at,
+    grip_bands,
     header_parts,
+    in_sub_pane,
     pan_start,
     price_range,
     readout_lines,
-    sub_pane_height,
     zoom_factor,
     zoom_window,
 )
@@ -1064,12 +1068,12 @@ if _HAS_QT:
                 "fold_blockers": [],
             }
 
-            # The grip band the paint routine draws along the bottom edge.
-            self._resize_grip_h = 8
-
-            # None draws every sub-pane at SUB_PANE_READABLE_PX; a grip drag
-            # writes the height set_pane_drag_height works out.
-            self._sub_pane_px: Optional[int] = None
+            # The pane heights grip drags set, by pane key; empty until the first drag.
+            self._pane_px: dict[str, int] = {}
+            # The pane a grip press holds, its press row and the pane heights at the press.
+            self._grip_key: Optional[str] = None
+            self._grip_start_y: Optional[int] = None
+            self._grip_start_px: dict[str, int] = {}
 
             # None on either bound fits all candles; _y_zoom_pct scales price padding.
             self._visible_start: Optional[int] = None
@@ -1598,71 +1602,119 @@ if _HAS_QT:
         def set_timeframe(self, tf: str) -> None:
             self._current_tf = tf
 
-        def _sub_pane_height(self) -> int:
-            """The height every sub-pane draws at: what a grip drag set, else
-            ``SUB_PANE_READABLE_PX``."""
-            return int(self._sub_pane_px or SUB_PANE_READABLE_PX)
+        def _pane_height(self, key: str) -> int:
+            """The height sub-pane ``key`` draws at: what a grip drag set, else ``SUB_PANE_READABLE_PX``."""
+            return int(self._pane_px.get(key, SUB_PANE_READABLE_PX))
 
-        def set_pane_drag_height(
-            self, dragged_height_px: int, width: int = NO_CAPTION_WIDTH
-        ) -> int:
-            """Take the widget height a grip drag asks for and write the
-            sub-pane height ``sub_pane_height`` works out against
-            ``_readable_height_for_panes`` at ``width``."""
-            self._sub_pane_px = sub_pane_height(
-                int(dragged_height_px), self._readable_height_for_panes(width)
+        def _sub_heights(self) -> list:
+            """``_pane_height`` of each ``_sub_overlays_with_data`` entry, top to bottom."""
+            return [
+                self._pane_height(one.key) for one in self._sub_overlays_with_data()
+            ]
+
+        def _even_heights(self, px: int) -> list:
+            """``px`` once for each ``_sub_overlays_with_data`` entry."""
+            return [int(px)] * len(self._sub_overlays_with_data())
+
+        def panes_held(self) -> bool:
+            """True once a grip drag set the pane heights, so the chart draws at their sum."""
+            return bool(self._pane_px)
+
+        def held_heights(self) -> dict:
+            """A copy of ``_pane_px``: each pane height a grip drag set, by pane key."""
+            return dict(self._pane_px)
+
+        def grip_key(self, y: int) -> Optional[str]:
+            """The pane whose grip the last ``paint_to`` laid out under ``y``, else None."""
+            return grip_at(float(y), self._geometry.get("grips", ()))
+
+        def grip_held(self) -> bool:
+            """True while a grip press holds a pane."""
+            return self._grip_key is not None
+
+        def grip_pressed(self, y: int) -> bool:
+            """Hold the pane ``grip_key`` names at ``y`` and the pane heights the last paint drew; False on no grip."""
+            key = self.grip_key(y)
+            if key is None:
+                return False
+            self._grip_key = key
+            self._grip_start_y = int(y)
+            self._grip_start_px = dict(self._geometry.get("pane_heights", {}))
+            return True
+
+        def grip_dragged(self, y: int) -> bool:
+            """Set the held pane to its press height plus the drag to ``y`` through ``dragged_heights``; False with no pane held."""
+            if self._grip_key is None or self._grip_start_y is None:
+                return False
+            self._pane_px = dragged_heights(
+                self._grip_start_px, self._grip_key, int(y) - self._grip_start_y
             )
-            return self._sub_pane_px
+            self._repaint()
+            return True
 
-        def _readable_height_for_panes(self, width: int = NO_CAPTION_WIDTH) -> int:
-            """The pixel height the toggled-on panes need with every sub-pane at
-            ``SUB_PANE_READABLE_PX``, which no grip drag moves."""
-            return self._height_for_panes(width, SUB_PANE_READABLE_PX)
+        def grip_released(self) -> None:
+            """Let go of the pane a grip press held."""
+            self._grip_key = None
+            self._grip_start_y = None
+            self._grip_start_px = {}
+
+        def wheel_scrolls(self, y: int, control_held: bool = False) -> bool:
+            """True when a wheel turn at ``y`` lands on a drawn sub-pane with Ctrl not held, so the tab scrolls."""
+            return not control_held and in_sub_pane(
+                float(y), self._geometry.get("sub_panes", ())
+            )
 
         def _natural_height_for_panes(self, width: int = NO_CAPTION_WIDTH) -> int:
             """Return the pixel height the toggled-on panes need.
 
-            The price pane takes ``PRICE_PANE_LAYOUT_FLOOR_PX``, the volume
-            strip adds 28, each entry of ``_sub_overlays_with_data`` adds
-            ``_sub_pane_height``, ``_call_strip_h`` adds the voter rows and
-            ``_caption_strip_h`` adds the caption wrapped at ``width``, over a
-            64px header. The value field draws inside the price pane and adds
-            nothing.
+            The price pane takes its held height, else
+            ``PRICE_PANE_LAYOUT_FLOOR_PX``; the volume strip adds 28, each
+            entry of ``_sub_overlays_with_data`` adds its ``_pane_height``,
+            ``_call_strip_h`` adds the voter rows and ``_caption_strip_h`` adds
+            the caption wrapped at ``width``, over a 64px header. The value
+            field draws inside the price pane and adds nothing.
             """
-            return self._height_for_panes(width, self._sub_pane_height())
+            return self._height_for_panes(
+                width,
+                self._sub_heights(),
+                self._pane_px.get(PRICE_PANE_KEY, PRICE_PANE_LAYOUT_FLOOR_PX),
+            )
 
         def _minimum_height_for_panes(self, width: int = NO_CAPTION_WIDTH) -> int:
             """The least pixel height the toggled-on panes draw in: each
             sub-pane at ``SUB_PANE_FOLD_PX``, the rest as ``_natural_height_for_panes``.
             """
-            return self._height_for_panes(width, SUB_PANE_FOLD_PX)
+            return self._height_for_panes(width, self._even_heights(SUB_PANE_FOLD_PX))
 
         def _folded_height_for_panes(self, width: int = NO_CAPTION_WIDTH) -> int:
             """``_minimum_height_for_panes`` with the reading strip folded to voter names."""
-            return self._height_for_panes(width, SUB_PANE_FOLD_PX, folded=True)
+            return self._height_for_panes(
+                width, self._even_heights(SUB_PANE_FOLD_PX), folded=True
+            )
 
         def _least_height_for_panes(self, width: int = NO_CAPTION_WIDTH) -> int:
             """The height under which ``paint_to`` overflows: ``_folded_height_for_panes``
             with the price pane at ``PRICE_PANE_PAINT_FLOOR_PX``.
             """
             return self._height_for_panes(
-                width, SUB_PANE_FOLD_PX, PRICE_PANE_PAINT_FLOOR_PX, folded=True
+                width,
+                self._even_heights(SUB_PANE_FOLD_PX),
+                PRICE_PANE_PAINT_FLOOR_PX,
+                folded=True,
             )
 
         def _height_for_panes(
             self,
             width: int,
-            sub_pane_h: int,
+            sub_heights: list,
             price_h: int = PRICE_PANE_LAYOUT_FLOOR_PX,
             folded: bool = False,
         ) -> int:
-            """The pixel height of every pane with each sub-pane at ``sub_pane_h``,
-            the price pane at ``price_h`` and the reading strip ``folded`` or not.
-            """
+            """The pixel height of every pane: the sub-panes at ``sub_heights``, the price pane at ``price_h``, the reading strip ``folded`` or not."""
             base = 28 + 18 + int(price_h) + 18  # header + OHLC + price + time
             if self._overlay_shown["volume"]:
                 base += 28
-            base += len(self._sub_overlays_with_data()) * int(sub_pane_h)
+            base += sum(int(one) for one in sub_heights)
             return (
                 base + self._call_strip_h(width, folded) + self._caption_strip_h(width)
             )
@@ -1832,8 +1884,8 @@ if _HAS_QT:
             """What the last ``paint_to`` laid out, for a page drawing its own
             crosshair: the pane rect, the price scale, the candle column, the
             window, each visible candle's time label and ``readout_lines`` with
-            the theme's colours, the price bands, and the bottom bar's own
-            height so a page can answer the pointer over it."""
+            the theme's colours, the price bands, and the sub-pane and grip
+            bands so a page can answer the pointer over them."""
             held = dict(self._geometry)
             if not held:
                 return held
@@ -1869,7 +1921,6 @@ if _HAS_QT:
             held["font_px"] = CAPTION_FONT_PX
             held["mark_images"] = marks
             held["pin_every_ms"] = int(CROSSHAIR_PIN_EVERY_S * 1000)
-            held["resize_grip_px"] = int(self._resize_grip_h)
             return held
 
         def _paint_no_range(self, p: QPainter, w: int, h: int) -> None:
@@ -1919,6 +1970,7 @@ if _HAS_QT:
             self._fills_before_window = 0
             self._fills_after_window = 0
             self._fills_off_price = 0
+            self._geometry = {}
 
             if not self._candles:
                 p.setPen(QPen(self.TEXT_DIM))
@@ -1944,20 +1996,20 @@ if _HAS_QT:
             show_volume = self._overlay_shown["volume"]
 
             VOL_H = 28 if show_volume else 0
-            # Every sub-pane takes _sub_pane_height, which a grip drag raises.
-            # Only a fixed-height image whose h cannot hold them shrinks each
-            # toward SUB_PANE_FOLD_PX.
+            # Each sub-pane takes its _pane_height; an unheld chart too short for them folds each toward SUB_PANE_FOLD_PX.
             fixed_h = MT + OHLC_H + MB + VOL_H
-            SUB_H = self._sub_pane_height()
+            sub_heights = self._sub_heights()
             if (
                 sub_overlays
-                and h - fixed_h - SUB_H * len(sub_overlays) < PRICE_PANE_LAYOUT_FLOOR_PX
+                and not self._pane_px
+                and h - fixed_h - sum(sub_heights) < PRICE_PANE_LAYOUT_FLOOR_PX
             ):
-                SUB_H = max(
+                folded_h = max(
                     SUB_PANE_FOLD_PX,
                     (h - fixed_h - PRICE_PANE_LAYOUT_FLOOR_PX) // len(sub_overlays),
                 )
-            total_sub_h = SUB_H * len(sub_overlays)
+                sub_heights = [folded_h] * len(sub_overlays)
+            total_sub_h = sum(sub_heights)
 
             chart_w = w - ML - MR
             n_total = len(self._candles)
@@ -1985,9 +2037,9 @@ if _HAS_QT:
             vol_bot = vol_top + VOL_H
             sub_layout = []  # [(overlay, top, bot), ...]
             sy = vol_bot
-            for overlay in sub_overlays:
-                sub_layout.append((overlay, sy, sy + SUB_H))
-                sy += SUB_H
+            for overlay, sub_h in zip(sub_overlays, sub_heights):
+                sub_layout.append((overlay, sy, sy + sub_h))
+                sy += sub_h
             time_axis_y = sy  # top of time-axis label band
 
             cw = max(2, chart_w / n)
@@ -2459,6 +2511,18 @@ if _HAS_QT:
                     {"key": overlay.key, "top": float(sp_top), "bot": float(sp_bot)}
                     for overlay, sp_top, sp_bot in sub_layout
                 ],
+                "pane_heights": {
+                    PRICE_PANE_KEY: int(price_h),
+                    **{
+                        overlay.key: int(sp_bot - sp_top)
+                        for overlay, sp_top, sp_bot in sub_layout
+                    },
+                },
+                "grips": grip_bands(
+                    [(PRICE_PANE_KEY, vol_bot)]
+                    + [(overlay.key, sp_bot) for overlay, _top, sp_bot in sub_layout],
+                    h,
+                ),
             }
             self._readout = []
             self._readout_candle = None
@@ -2605,15 +2669,19 @@ if _HAS_QT:
 
             self._draw_header(p, w, font_hdr, font_sm)
 
-            # Three low-contrast dashes marking the draggable bottom edge of a window.
+            # Three low-contrast dashes mark each grip band in a window: every pane's foot and the bottom edge.
             if self.DRAWS_GRIP:
-                grip_y = h - self._resize_grip_h // 2
                 p.setPen(QPen(self.GRIP, pen_w(1.2)))
                 cx = w / 2
-                for off in (-12, 0, 12):
-                    p.drawLine(
-                        int(cx + off - 4), int(grip_y), int(cx + off + 4), int(grip_y)
-                    )
+                for band in self._geometry["grips"]:
+                    grip_y = (band["top"] + band["bot"]) / 2
+                    for off in (-12, 0, 12):
+                        p.drawLine(
+                            int(cx + off - 4),
+                            int(grip_y),
+                            int(cx + off + 4),
+                            int(grip_y),
+                        )
 
             self._emit_annotations(
                 drawn_counts,
@@ -3635,12 +3703,6 @@ if _HAS_QT:
             self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
             self.setMouseTracking(True)
 
-            # _height_override holds a dragged height; auto-expand never goes under it.
-            self._height_override: Optional[int] = None
-            self._resize_active = False
-            self._resize_start_y: Optional[int] = None
-            self._resize_start_height: Optional[int] = None
-
         def _repaint(self) -> None:
             """Schedule the widget's own repaint."""
             self.update()
@@ -3660,58 +3722,33 @@ if _HAS_QT:
                 logger.debug("chart height not re-applied on candles: %s", exc)
 
         def _apply_height_for_panes(self) -> None:
-            """Set the minimum height to ``_natural_height_for_panes`` at the widget's width.
-
-            ``_height_override`` from a grip drag wins when it is taller. The
-            scroll area holding the chart scrolls when its viewport is shorter
-            than this height; a taller viewport's extra height goes to the price pane.
-            """
+            """Size the widget to ``_natural_height_for_panes``: its least height, or its fixed height once ``panes_held``."""
             target = self._natural_height_for_panes(self.width())
-            if self._height_override is not None:
-                target = max(target, self._height_override)
+            if self.panes_held():
+                if target != self.minimumHeight() or target != self.maximumHeight():
+                    self.setFixedHeight(target)
+                    self.updateGeometry()
+                return
             if target != self.minimumHeight():
                 self.setMinimumHeight(target)
                 self.updateGeometry()
 
         def mouseMoveEvent(self, event):
-            """The grip drag when one is active, else ``pointer_moved`` on the painter.
-
-            A drag sets the widget's height and, through
-            ``set_pane_drag_height``, the height every sub-pane draws at, so
-            the price pane and the oscillators follow the bottom bar together.
-            """
+            """``grip_dragged`` while a grip press holds a pane, else ``pointer_moved``; the resize arrows show over a grip."""
             mouse_y = int(event.position().y())
-            grip_top_px = self.height() - self._resize_grip_h
-            in_grip = mouse_y >= grip_top_px
-            if self._resize_active or in_grip:
+            if self.grip_held() or self.grip_key(mouse_y) is not None:
                 self.setCursor(Qt.SizeVerCursor)
             else:
                 self.setCursor(Qt.ArrowCursor)
-            if self._resize_active and self._resize_start_y is not None:
-                self._mouse_x = int(event.position().x())
-                self._mouse_y = mouse_y
-                delta = self._mouse_y - self._resize_start_y
-                new_h = max(
-                    self._readable_height_for_panes(self.width()),
-                    (self._resize_start_height or 200) + delta,
-                )
-                self.set_pane_drag_height(new_h, self.width())
-                self._height_override = new_h
-                self.setMinimumHeight(new_h)
-                self.updateGeometry()
-                self._repaint()
+            if self.grip_dragged(mouse_y):
+                self._apply_height_for_panes()
                 return
             self.pointer_moved(int(event.position().x()), mouse_y, self.width())
 
         def mousePressEvent(self, event):
-            """The grip when pressed in the bottom strip, else ``pointer_pressed``."""
+            """``grip_pressed`` on a pane's grip, else ``pointer_pressed``."""
             if event.button() == Qt.LeftButton:
-                press_y_px = int(event.position().y())
-                grip_top_px = self.height() - self._resize_grip_h
-                if press_y_px >= grip_top_px:
-                    self._resize_active = True
-                    self._resize_start_y = press_y_px
-                    self._resize_start_height = self.height()
+                if self.grip_pressed(int(event.position().y())):
                     return
                 self.pointer_pressed(int(event.position().x()))
 
@@ -3719,20 +3756,22 @@ if _HAS_QT:
             """End the drag pan and the grip drag."""
             if event.button() == Qt.LeftButton:
                 self.pointer_released()
-                self._resize_active = False
-                self._resize_start_y = None
-                self._resize_start_height = None
+                self.grip_released()
 
         def mouseDoubleClickEvent(self, event):
             self.view_reset()
 
         def wheelEvent(self, event):
-            """``wheel_turned`` at the cursor; Ctrl held moves the price padding."""
+            """Leave a turn ``wheel_scrolls`` names to the scroll area, else ``wheel_turned`` at the cursor."""
+            control_held = bool(event.modifiers() & Qt.ControlModifier)
+            if self.wheel_scrolls(int(event.position().y()), control_held):
+                event.ignore()
+                return
             self.wheel_turned(
                 int(event.position().x()),
                 event.angleDelta().y(),
                 self.width(),
-                bool(event.modifiers() & Qt.ControlModifier),
+                control_held,
             )
 
         def leaveEvent(self, event):
@@ -3756,7 +3795,8 @@ if _HAS_QT:
         """One CandlestickChart in a scroll area, with the toggle row under it.
 
         The scroll area's bar appears when the panel is shorter than the
-        chart's natural height; a wheel over the chart zooms and never scrolls.
+        chart's natural height; a wheel over a sub-pane scrolls it, and
+        elsewhere over the chart zooms.
         The timeframe menu, the two legend labels and the source label are
         built here and placed by the owner's control row through
         ``timeframe_widgets`` and ``legend_widgets``. The toggle row carries
@@ -3969,6 +4009,7 @@ if _HAS_QT:
         readings=(),
         caption: str = "",
         height_px: int = NO_IMAGE_HEIGHT,
+        window: Optional[int] = None,
     ) -> ChartImage:
         """Draw ``candles`` through ``ChartPainter`` and write a PNG at ``path``.
 
@@ -3980,7 +4021,9 @@ if _HAS_QT:
         ``tokens`` left None paints ``theme_in_force``, the theme the window is in.
         ``height_px`` over ``NO_IMAGE_HEIGHT`` is the image's height, and one
         under ``_least_height_for_panes`` at ``width_px`` writes nothing and
-        answers ``IMAGE_TOO_SHORT_NOTE``.
+        answers ``IMAGE_TOO_SHORT_NOTE``. ``window`` is the newest candles
+        drawn, the earlier ones feeding only the formulas, as ``set_candles``
+        takes it.
         """
         if QGuiApplication.instance() is None:
             return ChartImage(note=NO_APPLICATION_NOTE)
@@ -3990,7 +4033,7 @@ if _HAS_QT:
         painter.set_theme(tokens if tokens is not None else theme_in_force())
         painter.set_timeframe(str(timeframe))
         painter.show_only(drawn)
-        painter.set_candles(held)
+        painter.set_candles(held, window=window)
         painter.set_call(direction, readings)
         painter.set_caption(caption)
         if not held:
@@ -4042,8 +4085,9 @@ else:
         readings=(),
         caption: str = "",
         height_px: int = NO_IMAGE_HEIGHT,
+        window: Optional[int] = None,
     ) -> ChartImage:
         """Answer that no image was drawn, because PySide6 is not installed."""
         del candles, symbol, timeframe, path, voters, max_overlays, tokens, width_px
-        del direction, readings, caption, height_px
+        del direction, readings, caption, height_px, window
         return ChartImage(note=NO_QT_NOTE)

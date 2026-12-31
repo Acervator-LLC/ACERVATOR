@@ -106,8 +106,9 @@ def write_venue_post(
 
     The image is ``target.image_width_px`` by ``target.image_height_px`` with
     ``post.body`` at its foot, the text file carries ``post_text``, ``candles``
-    are ``native_chart.Candle`` rows, and ``prune_post_images`` runs on the
-    folder once the files are written.
+    are ``native_chart.Candle`` rows of which it draws the newest
+    ``pull.window``, and ``prune_post_images`` runs on the folder once the
+    files are written.
     """
     post = ata_spm_push.format_post(vote, pull, target, max_supporting_indicators)
     stamp = int(candles[-1].time) if candles else ata_spm.NO_TIMESTAMP
@@ -133,6 +134,7 @@ def write_venue_post(
         caption=post.body,
         width_px=width_px,
         height_px=height_px,
+        window=pull.window,
     )
     if not image.path:
         logger.warning(

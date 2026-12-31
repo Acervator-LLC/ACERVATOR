@@ -954,6 +954,8 @@ class Seat:
     budget_usd: float = 0.0
     #: True where the seat's ``TabletVenue`` fills an order in a candle ``record`` holds no fill in.
     fills_beyond_record: bool = False
+    #: Each ``ytd_snapshot.RecordedValue`` the seat's bot takes once the run's clock reaches its moment.
+    points: tuple = ()
 
     @property
     def start_ms(self) -> int:
@@ -966,19 +968,72 @@ class Seat:
         return self.close_ms or int(self.rows[-1][0]) + candle_ms(NATIVE_TIMEFRAME)
 
 
-@dataclass(frozen=True)
+#: The copy's ``ScrummingBot`` attributes each seated value writes, in the order its value lists them.
+TARGET_ATTRIBUTES = (
+    "_target_balance",
+    "_anchor_target_balance",
+    "_fold_cycle_cap_consumed",
+)
+TRANCHE_ATTRIBUTES = ("_fold_tranches", "_stack_tranches")
+WIRE_ATTRIBUTES = ("_pending_wire_credits", "_pending_wire_ledger")
+
+
+def seat_value(bot: Any, point: Any) -> None:
+    """Write one ``ytd_snapshot.RecordedValue`` onto ``bot``: settings onto its config, the rest onto a ``ScrummingBot``."""
+    from src.simulator.ytd_snapshot import (
+        SETTINGS_VALUE,
+        TARGET_VALUE,
+        TRANCHES_VALUE,
+        WEIGHTS_VALUE,
+        WIRE_VALUE,
+    )
+    from src.simulator.ytd_trade_source import ANCHOR_SETTING
+
+    from .trading.stack_math import holds_live_order
+
+    if point.kind == SETTINGS_VALUE:
+        for name, value in point.value.items():
+            if hasattr(bot.config, name):
+                setattr(bot.config, name, value)
+        return
+    if not isinstance(bot, ScrummingBot):
+        return
+    written: Sequence[tuple[str, Any]] = ()
+    if point.kind == WEIGHTS_VALUE:
+        bot.set_ta_weights(dict(point.value))
+    elif point.kind == TARGET_VALUE:
+        written = [
+            (name, float(value))
+            for name, value in zip(TARGET_ATTRIBUTES, point.value)
+            if value is not None
+        ]
+        setattr(bot.config, ANCHOR_SETTING, float(point.value[1]))
+    elif point.kind == TRANCHES_VALUE:
+        fold, stack = point.value
+        kept = [dict(one) for one in stack if not holds_live_order(one)]
+        written = list(zip(TRANCHE_ATTRIBUTES, ([dict(one) for one in fold], kept)))
+    elif point.kind == WIRE_VALUE:
+        credits, ledger = point.value
+        values = (float(credits), [dict(one) for one in ledger])
+        written = list(zip(WIRE_ATTRIBUTES, values))
+    for name, value in written:
+        setattr(bot, name, value)
+
+
+@dataclass(eq=False)
 class SeatRun:
-    """One opened ``seat``: its ``account``, its ``market``, its venue ``handle`` and the copy's ``bot`` on it."""
+    """One opened ``seat``: its ``account``, ``market``, venue ``handle``, the copy's ``bot``, and how many points ``seated``."""
 
     seat: Seat
     account: TabletAccount
     market: TabletMarket
     handle: TabletVenue
     bot: Any
+    seated: int = 0
 
     def fund(self) -> None:
-        """Deposit the seat's Target Balance in units at its ``open_price``, else at the ``market``'s ``price``, and its ``budget_usd``, else the Target Balance, in its quote currency."""
-        target_usd = float(self.seat.config.target_balance or 0.0)
+        """Deposit ``target_usd`` in units at ``open_price``, else the market's price, and ``budget_usd``, else ``target_usd``, in cash."""
+        target_usd = self.target_usd()
         price = self.seat.open_price or self.market.price()
         self.account.deposit(self.market.base, target_usd / price)
         self.account.deposit(self.market.quote, self.seat.budget_usd or target_usd)
@@ -988,10 +1043,32 @@ class SeatRun:
         held = getattr(self.bot, "_target_balance", None)
         return float(self.seat.config.target_balance if held is None else held)
 
+    def seat_due(self) -> None:
+        """``seat_value`` each of the seat's ``points`` the run's clock has reached, in order."""
+        points = self.seat.points
+        while self.seated < len(points) and reached(
+            self.account.clock, points[self.seated].at_ms
+        ):
+            seat_value(self.bot, points[self.seated])
+            self.seated += 1
+
+    def next_seat_ms(self) -> int:
+        """The moment of the seat's next point to seat, zero with none left."""
+        points = self.seat.points
+        return int(points[self.seated].at_ms) if self.seated < len(points) else 0
+
 
 def reached(clock: RunClock, moment_ms: int) -> bool:
     """True once ``clock``, rounded to milliseconds as ``TabletMarket.now_ms`` rounds it, reaches ``moment_ms``."""
     return int(round(clock.now_s * MS_PER_S)) >= moment_ms
+
+
+def wake_ms(waiting: Sequence[SeatRun], started: Sequence[SeatRun], end_ms: int) -> int:
+    """The next moment ``_ticked`` acts at: ``end_ms``, ``waiting``'s next start, or a ``started`` run's ``next_seat_ms``."""
+    moments = [end_ms, *(one.next_seat_ms() for one in started)]
+    if waiting:
+        moments.append(waiting[0].seat.start_ms)
+    return min(moment for moment in moments if moment > 0)
 
 
 async def _ticked(
@@ -1001,24 +1078,27 @@ async def _ticked(
     stop: Callable[[], bool],
     progress: Callable[[float, int], None],
 ) -> None:
-    """Fund and start each of ``runs`` at its ``start_ms``, stop each at its ``end_ms``, read ``stop`` and ``progress`` each ``BLOCK_S``, then stop each bot still running."""
+    """Seat, fund and start each of ``runs`` at its ``start_ms``, seat each later point, and stop each at its ``end_ms``."""
     waiting = sorted(runs, key=lambda one: one.seat.start_ms)
     started: list[SeatRun] = []
     ended: list[SeatRun] = []
     while not stop():
         while waiting and reached(clock, waiting[0].seat.start_ms):
             run = waiting.pop(0)
+            run.seat_due()
             run.fund()
             await run.bot.start()
             started.append(run)
+        for run in started:
+            run.seat_due()
         for run in [one for one in started if reached(clock, one.seat.end_ms)]:
             await run.bot.stop()
             started.remove(run)
             ended.append(run)
         if reached(clock, end_ms):
             break
-        wake_ms = min(end_ms, waiting[0].seat.start_ms) if waiting else end_ms
-        await asyncio.sleep(min(BLOCK_S, wake_ms / MS_PER_S - clock.now_s))
+        next_ms = wake_ms(waiting, started, end_ms)
+        await asyncio.sleep(min(BLOCK_S, next_ms / MS_PER_S - clock.now_s))
         progress(clock.now_s, sum(len(one.handle.fills) for one in (*started, *ended)))
     for run in started:
         await run.bot.stop()
@@ -1055,6 +1135,7 @@ def run_window(
     line: Callable[[str], None],
     stop: Callable[[], bool],
     progress: Callable[[float, int], None],
+    on_bots: Optional[Callable[[list], None]] = None,
 ) -> list:
     """Tick each seat's copy bot over its own ``rows`` whose market ``fill_record`` leaves readable, until the newest close or ``stop``; ``line`` takes each unread market's line."""
     from src.simulator.market_rules_reader import fill_record
@@ -1107,5 +1188,7 @@ def run_window(
             run = SeatRun(seat, account, market, handle, copy_bot(seat, handle))
             handle.target_of = run.target_usd
             runs.append(run)
+        if on_bots is not None:
+            on_bots([one.bot for one in runs])
         tick_window(runs, clock, end_ms, stop, progress)
     return [one.bot for one in runs]

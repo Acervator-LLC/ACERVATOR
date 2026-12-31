@@ -25,6 +25,7 @@ from typing import Any, Callable, Optional
 from src.core.emit_contracts import FILL_TOPIC, read_settled_fill
 from src.core.log_paths import (
     GATE_LOG_NAME,
+    VARIABLES_LOG_NAME,
     gate_archive_dir,
     gate_log_path,
     gate_root,
@@ -61,6 +62,7 @@ class LogCategory(str, Enum):
     PNL = "pnl"
     SYSTEM = "system"
     GATE = "gate"
+    VARIABLE = "variable"
 
 
 @dataclass
@@ -89,7 +91,9 @@ TRADE_LOG_FILE = "trade.log"
 VOTING_LOG_FILE = "voting.log"
 
 #: The logs the Simulator reads beside the History data, whose writers keep every rotated file.
-KEPT_LOGS = frozenset({GATE_LOG_NAME, TRADE_LOG_FILE, VOTING_LOG_FILE})
+KEPT_LOGS = frozenset(
+    {GATE_LOG_NAME, TRADE_LOG_FILE, VOTING_LOG_FILE, VARIABLES_LOG_NAME}
+)
 
 
 def backups_kept(name: str) -> Optional[int]:

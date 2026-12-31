@@ -25,7 +25,9 @@
   var REPLAY_LAYER = "replay_layer";
   var REPLAY_HEADER = "replay_header";
   var LAYER_SPLITTER = "layer_splitter";
-  var FLIP_BUTTON = "flip_button";
+  var LAYER_BUTTONS = "layer_buttons";
+  var LAYER_KEY = "layer";
+  var REFUSAL = "refusal";
   var REPLAY = "replay";
   var TABLET_LABEL = "tablet_label";
   var CHOOSER = "chooser";
@@ -40,16 +42,11 @@
   var CLOSE_POINTS = "close_points";
   var VWAP_POINTS = "vwap_points";
   var POINT_COUNT = "point_count";
-  var CANDLES = "candles";
-  var CANDLE_COUNT = "candle_count";
-  var MARKS = "marks";
   var MARK_COUNT = "mark_count";
-  var MARK_HEIGHT_FRACTION = "mark_height_fraction";
-  // Each side's image `paint_mark` painted: its data URI, and its height over the character's.
-  var MARK_IMAGES = "mark_images";
+  var FILLS = "fills";
+  // The Replay chart image the host painted, and its data URI.
+  var IMAGE = "image";
   var IMAGE_URI = "uri";
-  var IMAGE_HEIGHT_SHARE = "height_share";
-  var IMAGE_WIDTH_SHARE = "width_share";
   var FIGURES = "figures";
   var NAME = "name";
 
@@ -62,7 +59,7 @@
     CHART_PRESENT,
     CONTAINER,
     EQUITY_EXCHANGE_IDS,
-    FLIP_BUTTON,
+    LAYER_BUTTONS,
     LAYERS,
     LAYER_SPLITTER,
     LOG_SPLITTER,
@@ -118,7 +115,6 @@
   var CURRENT_EXCHANGE = "current_exchange";
   var PLACEHOLDER_SHOWN = "placeholder_shown";
   var TEXT = "text";
-  var OTHER_TEXT = "other_text";
   var TOOLTIP = "tooltip";
   var MINIMUM_WIDTH = "minimum_width_px";
   var MINIMUM_SIZE = "minimum_size_px";
@@ -160,7 +156,7 @@
   var MODE_ACTION = "layer.mode_button.clicked";
   var ACTIVITY_TOGGLE_ACTION = "activity_pause_button.toggled";
   var API_TOGGLE_ACTION = "api_pause_button.toggled";
-  var FLIP_ACTION = "flip_button.clicked";
+  var LAYER_ACTION = "layer_button.clicked";
   var CHOOSER_ACTION = "tablet_chooser.changed";
   var RETRIEVE_ACTION = "retrieve_button.clicked";
   var WAY_IN_PARAM = "way_in";
@@ -235,32 +231,14 @@
   var SELECT_TAG = "select";
   var OPTION_TAG = "option";
   var PATH_TAG = "path";
-  var LINE_TAG = "line";
-  var RECT_TAG = "rect";
-  var GROUP_TAG = "g";
   var IMG_TAG = "img";
   var NONE_FILL = "none";
-  // A mark's image centres on the fill's own point, across and down.
-  var CENTRE_ON_POINT = "translate(-50%, -50%)";
-  var NO_POINTER = "none";
-  var ABSOLUTE = "absolute";
-  var RELATIVE = "relative";
-  var HUNDRED = 100;
-  var SHARE_PLACES = 3;
-  // These build the clamp text `keptInside` writes, in the size container's height units, holding each mark inside the window.
-  var SIZE_CONTAINER = "size";
-  var CONTAINER_HEIGHT = "cqh";
-  var CLAMP_OPEN = "clamp(";
-  var FULL_LESS_OPEN = "calc(100% - ";
-  var LIST_GAP = ", ";
-  var HALF = 0.5;
+  var BLOCK = "block";
   // The unit square the surface's points and shapes are scaled from.
   var VIEW_BOX = "0 0 1000 1000";
   var PRESERVE_NONE = "none";
   var UNIT = 1000;
   var LINE_WIDTH = 6;
-  var WICK_WIDTH = 3;
-  var CANDLE_GAP_RATIO = 0.7;
   var MOVE_PEN = "M";
   var LINE_PEN = "L";
   var CLOSE_LINE = "close";
@@ -304,23 +282,20 @@
   var LAYER_STACK_PART = "layer-stack";
   var REPLAY_LAYER_PART = "replay-layer";
   var REPLAY_HEADER_PART = "replay-header";
-  var FLIP_BUTTON_PART = "sim-flip-button";
+  var LAYER_BUTTONS_PART = "sim-layer-buttons";
+  var LAYER_BUTTON_PART = "sim-layer-button";
+  var REPLAY_REFUSAL_PART = "sim-replay-refusal";
   var VWAP_VIEW_PART = "sim-vwap-view";
   var PLAYBACK_VIEW_PART = "sim-playback-view";
   var TABLET_LABEL_PART = "sim-tablet-label";
   var TABLET_CHOOSER_PART = "sim-tablet-chooser";
   var RETRIEVE_BUTTON_PART = "sim-retrieve-button";
   var REPLAY_FIGURES_PART = "sim-replay-figures";
-  var PLAYBACK_MARK_PART = "sim-playback-mark";
+  var PLAYBACK_CHART_PART = "sim-playback-chart";
   var POINT_COUNT_ATTR = "data-point-count";
-  var CANDLE_COUNT_ATTR = "data-candle-count";
   var MARK_COUNT_ATTR = "data-mark-count";
-  var SIDE_ATTR = "data-side";
-  var GLYPH_ATTR = "data-glyph";
-  var PRICE_ATTR = "data-price";
-  var CANDLE_INDEX_ATTR = "data-candle-index";
+  var FILL_COUNT_ATTR = "data-fill-count";
   var LINE_ATTR = "data-line";
-  var UP_ATTR = "data-up";
   var VWAP_SLOT = "vwap_view";
   var PLAYBACK_SLOT = "playback_view";
   var HEADER_ROW_PART = "header-row";
@@ -355,7 +330,6 @@
   var ORIENTATION_ATTR = "data-orientation";
   var COLLAPSIBLE_ATTR = "data-collapsible";
   var LAYER_ATTR = "data-layer";
-  var OTHER_TEXT_ATTR = "data-other-text";
   var CURRENT_ATTR = "data-current";
   var EXCHANGE_ATTR = "data-exchange";
   var HOVERED_ATTR = "data-hovered";
@@ -1043,6 +1017,7 @@
     centred(hintProps.style, model[ALIGN]);
     hintProps[PART_ATTR] = HINT_PART;
     hintProps[KEY_ATTR] = text(props.layerKey);
+    hintProps.hidden = !text(model[TEXT]);
     return element(DIV_TAG, hintProps, text(model[TEXT]));
   }
 
@@ -1267,25 +1242,41 @@
     return element(DIV_TAG, stackProps, drawn);
   }
 
-  // The flip button on the replay layer's own header, the way back to the
-  // panel, first in the row as the panel module seats it before its title.
-  // It keeps its content width; `data-other-text` lets the sheet reserve the
-  // other layer's word so both layers draw one width.
-  function FlipButton(props) {
-    var model = objectField(props.model, FLIP_BUTTON);
-    var buttonProps = {
-      type: BUTTON_TYPE,
-      onClick: function (event) {
-        flipAsked(INDICATORS_LAYER, flipRect(event.currentTarget));
-      }
-    };
-    buttonProps.title = label(model[TOOLTIP]);
-    buttonProps[PART_ATTR] = FLIP_BUTTON_PART;
-    buttonProps[SLOT_ATTR] = FLIP_BUTTON_PART;
-    buttonProps[ACTION_ATTR] = text(props.actions[FLIP_ACTION]);
-    buttonProps[ARIA_LABEL] = label(model[NAME]);
-    buttonProps[OTHER_TEXT_ATTR] = text(model[OTHER_TEXT]);
-    return element(BUTTON_TAG, buttonProps, text(model[TEXT]));
+  // The layer buttons on the replay layer's own header, first in the row as
+  // the panel module seats them before its title; each shows the layer it
+  // names, and the one on show reads pressed.
+  function LayerButtons(props) {
+    var groupProps = { role: "group" };
+    groupProps[PART_ATTR] = LAYER_BUTTONS_PART;
+    groupProps[SLOT_ATTR] = LAYER_BUTTONS_PART;
+    groupProps[ARIA_LABEL] = LAYER_BUTTONS_PART;
+    var buttons = listField(props.model, LAYER_BUTTONS).map(function (one) {
+      var held = isPlainObject(one) ? one : {};
+      var buttonProps = {
+        key: text(held[LAYER_KEY]),
+        type: BUTTON_TYPE,
+        onClick: function (event) {
+          flipAsked(text(held[LAYER_KEY]), flipRect(event.currentTarget.parentNode));
+        }
+      };
+      buttonProps.title = label(held[TOOLTIP]);
+      buttonProps[PART_ATTR] = LAYER_BUTTON_PART;
+      buttonProps[ACTION_ATTR] = text(props.actions[LAYER_ACTION]);
+      buttonProps[ARIA_LABEL] = label(held[NAME]);
+      buttonProps[ARIA_PRESSED] = held[CHECKED] === true ? "true" : "false";
+      return element(BUTTON_TAG, buttonProps, text(held[TEXT]));
+    });
+    return element(DIV_TAG, groupProps, buttons);
+  }
+
+  // Why the two windows draw nothing, on the layer above them; hidden while they draw.
+  function ReplayRefusal(props) {
+    var refusal = text(objectField(props, REPLAY)[REFUSAL]);
+    var refusalProps = { style: { flexBasis: FULL, minWidth: ZERO }, hidden: !refusal };
+    refusalProps[PART_ATTR] = REPLAY_REFUSAL_PART;
+    refusalProps[SLOT_ATTR] = REPLAY_REFUSAL_PART;
+    refusalProps[ARIA_LABEL] = REPLAY_REFUSAL_PART;
+    return element(SPAN_TAG, refusalProps, refusal);
   }
 
   // The surface's unit-square points as one SVG path; a null point lifts
@@ -1330,115 +1321,21 @@
     );
   }
 
-  // A share of the frame, 0 to 1, as a CSS percentage.
-  function percentOf(share) {
-    return (share * HUNDRED).toFixed(SHARE_PLACES) + PERCENT;
-  }
-
-  // A share of the mark layer's height as a CSS length.
-  function heightLength(share) {
-    return (share * HUNDRED).toFixed(SHARE_PLACES) + CONTAINER_HEIGHT;
-  }
-
-  // The point at `share` of the layer, held `room` of its height in from both edges.
-  function keptInside(share, room) {
-    var edge = heightLength(room);
-    return CLAMP_OPEN + edge + LIST_GAP + percentOf(share) + LIST_GAP + FULL_LESS_OPEN + edge + CLOSE + CLOSE;
-  }
-
-  // `playbackMarks` places the image `paint_mark` painted for each fill, centred on its candle and price, whole inside the window.
-  function playbackMarks(model) {
-    var images = objectField(model, MARK_IMAGES);
-    var markHeight = Number(model[MARK_HEIGHT_FRACTION] || 0);
-    return listField(model, MARKS).map(function (mark, index) {
-      var image = objectField(images, text(mark.side));
-      var tall = markHeight * Number(image[IMAGE_HEIGHT_SHARE] || 0);
-      var wide = markHeight * Number(image[IMAGE_WIDTH_SHARE] || 0);
-      var markProps = {
-        key: MARKS + String(index),
-        src: text(image[IMAGE_URI]),
-        alt: text(mark.glyph),
-        style: {
-          position: ABSOLUTE,
-          left: keptInside(Number(mark.x), wide * HALF),
-          top: keptInside(Number(mark.y), tall * HALF),
-          height: heightLength(tall),
-          transform: CENTRE_ON_POINT,
-          pointerEvents: NO_POINTER
-        }
-      };
-      markProps[PART_ATTR] = PLAYBACK_MARK_PART;
-      markProps[SIDE_ATTR] = text(mark.side);
-      markProps[GLYPH_ATTR] = text(mark.glyph);
-      markProps[PRICE_ATTR] = String(mark.price);
-      markProps[CANDLE_INDEX_ATTR] = String(mark.index);
-      return element(IMG_TAG, markProps);
-    });
-  }
-
-  // `PlaybackWindow` draws one wick and body per candle shape, coloured up or down, then one image per mark.
+  // `PlaybackWindow` shows the Replay chart image the host painted, scrolling down when its panes stand taller than the window.
   function PlaybackWindow(props) {
     var model = props.model;
-    var colours = props.colours;
-    var shapes = listField(model, CANDLES);
-    var bodyWidth = shapes.length > 0 ? (UNIT / shapes.length) * CANDLE_GAP_RATIO : 1;
-    var windowProps = {
-      style: { position: ABSOLUTE, left: ZERO, top: ZERO, width: FULL, height: FULL, background: colours.ground },
-      viewBox: VIEW_BOX,
-      preserveAspectRatio: PRESERVE_NONE
-    };
-    windowProps[PART_ATTR] = PLAYBACK_VIEW_PART;
-    windowProps[SLOT_ATTR] = PLAYBACK_SLOT;
-    windowProps[ARIA_LABEL] = PLAYBACK_VIEW_PART;
-    windowProps[CANDLE_COUNT_ATTR] = String(model[CANDLE_COUNT] || 0);
-    windowProps[MARK_COUNT_ATTR] = String(model[MARK_COUNT] || 0);
+    var uri = text(objectField(model, IMAGE)[IMAGE_URI]);
     var frameProps = {
-      style: { position: RELATIVE, flex: AUTO, minHeight: ZERO, width: FULL }
+      style: { flex: AUTO, minHeight: ZERO, width: FULL, overflowX: HIDDEN, overflowY: AUTO, background: props.colours.ground }
     };
-    var candleShapes = shapes.map(function (shape, index) {
-      var colour = shape.up ? colours.up : colours.down;
-      var x = shape.x * UNIT;
-      var top = shape.body_top * UNIT;
-      var bottom = shape.body_bottom * UNIT;
-      var groupProps = { key: CANDLES + String(index) };
-      groupProps[UP_ATTR] = String(shape.up);
-      return element(
-        GROUP_TAG,
-        groupProps,
-        element(LINE_TAG, {
-          x1: x,
-          x2: x,
-          y1: shape.wick_top * UNIT,
-          y2: shape.wick_bottom * UNIT,
-          stroke: colour,
-          strokeWidth: WICK_WIDTH
-        }),
-        element(RECT_TAG, {
-          x: x - bodyWidth / 2,
-          y: top,
-          width: bodyWidth,
-          height: Math.max(bottom - top, 1),
-          fill: colour
-        })
-      );
-    });
-    var layerProps = {
-      style: {
-        position: ABSOLUTE,
-        left: ZERO,
-        top: ZERO,
-        width: FULL,
-        height: FULL,
-        containerType: SIZE_CONTAINER,
-        pointerEvents: NO_POINTER
-      }
-    };
-    return element(
-      DIV_TAG,
-      frameProps,
-      element(SVG_TAG, windowProps, candleShapes),
-      element(DIV_TAG, layerProps, playbackMarks(model))
-    );
+    frameProps[PART_ATTR] = PLAYBACK_VIEW_PART;
+    frameProps[SLOT_ATTR] = PLAYBACK_SLOT;
+    frameProps[ARIA_LABEL] = PLAYBACK_VIEW_PART;
+    frameProps[MARK_COUNT_ATTR] = String(model[MARK_COUNT] || 0);
+    frameProps[FILL_COUNT_ATTR] = String(model[FILLS] || 0);
+    var imageProps = { src: uri, alt: PLAYBACK_CHART_PART, hidden: !uri, style: { display: BLOCK, width: FULL, height: AUTO } };
+    imageProps[PART_ATTR] = PLAYBACK_CHART_PART;
+    return element(DIV_TAG, frameProps, element(IMG_TAG, imageProps));
   }
 
   // The run's figures on the header's second line: the shown bot, the pairs,
@@ -1524,11 +1421,11 @@
     ];
   }
 
-  // The replay layer behind the panel: its header row holding the flip
-  // button first, over the VWAP window and the Stone Tablet playback window
-  // in one vertical splitter, as the Qt fork lays them out. The header wraps
-  // when the pane is narrower than its controls, so the flip keeps its
-  // width and the retrieval button stays inside the pane.
+  // The replay layer behind the panel: its header row holding the layer
+  // buttons first, over the VWAP window and the Replay chart in one vertical
+  // splitter, as the Qt fork lays them out. The header wraps when the pane is
+  // narrower than its controls, so the buttons keep their width and the
+  // retrieval button stays inside the pane.
   function ReplayLayer(props) {
     var model = props.model;
     var layerProps = {
@@ -1560,15 +1457,18 @@
         DIV_TAG,
         headerProps,
         [
-          element(FlipButton, {
-            key: FLIP_BUTTON_PART,
+          element(LayerButtons, {
+            key: LAYER_BUTTONS_PART,
             model: model,
             actions: objectField(model, ACTIONS)
           }),
           element(DIV_TAG, Object.assign({ key: STRETCH_PART }, spacerProps), null)
         ]
           .concat(TabletChooser({ replay: replay, actions: objectField(model, ACTIONS) }))
-          .concat([element(ReplayFigures, { key: REPLAY_FIGURES_PART, replay: replay })])
+          .concat([
+            element(ReplayFigures, { key: REPLAY_FIGURES_PART, replay: replay }),
+            element(ReplayRefusal, { key: REPLAY_REFUSAL_PART, replay: replay })
+          ])
       ),
       element(Splitter, {
         key: LAYER_SPLITTER + splitterKey(model, LAYER_SPLITTER),
@@ -2260,8 +2160,8 @@
     return field(REPLAY_LAYER);
   }
 
-  function flipButton() {
-    return bag(FLIP_BUTTON);
+  function layerButtons() {
+    return list(LAYER_BUTTONS);
   }
 
   function replay() {
@@ -2519,7 +2419,8 @@
     VwapWindow: VwapWindow,
     PlaybackWindow: PlaybackWindow,
     TabletChooser: TabletChooser,
-    FlipButton: FlipButton,
+    LayerButtons: LayerButtons,
+    ReplayRefusal: ReplayRefusal,
     ExchangeTabButton: ExchangeTabButton,
     ExchangePane: ExchangePane,
     field: field,
@@ -2536,7 +2437,7 @@
     logView: logView,
     pauseBuffer: pauseBuffer,
     replayLayer: replayLayer,
-    flipButton: flipButton,
+    layerButtons: layerButtons,
     replay: replay,
     actions: actions,
     action: action,
