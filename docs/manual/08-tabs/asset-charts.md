@@ -295,7 +295,7 @@ Code: `src/gui/web/trade_charts_tab.js, in sendDrag`
 
 The painter works out no indicator values of its own. It asks the engine's indicator classes for one value per candle, and it skips a candle with no value.
 
-Code: `src/gui/native_chart.py, in ChartPainter._compute_indicators`
+Code: `src/gui/native_chart.py, in ChartPainter._indicator_series`
 
 ADX, Supertrend, Z-Score, KER and RSI each give the chart their values through one step. Each one's vote reads that same step. The Slingshot marks come from the same rows its vote reads. In this way, a line on the chart and a vote in the Voting Panel come from one calculation.
 
@@ -303,7 +303,7 @@ Code: `src/trading/indicators/adx.py, in ADXIndicator.lines`; `src/trading/indic
 
 ADX gives +DI, -DI and ADX. Supertrend gives its line, its side and the ATR under it. Z-Score gives a bar with the smoothed score, the two projected prices and the window figures. KER gives the ratio, and RSI gives Wilder's RSI. Slingshot gives a bar with the squeeze state, the release, the snapback and the momentum.
 
-Code: `src/gui/native_chart.py, in ChartPainter._compute_indicators`
+Code: `src/gui/native_chart.py, in ChartPainter._indicator_series`
 
 A bot's chart gives the Z-Score the turns that chart remembers, which is the memory the bot's vote reads. On the same candles, the chart then draws the same zone at its newest candle that the vote reads. A called market's chart and a Nuclear Mode chart give it no turns.
 
@@ -337,6 +337,24 @@ Code: `src/gui/native_chart.py, in CHART_OVERLAYS`
 The sub-panes sit in this order: Vortex, MACD, Stoch RSI, ADX, Z-Score, KER and RSI. A sub-pane shows only while its box is on and its indicator has values.
 
 Code: `src/gui/native_chart.py, in ChartPainter._sub_overlays_with_data`
+
+Each sub-pane line starts at the chart's left edge. The painter works out every series over all the candles it gets, then draws only the newest of them. The candles before the drawn ones feed the formulas and are never drawn. A line whose formula needs more candles than come before the drawn ones starts at the first candle where its formula has its full length. No value is extended, padded, interpolated or filled in.
+
+Code: `src/gui/native_chart.py, in ChartPainter.set_candles`; `src/gui/native_chart.py, in history_count`
+
+| Sub-pane | Candles its formula needs before its first value | Code |
+| --- | --- | --- |
+| Vortex (14) | 14 | `src/trading/indicators/vortex.py, in VortexIndicator.window_sums` |
+| MACD (12, 26, 9) | 33 for the line, the signal and the histogram together | `src/trading/indicators/macd.py, in MACD.lines` |
+| Stoch RSI (14, 14) | 28 | `src/trading/indicators/stochastic_rsi.py, in StochasticRSI.lines` |
+| ADX (14) | 27 for the ADX line, 14 for +DI and -DI | `src/trading/indicators/adx.py, in ADXIndicator.lines` |
+| Z-Score (144) | 162 for the score smoothed over 20 candles | `src/trading/indicators/zscore.py, in ZScoreIndicator.lines` |
+| KER (10) | 10 | `src/trading/indicators/kaufman_er.py, in KaufmanERIndicator.lines` |
+| RSI (14) | 15 | `src/trading/indicators/rsi.py, in RSIIndicator.lines` |
+
+On the Live list, the chart draws the newest 300 candles, and the fetch also brings the candles before them. [How far back the chart reaches](#how-far-back-the-chart-reaches) gives the counts. A called market on the ATA-SMP list, a Nuclear Mode chart and every post picture draw from the first candle where every sub-pane with values has its full value. The candles before that one feed the formulas.
+
+Code: `src/gui/native_chart.py, in first_full`; `src/gui/native_chart.py, in full_reading`
 
 Three overlays start off, because each one paints a mark or a shaded area over the price: Sling, ZPt and BBull. The other eleven start on.
 
@@ -540,6 +558,14 @@ A mark's ink is one twentieth of the price area's height. The mark is as wide as
 
 Code: `src/gui/main_tabs/native_chart_surface.py, in MARK_HEIGHT_FRACTION`; `src/gui/native_chart.py, in mark_width`
 
+Each sub-pane marks the same fills, at the same candles, with the same characters. A sell's character sits along the top of the sub-pane's plot, and a buy's along its foot. A sub-pane mark's ink is the readout's mark size, 10 pixels, and never taller than the price area's mark.
+
+Code: `src/gui/native_chart.py, in SUB_MARK_PX`; `src/gui/native_chart.py, in ChartPainter._paint_sub_pane_marks`
+
+A sub-pane mark takes the price area's colour for that fill. Where the sub-pane draws a line or a bar in that colour, the mark takes the theme's zone colour for its side: the scrum zone colour for a sell, the fold zone colour for a buy. Where the sub-pane draws that colour too, the mark takes the axis text colour. In the default theme, a scrum mark on the ADX sub-pane and a fold mark on the MACD and KER sub-panes take their zone colour.
+
+Code: `src/gui/native_chart.py, in ChartPainter._pane_mark_colour`
+
 No mark has a written tag on the chart. The readout names each fill's role and price, and the bot's tags sit in the price scale.
 
 Code: `src/gui/native_chart.py, in ChartPainter._draw_scale_tags`
@@ -550,16 +576,24 @@ Code: `src/gui/main_tabs/native_chart_surface.py, in fill_row`; `src/gui/native_
 
 ## How far back the chart reaches
 
-One fetch asks for 300 candles, so a fill shows only on a candle that this fetch brought back. A fetch is one request at every candle size. One constant sets the count, and the Qt tab reads the same constant.
+The chart draws the newest 300 candles that one fetch brings back, so a fill shows only on one of those candles. One constant sets the count, and the Qt tab reads the same constant.
 
 Code: `src/gui/main_tabs/trade_charts_tab_surface.py, in FETCH_LIMIT`
 
 ```python
-#: Candles one fetch asks for, and so the span a fill's glyph can land in;
-#: 300 is the Coinbase candles route's one-request ceiling, recorded as
-#: ``RA_CHUNK_DAYS``. ``src.gui.widgets.trade_charts_tab`` imports this name.
+#: The newest candles one fetch asks for and the chart draws, the Coinbase route's 300-candle request ceiling.
 FETCH_LIMIT = 300
+#: Closed candles one fetch also asks for before the drawn ones, the Z-Score's ``first_judged_bar``.
+HISTORY_LIMIT = ZScoreIndicator().first_judged_bar
 ```
+
+The fetch also brings back up to 163 closed candles before the drawn ones. They feed the indicators and are never drawn. The count is the Z-Score's first judged candle, the longest any chart indicator needs.
+
+Code: `src/gui/main_tabs/trade_charts_tab_surface.py, in HISTORY_LIMIT`; `src/trading/indicators/zscore.py, in ZScoreIndicator.first_judged_bar`
+
+The newest 300 candles come from the shared data pool in one request. The earlier candles come from the ones the fetch already holds for that exchange, market and size. For a stretch it does not hold, the fetch asks the exchange once. A refused request is not asked again until a new candle opens. A Robinhood chart's minute record builds both from its own prices.
+
+Code: `src/exchange/chart_data.py, in ChartDataFetcher._earlier_candles`; `src/exchange/chart_data.py, in ChartDataFetcher.fetch`
 
 The count of 300 is the lower of the one-request limits of the two Coinbase candle routes. Coinbase Exchange gives at most 300 candles in one request, and Advanced Trade gives at most 350.
 
@@ -709,7 +743,7 @@ RECORD_WAITS_FORMAT = (
 )
 ```
 
-Other exchanges' candles come from the shared data pool, the same place the bots read. The pool asks the exchange once after each candle closes. The forming candle closes at the pool's shared price, while that price is fresh. A broker's chart reads through the same broker link its bots trade through.
+Other exchanges' candles come from the shared data pool, the same place the bots read. The pool asks the exchange once after each candle closes. The forming candle closes at the pool's shared price, while that price is fresh. A broker's chart reads through the same broker link its bots trade through. The candles before the drawn ones come as [How far back the chart reaches](#how-far-back-the-chart-reaches) describes.
 
 Code: `src/exchange/chart_data.py, in ChartDataFetcher._fetch_exchange`
 
@@ -811,9 +845,9 @@ Code: `src/core/signal_contract.py, in emit`
 | Emitter | When it writes | What it reports | Code |
 | ------- | -------------- | --------------- | ---- |
 | `charts.indicator.toggled` | Once per box press | The overlay, the state asked and the build. It reads ok when the painter's state after the press is the state asked. | `src/gui/native_chart.py, in ChartPainter.set_overlay` |
-| `charts.indicators.drawn` | Once per set of candles that keeps at least one, after the values are worked out | The market, the candle size, the overlays shown and each one's value. It reads ok when every shown overlay has a value on the last candle. | `src/gui/native_chart.py, in ChartPainter.set_candles` |
+| `charts.indicators.drawn` | Once per set of candles that keeps at least one, after the values are worked out | The market, the candle size, the candles given, the earlier candles that fed the formulas and were not drawn, the overlays shown and each one's value. It reads ok when every shown overlay has a value on the last candle. | `src/gui/native_chart.py, in ChartPainter.set_candles` |
 | `charts.theme.applied` | Once per theme applied | The theme, the build and the market. It reads ok when every colour role came from that theme. | `src/gui/native_chart.py, in ChartPainter.set_theme` |
-| `charts.annotations.drawn` | When a paint's counts change | The markings drawn against the markings given, inside the price area. It also gives the fills given, the fills outside the view, older and newer, and the fills off the price scale. | `src/gui/native_chart.py, in ChartPainter._emit_annotations` |
+| `charts.annotations.drawn` | When a paint's counts change | The markings drawn against the markings given, inside the price area. It also gives the fills given, the fills outside the view, older and newer, the fills off the price scale, and the marks drawn on the sub-panes. | `src/gui/native_chart.py, in ChartPainter._emit_annotations` |
 | `charts.ata.rendered` | When a called market's chart draws | The overlays the painter shows against the call's overlays. With them come the market, the candle size, the list, the chart's size, the direction, the candle count and the build. | `src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._draw_call`; `src/gui/react_charts_tab.py, in ChartsTabReact._feed_call` |
 | `charts.view.changed` | Each time the view moves | The view held against the view asked, and the reason: zoom, y_zoom, pan or reset. | `src/gui/native_chart.py, in ChartPainter._emit_view` |
 | `charts.crosshair.shown` | At most once a quarter second per painter | The candle under the pointer against the candle the drawing placed. The drawing is the Qt paint, or the React page's crosshair ask. | `src/gui/native_chart.py, in ChartPainter._emit_crosshair` |

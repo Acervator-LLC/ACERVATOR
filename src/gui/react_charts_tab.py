@@ -519,6 +519,7 @@ if _HAS_WEBENGINE:
                 painter.set_candles(
                     [Candle(*one) for one in read if one is not None],
                     refused=sum(1 for one in read if one is None),
+                    window=panel.window,
                 )
             if panel.error_text:
                 painter.set_error(str(panel.error_text))
@@ -656,7 +657,7 @@ if _HAS_WEBENGINE:
                 "image_height_px": image.height(),
                 "png_bytes": len(png),
                 "sha256": hashlib.sha256(png).hexdigest()[:SHA_PREFIX_LENGTH],
-                "candle_count": len(self._model.panel.candles),
+                "candle_count": len(self._painter._candles),
                 "overlays": self._painter.overlays_shown(),
                 "legend": self._painter.legend_entries(),
                 "theme": self._painter.theme_name(),
