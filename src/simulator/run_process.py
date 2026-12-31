@@ -696,8 +696,8 @@ def run_on_copy(
     shipper: Any,
     collated: Optional[dict] = None,
 ) -> Any:
-    """Run each seated bot of ``job.records`` in a worker, mark each difference, and write the run's rows and miss report."""
-    from . import bot_workers, rezero_misses, validation
+    """Run each seated bot of ``job.records`` in a worker, mark each difference, and write its rows, miss report and proposals."""
+    from . import bot_workers, directed_back_test, rezero_misses, validation
     from .live_code import LiveCode
     from .market_rules_reader import fill_record
     from .sim_bus import SYSTEM_LOGGER, VALIDATION, new_run_id
@@ -766,14 +766,14 @@ def run_on_copy(
     ]
     misses = rezero_misses.run_misses(baselines, outcomes)
     proposals = rezero_misses.run_proposals(misses)
+    tapes = run_tapes(job, root, opened, outcomes, misses, proposals)
     report = write_miss_report(writer, run_id, misses, code.mark, stop.is_set())
+    tell(*directed_back_test.keep(run_id, proposals, tapes))
     run = validation.ValidationRun(
         bots=tuple(baselines),
         run_id=run_id,
         stopped=stop.is_set(),
         miss_lines=(*rezero_misses.run_lines(run_id, misses), report),
-        proposals=proposals,
-        tapes=run_tapes(job, root, opened, outcomes, misses, proposals),
     )
     validation.log_list(run)
     rezero_misses.log_rows(run_id, misses, code.mark)
