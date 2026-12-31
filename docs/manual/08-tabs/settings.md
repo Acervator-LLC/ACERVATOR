@@ -228,6 +228,10 @@ The SEC Contact row shows what you type, and it goes into the file as plain text
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._stored_rows`; `src/trading/stock_groups.py, in sec_contact`
 
+The FRED API Key row hides what you type on screen only, and the key goes into the file as plain text. It stays on this computer and goes only to the FRED API. The code holds no key, and no log writes one.
+
+Code: `src/gui/settings_dialog.py, in SettingsDialog._stored_rows`; `src/trading/ata_asset_maps.py, in fred_api_key`
+
 The passphrase and the venue keys go in encrypted. The two Fleet Lock rows and Verification Code are never stored.
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._store_exchange`; `src/gui/settings_dialog.py, in SettingsDialog._stored_rows`
@@ -237,6 +241,7 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._store_exchange`; `src/gui/
 | `username` | User | At Save. | `src/gui/settings_dialog.py, in SettingsDialog._stored_rows` |
 | `local_currency` | User | At Save. | `src/gui/main_tabs/header_strip_surface.py, in settings_currency` |
 | `sec_contact` | User | At the next read of the Stocks list. | `src/trading/stock_groups.py, in sec_contact` |
+| `fred_api_key` | User | At the next read of the indices list. | `src/trading/ata_asset_maps.py, in fred_api_key` |
 | `exchanges` | Exchanges | At each press, with no Save. | `src/core/settings.py, in SettingsManager.add_exchange`; `src/core/settings.py, in SettingsManager.remove_exchange` |
 | `default_target_balance` | No page writes it. | At the next bot wizard. | `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_target_balance` |
 | `bot_visibility` | No page writes it. | At the next bot wizard. | `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_visibility` |
@@ -306,13 +311,13 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._setup_ui`; `src/gui/settin
 
 This tab needs to be built out to accept and contain individual end-user credentials. This tab will also be where a license is entered or a keyfile is imported, depending on how we design the authentication piece.
 
-Now: this tab holds the Username row, the Local Currency row, the SEC Contact row and the Fleet Lock group. Venue keys go on the Exchanges page. No row takes a license or a keyfile.
+Now: this tab holds the Username row, the Local Currency row, the SEC Contact row, the FRED API Key row with the FRED notice under it, and the Fleet Lock group. Venue keys go on the Exchanges page. No row takes a license or a keyfile.
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._create_user_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_fleet_lock_group`
 
 ![Settings, the User page.](p34-i1.png)
 
-The figure shows the Username row alone. The drawn page adds the Local Currency row, the SEC Contact row and the Fleet Lock group under it.
+The figure shows the Username row alone. The drawn page adds the Local Currency row, the SEC Contact row, the FRED API Key row, the FRED notice and the Fleet Lock group under it.
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._create_user_tab`
 
@@ -321,6 +326,8 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._create_user_tab`
 | Username (text, empty) | Names you. Reads `username`. | `src/gui/settings_dialog.py, in SettingsDialog._create_user_tab` |
 | Local Currency (list, the dollar) | Sets the currency the header's local total starts at. The list holds the 170 fiat currency codes the app knows. Reads `local_currency`. | `src/gui/main_tabs/settings_dialog_surface.py, in LOCAL_CURRENCY_ITEMS`; `src/gui/main_tabs/header_strip_surface.py, in settings_currency` |
 | SEC Contact (text, empty) | Your name and email address. The SEC asks each program that reads its company data to send one, and the Stocks list reads each company's industry code there. While the row is empty, no request goes to the SEC. Reads `sec_contact`. | `src/gui/settings_dialog.py, in SettingsDialog._create_user_tab`; `src/trading/stock_groups.py, in sec_contact` |
+| FRED API Key (hidden, empty) | Your key from a free account on the St. Louis Fed's FRED site. Scan All's indices list reads the FRED index category with it. While the row is empty, no request goes to FRED, and the order line names the FRED API as waiting for a key. Reads `fred_api_key`. | `src/gui/settings_dialog.py, in SettingsDialog._create_user_tab`; `src/trading/ata_asset_maps.py, in fred_api_key` |
+| FRED notice line | Shows the notice the FRED API terms ask each program to show. | `src/gui/main_tabs/settings_dialog_surface.py, in FRED_NOTICE_NAME`; `src/exchange/market_lists.py, in FRED_NOTICE` |
 | Fleet Lock state line | Says whether a password is set, read off the key file. While Clear the lock is pressed in, it shows the clear question. | `src/gui/settings_dialog.py, in SettingsDialog._show_fleet_lock_state` |
 | Password (hidden, empty) | Sets a lock, or changes one this run has opened. | `src/gui/main_tabs/settings_dialog_surface.py, in fleet_lock_intent` |
 | Confirm Password (hidden, empty) | Must match Password, or Save takes neither and logs why. It greys while Clear the lock is pressed in. | `src/gui/main_tabs/settings_dialog_surface.py, in fleet_lock_intent`; `src/gui/settings_dialog.py, in SettingsDialog._show_fleet_lock_state` |
