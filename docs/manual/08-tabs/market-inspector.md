@@ -320,7 +320,7 @@ The classes follow published standards. The S&P GSCI methodology makes commoditi
 
 Code: `src/trading/ata_asset_maps.py, in MAP_SOURCES`; `src/trading/ata_asset_maps.py, in FORM_SOURCE`
 
-A Futures / Perps scan walks the venue's list of contract markets, because that class holds every contract on a crypto underlying. An Indices scan walks the same list for a contract on an index. The asset maps answer an empty set for a class they hold no entry for, as they do for crypto.
+A Futures / Perps scan walks the venue's list of contract markets, because that class holds every contract on a crypto underlying. An Indices scan walks the indices list, then the same list for a contract on an index. The asset maps answer an empty set for a class they hold no entry for, as they do for crypto.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in FUTURES_CLASSES`; `src/trading/ata_asset_maps.py, in futures_placement`
 
@@ -445,6 +445,7 @@ Code: `src/trading/ata_asset_maps.py, in FORM_LABELS`; `src/trading/ata_asset_ma
 | a stock from any stocks source | `equity` | `src/trading/ata_asset_maps.py, in FORM_EQUITY` |
 | a dated venue contract | `future` | `src/trading/ata_asset_maps.py, in FORM_FUTURE` |
 | a perpetual venue contract | `perpetual` | `src/trading/ata_asset_maps.py, in FORM_PERPETUAL` |
+| an index from any indices source | `index` | `src/trading/ata_asset_maps.py, in FORM_INDEX` |
 
 A contract takes its class from the venue's own record of it first. A crypto underlying the program knows takes Futures / Perps. Otherwise, the table of known contract roots decides, and an index root takes Indices with no sector. Otherwise, the record's own class stands. When none of these steps places a contract, the program holds it back, names it on the order line and counts it. It guesses nothing.
 
@@ -581,6 +582,10 @@ TICKER_PRESS_LIST_FORMAT = (
     "Scan Now reads the {sector} list from {source}. A typed name still scans."
 )
 ```
+
+For indices, the note names the FRED API, the Wikipedia list and the venue's contracts.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in INDEX_PRESS_SOURCE`
 
 In the Qt build, the list under the field shows each offer, and a pick writes the bare symbol into the field. On the page, each option shows the offer as its label and carries the symbol as its value.
 
@@ -863,10 +868,10 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in class_markets`; `src/tr
 | stocks | the most-active screener; the named venue's own stock products; the SEC ticker and exchange file, else Nasdaq Trader's symbol directory; the portfolio rows only where every source refuses | `src/trading/ata_asset_maps.py, in stock_list` |
 | forex | the ECB data API, else the ECB daily reference file; the fixed pairs only where both refuse | `src/trading/ata_asset_maps.py, in forex_list` |
 | commodities | the fixed fund rows and Yahoo's Commodity ETFs screener, then the named venue's contracts | `src/trading/ata_asset_maps.py, in commodity_list` |
-| indices | the named venue's contracts on index roots | `src/gui/main_tabs/market_inspector_surface.py, in futures_markets` |
+| indices | the St. Louis Fed's FRED API, then the Wikipedia list of stock market indices, each index checked on Yahoo's chart service; then the named venue's contracts on index roots | `src/trading/ata_asset_maps.py, in index_list` |
 | futures_perps | the named venue's contract markets | `src/gui/main_tabs/market_inspector_surface.py, in futures_markets` |
 
-No source found lists single-commodity funds by sector, or index markets. Those Sectors keep the fixed rows and the venue's contracts.
+No source found lists single-commodity funds by sector. That Sector keeps the fixed rows and the venue's contracts.
 
 The stocks list takes the rows of the screener first, for their volume figures. Then it takes each stock the named venue's own products list, and then each other stock the first public directory names. A stock that two sources list keeps the first source.
 
@@ -928,6 +933,66 @@ Code: `src/trading/ata_asset_maps.py, in forex_pairs`
     ]
 ```
 
+The indices list reads the St. Louis Fed's stock market index category first, through the FRED API. The program reads each series' name and code, and never its daily closes. A Nasdaq series code is the word NASDAQ and the index's own code, so the Yahoo chart ticker is a caret and that code. Seven other series take their tickers from a table.
+
+Code: `src/exchange/market_lists.py, in fred_indices`; `src/exchange/market_lists.py, in fred_ticker`
+
+```python
+FRED_TICKERS: dict[str, str] = {
+    "SP500": "^GSPC",
+    "DJIA": "^DJI",
+    "DJTA": "^DJT",
+    "DJUA": "^DJU",
+    "DJCA": "^DJA",
+    "NASDAQCOM": "^IXIC",
+    "NASDAQ100": "^NDX",
+}
+```
+
+The FRED API asks for a key from a free account on the St. Louis Fed's site. The program reads the key from Settings and holds none in its code, and the key never reaches the API log. The Settings window holds no field for the key yet, so the order line names the FRED API as waiting for a key. Each FRED read writes the notice the FRED terms ask for to the system log.
+
+Code: `src/trading/ata_asset_maps.py, in fred_api_key`; `src/exchange/market_lists.py, in FRED_NOTICE`
+
+```python
+FRED_NO_KEY_TEXT = "waiting for a FRED API key typed in Settings"
+FRED_NOTICE = (
+    "This product uses the FRED® API but is not endorsed or certified by the "
+    "Federal Reserve Bank of St. Louis."
+)
+```
+
+The Wikipedia list of stock market indices comes next, through the MediaWiki API. The list names each index and links its article. The program reads each article's links to Yahoo Finance, and the caret ticker those links name most often pairs with the index. Each request names the program and its public address, as Wikimedia asks of each program.
+
+Code: `src/exchange/market_lists.py, in wikipedia_indices`; `src/exchange/market_lists.py, in article_ticker`
+
+```python
+WIKI_API_URL = "https://en.wikipedia.org/w/api.php"
+WIKI_LIST_PAGE = "List_of_stock_market_indices"
+WIKI_AGENT_FORMAT = "AcervatorBot/1.0 ({contact})"
+WIKI_QUOTE_HOST = "finance.yahoo.com"
+```
+
+Before an index is listed, one chart read asks Yahoo's chart service for its ticker. The index is listed only when Yahoo charts that ticker as an index. Its row takes the currency Yahoo names, because the candle read refuses a series in any other currency. An index that two sources pair with one ticker keeps the first source.
+
+Code: `src/trading/ata_asset_maps.py, in index_chart`; `src/trading/ata_asset_maps.py, in index_list`
+
+```python
+CHART_CHECK_PARAMS = {"range": "5d", "interval": "1d"}
+```
+
+The program never drops an index it cannot scan. The order line counts each kind: no chart ticker, no Yahoo chart, not an index on Yahoo, and no answer from Yahoo. The system log names each such index, its source's code, the source and the cause.
+
+Code: `src/trading/ata_asset_maps.py, in ClassList.unscan`; `src/gui/main_tabs/market_inspector_surface.py, in list_sources`
+
+```python
+INDEX_UNSCANNED_LOG = "index list: %s, %s from %s, cannot be scanned: %s"
+LIST_UNSCANNED_FORMAT = "cannot scan {total}: {counts}"
+```
+
+The program keeps the index list for one day once each source answers and Yahoo answers each chart read. It keeps each chart read Yahoo answers for one day as well. For an empty index list, the order line still names each source and each refusal before the venue's contracts.
+
+Code: `src/trading/ata_asset_maps.py, in index_list`; `src/gui/main_tabs/market_inspector_surface.py, in merge_orders`
+
 Each order line names every source the press read and the count of markets each one gave. For a source that refuses, times out or answers nothing, the line gives its name and its cause, and the Sector reads its next source.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in list_sources`
@@ -967,7 +1032,8 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in class_markets`; `src/tr
 | stocks | the screener's own volume ranking; every stock the screener does not hold follows, by name | `src/gui/main_tabs/market_inspector_surface.py, in stocks_markets` |
 | commodities | the last complete daily bar's volume times its close for a fixed row, and the screener's volume times price for a fund | `src/gui/main_tabs/market_inspector_surface.py, in commodity_markets` |
 | forex | map order, because every pair's bar carries volume 0, so no figure exists | `src/trading/ata_spm.py, in MAP_ORDER_SOURCE_TEXT` |
-| indices and futures_perps | the named venue's 24-hour quote volume for each contract | `src/gui/main_tabs/market_inspector_surface.py, in futures_markets` |
+| indices | list order for the index rows, because an index level times a share volume is no dollar figure; then the named venue's 24-hour quote volume for each contract | `src/gui/main_tabs/market_inspector_surface.py, in index_markets` |
+| futures_perps | the named venue's 24-hour quote volume for each contract | `src/gui/main_tabs/market_inspector_surface.py, in futures_markets` |
 
 ```python
 def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
