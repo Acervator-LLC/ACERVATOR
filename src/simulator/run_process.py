@@ -1013,19 +1013,21 @@ def run_copy(
     start_s: Optional[float],
     symbols: dict[str, str],
     body: Callable[..., Any],
+    opening: Optional[Callable[[], str]] = None,
 ) -> None:
-    """Run ``body`` under ``held_run`` named by ``new_run_id`` of ``kind``, shipping this process's logs through ``bot_workers.SetWriter``; then send ``FINISHED`` or ``FAILED``."""
+    """Run ``body`` under ``held_run`` and ``held_trade_dir``, after ``opening``'s line; ship logs through ``SetWriter``; send ``FINISHED`` or ``FAILED``."""
     from . import bot_workers
     from .clone.bubble import RunClock, held_clock
     from .clone.core.log_paths import LOG_ROOT_ENV, get_log_root
     from .sim_bus import LOGS_LINE_FORMAT, held_run, new_run_id, new_sim_bus
+    from .ytd_trade_source import held_trade_dir, live_trade_dir
 
     tell = logged(send)
     name = new_run_id(kind)
     writer = bot_workers.SetWriter(get_log_root())
     outcome: Any = None
     failure: Optional[str] = None
-    with bot_workers.private_log_root() as own:
+    with held_trade_dir(live_trade_dir()), bot_workers.private_log_root() as own:
         os.environ[LOG_ROOT_ENV] = str(own)
         shipper = bot_workers.LogShipper(own, writer.write)
         try:
@@ -1035,12 +1037,16 @@ def run_copy(
                 lambda bot_id: symbols.get(str(bot_id), ""),
                 start_s,
             ):
-                tell(
-                    LINE,
-                    LOGS_LINE_FORMAT.format(run=job.run, path=writer.root, name=name),
-                    LINE_LEVEL,
-                )
                 try:
+                    if opening is not None:
+                        tell(LINE, opening(), LINE_LEVEL)
+                    tell(
+                        LINE,
+                        LOGS_LINE_FORMAT.format(
+                            run=job.run, path=writer.root, name=name
+                        ),
+                        LINE_LEVEL,
+                    )
                     outcome = body(job, tell, stop, writer, shipper)
                 except Exception as exc:
                     logger.exception("%s run failed: %s", job.run, exc)
@@ -1059,10 +1065,20 @@ def run_copy(
 def run_validation(
     job: RunJob, send: Callable[..., None], stop: threading.Event
 ) -> None:
-    """Run Validation's ``validate`` through ``run_copy``, its clock starting at ``tape_start_s`` of ``job``."""
+    """Run ``validate`` through ``run_copy`` from ``tape_start_s``, its first line the History data's ``span_line``."""
     from .sim_bus import VALIDATION
+    from .ytd_trade_source import YtdTradeSource, span_line
 
-    run_copy(job, send, stop, VALIDATION, tape_start_s(job), job_symbols(job), validate)
+    run_copy(
+        job,
+        send,
+        stop,
+        VALIDATION,
+        tape_start_s(job),
+        job_symbols(job),
+        validate,
+        lambda: span_line(YtdTradeSource().named_span()),
+    )
 
 
 def run_directed(job: RunJob, send: Callable[..., None], stop: threading.Event) -> None:

@@ -1245,6 +1245,18 @@ def main() -> int:
         _facts_counts = None
     if _facts_counts is not None:
         log_manager.info(counts_line(_facts_counts))
+
+    from src.trading import older_fill_bots
+
+    try:
+        _named_counts = older_fill_bots.write_once(get_store(), get_trade_dir())
+    except Exception:
+        logger.exception(
+            "History store: the one-time write of older fills' bots raised"
+        )
+        _named_counts = None
+    if _named_counts is not None:
+        log_manager.info(older_fill_bots.counts_line(_named_counts))
     log_manager.info(
         f"Startup cleanup: {PYCACHE_SWEEP_KEPT} compiled file(s) kept, "
         f"{PYCACHE_SWEEP_REBUILT} rebuilt, {PYCACHE_SWEEP_DELETED} deleted, "

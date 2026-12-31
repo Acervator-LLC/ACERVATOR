@@ -314,6 +314,16 @@ def gate_log_files(trade_dir: Optional[Path] = None) -> list[Path]:
     return found
 
 
+PNL_DIR_NAME = "pnl"
+"""The ``trade/`` subdir ``PnLCascade`` writes into."""
+
+PNL_DAY_DIR_NAME = "daily"
+"""The ``PNL_DIR_NAME`` subdir holding one ``<date>.ndjson`` file per day."""
+
+PNL_DAY_SUFFIX = ".ndjson"
+"""The suffix of each file in ``PNL_DAY_DIR_NAME``."""
+
+
 def get_pnl_dir() -> Path:
     """``pnl/`` subdir under ``trade/`` — PnL cascade.
 
@@ -321,9 +331,17 @@ def get_pnl_dir() -> Path:
     evidence layer, not a separate concern. The existing PnLCascade
     schema is preserved verbatim.
     """
-    p = get_trade_dir() / "pnl"
+    p = get_trade_dir() / PNL_DIR_NAME
     p.mkdir(parents=True, exist_ok=True)
     return p
+
+
+def pnl_day_files(trade_dir: Path) -> list[Path]:
+    """Each daily profit and loss file under ``trade_dir``, oldest first; creates nothing."""
+    where = Path(trade_dir) / PNL_DIR_NAME / PNL_DAY_DIR_NAME
+    if not where.is_dir():
+        return []
+    return sorted(one for one in where.glob("*" + PNL_DAY_SUFFIX) if one.is_file())
 
 
 def get_exchange_history_dir() -> Path:
