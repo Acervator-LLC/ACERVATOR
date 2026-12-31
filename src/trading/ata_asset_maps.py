@@ -704,9 +704,11 @@ MAP_SOURCES: dict[str, str] = {
     CLASS_CRYPTO: (
         "Hand-curated asset tags in sector_map.json, read by load_sector_map. "
         "Candles come from the Market Inspector universe scan, or from the "
-        "named venue's own candle read. The market list at press time keeps "
-        "the products the named venue's own market table lists as trading; "
-        "the rest are named on the order line and never fetched. "
+        "named venue's own candle read. The market list at press time is "
+        "every base the named venue's own market table lists as trading "
+        "against a dollar quote, less STABLECOIN_DENYLIST, each carrying the "
+        "tag sector_map.json gives it; a listed base that does not trade is "
+        "named on the order line and never fetched. "
         "A contract on a crypto underlying is not in this class: "
         "futures_placement reads its class off the venue's own record, "
         "contract_class files the row under futures_perps, and its sector is "
@@ -982,10 +984,10 @@ def deployability_badge(listing: Any, asset_class: Any = "") -> str:
 
 
 def exchange_listing(
-    symbol: Any, venue: Any = NO_VENUE, served: Any = ()
+    symbol: Any, venue: Any = NO_VENUE, served: Any = (), sector: str = ""
 ) -> AssetListing:
     """One crypto name as the row ``venue`` charts it under, carrying
-    ``served``, that venue's own timeframe table, when the caller read one."""
+    ``served`` timeframes and its ``sector`` tag."""
     name = str(symbol)
     return AssetListing(
         symbol=name,
@@ -995,6 +997,7 @@ def exchange_listing(
         form=FORM_SPOT,
         asset_class=CLASS_CRYPTO,
         served=tuple(str(one) for one in served or ()),
+        sector=sector,
     )
 
 
