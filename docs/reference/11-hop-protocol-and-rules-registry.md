@@ -610,6 +610,34 @@ T000            the path is outside the tree, names a folder, or ends no file's 
 no finding      the file defines the symbol
 ```
 
+### The truth archetype checks a count of fills against the History store
+
+A sentence that states a whole number of fills states a count the History store
+holds. Rule T012 counts the store's rows with
+`src/exchange/history_store.py, in fill_count`, over the span the sentence names
+or over the year to date. It reports at high a stated count that differs.
+
+```
+dev_harness/harness/truth_archetype.py, in fill_claims
+    reads a whole number, at most two words and fill or fills, outside code
+    spans, fences, double quotes and block quotes; leaves out a limit such as
+    up to, a year, and another noun's count such as orders or rows
+dev_harness/harness/truth_archetype.py, in fill_span
+    reads a year, a month, a day, a range of days, before or since a year or
+    a day, today, yesterday and the year to date, all in UTC
+dev_harness/harness/truth_archetype.py, in store_rows
+    reads each market file under the folder --history names, else
+    trade/history under the log root, through read_lines and market_rows,
+    and writes nothing
+```
+
+```
+T012 at high    the store's fill_count over the span differs from the count
+T000            the sentence names a part of the store, a word narrows the
+                count, the span is not read, or no store is found
+no finding      the store's fill_count over the span equals the count
+```
+
 ### The skills, outside the repository
 
 Twenty skills sit under `~/.claude/skills/`, one directory each with a
