@@ -643,6 +643,21 @@ def as_finite_float(value) -> Optional[float]:
     return None
 
 
+SURPLUS_PAST_CAP_KEY = "surplus_past_cap_usd"
+"""The ``scrumming_state`` key ``export_scrumming_state`` saves ``_surplus_past_cap_usd`` under."""
+
+PRIOR_SURPLUS_PAST_CAP_KEY = "standing_surplus_usd"
+"""The key saves made before ``SURPLUS_PAST_CAP_KEY`` hold the figure under; read, never written."""
+
+
+def saved_surplus_past_cap(saved: Any) -> float:
+    """``SURPLUS_PAST_CAP_KEY`` of ``saved``, else ``PRIOR_SURPLUS_PAST_CAP_KEY``, through ``as_finite_float``, never below 0.0."""
+    if not isinstance(saved, dict):
+        return 0.0
+    held = saved.get(SURPLUS_PAST_CAP_KEY, saved.get(PRIOR_SURPLUS_PAST_CAP_KEY))
+    return max(0.0, as_finite_float(held) or 0.0)
+
+
 def as_box_figure(value, low, high) -> Optional[float]:
     """Return `value` as the figure a bounded control may hold, or None.
 
@@ -1472,6 +1487,5 @@ class BotStats:
     # End of the newest market cycle market_cycles.write_missed judged, epoch ms.
     missed_cycles_through_ms: float = 0.0
 
-    # Surplus parked when the cycle's growth cap is exhausted; mirrors
-    # ScrummingBot._standing_surplus_usd.
-    standing_surplus_usd: float = 0.0
+    # Fold Surplus past the Cap Room; mirrors ScrummingBot._surplus_past_cap_usd.
+    surplus_past_cap_usd: float = 0.0

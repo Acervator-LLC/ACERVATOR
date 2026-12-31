@@ -62,7 +62,6 @@ SEND_NAMES = (
 SCRUMMING_FLOATS = (
     "target_balance",
     "anchor_target_balance",
-    "standing_surplus_usd",
     "standing_profits_usd",
     "fold_cycle_cap_consumed",
     "pending_wire_credits",
@@ -158,6 +157,9 @@ class SimBotView:
             setattr(self, "_" + key, int(REFUSED_FIGURE if read is None else read))
         for key in SCRUMMING_LISTS:
             setattr(self, "_" + key, _dicts(saved.get(key)))
+        from ..trading.container.config import saved_surplus_past_cap
+
+        self._surplus_past_cap_usd = saved_surplus_past_cap(saved)
         if "target_balance" not in saved:
             target_read = as_finite_float(bot.live_target_usd)
             self._target_balance = (
