@@ -1,5 +1,5 @@
 """How old a price may be when an order starts on it or a cell draws it:
-``BotContainer.order_refusal`` and ``TableCellsModel`` both read ``price_age_limit_s``.
+``BotContainer.order_refusal`` and ``TableCellsModel`` both read ``past_age_limit``.
 """
 
 from __future__ import annotations
@@ -8,16 +8,10 @@ import math
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Optional
 
-#: Seconds ``price_age_limit_s`` answers where ``PRICE_AGE_SETTING`` holds no usable one.
+#: Seconds old a price may be when an order starts on it or a cell draws it.
 DEFAULT_PRICE_AGE_LIMIT_S = 20.0
-
-#: The ``AppSettings`` field ``price_age_limit_s`` reads.
-PRICE_AGE_SETTING = "price_age_limit_s"
-
-#: Lifetimes of a stored price in the least limit: one served, one for the calls after.
-LIFETIMES_IN_LEAST_LIMIT = 2
 
 #: Tenths of a second in one second, the grain ``shown_age`` rounds up to.
 TENTHS_PER_SECOND = 10.0
@@ -57,57 +51,10 @@ class ReadMoment:
         return self.wall_s < other.wall_s
 
 
-@dataclass
-class LimitSource:
-    """What ``price_age_limit_s`` reads ``PRICE_AGE_SETTING`` from."""
-
-    settings: Any = None
-
-
-_LIMIT_SOURCE = LimitSource()
-
-
-def read_limit_from(settings: Any) -> None:
-    """Read the limit from ``settings``, a ``SettingsManager``, at every later call."""
-    _LIMIT_SOURCE.settings = settings
-
-
-def limit_range_s() -> tuple[int, int]:
-    """The least and the most whole seconds a limit takes, off ``TICKER_TTL_SECONDS`` and
-    ``STALL_THRESHOLD_SECONDS``; the Settings row reads it too."""
-    from ..exchange.data_pool import TICKER_TTL_SECONDS
-    from ..exchange.fetch_stall import STALL_THRESHOLD_SECONDS
-
-    least = int(LIFETIMES_IN_LEAST_LIMIT * TICKER_TTL_SECONDS)
-    return least, int(STALL_THRESHOLD_SECONDS)
-
-
-def is_usable_limit(held: Any) -> bool:
-    """True where ``held`` is a whole number of seconds inside ``limit_range_s``."""
-    least, most = limit_range_s()
-    if type(held) not in (int, float) or not least <= held <= most:
-        return False
-    return float(held).is_integer()
-
-
-def usable_limit_s(held: Any) -> float:
-    """``held`` as a limit, ``DEFAULT_PRICE_AGE_LIMIT_S`` where ``is_usable_limit``
-    refuses it."""
-    return float(held) if is_usable_limit(held) else DEFAULT_PRICE_AGE_LIMIT_S
-
-
-def price_age_limit_s() -> float:
-    """Seconds a price may be old, the one figure the order path and the screen read."""
-    settings = _LIMIT_SOURCE.settings
-    if settings is None:
-        return DEFAULT_PRICE_AGE_LIMIT_S
-    return usable_limit_s(settings.get(PRICE_AGE_SETTING, DEFAULT_PRICE_AGE_LIMIT_S))
-
-
 def past_age_limit(age_s: float) -> bool:
-    """True where a price ``age_s`` old is past ``price_age_limit_s``, a not-a-number age
-    included."""
-    return not age_s <= price_age_limit_s()
+    """True where a price ``age_s`` old is past ``DEFAULT_PRICE_AGE_LIMIT_S``, a
+    not-a-number age included."""
+    return not age_s <= DEFAULT_PRICE_AGE_LIMIT_S
 
 
 def shown_age(age_s: float) -> str:
@@ -134,7 +81,7 @@ class PriceRead:
             return ""
         return (
             f"{self.what} is {shown_age(age_s)}s old, past the "
-            f"{price_age_limit_s():g}s limit"
+            f"{DEFAULT_PRICE_AGE_LIMIT_S:g}s limit"
         )
 
 

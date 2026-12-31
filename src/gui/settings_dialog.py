@@ -25,20 +25,14 @@ class _StoredWriter:
     """Puts one stored figure into a numeric control, admitting it first.
 
     ``as_box_figure`` is the admission, read against the control's own span
-    divided by ``scale``, and ``admits`` where given; a refused figure raises
-    ``ValueError`` for ``SettingsDialog._show_stored``, which reads ``box`` off
-    this writer to mark the control.
+    divided by ``scale``; a refused figure raises ``ValueError`` for
+    ``SettingsDialog._show_stored``, which reads ``box`` off this writer to
+    mark the control.
     """
 
-    def __init__(
-        self,
-        box: object,
-        scale: float = 1.0,
-        admits: Callable[[object], bool] | None = None,
-    ) -> None:
+    def __init__(self, box: object, scale: float = 1.0) -> None:
         self.box = box
         self.scale = scale
-        self.admits = admits
 
     def __call__(self, value: object) -> None:
         from src.trading.container.config import as_box_figure
@@ -49,7 +43,7 @@ class _StoredWriter:
         low = box.minimum() / self.scale
         high = box.maximum() / self.scale
         read = as_box_figure(value, low, high)
-        if read is None or (self.admits is not None and not self.admits(value)):
+        if read is None:
             raise ValueError(REFUSED_SPAN.format(found=value, low=low, high=high))
         decimals = getattr(box, "decimals", None)
         if callable(decimals):
@@ -132,55 +126,6 @@ if _HAS_QT:
         answer = box.validate(text, 0)
         state = answer[0] if isinstance(answer, tuple) else answer
         return bool(state == QValidator.State.Acceptable)
-
-    class SpanSpinBox(QSpinBox):
-        """A ``QSpinBox`` holding a typed whole number outside its span until left.
-
-        Leaving the box puts the old figure back, and ``refused`` carries the
-        typed figure, for each control ``sds.SHOWS_TYPED_REFUSAL`` names;
-        ``taken`` says a typed figure was kept.
-        """
-
-        refused = Signal(object)
-        taken = Signal()
-
-        def __init__(self, name: str) -> None:
-            super().__init__()
-            self.setAccessibleName(name)
-            self._typed: str | None = None
-            self.lineEdit().textEdited.connect(self._hold_typed)
-            self.editingFinished.connect(self._judge_typed)
-
-        def _hold_typed(self, text: str) -> None:
-            """Keep ``text``, the box's text as the operator last typed it."""
-            self._typed = text
-
-        def _judge_typed(self) -> None:
-            """Emit ``taken`` when the text typed since the last leave is a figure the box takes."""
-            typed, self._typed = self._typed, None
-            if typed is not None and _accepts(self, typed):
-                self.taken.emit()
-
-        def outside(self, text: str) -> int | None:
-            """The whole number in ``text`` where it lies outside this box's span."""
-            figure = text.removesuffix(self.suffix()).strip()
-            if not figure.removeprefix("-").isdigit():
-                return None
-            number = int(figure)
-            return None if self.minimum() <= number <= self.maximum() else number
-
-        def validate(self, text: str, pos: int) -> tuple[QValidator.State, str, int]:
-            """``QSpinBox.validate``, with a whole number outside the span intermediate."""
-            if self.outside(text) is not None:
-                return QValidator.State.Intermediate, text, pos
-            return super().validate(text, pos)
-
-        def fixup(self, text: str) -> str:
-            """Emit ``refused`` for a whole number outside the span, and keep ``text``."""
-            number = self.outside(text)
-            if number is not None:
-                self.refused.emit(number)
-            return text
 
     class VenueArrayPanel(QWidget):
         """The Exchange Status array, one segment per venue of one sector.
@@ -302,7 +247,6 @@ if _HAS_QT:
                 sds.USER_TAB: self._create_user_tab,
                 sds.SIM_OPTIONS_TAB: self._create_sim_options_tab,
                 sds.EXCHANGE_TAB: self._create_exchange_tab,
-                sds.TRADING_TAB: self._create_trading_tab,
                 sds.TA_TAB: self._create_ta_tab,
                 sds.PHANTOM_TAB: self._create_phantom_tab,
                 sds.THEME_TAB: self._create_theme_tab,
@@ -1425,48 +1369,6 @@ if _HAS_QT:
                 )
             )
 
-        def _create_trading_tab(self) -> QWidget:
-            w = QWidget()
-            form = QFormLayout(w)
-            self._default_balance = QDoubleSpinBox()
-            self._default_balance.setRange(1.0, 1000000.0)
-            self._default_balance.setPrefix("$")
-            self._default_balance.setDecimals(2)
-            form.addRow("Default Target Balance:", self._default_balance)
-            self._visibility = QComboBox()
-            self._visibility.addItems(["orderbook", "internal"])
-            form.addRow("Bot Visibility:", self._visibility)
-            spec = sds.spec_for("price_age_limit")
-            fleet = QGroupBox(spec["group"])
-            fleet_form = QFormLayout(fleet)
-            self._price_age_limit = SpanSpinBox(spec["label"].rstrip(":"))
-            self._price_age_limit.setKeyboardTracking(False)
-            self._price_age_limit.setRange(*spec["range"])
-            self._price_age_limit.setSuffix(spec["suffix"])
-            self._price_age_limit.setValue(spec["value"])
-            self._price_age_limit.refused.connect(
-                lambda typed: self._show_typed_refusal(spec["name"], typed)
-            )
-            self._price_age_limit.valueChanged.connect(
-                lambda _v: self._show_description(spec["name"])
-            )
-            self._price_age_limit.taken.connect(
-                lambda: self._show_description(spec["name"])
-            )
-            fleet_form.addRow(spec["label"], self._price_age_limit)
-            form.addRow(fleet)
-            return w
-
-        def _show_typed_refusal(self, name: str, typed: object) -> None:
-            """Name the refused ``typed`` figure in the mouse-over of the control ``name``."""
-            set_description(getattr(self, "_" + name), sds.typed_refusal(name, typed))
-
-        def _show_description(self, name: str) -> None:
-            """Put the spec's own mouse-over back where a typed refusal hangs on ``name``."""
-            held = getattr(self, "_" + name)
-            if sds.is_typed_refusal(name, held.toolTip()):
-                set_description(held, sds.spec_for(name)["tooltip"])
-
         def _create_ta_tab(self) -> QWidget:
             w = QWidget()
             layout = QVBoxLayout(w)
@@ -2015,7 +1917,6 @@ if _HAS_QT:
             key. ``_save`` and ``_load_current`` walk these same rows, so no row
             can be written without also being loaded.
             """
-            from src.core.price_age import PRICE_AGE_SETTING, is_usable_limit
             from src.core.settings import LOCAL_CURRENCY_SETTING, SEC_CONTACT_SETTING
             from src.gui.main_tabs.settings_dialog_surface import (
                 ACCENT_DEFAULT,
@@ -2023,7 +1924,6 @@ if _HAS_QT:
                 LOCK_CANDLE_DEFAULT,
                 PHANTOM_ENABLE_DEFAULT,
                 PHANTOM_TIMEFRAME_DEFAULT,
-                PRICE_AGE_LIMIT_DEFAULT,
                 THEME_DEFAULT,
             )
 
@@ -2045,24 +1945,6 @@ if _HAS_QT:
                     lambda: self._sec_contact.text().strip(),
                     self._sec_contact.setText,
                     "",
-                ),
-                (
-                    "default_target_balance",
-                    self._default_balance.value,
-                    self._put_stored(self._default_balance),
-                    200.0,
-                ),
-                (
-                    "bot_visibility",
-                    self._visibility.currentText,
-                    _ItemWriter(self._visibility, self._show_text),
-                    "orderbook",
-                ),
-                (
-                    PRICE_AGE_SETTING,
-                    self._price_age_limit.value,
-                    self._put_stored(self._price_age_limit, admits=is_usable_limit),
-                    PRICE_AGE_LIMIT_DEFAULT,
                 ),
                 (
                     "default_enable_phantoms",
@@ -2310,21 +2192,17 @@ if _HAS_QT:
             )
 
         def _put_stored(
-            self,
-            box: object,
-            scale: float = 1.0,
-            admits: Callable[[object], bool] | None = None,
+            self, box: object, scale: float = 1.0
         ) -> Callable[[object], None]:
             """A writer that puts one stored figure into ``box``, admitted first.
 
             ``as_box_figure`` is the admission, read against ``box``'s own span
             divided by ``scale``, so a slider holding whole percent admits the
-            fraction the engine stores, and ``admits`` refuses more where given.
-            A refused figure raises for ``_show_stored`` to catch, and the
-            returned writer carries ``box`` so ``_show_stored`` can mark the
-            control it left behind.
+            fraction the engine stores. A refused figure raises for
+            ``_show_stored`` to catch, and the returned writer carries ``box``
+            so ``_show_stored`` can mark the control it left behind.
             """
-            return _StoredWriter(box, scale, admits)
+            return _StoredWriter(box, scale)
 
         def _show_stored(
             self,

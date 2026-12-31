@@ -304,7 +304,7 @@ Some checks still hold a trade, inside the zone and at the band alike:
 - the Minimum Opposing Trade Distance and its two-fee floor
 - New Trading Rule 1
 - a circuit breaker
-- the Price Age Limit
+- a price more than 20 seconds old
 - the Target Balance, on either side
 - the exchange's minimum order and size step
 - the cash for a fold
@@ -1562,7 +1562,7 @@ Code: `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel`
 | --- | --- | --- |
 | Asset | The asset's logo, where one is kept, else its name. A press opens the asset's own website over https. An asset with no address opens nothing. | `src/gui/main_tabs/bot_status_table_surface.py, in organisation_address` |
 | Symbol | The pair, coloured by the bot's state. A press opens the pair's chart on the exchange's website. | `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._symbol_cell` |
-| Value | The Current Position Value: the bot's units at a fresh exchange price. It is blank when the price is missing or past the price age limit, 20 seconds at the start. An order reads the same limit. The Price Age Limit row of [Settings > Trading](08-tabs/settings.md#settings--trading) sets it. | `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.position_value_cell`; `src/core/price_age.py, in price_age_limit_s` |
+| Value | The Current Position Value: the bot's units at a fresh exchange price. It is blank when the price is missing or more than 20 seconds old. An order reads the same limit, and no setting moves it. | `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.position_value_cell`; `src/core/price_age.py, in DEFAULT_PRICE_AGE_LIMIT_S` |
 | Trades / Fills | The bot's trade count: its market's orders since the [History start date](08-tabs/history.md#the-history-start-date), from the stored trade record. Where the orders hold more fills, the fills follow a slash. A + follows while the market has had no whole read since launch. | `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._write_row`; `src/exchange/history_store.py, in stats_figure` |
 | Target | The balance the bot returns to: the grown Target, else the Target Balance. | `src/gui/main_tabs/bot_status_table_surface.py, in target_value` |
 | Target A15, Target A14 | The Target counted in that coin, with its 24-hour drift. Blank when the bot's asset is that coin, a dash when the pair is not listed, and pending until the rate arrives. | `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.target_denom_cell` |
@@ -1798,7 +1798,7 @@ if holds:
 
 ### An order and the age of its price
 
-An order starts only on a price that is at most 20 seconds old, the start figure of the Price Age Limit row. The age counts from the moment the exchange answered, whichever read brought the price. The bot's own read, the shared read and a price kept after a refused read all keep that moment. On Robinhood and on a broker, it is the moment the program read the answer.
+An order starts only on a price that is at most 20 seconds old. The age counts from the moment the exchange answered, whichever read brought the price. The bot's own read, the shared read and a price kept after a refused read all keep that moment. On Robinhood and on a broker, it is the moment the program read the answer.
 
 Code: `src/exchange/data_pool.py, in TickerEntry.take`; `src/exchange/base.py, in Ticker`
 
@@ -1818,9 +1818,9 @@ A bot whose pair is not quoted in dollars sizes its orders with the quote curren
 
 Code: `src/trading/scrumming_bot.py, in ScrummingBot.price_reads`
 
-The Price Age Limit row of [Settings > Trading](08-tabs/settings.md#settings--trading) sets the limit. The Current Position Value cell reads the same figure.
+No setting moves the 20 second limit. The Current Position Value cell reads the same figure.
 
-Code: `src/core/price_age.py, in price_age_limit_s`
+Code: `src/core/price_age.py, in DEFAULT_PRICE_AGE_LIMIT_S`
 
 The table shows what each path does with a price past the limit.
 

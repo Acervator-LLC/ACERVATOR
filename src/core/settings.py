@@ -17,7 +17,6 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Optional
 
-from .price_age import DEFAULT_PRICE_AGE_LIMIT_S
 from .sms_engine import SMSConfig
 from .sound_engine import SoundConfig
 
@@ -133,13 +132,11 @@ class AppSettings:
 
     exchanges: list[dict] = field(default_factory=list)  # asdict(ExchangeConfig)
 
+    # Every bot wizard opens its target box on this; no Settings control writes it.
     default_target_balance: float = 200.0
 
+    # Every bot wizard opens its visibility box on this; no Settings control writes it.
     bot_visibility: str = BotVisibility.ORDERBOOK.value
-
-    # Seconds old a price may be when an order starts on it or a cell draws it;
-    # price_age.price_age_limit_s reads this.
-    price_age_limit_s: float = DEFAULT_PRICE_AGE_LIMIT_S
 
     # The asset class the header strip group last had active. _build_class_group
     # reads it at build; select_asset_class writes it on every press.

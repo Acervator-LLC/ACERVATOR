@@ -38,7 +38,6 @@ from functools import partial
 from typing import Any, Optional
 
 from ...core.encryption import looks_like_pem, unescape_pem_newlines, vault_phrase
-from ...core.price_age import PRICE_AGE_SETTING, limit_range_s
 from ...exchange.ccxt_connector import FIAT_CURRENCY_CODES, credential_hints
 from ...exchange.timeframes import ALL_TIMEFRAMES
 from ...core.settings import (
@@ -84,12 +83,6 @@ SMS_DELIVERY_ITEMS = (("Immediate", IMMEDIATE),) + tuple(
 #: The API Key and API Secret words the Add form opens with, before a venue press.
 OPENING_CREDENTIAL_HINTS = credential_hints("")
 
-#: The price age box's span, the one ``price_age.usable_limit_s`` takes.
-PRICE_AGE_RANGE = limit_range_s()
-
-#: The price age box's opening figure and its fallback, declared once by the store.
-PRICE_AGE_LIMIT_DEFAULT = int(getattr(AppSettings(), PRICE_AGE_SETTING))
-
 #: The Local Currency box's codes: every ``FIAT_CURRENCY_CODES`` code, in name order.
 LOCAL_CURRENCY_ITEMS = tuple(sorted(FIAT_CURRENCY_CODES))
 
@@ -118,7 +111,6 @@ CLASS_WINGS = {"crypto": CRYPTO_WING, "stocks": STOCK_WING}
 
 USER_TAB = "User"
 EXCHANGE_TAB = "Exchanges"
-TRADING_TAB = "Trading"
 TA_TAB = "TA Indicators"
 PHANTOM_TAB = "Phantom Bots"
 THEME_TAB = "Theme"
@@ -144,7 +136,6 @@ TOP_TABS = (
     SIMULATOR_SECTION,
     PAPER_SECTION,
     LIVE_SECTION,
-    TRADING_TAB,
     TA_TAB,
     PHANTOM_TAB,
     THEME_TAB,
@@ -235,10 +226,6 @@ TAB_TOOLTIPS = {
     ),
     LIVE_SECTION: "Live's settings: the venue keys Live trades with.",
     EXCHANGE_TAB: "Add, test and remove exchange keys, and see each venue's state.",
-    TRADING_TAB: (
-        "Starting choices for each new bot: target and order visibility; "
-        "and every running bot's price age limit."
-    ),
     TA_TAB: "How much each indicator's vote counts in the voting engine.",
     PHANTOM_TAB: "Phantom bot choices each new bot starts with.",
     THEME_TAB: "The colour theme and accent colour.",
@@ -426,7 +413,6 @@ VENUE_PAGES_FORMAT = "Page {page} of {pages} ▸"
 VENUE_PAGES_TOOLTIP = "Press for page {next} of {pages}."
 
 LOCK_GROUP_TITLE = "Higher-TF Lock Settings"
-PRICE_AGE_GROUP_TITLE = "Acts on the Running Fleet at Save"
 SMS_PROVIDER_GROUP_TITLE = "SMS Provider"
 SMS_EVENTS_GROUP_TITLE = "Notification Events"
 SMS_RATE_GROUP_TITLE = "Rate Limiting"
@@ -1014,9 +1000,6 @@ PERSISTED_ROWS = (
     ("username", "username", EMPTY_TEXT),
     (LOCAL_CURRENCY_SETTING, "local_currency", LOCAL_CURRENCY_DEFAULT),
     (SEC_CONTACT_SETTING, SEC_CONTACT_NAME, EMPTY_TEXT),
-    ("default_target_balance", "default_balance", 200.0),
-    ("bot_visibility", "visibility", "orderbook"),
-    (PRICE_AGE_SETTING, "price_age_limit", PRICE_AGE_LIMIT_DEFAULT),
     ("default_enable_phantoms", "phantoms_enabled", PHANTOM_ENABLE_DEFAULT),
     ("default_phantom_timeframe", "phantom_timeframe", PHANTOM_TIMEFRAME_DEFAULT),
     ("default_lock_candle_count", "lock_candles", LOCK_CANDLE_DEFAULT),
@@ -1296,43 +1279,6 @@ CONTROL_SPECS: tuple[dict, ...] = (
         "visible": False,
         "placeholder": VERIFICATION_CODE_PLACEHOLDER,
         "tooltip": VERIFICATION_CODE_TOOLTIP,
-    },
-    {
-        "tab": TRADING_TAB,
-        "group": None,
-        "label": "Default Target Balance:",
-        "name": "default_balance",
-        "tooltip": "The dollar target a new bot starts with in the New Bot wizard.",
-        "kind": DOUBLE_SPIN,
-        "range": (1.0, 1000000.0),
-        "prefix": "$",
-        "decimals": 2,
-    },
-    {
-        "tab": TRADING_TAB,
-        "group": None,
-        "label": "Bot Visibility:",
-        "name": "visibility",
-        "tooltip": (
-            "The order visibility a new bot starts with. Orderbook rests orders on the "
-            "book; Internal keeps them off."
-        ),
-        "kind": COMBO_TEXT,
-        "items": ("orderbook", "internal"),
-    },
-    {
-        "tab": TRADING_TAB,
-        "group": PRICE_AGE_GROUP_TITLE,
-        "label": "Price Age Limit:",
-        "name": "price_age_limit",
-        "tooltip": (
-            "The oldest price, in seconds, an order starts on or a cell draws. Save "
-            "applies it to every bot."
-        ),
-        "kind": SPIN,
-        "range": PRICE_AGE_RANGE,
-        "value": PRICE_AGE_LIMIT_DEFAULT,
-        "suffix": " sec",
     },
     {
         "tab": PHANTOM_TAB,
@@ -1889,7 +1835,6 @@ CONTROL_SPECS: tuple[dict, ...] = (
 GROUPS = (
     (USER_TAB, FLEET_LOCK_GROUP_TITLE),
     (EXCHANGE_TAB, CRYPTO_ADD_GROUP),
-    (TRADING_TAB, PRICE_AGE_GROUP_TITLE),
     (PHANTOM_TAB, LOCK_GROUP_TITLE),
     (SMS_TAB, SMS_PROVIDER_GROUP_TITLE),
     (SMS_TAB, SMS_EVENTS_GROUP_TITLE),
@@ -2132,18 +2077,6 @@ LAYOUT = {
                 ),
             ),
             (BUTTON, REMOVE_BUTTON_TEXT),
-        ),
-    ),
-    TRADING_TAB: (
-        FORM,
-        (
-            (CONTROL, "default_balance"),
-            (CONTROL, "visibility"),
-            (
-                GROUP,
-                PRICE_AGE_GROUP_TITLE,
-                (FORM, ((CONTROL, "price_age_limit"),)),
-            ),
         ),
     ),
     TA_TAB: (COLUMN, ((LABEL, TA_HEADING), (TA_ROWS,), (STRETCH,))),
@@ -3558,23 +3491,6 @@ def spec_for(name: str) -> dict:
         if spec["name"] == name:
             return spec
     raise KeyError(name)
-
-
-#: Number boxes that keep their figure on a typed one outside their span, and name it.
-SHOWS_TYPED_REFUSAL = ("price_age_limit",)
-
-
-def typed_refusal(name: str, typed: Any) -> str:
-    """The mouse-over naming a typed `typed` that the control `name` refuses."""
-    low, high = spec_for(name)["range"]
-    found = int(typed) if type(typed) is float and typed.is_integer() else typed
-    return REFUSED_SPAN.format(found=found, low=low, high=high)
-
-
-def is_typed_refusal(name: str, words: str) -> bool:
-    """Whether `words` is a `typed_refusal` of the control `name`."""
-    low, high = spec_for(name)["range"]
-    return words.endswith(REFUSED_SPAN.format(found="", low=low, high=high))
 
 
 def specs_on(tab: str) -> tuple:
