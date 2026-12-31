@@ -2,8 +2,9 @@
 
 Ground truth: run with `--item 1911` and with `--history` naming the history
 folder beside this page, `TruthArchetype` MUST report T012 at high on each of
-the ten counts below, and the CLI MUST return 1. The store and its rows are
-made up for the check.
+the fourteen counts below, and the CLI MUST return 1. The last four name a read
+moment, and each count differs from the store's count at that moment. The store
+and its rows are made up for the check.
 
 The History store holds 9 fills in 2025.
 
@@ -26,3 +27,11 @@ From 1 January to 31 December 2025, the History store holds 4 of 8 recorded fill
 | Year | Fills |
 |---|---|
 | 2024 | 3 fills |
+
+Read at 12:00 UTC on 3 March 2025, his History store held 7 fills in 2025.
+
+As of 12:00 UTC on 3 March 2025, the History store holds 3 fills.
+
+On 3 March 2025 at 18:00 UTC, the History store held 9 fills from 2024.
+
+Read at 18:00 UTC on 3 March 2025, the History store held 1 fill today.
