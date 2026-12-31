@@ -579,11 +579,11 @@ class BotBaseline:
         if not self.stretches:
             return []
         values = []
-        for kind, label in LABELS.items():
+        for kind in dict.fromkeys(one.kind for one in self.stretches):
             held = [one for one in self.stretches if one.kind == kind]
             values.append(
                 SEAT_VALUE_FORMAT.format(
-                    label=label,
+                    label=LABELS[kind],
                     recorded=sum(1 for one in held if one.recorded),
                     missing=sum(1 for one in held if not one.recorded),
                 )
@@ -636,7 +636,7 @@ class BotBaseline:
                 for one in self.stretches
                 if one.kind == kind
             ]
-            for kind in LABELS
+            for kind in dict.fromkeys(one.kind for one in self.stretches)
         }
 
 

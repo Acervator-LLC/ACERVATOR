@@ -1,4 +1,4 @@
-"""``collate`` writes Live's records of each ``SEAT_VALUES`` value to ``SNAPSHOT_FILE``; ``window_points`` reads one seat's span."""
+"""``collate`` writes Live's records of each ``CARRIED_VALUES`` value to ``SNAPSHOT_FILE``; ``window_points`` reads one seat's span."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from .clone.bubble import simulator_folder
 from .clone.core.io_utils import atomic_write_bytes
 from .clone.core.log_paths import gate_log_files
 from .clone.exchange.history_store import (
+    BUILD_KEY,
     FACTS_KEY,
     READ_AT_KEY,
     SAVED_STATE_FACT_KEYS,
@@ -42,19 +43,27 @@ TARGET_VALUE = "target_balance"
 WEIGHTS_VALUE = "ta_weights"
 TRANCHES_VALUE = "tranches"
 WIRE_VALUE = "wire_credits"
+BUILD_VALUE = "build"
+SLIPPAGE_VALUE = "slippage_guard"
 #: Each value a seat takes, in the order ``report_lines`` names them.
 SEAT_VALUES = (SETTINGS_VALUE, TARGET_VALUE, WEIGHTS_VALUE, TRANCHES_VALUE, WIRE_VALUE)
+#: Each value the snapshot carries: ``SEAT_VALUES``, then the build and slippage guard no seat takes.
+CARRIED_VALUES = SEAT_VALUES + (BUILD_VALUE, SLIPPAGE_VALUE)
+#: The values ``record_values`` reads only from a record written at a fill.
+FILL_ONLY_VALUES = (SLIPPAGE_VALUE,)
 
-#: What ``report_lines`` calls each of ``SEAT_VALUES``.
+#: What ``report_lines`` calls each of ``CARRIED_VALUES``.
 LABELS = {
     SETTINGS_VALUE: "the settings",
     TARGET_VALUE: "the grown Target Balance",
     WEIGHTS_VALUE: "the TA Weights",
     TRANCHES_VALUE: "the Stack and Fold Tranches",
     WIRE_VALUE: "the wire credits",
+    BUILD_VALUE: "the build that placed each order, carried and not seated",
+    SLIPPAGE_VALUE: "the book spread the slippage guard read, carried and not seated",
 }
 
-#: The record fields each of ``SEAT_VALUES`` is read from.
+#: The record fields each of ``CARRIED_VALUES`` is read from.
 FIELDS = {
     SETTINGS_VALUE: (
         "facts.settings, the flags of scrum_fixture and fold_fixture, "
@@ -68,6 +77,8 @@ FIELDS = {
     WEIGHTS_VALUE: "the weight of each indicator under indicators",
     TRANCHES_VALUE: "facts.fold_tranches and facts.stack_tranches",
     WIRE_VALUE: "facts.pending_wire_credits and facts.pending_wire_ledger",
+    BUILD_VALUE: "facts.build",
+    SLIPPAGE_VALUE: "slippage_guard, at each fill",
 }
 
 #: Each variable a Live bot trades on that no record of Live's holds over time, with what it is.
@@ -84,17 +95,19 @@ NOT_RECORDED = (
         "the phantom settings",
         "phantoms_enabled, phantom_timeframes and lock_candle_count",
     ),
+    ("the balances", "the venue's free, used and total of each currency a bot reads"),
     (
-        "the balances",
-        "the venue's free, used and total of each currency, and the units a bot holds",
-    ),
-    (
-        "the ledger between fills",
-        "main_lots, entry_price and the rest of a bot's ledger",
+        "the units a bot holds and the rest of its ledger",
+        "main_lots, entry_price, surplus_past_cap_usd, hedge_bal and each other "
+        "ledger field beside the tranches and wire credits",
     ),
     ("the run state", "whether each bot ran, paused, stopped or sat idle"),
     ("the Smart Wires and wire ledgers", "each wire and each bot's wire ledger"),
     ("the Dynamic ReWire group", "the group of bots Dynamic ReWire wires"),
+    (
+        "the venue rules Live read",
+        "each market's minimum size, size and price steps and minimum cost",
+    ),
 )
 
 FILL_SOURCE = "fill record"
@@ -119,6 +132,7 @@ COMPOUNDING_BLOCK = "compounding_snapshot"
 TARGET_FIELDS = ("target_balance", "anchor_target_balance", "fold_cycle_cap_consumed")
 INDICATORS_KEY = "indicators"
 WEIGHT_KEY = "weight"
+SLIPPAGE_KEY = "slippage_guard"
 FOLD_KEY, STACK_KEY, CREDITS_KEY, LEDGER_KEY = SAVED_STATE_FACT_KEYS
 
 FIRE_MARK = b'"trade_action":"'
@@ -164,7 +178,7 @@ _UNSET = object()
 
 @dataclass(frozen=True)
 class RecordedValue:
-    """One ``SEAT_VALUES`` value a record of Live's holds for a bot at ``at_ms``, read from ``source``."""
+    """One ``CARRIED_VALUES`` value a record of Live's holds for a bot at ``at_ms``, read from ``source``."""
 
     at_ms: int
     kind: str
@@ -272,22 +286,38 @@ def wire_of(data: dict) -> Optional[list]:
     return [credits, [dict(one) for one in ledger if isinstance(one, dict)]]
 
 
-#: Each of ``SEAT_VALUES`` with the reader of its value from one record's map.
+def build_of(data: dict) -> Optional[str]:
+    """``data``'s ``BUILD_KEY`` text, None where it holds none."""
+    held = data.get(BUILD_KEY)
+    return held if isinstance(held, str) and held else None
+
+
+def slippage_of(data: dict) -> Optional[dict]:
+    """``data``'s ``SLIPPAGE_KEY`` map, None where it holds none."""
+    held = data.get(SLIPPAGE_KEY)
+    return dict(held) if isinstance(held, dict) and held else None
+
+
+#: Each of ``CARRIED_VALUES`` with the reader of its value from one record's map.
 READERS: tuple[tuple[str, Callable[[dict], Any]], ...] = (
     (SETTINGS_VALUE, settings_of),
     (TARGET_VALUE, target_of),
     (WEIGHTS_VALUE, weights_of),
     (TRANCHES_VALUE, tranches_of),
     (WIRE_VALUE, wire_of),
+    (BUILD_VALUE, build_of),
+    (SLIPPAGE_VALUE, slippage_of),
 )
 
 
 def record_values(
     data: dict, at_ms: int, source: str, at_fill: bool
 ) -> list[RecordedValue]:
-    """Each ``READERS`` value one gate row's ``data``, or one fill's facts, holds at ``at_ms``."""
+    """Each ``READERS`` value one record holds at ``at_ms``, ``FILL_ONLY_VALUES`` only where ``at_fill``."""
     found = []
     for kind, reader in READERS:
+        if kind in FILL_ONLY_VALUES and not at_fill:
+            continue
         value = reader(data)
         if value:
             found.append(RecordedValue(at_ms, kind, value, source, at_fill))
@@ -410,12 +440,12 @@ def gate_values(
 
 
 def report_lines(records: dict[str, list[RecordedValue]], stopped: bool) -> list[str]:
-    """Each ``SEAT_VALUES`` value's ``RECORDED_FORMAT`` or ``UNRECORDED_FORMAT`` line over ``records``, then ``NOT_RECORDED``."""
+    """Each ``CARRIED_VALUES`` value's ``RECORDED_FORMAT`` or ``UNRECORDED_FORMAT`` line over ``records``, then ``NOT_RECORDED``."""
     from .validation import iso_stamp
 
     count = len(records)
     lines = [STOPPED_TEXT] if stopped else []
-    for kind in SEAT_VALUES:
+    for kind in CARRIED_VALUES:
         held = {
             bot: [one.at_ms for one in values if one.kind == kind]
             for bot, values in records.items()
@@ -500,7 +530,7 @@ def value_of(row: Any) -> Optional[RecordedValue]:
     if not isinstance(row, list) or len(row) != len(RecordedValue.__dataclass_fields__):
         return None
     at_ms, kind, value, source, at_fill = row
-    if type(at_ms) is not int or kind not in SEAT_VALUES:
+    if type(at_ms) is not int or kind not in CARRIED_VALUES:
         return None
     return RecordedValue(at_ms, kind, value, str(source), bool(at_fill))
 
@@ -527,12 +557,14 @@ def bot_records(path: Path, bot_id: str) -> tuple[RecordedValue, ...]:
 def window_points(
     records: Sequence[RecordedValue], start_ms: int, end_ms: int
 ) -> tuple[RecordedValue, ...]:
-    """Per kind, the value in force at ``start_ms``, then each record after it to ``end_ms``, by ``RecordedValue.order``."""
+    """Per ``SEAT_VALUES`` kind, the value in force at ``start_ms``, then each record after it to ``end_ms``."""
     before: dict[str, RecordedValue] = {}
     inside: list[RecordedValue] = []
     for one in sorted(records, key=lambda held: held.order):
         if one.at_ms > end_ms:
             break
+        if one.kind not in SEAT_VALUES:
+            continue
         if one.at_ms > start_ms:
             inside.append(one)
             continue
@@ -597,6 +629,7 @@ def value_stretches(
 
 
 __all__ = [
+    "CARRIED_VALUES",
     "LABELS",
     "SEAT_VALUES",
     "SETTINGS_VALUE",

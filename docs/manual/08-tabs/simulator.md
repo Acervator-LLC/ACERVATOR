@@ -739,14 +739,17 @@ Code: `src/simulator/ytd_snapshot.py, in fill_values`; `src/simulator/ytd_snapsh
 | TA Weights | The weight of each indicator in the voting panel, on each gate row and in the facts of each fill. | `src/simulator/ytd_snapshot.py, in weights_of` |
 | Stack and Fold Tranches | The Fold Tranches and Stack Tranches in the facts of a fill, written when its order was placed. | `src/simulator/ytd_snapshot.py, in tranches_of` |
 | Wire credits | The waiting wire credits and their ledger in the facts of a fill, written when its order was placed. | `src/simulator/ytd_snapshot.py, in wire_of` |
+| The build | The build that placed the order, in the facts of a fill. The snapshot carries it, and no seat takes it. | `src/simulator/ytd_snapshot.py, in build_of` |
+| The slippage guard | The book spread that the slippage guard read, on each gate row written at a fill and in the facts of each fill. The snapshot carries it, and no seat takes it. | `src/simulator/ytd_snapshot.py, in slippage_of`; `src/simulator/ytd_snapshot.py, in FILL_ONLY_VALUES` |
 
-The Trading Gate Activity shows the report of the snapshot. For each value, a line names the fields it reads, the number of bots with a record of it, and its first and last record. A line counts the bots that hold no recorded settings. Each of those bots runs its current settings for the whole span. A last group of lines names each variable that Live's records do not hold over time, so no seat holds it. The balances, the run state and the A, B and C settings are among them.
+The Trading Gate Activity shows the report of the snapshot. For each value, a line names the fields it reads, the number of bots with a record of it, and its first and last record. A line counts the bots that hold no recorded settings. Each of those bots runs its current settings for the whole span. A last group of lines names each variable that Live's records do not hold over time, so no seat holds it. The balances, the run state, the venue rules that Live read and the A, B and C settings are among them.
 
 Code: `src/simulator/ytd_snapshot.py, in report_lines`; `src/simulator/ytd_snapshot.py, in NOT_RECORDED`
 
 ```python
 SNAPSHOT_FILE = "ytd_snapshot.jsonl"
 SEAT_VALUES = (SETTINGS_VALUE, TARGET_VALUE, WEIGHTS_VALUE, TRANCHES_VALUE, WIRE_VALUE)
+CARRIED_VALUES = SEAT_VALUES + (BUILD_VALUE, SLIPPAGE_VALUE)
 ```
 
 ### The values seated at each candle
