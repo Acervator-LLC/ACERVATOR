@@ -40,8 +40,8 @@ WAIT_S = 0.5
 MEMORY_CEILING = 0.75
 #: How far below normal a worker's process runs on a computer that sets a niceness.
 WORKER_NICENESS = 10
-#: The suffix the copy's rotated backups carry: ``.1`` to ``.9``.
-BACKUP = re.compile(r"\.[1-9]$")
+#: The suffix the copy's rotated backups carry: ``.1`` and every higher number.
+BACKUP = re.compile(r"\.[1-9][0-9]*$")
 #: The folders of the set whose files Live's writers never rotate.
 UNROTATED = ("trade/history/", "trade/pnl/")
 SYSTEM_LOG_FILE = "system.log"
@@ -84,7 +84,7 @@ class Ladder:
     """How Live's writer of one file rotates it: ``max_bytes`` and ``backups``, a signal file's ``max_age_s``, and whether it checks per line or per handler record."""
 
     max_bytes: int = 0
-    backups: int = 0
+    backups: Optional[int] = 0
     max_age_s: float = 0.0
     per_line: bool = False
     handler: bool = False
@@ -122,23 +122,27 @@ def ladders() -> dict[str, Ladder]:
     return held
 
 
-def ndjson_ladder() -> Ladder:
-    """The ``Ladder`` of ``NDJSONWriter``: its default ``max_bytes`` and ``backup_count``, checked before each line."""
-    from .clone.core.logging_engine import NDJSONWriter
+def ndjson_ladder(place: str) -> Ladder:
+    """The ``Ladder`` of the ``NDJSONWriter`` of ``place``: its default ``max_bytes`` and the copy's ``backups_kept``."""
+    from .clone.core.logging_engine import NDJSONWriter, backups_kept
 
     defaults = inspect.signature(NDJSONWriter).parameters
     return Ladder(
         int(defaults["max_bytes"].default),
-        int(defaults["backup_count"].default),
+        backups_kept(Path(place).name),
         per_line=True,
     )
 
 
 def roll(path: Path, ladder: Ladder) -> None:
-    """Rotate ``path`` as the copy's ``SignalSink`` rotates its own file, at the ``ladder``'s size, backup count and age."""
+    """Rotate ``path`` with the copy's ``rotate_log`` per line, else as its ``SignalSink`` rotates, at the ``ladder``'s figures."""
+    from .clone.core.logging_engine import rotate_log
     from .clone.core.signal_contract import SignalSink
 
-    SignalSink._roll(path, ladder.max_bytes, ladder.backups, ladder.max_age_s)
+    if ladder.per_line:
+        rotate_log(path, ladder.max_bytes, ladder.backups)
+        return
+    SignalSink._roll(path, ladder.max_bytes, int(ladder.backups or 0), ladder.max_age_s)
 
 
 class SetWriter:
@@ -158,7 +162,7 @@ class SetWriter:
             return held
         if place.startswith(UNROTATED):
             return Ladder()
-        return ndjson_ladder()
+        return ndjson_ladder(place)
 
     def write(self, kind: str, place: str, data: bytes) -> None:
         """Replace the file at ``place`` with ``data`` for a ``WHOLE`` piece, else append ``data`` to it; a refused write goes to ``logger``."""
@@ -266,16 +270,23 @@ class LogShipper:
             offset = 0
         offset += self._send_from(place, path, offset, whole_lines=True)
         self._tails[place] = (held.st_ino, offset)
-        for number in range(1, 10):
-            backup = path.with_name(f"{path.name}.{number}")
-            if backup.exists():
-                backup.unlink()
+        for older in self._backups(path):
+            older.unlink(missing_ok=True)
+
+    @staticmethod
+    def _backups(path: Path) -> list[Path]:
+        """Each rotated file of ``path`` the copy's ``numbered_backups`` lists, ``.1`` first."""
+        from .clone.core.logging_engine import numbered_backups
+
+        return [
+            path.with_name(f"{path.name}.{number}")
+            for number in sorted(numbered_backups(path))
+        ]
 
     @staticmethod
     def _rotated(path: Path, file_id: int) -> list[Path]:
         """The backups of ``path`` from the one holding ``file_id`` to ``.1``, oldest first; every backup where none holds ``file_id``."""
-        backups = [path.with_name(f"{path.name}.{number}") for number in range(1, 10)]
-        present = [one for one in backups if one.exists()]
+        present = LogShipper._backups(path)
         for at, one in enumerate(present):
             if file_id and one.stat().st_ino == file_id:
                 return list(reversed(present[: at + 1]))
