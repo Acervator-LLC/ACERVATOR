@@ -77,7 +77,7 @@ Code: `src/gui/simulator/sim_trading_tab_surface.py, in push_to_back_test_button
 | Run Every Portfolio (Portfolio Battery) | Opens the chooser with only the period and the exchange. The press empties the loaded fleet. The run then loads one portfolio's bots, walks them, writes their report and clears them. Then it takes the next portfolio. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._run_battery`; `src/simulator/portfolio_battery.py, in run_battery` |
 | Clear Fleet | Asks Yes or No. Yes empties this mode's fleet and its Smart Wires. The other two fleets stay. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._clear_fleet` |
 | Start Run | Runs the mode in force. Under Portfolio Battery, it opens Run Portfolio's chooser. Validation and Back Test cover the Scrumming bots of one exchange. The Qt build takes the exchange shown on the Crypto tab bar, whatever class is on show. With no exchange there, it writes one line and starts nothing. The React build takes the last exchange pressed, else the first one shown. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._start_run_pressed`; `src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact._current_venue_id` |
-| Push to Back Test (Validation) | Opens a chooser over the proposals of the finished Validation run on this tab. OK starts a Validation Directed Back Test of the picked proposal, as [The Validation Directed Back Test](#the-validation-directed-back-test) says. With no finished Validation run that holds a proposal, the press writes one line and starts nothing. It does the same while a run is in flight. The tab keeps the proposals until its next Validation run ends or the program closes. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._push_proposal_pressed`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._push_proposal` |
+| Push to Back Test (Validation) | Opens a chooser over the proposals that the Simulator keeps from the last finished Validation run. OK starts a Validation Directed Back Test of the picked proposal, as [The Validation Directed Back Test](#the-validation-directed-back-test) says. With no kept proposal, the press writes one line and starts nothing. It does the same while a run is in flight. The proposals stay when the program closes, until the next Validation run ends, as [The kept proposals](#the-kept-proposals) says. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._push_proposal_pressed`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._push_proposal`; `src/simulator/directed_back_test.py, in read_kept` |
 | Push to Sim, on the Inspector tab | Adds one bot for each pushed market to the Back Test fleet, adds the pushed Smart Wires, and shows Back Test. The whole push is refused when a market has no Stone Tablet or no usable Target Balance. It is also refused when a wire cannot be delivered, or while a run is in flight. One line says why. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.push_to_back_test` |
 
 While a Validation or Back Test run is in flight, four controls write one line and do nothing. They are the mode buttons, Clear Fleet, Start Run and the command bar. The one exception is Stop on a bot of that run. While a Portfolio Battery walks, the mode buttons, Clear Fleet and Start Run do the same.
@@ -92,7 +92,7 @@ Code: `src/gui/simulator/sim_trading_tab_surface.py, in run_in_flight_line`; `sr
 | Portfolio (35 portfolios by name; the first) | Picks the portfolio. Each entry shows its number of assets and its description. Run Every Portfolio draws no such row. | `src/gui/simulator/sim_exchange_choice.py, in SimPortfolioChoiceDialog`; `src/simulator/portfolios.py, in PORTFOLIOS` |
 | Span (All and seven periods; All) | Picks the candles a walk covers. The periods are the years 2020, 2021 and 2022, three years from April to April between 2023 and 2026, and the 2026 test run up to today. | `src/simulator/portfolio_battery.py, in SPANS`; `src/simulator/portfolios.py, in PERIODS` |
 | Venue (No venue, then each exchange that serves crypto; the exchange where most loaded crypto bots sit, else No venue) | Picks the exchange where each crypto asset reads its tablets and fetches its missing candles. | `src/gui/simulator/sim_trading_tab_surface.py, in battery_venue_options`; `src/gui/simulator/sim_trading_tab_surface.py, in held_venue` |
-| Proposal (each proposal of the finished Validation run; the first) | Picks the proposal that Push to Back Test runs. Each entry names the bot, the missed trade and its candle. Under the row, the chooser shows the changes of the picked proposal. | `src/gui/simulator/sim_proposal_choice.py, in SimProposalChoiceDialog`; `src/gui/simulator/sim_proposal_choice.py, in option_text` |
+| Proposal (each kept proposal of the last finished Validation run; the first) | Picks the proposal that Push to Back Test runs. Each entry names the bot, the missed trade and its candle. Under the row, the chooser shows the changes of the picked proposal. | `src/gui/simulator/sim_proposal_choice.py, in SimProposalChoiceDialog`; `src/gui/simulator/sim_proposal_choice.py, in option_text` |
 | Cost line | Before OK, states what the choice would fetch, by exchange and candle size: the candles, the calls and their size. Or it says that nothing needs fetching. With No venue, it says that no crypto tablet is read. | `src/simulator/portfolio_battery.py, in cost_line` |
 | OK, Cancel | OK takes the pick. Cancel writes one line and changes nothing. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._import_live_fleet`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._run_battery` |
 
@@ -457,7 +457,7 @@ REPORT_NAME_FORMAT = "rezero_misses-{run_id}.md"
 
 ### The Validation Directed Back Test
 
-A Validation Directed Back Test runs a proposal of a finished Validation run. It is a Back Test, and it starts only from Validation. The push takes only a proposal that the tab's finished Validation run holds, and only while the tab shows Validation. The run's process refuses a job that holds no Experimental Configuration.
+A Validation Directed Back Test runs a proposal of a finished Validation run. It is a Back Test, and it starts only from Validation. The push takes only a proposal that the Simulator keeps from the last finished Validation run, and only while the tab shows Validation. The run's process refuses a job that holds no Experimental Configuration.
 
 Code: `src/simulator/directed_back_test.py, in configuration_of`; `src/simulator/run_process.py, in run_directed`
 
@@ -542,9 +542,45 @@ TAKEN_ROW = "taken"
 
 The sales and buys line sets the copy beside Live. The trades of the History data are Live's. The run's trades take the record's prices in each candle that holds a recorded fill, and the tablet's prices elsewhere. So the two sides differ by the configuration, and also by each difference between the copy and Live. A run that sets two configurations side by side on the copy is in development.
 
-The tab keeps a Validation run's proposals in the program's memory. After the program closes, run Validation again before you push a proposal.
+### The kept proposals
 
-Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._take_run`
+The Simulator keeps the proposals of the last finished Validation run in a file of its own folder. Each Validation run writes the file again at its end, Stop included, after its re-zero miss report. A run with no proposal leaves the file with none. A run that fails, or whose process is lost, writes nothing, and the kept proposals stay.
+
+Code: `src/simulator/run_process.py, in run_on_copy`; `src/simulator/directed_back_test.py, in keep`
+
+```python
+KEPT_FILE = "validation_proposals.json"
+RUN_ID_KEY = "run_id"
+PROPOSALS_KEY = "proposals"
+TAPES_KEY = "tapes"
+```
+
+The file names the run. It holds each proposal with its bot, its missed trade, its candle, its cycle and its changes. With a proposal, it also holds what a push reads: the tablet folder, the start of the run's clock and the budget. For each proposed bot, it holds the seated record, the span and the re-zero miss row.
+
+Code: `src/simulator/directed_back_test.py, in kept_bytes`; `src/simulator/directed_back_test.py, in RunTapes`
+
+The Sim tab reads the file when it opens, in both builds. It reads the file again when a Validation run's end reaches it. So a push before the program closes and a push after it read the same file. Push to Back Test offers the proposals that the tab read.
+
+Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._read_kept_proposals`; `src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact._read_kept_proposals`; `src/simulator/directed_back_test.py, in read_kept`
+
+| Line | When it shows | Code |
+| --- | --- | --- |
+| The run, its count of proposals and the file | At a Validation run's end | `src/simulator/directed_back_test.py, in KEPT_FORMAT` |
+| Why the file was not written, and whether an earlier set stays in it | In place of that line | `src/simulator/directed_back_test.py, in UNKEPT_FORMAT`; `src/simulator/directed_back_test.py, in STALE_FORMAT` |
+| The count of proposals that the tab read, their run and the file | When the tab opens, and at a Validation run's end | `src/simulator/directed_back_test.py, in READ_FORMAT` |
+| That the file keeps no proposal | When the tab finds no file | `src/simulator/directed_back_test.py, in ABSENT_FORMAT` |
+| Why the file could not be read | When the file does not parse, or a field is missing or of the wrong kind | `src/simulator/directed_back_test.py, in UNREAD_FORMAT`; `src/simulator/directed_back_test.py, in kept_of` |
+| That the file names another run | At a Validation run's end, when the file still names an earlier run | `src/simulator/directed_back_test.py, in OTHER_RUN_FORMAT` |
+
+Each line shows on the Trading Gate Activity and goes to the Simulator's own log. The tab adds its line to the end of that log and rotates nothing. So each run's process stays the writer that rotates the Simulator's logs.
+
+Code: `src/simulator/directed_back_test.py, in logged_line`; `src/simulator/run_process.py, in logged`
+
+The file holds each proposed bot's seated record, so a push reads no bot from the sim fleet file. A bot that the Validation fleet no longer holds still runs, and no row reads running for it. A push reads the Stone Tablets in the tablet folder that the file names. Where the bot's tablet is gone, the run ends with one line that names the missing tablet. A run adds candles to a tablet and changes none that it holds. So a tablet still on disk gives the push the same candles.
+
+Code: `src/simulator/run_process.py, in copy_seats`; `src/simulator/run_process.py, in NO_COPY_TABLET_FORMAT`
+
+Where the file is missing or cannot be read, the tab holds no proposal. Push to Back Test then writes its one line and starts nothing. A file that cannot be read stays until the next Validation run writes the file again.
 
 ### The replay with a holding
 
@@ -613,9 +649,10 @@ Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`
 | Re-zero miss report | One Markdown file in the `simulator` folder of the Simulator's logs for each Validation run, named for the run, as [The re-zero misses](#the-re-zero-misses) says. The Trading Gate Activity names the file. | `src/simulator/run_process.py, in write_miss_report`; `src/simulator/rezero_misses.py, in report_text` |
 | The Simulator's logs | One set of logs for every run, laid out as Live lays out its logs. Each run adds its lines to the same files, and each line names the run. The Trading Gate Activity names the folder and the run at the run's start. In a Validation run, the run's process is the one writer of the set. | `src/simulator/sim_bus.py, in held_run`; `src/simulator/sim_bus.py, in LOGS_LINE_FORMAT`; `src/simulator/bot_workers.py, in SetWriter` |
 | The signal file | `signals/session.jsonl` in the Simulator's logs. Each run sends its signals here. | `src/simulator/sim_bus.py, in held_run`; `src/simulator/run_process.py, in run_job` |
-| The Simulator's own log | `simulator/run.log` in the Simulator's logs. It holds each line a run sends to the Trading Gate Activity, each exchange call of a Portfolio Battery fetch, the Simulator's own log lines, a Validation run's baseline rows and re-zero miss rows, and a Validation Directed Back Test's rows, each naming the run. | `src/simulator/run_process.py, in logged`; `src/simulator/sim_bus.py, in RUN_LOG_FILE`; `src/simulator/validation.py, in log_list`; `src/simulator/rezero_misses.py, in log_rows`; `src/simulator/directed_back_test.py, in log_row` |
+| The Simulator's own log | `simulator/run.log` in the Simulator's logs. It holds each line a run sends to the Trading Gate Activity, each exchange call of a Portfolio Battery fetch, the Simulator's own log lines, a Validation run's baseline rows and re-zero miss rows, and a Validation Directed Back Test's rows, each naming the run. It also holds the Sim tab's line each time the tab reads the kept proposals, naming their run. | `src/simulator/run_process.py, in logged`; `src/simulator/sim_bus.py, in RUN_LOG_FILE`; `src/simulator/validation.py, in log_list`; `src/simulator/rezero_misses.py, in log_rows`; `src/simulator/directed_back_test.py, in log_row`; `src/simulator/directed_back_test.py, in logged_line` |
 | The Simulator's tablets | Each tablet a Validation run reads, with its own MANIFEST, under `sim/clone/stone_tablets`. A run adds candles to a tablet and changes none it holds. | `src/simulator/tablet_check.py, in bring_current` |
 | The YTD snapshot | `ytd_snapshot.jsonl` under `sim`. Each Validation run writes it again before its bots run, as [The YTD snapshot](#the-ytd-snapshot) says. | `src/simulator/ytd_snapshot.py, in snapshot_path`; `src/simulator/ytd_snapshot.py, in snapshot_bytes` |
+| The kept proposals | `validation_proposals.json` under `sim`. Each Validation run writes it again at its end, as [The kept proposals](#the-kept-proposals) says. | `src/simulator/directed_back_test.py, in kept_path`; `src/simulator/directed_back_test.py, in keep` |
 | The sim fleet file | `sim_fleet.json` under `sim`. It holds each mode's fleet, Smart Wires and wire records. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._hold_run_wires`; `src/simulator/fleet_source.py, in FleetSource.save` |
 
 ### The Simulator's logs
