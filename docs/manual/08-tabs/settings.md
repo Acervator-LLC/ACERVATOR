@@ -746,9 +746,9 @@ The first time Paper's set is read, by this window or by Paper's wizard, it take
 
 Code: `src/paper/paper_options.py, in phantom_defaults`; `src/simulator/sim_options.py, in phantom_defaults`
 
-A Validation run makes no new bot, so it reads no Phantom Bots page. Each bot runs on the phantom values that Live recorded for it. The Simulator's page says this above its rows.
+A Validation run makes no new bot, so it reads no Phantom Bots page. Each bot runs on the phantom values that Live recorded for it, each from the moment it took effect. The Simulator's page says this above its rows.
 
-Code: `src/simulator/run_process.py, in copy_seats`; `src/gui/main_tabs/settings_dialog_surface.py, in PHANTOM_SET_NOTES`
+Code: `src/simulator/run_process.py, in copy_seats`; `src/simulator/clone/venue.py, in seat_phantoms`; `src/gui/main_tabs/settings_dialog_surface.py, in PHANTOM_SET_NOTES`
 
 A timeframe at or below the bot's own stays clear in the wizard. So does a timeframe the venue lacks. Its box says why.
 
