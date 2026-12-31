@@ -4087,8 +4087,8 @@ def loaded_target(data: Mapping[str, Any]) -> str:
 
 
 def active_targets(trade_dir: Path) -> tuple[datetime, tuple[str, ...]] | None:
-    """Return the newest launch line's time and each target asset loaded after it, from
-    ``variables_files``, or None without a launch line."""
+    """Return the newest launch line's time and each target asset loaded after it in
+    ``variables_files``, or None."""
     from src.core.trading_variables import KIND_KEY, LAUNCH_LINE, LOADED_LINE
 
     launch: datetime | None = None
@@ -5717,7 +5717,7 @@ def slide_pictures(evidence: Evidence | None) -> dict[str, bytes]:
     return {name: png for name, png, _ in drawn if png}
 
 
-def hex_ink(channels: Sequence[float]) -> str:
+def hex_ink(channels: Sequence[float] | np.ndarray) -> str:
     """Return 0-to-1 ``channels`` as a ``#rrggbb`` string."""
     return "#" + "".join(f"{round(255 * float(value)):02x}" for value in channels)
 
@@ -5773,8 +5773,8 @@ def _portfolio_axis(chart: PortfolioChart) -> tuple[Figure, Axes]:
 def trace_points(
     chart: PortfolioChart, closes: Sequence[tuple[datetime, float]]
 ) -> list[tuple[float, float]]:
-    """Return each close as a pixel point: its ``portfolio_column``, and its price spread
-    over ``chart.bottom`` to ``chart.top``."""
+    """Return each close as a pixel point: its ``portfolio_column``, and its price
+    spread over ``chart.bottom`` to ``chart.top``."""
     prices = [price for _, price in closes]
     low, high = min(prices), max(prices)
     spread = high - low
@@ -5782,7 +5782,9 @@ def trace_points(
     return [
         (
             portfolio_column(chart, when) + 0.5,
-            chart.bottom + 0.5 - ((price - low) / spread if spread > 0 else 0.5) * reach,
+            chart.bottom
+            + 0.5
+            - ((price - low) / spread if spread > 0 else 0.5) * reach,
         )
         for when, price in closes
     ]
@@ -5795,7 +5797,8 @@ def oklab(channels: np.ndarray) -> np.ndarray:
         channels / SRGB_SLOPE,
         ((channels + SRGB_OFFSET) / (1.0 + SRGB_OFFSET)) ** SRGB_GAMMA,
     )
-    return np.cbrt(linear @ OKLAB_LMS.T) @ OKLAB_LAB.T
+    lab: np.ndarray = np.cbrt(linear @ OKLAB_LMS.T) @ OKLAB_LAB.T
+    return lab
 
 
 def trace_pens(ground: Sequence[float], count: int) -> list[tuple[float, float, float]]:
@@ -5834,8 +5837,8 @@ def pen_gap(pens: Sequence[Sequence[float]]) -> float:
 
 
 def staggered(length: int, rank: int, count: int) -> list[int]:
-    """Return each index below ``length``, from ``rank``'s share of ``count`` along, then
-    outward on both sides."""
+    """Return each index below ``length``, from ``rank``'s share of ``count`` along,
+    then outward on both sides."""
     start = min(length - 1, (2 * rank + 1) * length // (2 * count))
     order = [start]
     for step in range(1, length):
@@ -5855,8 +5858,8 @@ def boxes_meet(one: Sequence[float], other: Sequence[float]) -> bool:
 
 
 class LabelRoom:
-    """The pixel ``edge`` every label box stays inside, and each placed label's ``taken``
-    box."""
+    """The pixel ``edge`` every label box stays inside, and each placed label's
+    ``taken`` box."""
 
     def __init__(self, edge: tuple[float, float, float, float]) -> None:
         """Hold ``edge`` as left, bottom, right and top, with no box taken."""
@@ -5866,7 +5869,9 @@ class LabelRoom:
     def free(self, box: tuple[float, float, float, float]) -> bool:
         """Return True when ``box`` sits inside ``edge`` and meets no ``taken`` box."""
         left, bottom, right, top = self.edge
-        inside = left <= box[0] and box[2] <= right and bottom <= box[1] and box[3] <= top
+        inside = (
+            left <= box[0] and box[2] <= right and bottom <= box[1] and box[3] <= top
+        )
         return inside and not any(boxes_meet(box, other) for other in self.taken)
 
 
@@ -5914,8 +5919,8 @@ class PerspectiveDrawing:
 
 
 def label_faults(axis: Axes) -> tuple[int, int]:
-    """Return the pairs of ``axis`` texts whose drawn boxes meet, and the texts whose box
-    misses their anchor."""
+    """Return the pairs of ``axis`` texts whose drawn boxes meet, and the texts whose
+    box misses their anchor."""
     renderer = cast("FigureCanvasAgg", axis.figure.canvas).get_renderer()
     boxes = [text.get_window_extent(renderer) for text in axis.texts]
     anchors = [axis.transData.transform(text.get_position()) for text in axis.texts]
@@ -5934,8 +5939,8 @@ def label_faults(axis: Axes) -> tuple[int, int]:
 def _draw_perspective(
     chart: PortfolioChart, perspective: Perspective
 ) -> PerspectiveDrawing:
-    """Return ``chart``'s picture with each drawn asset's thin ``trace_pens`` line and its
-    ``place_label`` name."""
+    """Return ``chart``'s picture with each drawn asset's thin ``trace_pens`` line and
+    its ``place_label`` name."""
     from matplotlib.patheffects import withStroke
 
     figure, axis = _portfolio_axis(chart)
@@ -5999,12 +6004,16 @@ def portfolio_pictures(evidence: Evidence, chart: PortfolioChart) -> dict[str, b
     return out
 
 
-def perspective_picture(chart: PortfolioChart, perspective: Perspective) -> tuple[bytes, str]:
-    """Return the ``_draw_perspective`` PNG and its reading, raising ``DeckFrameError`` on any
-    label unplaced, meeting another or off its point."""
+def perspective_picture(
+    chart: PortfolioChart, perspective: Perspective
+) -> tuple[bytes, str]:
+    """Return the ``_draw_perspective`` PNG and its reading, raising ``DeckFrameError``
+    on any label unplaced, meeting another or off its point."""
     drawing = _draw_perspective(chart, perspective)
     names = [asset for asset, _ in perspective.drawn()]
-    unplaced = [name for name, size_pt in zip(names, drawing.sizes, strict=True) if not size_pt]
+    unplaced = [
+        name for name, size_pt in zip(names, drawing.sizes, strict=True) if not size_pt
+    ]
     if unplaced or drawing.meetings or drawing.strays:
         drawing.figure.clear()
         fault = (
@@ -6016,18 +6025,21 @@ def perspective_picture(chart: PortfolioChart, perspective: Perspective) -> tupl
     png = chart_png(drawing.figure, SLIDE_CHART)
     corner = hex_ink(chart.pixels[0, 0])
     lowest = min(
-        validate_contrast(hex_ink(pen), corner, large_text=True)[1] for pen in drawing.pens
+        validate_contrast(hex_ink(pen), corner, large_text=True)[1]
+        for pen in drawing.pens
     )
     counted = Counter(drawing.sizes)
     sizes = ", ".join(
-        f"{count} at {size_pt:g} points" for size_pt, count in sorted(counted.items(), reverse=True)
+        f"{count} at {size_pt:g} points"
+        for size_pt, count in sorted(counted.items(), reverse=True)
     )
+    gap = pen_gap(drawing.pens)
     reading = (
         f"{len(names)} of {len(perspective.closes)} active target assets drawn, loaded"
         f" after the launch at {perspective.launch:%Y-%m-%d %H:%M} UTC; no close for"
         f" {', '.join(perspective.missing()) or 'none'}; the nearest two colours"
-        f" {pen_gap(drawing.pens):.3f} apart in OKLab, the lowest contrast {lowest:g} to 1"
-        f" on {corner}; labels {sizes}, 0 label pairs meeting, 0 labels off their point"
+        f" {gap:.3f} apart in OKLab, the lowest contrast {lowest:g} to 1 on {corner};"
+        f" labels {sizes}, 0 label pairs meeting, 0 labels off their point"
     )
     return png, reading
 
@@ -6038,14 +6050,14 @@ def operator_pictures(
     chart: PortfolioChart | None,
     pictures: Mapping[str, bytes],
 ) -> tuple[dict[str, bytes], Perspective | None]:
-    """Return ``pictures`` with the ``portfolio_pictures`` and ``perspective_picture`` of
-    the operator deck, and its ``Perspective``, printing the reading."""
+    """Return ``pictures`` with the ``portfolio_pictures`` and ``perspective_picture``
+    of the operator deck, and its ``Perspective``, printing the reading."""
     drawn = dict(pictures)
     if chart is None or evidence is None:
         return drawn, None
     drawn.update(portfolio_pictures(evidence, chart))
     if args.history_dir is None:
-        print("portfolio perspective: absent - no --history-dir, so no trading variables log")
+        print("portfolio perspective: absent - no --history-dir, so no variables log")
         return drawn, None
     trade_dir = args.history_dir.parent
     cache_dir = args.evidence_dir / CANDLE_CACHE_FOLDER
@@ -8495,7 +8507,9 @@ def write_evidence(args: argparse.Namespace) -> list[tuple[str, str]] | None:
             drawn, perspective = operator_pictures(args, evidence, chart, pictures)
         except DeckFrameError as refusal:
             for fault in refusal.faults:
-                print(console_safe(f"deck {args.operator_deck.name}: refused - {fault}"))
+                print(
+                    console_safe(f"deck {args.operator_deck.name}: refused - {fault}")
+                )
             return None
         decks.append((args.operator_deck, True, drawn))
     ta_page = args.docs_dir / TA_REPORT_FILE
