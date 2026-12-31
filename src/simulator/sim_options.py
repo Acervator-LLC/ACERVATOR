@@ -17,6 +17,9 @@ OPTIONS_FILE = "sim_options.json"
 SIMULTANEOUS_BOTS_KEY = "simultaneous_bots"
 DEFAULT_SIMULTANEOUS_BOTS = 1
 LEAST_SIMULTANEOUS_BOTS = 1
+#: Whether each Simulator run pauses Live's running bots until it ends, True or False.
+PAUSE_LIVE_KEY = "pause_live"
+DEFAULT_PAUSE_LIVE = False
 #: The Back Test's own indicator weights, each indicator's name and weight.
 BACK_TEST_WEIGHTS_KEY = "back_test_ta_weights"
 #: The Portfolio Battery's own indicator weights, each indicator's name and weight.
@@ -93,6 +96,19 @@ def store_simultaneous_bots(count: int, path: Optional[Path] = None) -> None:
             f"{LEAST_SIMULTANEOUS_BOTS}, not {count!r}"
         )
     _store_option(SIMULTANEOUS_BOTS_KEY, count, _options_at(path))
+
+
+def pause_live(path: Optional[Path] = None) -> bool:
+    """``PAUSE_LIVE_KEY`` of ``path``, else of ``options_path``; ``DEFAULT_PAUSE_LIVE`` where no True or False is held."""
+    value = (_read_options(_options_at(path)) or {}).get(PAUSE_LIVE_KEY)
+    return value if type(value) is bool else DEFAULT_PAUSE_LIVE
+
+
+def store_pause_live(on: bool, path: Optional[Path] = None) -> None:
+    """Write ``on`` under ``PAUSE_LIVE_KEY`` of ``path``, else ``options_path``, keeping every other key held there."""
+    if type(on) is not bool:
+        raise ValueError(f"{PAUSE_LIVE_KEY} takes True or False, not {on!r}")
+    _store_option(PAUSE_LIVE_KEY, on, _options_at(path))
 
 
 def _weights_key(key: str) -> str:

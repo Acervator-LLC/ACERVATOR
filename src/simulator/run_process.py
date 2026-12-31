@@ -208,6 +208,7 @@ class RunProcess:
         self._job_sent = False
         self._stop_asked = False
         self._ended = False
+        self._holds_live = False
 
     @property
     def pid(self) -> Optional[int]:
@@ -215,15 +216,21 @@ class RunProcess:
         return None if self._process is None else self._process.pid
 
     def start(self) -> None:
-        """Make the two pipes, launch the process on their far ends and start the ``READER_THREAD_NAME`` thread."""
+        """Make the two pipes, ``HOLD.began``, launch the process on their far ends and start the ``READER_THREAD_NAME`` thread."""
+        from .live_pause import HOLD
+
         if getattr(sys, "frozen", False) and not FROZEN_HOOK_LOADED:
             self._call(LOST, NO_HOOK_TEXT)
             return
         control_far, self._control = multiprocessing.Pipe(duplex=False)
         self._messages, messages_far = multiprocessing.Pipe(duplex=False)
         handles = (control_far.fileno(), messages_far.fileno())
+        self._holds_live = HOLD.began(self.job.run)
         try:
             self._process = launch(run_command(handles), handles, run_environment())
+        except BaseException:
+            self._end_live_hold()
+            raise
         finally:
             control_far.close()
             messages_far.close()
@@ -262,7 +269,22 @@ class RunProcess:
             if self._stop_asked:
                 self._send_stop()
 
+    def _end_live_hold(self) -> None:
+        """``HOLD.ended`` once, for a run ``start`` made ``HOLD.began`` answer True."""
+        from .live_pause import HOLD
+
+        if self._holds_live:
+            self._holds_live = False
+            HOLD.ended(self.job.run)
+
     def _read(self) -> None:
+        """``_read_messages``, then ``_end_live_hold`` however the reading ends."""
+        try:
+            self._read_messages()
+        finally:
+            self._end_live_hold()
+
+    def _read_messages(self) -> None:
         """Send ``job``, hand each message to ``_deliver`` until the pipe closes, then report ``LOST`` when no end came."""
         process = self._process
         if process is None:
