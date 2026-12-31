@@ -2381,12 +2381,8 @@ class BotWizardModel:
         )
 
     def _apply_stored_visibility(self) -> None:
-        """Open the visibility drop-down on the stored default, as the wizard does.
-
-        The Settings dialog writes ``bot_visibility``. A name neither entry
-        carries leaves the box on its first entry, the way ``findData``
-        refuses one on the Qt build.
-        """
+        """Open the visibility drop-down on the stored ``BOT_VISIBILITY_KEY`` value,
+        which no Settings page writes, else its first entry."""
         stored = self.defaults.get(BOT_VISIBILITY_KEY)
         items = self._combo_items("visibility")
         for at, one in enumerate(items):

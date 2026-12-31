@@ -37,7 +37,7 @@ import math
 from typing import Any, Optional
 
 from .. import design_system as ds
-from ...core.price_age import past_age_limit, price_age_limit_s
+from ...core.price_age import DEFAULT_PRICE_AGE_LIMIT_S, past_age_limit
 from ...exchange.currency_rate_monitor import RATE_CODES
 from ...trading.target_bands import (
     MANUAL_FIRE_REFUSE_PCT,
@@ -624,7 +624,8 @@ class TableCellsModel:
                     "text": POSITION_BLANK_TEXT,
                     "color": NO_CELL_COLOR,
                     "tip": AGED_POSITION_TIP_FORMAT.format(
-                        price_age_s=price_age_s, stale_after_s=price_age_limit_s()
+                        price_age_s=price_age_s,
+                        stale_after_s=DEFAULT_PRICE_AGE_LIMIT_S,
                     ),
                     "position_val": NO_POSITION_VALUE,
                     "priced": False,
@@ -986,7 +987,7 @@ def build_view_model(
         "territory_tips": dict(TERRITORY_TIPS),
         "price": model.price,
         "price_age_s": model.price_age_s,
-        "price_stale_after_s": price_age_limit_s(),
+        "price_stale_after_s": DEFAULT_PRICE_AGE_LIMIT_S,
         "manual_fire_dust_pct": MANUAL_FIRE_DUST_PCT,
         "stale_marker": STALE_MARKER,
         "pool_found": model.pool_found,

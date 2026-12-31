@@ -4,7 +4,7 @@ The Settings window sets who you are, which venues the app can reach, how new bo
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog`
 
-The top row of the window holds eleven tabs. Three of them are sections: Simulator, Paper and Live. A section draws its own row of sub-tabs under the top row, in the same style. Under the pages sit one Cancel button and one Save button.
+The top row of the window holds ten tabs. Three of them are sections: Simulator, Paper and Live. A section draws its own row of sub-tabs under the top row, in the same style. Under the pages sit one Cancel button and one Save button.
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._setup_ui`; `src/gui/main_tabs/settings_dialog_surface.py, in TOP_TABS`
 
@@ -28,7 +28,6 @@ Code: `src/core/settings.py, in AppSettings`
 | Simulator | A section. Its Options page sets how many Simulator bots run at once. | `src/gui/settings_dialog.py, in SettingsDialog._create_sim_options_tab` |
 | Paper | A section. Its Exchanges page holds each venue's keys, for one asset class. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab` |
 | Live | A section. Its Exchanges page is the one Paper shows. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab` |
-| Trading | The target and the order visibility a new bot's wizard opens on. Also the price age limit every running bot obeys. | `src/gui/settings_dialog.py, in SettingsDialog._create_trading_tab` |
 | TA Indicators | How much each of the twelve indicator votes counts. | `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab` |
 | Phantom Bots | The phantom choices a new bot's wizard opens on. | `src/gui/settings_dialog.py, in SettingsDialog._create_phantom_tab` |
 | Theme | The colour theme and the accent colour. | `src/gui/settings_dialog.py, in SettingsDialog._create_theme_tab` |
@@ -220,9 +219,8 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._store_exchange`; `src/gui/
 | `local_currency` | User | At Save. | `src/gui/main_tabs/header_strip_surface.py, in settings_currency` |
 | `sec_contact` | User | At the next read of the Stocks list. | `src/trading/stock_groups.py, in sec_contact` |
 | `exchanges` | Exchanges | At each press, with no Save. | `src/core/settings.py, in SettingsManager.add_exchange`; `src/core/settings.py, in SettingsManager.remove_exchange` |
-| `default_target_balance` | Trading | At the next bot wizard. | `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_target_balance` |
-| `bot_visibility` | Trading | At the next bot wizard. | `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_visibility` |
-| `price_age_limit_s` | Trading | At Save, on every running bot. | `src/core/price_age.py, in price_age_limit_s` |
+| `default_target_balance` | No page writes it. | At the next bot wizard. | `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_target_balance` |
+| `bot_visibility` | No page writes it. | At the next bot wizard. | `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_visibility` |
 | `ta_indicator_weights` | TA Indicators | At Save, on every Scrumming bot. | `src/trading/bot_container.py, in BotManager.push_ta_weights` |
 | `default_enable_phantoms` | Phantom Bots | At the next bot wizard. | `src/gui/bot_wizard.py, in PhantomConfigPage` |
 | `default_phantom_timeframe` | Phantom Bots | At the next bot wizard. | `src/gui/bot_wizard.py, in PhantomConfigPage` |
@@ -563,51 +561,34 @@ Code: `src/gui/main_tabs/settings_dialog_surface.py, in venue_line`
 
 ![Settings, the Trading page.](p36-i0.png)
 
-The figure shows Position Distance, Increment Style, Default Positions and Enable aggressive trading mode rows. The page does not draw those rows.
+The window draws no Trading page. Each bot sets its target and its order visibility in its own wizard.
 
-Code: `src/gui/settings_dialog.py, in SettingsDialog._create_trading_tab`
+Code: `src/gui/settings_dialog.py, in SettingsDialog._setup_ui`; `src/gui/main_tabs/settings_dialog_surface.py, in TOP_TABS`
 
-The drawn page keeps Default Target Balance and Bot Visibility, and adds the Price Age Limit group under them.
+The wizard opens on the target and the order visibility the settings file holds. No page of this window writes either value, and a running bot keeps its own.
 
-Code: `src/gui/settings_dialog.py, in SettingsDialog._create_trading_tab`
+Code: `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/bot_wizard.py, in TradingParamsPage`
 
-Default Target Balance and Bot Visibility set where a new bot's wizard opens. A running bot keeps its own value.
-
-Code: `src/gui/bot_wizard.py, in TradingParamsPage`
-
-| Row | What it does and what it reads | Code |
+| Stored value | Where the wizard opens | Code |
 | --- | --- | --- |
-| Default Target Balance ($1 to $1,000,000, $200) | Opens the wizard's Target Balance. Reads `default_target_balance`. | `src/gui/bot_wizard.py, in _show_stored_target`; `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_target_balance` |
-| Bot Visibility (orderbook or internal, orderbook) | Opens the wizard's Order Visibility. Reads `bot_visibility`. | `src/gui/bot_wizard.py, in TradingParamsPage`; `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_visibility` |
-| Price Age Limit (10 to 60 sec, 20) | The oldest price an order starts on, and the oldest price a Current Position Value cell draws. Reads `price_age_limit_s`. | `src/core/price_age.py, in price_age_limit_s` |
+| Target ($200 where the file holds none) | Opens the wizard's Target Balance. Reads `default_target_balance`. | `src/gui/bot_wizard.py, in _show_stored_target`; `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_target_balance` |
+| Order visibility (orderbook or internal, orderbook where the file holds none) | Opens the wizard's Order Visibility. Reads `bot_visibility`. | `src/gui/bot_wizard.py, in TradingParamsPage`; `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_visibility` |
 
 A wizard opened by a topology Adopt press on the Market Inspector opens on the proposal's suggested target instead.
 
 Code: `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`
 
-This page holds no leverage and no margin mode. Each contract bot's own Settings tab sets both, or names the venue's own setting where the venue fixes one, as [Contract Leverage rows](../06-trading-tab.md#contract-leverage-rows) states.
+No page of this window holds leverage or a margin mode. Each contract bot's own Settings tab sets both, or names the venue's own setting where the venue fixes one, as [Contract Leverage rows](../06-trading-tab.md#contract-leverage-rows) states.
 
 Code: `src/gui/main_tabs/live_settings_tab_surface.py, in CONTRACT_CONTROL_NAMES`
 
-[An order and the age of its price](../06-trading-tab.md#an-order-and-the-age-of-its-price) says how an order reads the price age.
+No setting moves the age limit of a price. An order starts only on a price at most 20 seconds old, as [An order and the age of its price](../06-trading-tab.md#an-order-and-the-age-of-its-price) says.
 
-Code: `src/core/price_age.py, in price_age_limit_s`
+Code: `src/core/price_age.py, in DEFAULT_PRICE_AGE_LIMIT_S`
 
-The Price Age Limit sits in the group Acts on the Running Fleet at Save. After Save, the next check of each order and the next paint read the new limit.
+A settings file that still holds the old price age key loads with no error, and every other value in it loads. The next Save writes the file without that key.
 
-Code: `src/core/price_age.py, in read_limit_from`; `src/core/price_age.py, in price_age_limit_s`
-
-Under 20, the limit is also the longest pause of each exchange's shared reads after a slowed or lost answer. [The History page](history.md#the-pace-of-the-shared-reads) describes that pace.
-
-Code: `src/exchange/data_pool.py, in longest_period_s`
-
-10 is two lifetimes of a stored price. 60 is the age at which the platform reports that fetching stopped.
-
-Code: `src/core/price_age.py, in limit_range_s`
-
-A stored value the row cannot hold reads as 20.
-
-Code: `src/core/price_age.py, in usable_limit_s`
+Code: `src/core/settings.py, in SettingsManager._apply_dict`; `src/core/settings.py, in SettingsManager._save`
 
 ### Settings > Profit Folding
 

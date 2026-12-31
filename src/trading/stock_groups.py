@@ -3,13 +3,16 @@ reads behind each group."""
 
 from __future__ import annotations
 
+import gzip
 import http.client
 import json
 import logging
 import math
+import re
 import threading
 import time
 import urllib.error
+import zlib
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -212,8 +215,10 @@ SEC_READ_GAP_S = 1.0 / (SEC_READS_PER_S - 1)
 #: Seconds a ticker file or an industry code is kept before the SEC is read again.
 SEC_REFRESH_S = REFRESH_S
 SEC_NOT_FOUND = 404
-#: The faults one SEC read can raise: the network, the HTTP answer, and its JSON.
-SEC_READ_ERRORS = (OSError, ValueError, http.client.HTTPException)
+#: The faults one SEC read raises: network, HTTP answer, gzip body and JSON.
+SEC_READ_ERRORS = (OSError, EOFError, ValueError, zlib.error, http.client.HTTPException)
+#: The content coding ``_sec_read`` asks the SEC for and undoes.
+SEC_COMPRESSION = "gzip"
 SEC_TICKERS_ACTION = "FETCH_TICKER_MAP"
 SEC_CODE_ACTION = "FETCH_INDUSTRY_CODE"
 SEC_TICKERS_REASON = "Stock groups: the SEC file naming each ticker's company number"
@@ -223,6 +228,26 @@ SEC_TICKERS_RESULT_FORMAT = "{count} tickers received"
 SEC_CODE_RESULT_FORMAT = "industry code {code}"
 API_LEVEL_SUCCESS = "success"
 API_LEVEL_WARNING = "warning"
+
+#: The ticker and exchange file the SEC's accessing-EDGAR-data page names.
+SEC_EXCHANGE_TICKERS_URL = "https://www.sec.gov/files/company_tickers_exchange.json"
+SEC_EXCHANGE_SOURCE = "SEC ticker and exchange file"
+SEC_EXCHANGE_ACTION = "FETCH_MARKETS"
+SEC_EXCHANGE_REASON = "ATA-SPM Scan All: every ticker the SEC names on an exchange"
+SEC_EXCHANGE_USAGE = "The stocks list ATA-SPM's Scan All walks"
+SEC_FIELDS_KEY = "fields"
+SEC_ROWS_KEY = "data"
+SEC_CIK_FIELD = "cik"
+SEC_TICKER_FIELD = "ticker"
+SEC_EXCHANGE_FIELD = "exchange"
+#: A ticker spelled as the SEC and the chart venue spell it: letters, dash-joined parts.
+SEC_LISTED_TICKER = re.compile(r"[A-Z]+(?:-[A-Z]+)*")
+NO_LISTED_TICKER_TEXT = (
+    "the SEC ticker and exchange file names no ticker on an exchange"
+)
+SEC_READING_LOG = (
+    "stock groups: reading the SEC industry code of %d company(ies), %.0f s at least"
+)
 
 NO_CONTACT_TEXT = "no SEC contact is set in Settings, so no SEC request was sent"
 UNUSABLE_CONTACT_TEXT = (
@@ -287,6 +312,8 @@ class _SecReads:
     ciks: dict = field(default_factory=dict)
     ciks_read_mono: float = -math.inf
     codes: dict = field(default_factory=dict)
+    listed: tuple = ()
+    listed_read_mono: float = -math.inf
 
 
 _SEC = _SecReads()
@@ -425,12 +452,13 @@ def _refusal(exc: BaseException) -> str:
 
 @dataclass(frozen=True)
 class _SecAsk:
-    """One SEC read's API log action, its reason, its address and its parameters."""
+    """One SEC read's API log action, reason, address, parameters and data usage."""
 
     action: str
     reason: str
     url: str
     params: tuple = ()
+    usage: str = SEC_DATA_USAGE
 
 
 def _record(ask: _SecAsk, result: str, start: float, level: str) -> None:
@@ -445,25 +473,36 @@ def _record(ask: _SecAsk, result: str, start: float, level: str) -> None:
         result=result,
         elapsed_ms=(time.monotonic() - start) * 1000,
         level=level,
-        data_usage=SEC_DATA_USAGE,
+        data_usage=ask.usage,
     )
 
 
 #: The one ticker file read ``_refresh_ciks`` asks for.
 _TICKERS_ASK = _SecAsk(SEC_TICKERS_ACTION, SEC_TICKERS_REASON, SEC_TICKERS_URL)
 
+#: The one ticker and exchange file read ``exchange_tickers`` asks for.
+_EXCHANGE_ASK = _SecAsk(
+    SEC_EXCHANGE_ACTION,
+    SEC_EXCHANGE_REASON,
+    SEC_EXCHANGE_TICKERS_URL,
+    usage=SEC_EXCHANGE_USAGE,
+)
+
 
 def _sec_read(url: str, contact: str, timeout_s: float) -> Any:
-    """The JSON ``url`` answers, asked under ``contact`` after ``SEC_READ_GAP_S``
-    since the last read."""
+    """The JSON ``url`` answers, asked gzipped under ``contact``, ``SEC_READ_GAP_S`` after the last read."""
     gap_s = SEC_READ_GAP_S - (time.monotonic() - _SEC.last_call_mono)
     if gap_s > 0:
         time.sleep(gap_s)
     _SEC.last_call_mono = time.monotonic()
     request = SafeRequest(url)
     request.add_header("User-Agent", contact)
+    request.add_header("Accept-Encoding", SEC_COMPRESSION)
     with safe_urlopen(request, timeout=timeout_s) as response:
-        return json.loads(response.read().decode("utf-8"))
+        body = response.read()
+        if response.headers.get("Content-Encoding", "") == SEC_COMPRESSION:
+            body = gzip.decompress(body)
+    return json.loads(body.decode("utf-8"))
 
 
 def _ticker_ciks(payload: Any) -> dict:
@@ -502,6 +541,58 @@ def _refresh_ciks(contact: str, timeout_s: float) -> str:
         _SEC.ciks = ciks
         _SEC.ciks_read_mono = time.monotonic()
     return "" if _SEC.ciks else NO_TICKERS_TEXT
+
+
+def listed_tickers(payload: Any) -> tuple[set, dict]:
+    """The tickers one SEC exchange file names on an exchange, and each ticker's company number."""
+    held = payload if isinstance(payload, dict) else {}
+    fields = [str(one) for one in held.get(SEC_FIELDS_KEY) or ()]
+    wanted = (SEC_CIK_FIELD, SEC_TICKER_FIELD, SEC_EXCHANGE_FIELD)
+    if not all(one in fields for one in wanted):
+        return set(), {}
+    at_cik, at_ticker, at_exchange = (fields.index(one) for one in wanted)
+    listed: set = set()
+    ciks: dict = {}
+    for row in held.get(SEC_ROWS_KEY) or ():
+        if not isinstance(row, list) or len(row) < len(fields):
+            continue
+        ticker = str(row[at_ticker] or "").strip().upper()
+        cik = _whole_number(row[at_cik])
+        if not ticker or not cik:
+            continue
+        ciks.setdefault(ticker, cik)
+        if row[at_exchange] and SEC_LISTED_TICKER.fullmatch(ticker):
+            listed.add(ticker)
+    return listed, ciks
+
+
+def exchange_tickers(timeout_s: float) -> tuple:
+    """Each ticker the SEC names on an exchange, sorted, and the refusal where it answered none."""
+    contact = sec_contact()
+    if not contact_usable(contact):
+        return (), UNUSABLE_CONTACT_TEXT if contact else NO_CONTACT_TEXT
+    with _SEC_LOCK:
+        if _SEC.listed and time.monotonic() - _SEC.listed_read_mono < SEC_REFRESH_S:
+            return _SEC.listed, ""
+        start = time.monotonic()
+        try:
+            payload = _sec_read(SEC_EXCHANGE_TICKERS_URL, contact, timeout_s)
+        except SEC_READ_ERRORS as exc:
+            refusal = _refusal(exc)
+            _record(_EXCHANGE_ASK, refusal, start, API_LEVEL_WARNING)
+            return (), refusal
+        listed, ciks = listed_tickers(payload)
+        level = API_LEVEL_SUCCESS if listed else API_LEVEL_WARNING
+        result = SEC_TICKERS_RESULT_FORMAT.format(count=len(listed))
+        _record(_EXCHANGE_ASK, result, start, level)
+        if ciks:
+            _SEC.ciks = ciks
+            _SEC.ciks_read_mono = time.monotonic()
+        if not listed:
+            return (), NO_LISTED_TICKER_TEXT
+        _SEC.listed = tuple(sorted(listed))
+        _SEC.listed_read_mono = time.monotonic()
+        return _SEC.listed, ""
 
 
 def _industry_read(payload: Any) -> IndustryRead:
@@ -544,6 +635,15 @@ def _company_read(symbol: str, contact: str, timeout_s: float) -> tuple:
     return read, ""
 
 
+def unread_companies(symbols: Any) -> int:
+    """The companies behind ``symbols`` whose industry code is not held under ``SEC_REFRESH_S`` old."""
+    now = time.monotonic()
+    ciks = {_SEC.ciks.get(str(one), 0) for one in symbols or ()} - {0}
+    return sum(
+        1 for cik in ciks if now - _SEC.codes.get(cik, (-math.inf,))[0] >= SEC_REFRESH_S
+    )
+
+
 def industry_reads(symbols: Any, timeout_s: float) -> dict:
     """Each upper-case symbol's ``IndustryRead``, asked of the SEC only while
     ``sec_contact`` is usable."""
@@ -555,6 +655,9 @@ def industry_reads(symbols: Any, timeout_s: float) -> dict:
     found: dict = {}
     with _SEC_LOCK:
         stopped = _refresh_ciks(contact, timeout_s)
+        unread = 0 if stopped else unread_companies(asked)
+        if unread:
+            logger.info(SEC_READING_LOG, unread, unread * SEC_READ_GAP_S)
         for symbol in asked:
             if stopped:
                 found[symbol] = IndustryRead(why=stopped)
