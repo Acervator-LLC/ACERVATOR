@@ -31,12 +31,19 @@ from .validation import (
     NOT_REACHED,
     SELL,
     VOTE_LABEL,
+    CodeMarker,
     block_value,
     iso_stamp,
 )
 from .ytd_trade_source import ROW_FLAGS
 
 logger = logging.getLogger("acervator.simulator.rezero_misses")
+
+
+def code_row(mark: Optional[CodeMarker], bot_id: str, at_ms: int) -> Optional[dict]:
+    """``mark`` of ``bot_id`` at ``at_ms`` as its row, None where ``mark`` is None."""
+    return None if mark is None else mark(bot_id, at_ms).row()
+
 
 #: The fewest weighted indicators that vote a trade's direction under any proposal.
 CARRIERS_FOR_A_TRADE = 3
@@ -141,6 +148,39 @@ LIST_LINE_FORMAT = (
 ROW_LOG_FORMAT = "Re-zero misses (run %s): %s %s %s"
 BOT_ROW = "bot"
 MISS_ROW = "miss"
+#: The key of a ``MISS_ROW`` that holds the ``live_code.CodeMark`` row of its candle.
+CODE_FIELD = "live_code"
+
+#: The run's report file in the ``simulator`` folder of the Simulator's logs.
+REPORT_NAME_FORMAT = "rezero_misses-{run_id}.md"
+REPORT_LINE_FORMAT = "Re-zero misses (run {run_id}): the report is {path}."
+UNWRITTEN_FORMAT = (
+    "Re-zero misses (run {run_id}): the report was not written to {path}."
+)
+REPORT_TITLE_FORMAT = "# Re-zero misses of run {run_id}"
+REPORT_WRITTEN_FORMAT = "Written at {at} UTC by the run's process."
+REPORT_STOPPED_TEXT = (
+    "Stop ended the copy's run, so each bot's misses end where its run ended."
+)
+REPORT_RULE_TEXT = (
+    "A miss is a band point of a market cycle that holds no fill of the copy's "
+    "bot. At that point the copy's gate row holds a Target Delta on the point's "
+    "side, and the candle is at least the Minimum Opposing Trade Distance from "
+    "the copy's last fill on the other side."
+)
+REPORT_BOT_HEADER = (
+    "| Bot | Market | Cycles | With no fill | Band points | Misses | "
+    "With a proposal | Not read because |"
+)
+REPORT_BOT_RULE = "| --- | --- | --- | --- | --- | --- | --- | --- |"
+REPORT_BOT_FORMAT = (
+    "| {bot_id} | {symbol} | {cycles} | {missed} | {points} | {misses} | "
+    "{proposed} | {reason} |"
+)
+REPORT_MISS_TITLE = "### {bot_id} ({symbol}): a {trade} at the candle of {at} UTC"
+NO_MISSES_TEXT = "No bot of this run has a potential re-zero miss."
+NO_OPPOSING_TEXT = "none"
+NO_CODE_TEXT = "not read"
 
 
 @dataclass(frozen=True)
@@ -800,12 +840,119 @@ def run_lines(run_id: str, bots: Sequence[BotMisses]) -> list[str]:
     return read
 
 
-def log_rows(run_id: str, bots: Sequence[BotMisses]) -> None:
-    """Write each bot's ``BOT_ROW`` and each ``MISS_ROW`` of ``bots`` as ``ROW_LOG_FORMAT`` lines to ``logger``."""
+def log_rows(
+    run_id: str, bots: Sequence[BotMisses], mark: Optional[CodeMarker] = None
+) -> None:
+    """Write each bot's ``BOT_ROW`` and each ``MISS_ROW`` of ``bots``, with ``code_row`` of its candle, to ``logger``."""
     for bot in bots:
         rows = [(BOT_ROW, bot.row())]
-        rows.extend((MISS_ROW, one.row()) for one in bot.misses)
+        rows.extend(
+            (
+                MISS_ROW,
+                {**one.row(), CODE_FIELD: code_row(mark, bot.bot_id, one.candle_ms)},
+            )
+            for one in bot.misses
+        )
         for kind, row in rows:
             logger.info(
                 ROW_LOG_FORMAT, run_id, bot.bot_id, kind, json.dumps(row, default=str)
             )
+
+
+def report_place(run_id: str) -> str:
+    """The report's place in the Simulator's logs: ``REPORT_NAME_FORMAT`` in the ``simulator`` folder."""
+    from .sim_bus import SIMULATOR_DIR, safe_name
+
+    return f"{SIMULATOR_DIR}/{REPORT_NAME_FORMAT.format(run_id=safe_name(run_id))}"
+
+
+def table_cell(text: object) -> str:
+    """``text`` with each ``|`` that would end a table cell turned into ``/``."""
+    return str(text).replace("|", "/")
+
+
+def bot_table(bots: Sequence[BotMisses]) -> list[str]:
+    """The report's table: one ``REPORT_BOT_FORMAT`` row for each of ``bots``."""
+    rows = [REPORT_BOT_HEADER, REPORT_BOT_RULE]
+    for bot in bots:
+        rows.append(
+            REPORT_BOT_FORMAT.format(
+                bot_id=table_cell(bot.bot_id),
+                symbol=table_cell(bot.symbol),
+                cycles=bot.cycles,
+                missed=bot.missed,
+                points=bot.points,
+                misses=len(bot.misses),
+                proposed=bot.proposed,
+                reason=table_cell(bot.reason),
+            )
+        )
+    return rows
+
+
+def miss_section(bot: BotMisses, miss: Miss, mark: Optional[CodeMarker]) -> list[str]:
+    """One miss of ``bot``: its candle, cycle and extents, what held it, its proposals, and ``mark`` at its candle."""
+    cycle = miss.cycle
+    opposing = (
+        NO_OPPOSING_TEXT
+        if miss.opposing is None
+        else f"{iso_stamp(miss.opposing.at_ms)} UTC at {miss.opposing.price:.8g}"
+    )
+    code = NO_CODE_TEXT if mark is None else mark(bot.bot_id, miss.candle_ms).text
+    return [
+        REPORT_MISS_TITLE.format(
+            bot_id=bot.bot_id,
+            symbol=bot.symbol,
+            trade=miss.trade,
+            at=iso_stamp(miss.candle_ms),
+        ),
+        "",
+        f"- Side and price: {miss.side} at {miss.price:.8g}",
+        f"- Cycle: {iso_stamp(cycle.start_ms)} UTC to {iso_stamp(cycle.end_ms)} UTC",
+        f"- Lower Extent: {cycle.lower.price:.8g} at the candle of "
+        f"{iso_stamp(cycle.lower.candle_ms)} UTC",
+        f"- Upper Extent: {cycle.upper.price:.8g} at the candle of "
+        f"{iso_stamp(cycle.upper.candle_ms)} UTC",
+        f"- Held by: {miss.held_text()}",
+        f"- Target Delta: {miss.delta_usd:.8g} USD",
+        f"- Last fill on the other side: {opposing}",
+        f"- Minimum Opposing Trade Distance: {miss.distance_pct:.4g}%",
+        f"- The copy's gate row: {iso_stamp(miss.gate_row_ms)} UTC",
+        f"- Proposal: {miss.proposal_text()}",
+        f"- Live's code: {code}",
+        "",
+    ]
+
+
+def report_text(
+    run_id: str,
+    bots: Sequence[BotMisses],
+    mark: Optional[CodeMarker],
+    stopped: bool,
+    written_ms: int,
+) -> str:
+    """The run's report as Markdown: its title, when it was written, ``bot_table``, then each ``miss_section``."""
+    lines = [
+        REPORT_TITLE_FORMAT.format(run_id=run_id),
+        "",
+        REPORT_WRITTEN_FORMAT.format(at=iso_stamp(written_ms)),
+        "",
+    ]
+    if stopped:
+        lines += [REPORT_STOPPED_TEXT, ""]
+    lines += [
+        REPORT_RULE_TEXT,
+        "",
+        "## Bots",
+        "",
+        *bot_table(bots),
+        "",
+        "## Misses",
+        "",
+    ]
+    held = [(bot, miss) for bot in bots for miss in bot.misses]
+    if not held:
+        lines += [NO_MISSES_TEXT, ""]
+    for bot, miss in held:
+        lines += miss_section(bot, miss, mark)
+    return "\n".join(lines).rstrip("\n") + "\n"
