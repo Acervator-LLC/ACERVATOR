@@ -3,10 +3,8 @@
 ``listings_for`` answers one sector's ``AssetListing`` rows, ``venue_candles``
 reads one listed name's candles through ``YahooChartAdapter``, and a row
 carrying ``NO_VENUE`` is reported by ``ata_spm.evaluate`` and never scanned.
-``screener_listings`` reads the stocks list at press time from Yahoo's
-predefined screener and ``stock_groups.grouped`` files each stock under its
-group; ``portfolio_listings`` groups the RA portfolio equities
-``MAPS[CLASS_STOCKS]`` holds, which the scan walks when that screener refuses.
+``stock_list``, ``forex_list`` and ``commodity_list`` read those Sectors' lists
+at press time, each row naming its source in ``AssetListing.source``.
 ``futures_listings`` reads the named venue's contract markets at press time.
 """
 
@@ -80,7 +78,7 @@ VENUE_FETCH_FAILED_LOG = "ata asset map: %s answered no candles: %s"
 SCREENER_URL = "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved"
 SCREENER_ID = "most_actives"
 #: The screener serves at most 250 quotes per call.
-SCREENER_COUNT = 100
+SCREENER_COUNT = 250
 SCREENER_TIMEOUT_S = 20.0
 SCREENER_VOLUME_KEY = "regularMarketVolume"
 SCREENER_SECTOR_KEY = QUOTE_SECTOR_KEY
@@ -101,8 +99,8 @@ API_LEVEL_SUCCESS = "success"
 API_LEVEL_WARNING = "warning"
 API_DATA_USAGE = "Fed into the ATA-SPM voters and the live trade gates"
 
-_SCREENED: dict[str, "AssetListing"] = {}
-"""The rows the last ``screener_listings`` read answered, by upper-case symbol."""
+_READ_ROWS: dict[str, "AssetListing"] = {}
+"""Every row a press-time stocks, forex or fund list read answered, by upper-case symbol."""
 
 #: The field naming a contract's underlying root, where the venue's record
 #: carries ``FUTURES_DETAILS_KEY``.
@@ -339,6 +337,7 @@ class AssetListing:
     # publishing no order rules.
     rules: Optional[MarketRules] = None
     profile: Optional[StockProfile] = None
+    source: str = ""
 
     @property
     def listed(self) -> bool:
@@ -454,13 +453,22 @@ STOCKS_PORTFOLIO: tuple[AssetListing, ...] = tuple(
 )
 
 
+#: The source a ``MAPS`` row names, the rows written into this module.
+FIXED_ROWS_SOURCE = "fixed rows"
+#: The source each press-time row names, which its walked line and its order line read.
+SCREENER_ROWS_SOURCE = "Yahoo most_actives screener"
+FUND_ROWS_SOURCE = "Yahoo Commodity ETFs screener"
+VENUE_PRODUCTS_FORMAT = "{venue} product list"
+VENUE_CONTRACTS_FORMAT = "{venue} contract markets"
+
+
 def _under(sector: str, rows: tuple[AssetListing, ...]) -> tuple[AssetListing, ...]:
     """``rows`` each carrying ``sector`` as the sector this map lists it under.
 
     ``ata_spm.sector_key_of`` reads the field back, so a scan of a sector named
     as an earlier taxonomy named it is labelled by the sector holding it.
     """
-    return tuple(replace(one, sector=sector) for one in rows)
+    return tuple(replace(one, sector=sector, source=FIXED_ROWS_SOURCE) for one in rows)
 
 
 MAPS: dict[str, dict[str, tuple[AssetListing, ...]]] = {
@@ -485,9 +493,10 @@ MAPS: dict[str, dict[str, tuple[AssetListing, ...]]] = {
 #: reads it beside ``unlisted_sectors``, so a sector the standard names and
 #: this map cannot fill says so under the field instead of drawing nothing.
 SECTOR_ABSENCE: dict[str, str] = {
-    CLASS_FOREX: "no pair is named for this tier yet",
+    CLASS_FOREX: "the map names none, and a forex scan reads them from the ECB's currencies",
     CLASS_COMMODITIES: (
-        "no fund listed in dollars holds them, and this map carries no futures"
+        "the map names no fund for them, and a commodities scan adds only "
+        "Yahoo's broad commodity funds and the venue's contracts"
     ),
 }
 
@@ -715,6 +724,11 @@ MAP_SOURCES: dict[str, str] = {
         "the tag load_sector_map holds for its root. " + FORM_SOURCE
     ),
     CLASS_FOREX: (
+        "At press time forex_list builds the pairs from the currencies the ECB "
+        "data API quotes, else from those the ECB daily reference file quotes, "
+        "else it walks these fixed pairs: the major and minor pairs whose two "
+        "currencies are quoted, and each major against every other quoted "
+        "currency as an exotic pair. "
         "Liquidity tiers: major holds USD, minor crosses two majors, exotic "
         "pairs a major with a smaller economy. 28 tickers measured on the "
         "yahoo chart endpoint 2026-09-08, 283 daily rows each. Every daily "
@@ -733,8 +747,10 @@ MAP_SOURCES: dict[str, str] = {
         "petroleum and gas funds, industrial metals the two base-metal funds, "
         "and precious metals the four spot pairs with the four metal funds; "
         "platinum and palladium are placed there by kind, and the index's own "
-        "constituents name gold and silver alone. Agriculture and livestock "
-        "hold 0 listed markets: no fund listed in dollars holds them, and this "
+        "constituents name gold and silver alone. At press time commodity_list "
+        "adds the broad commodity funds Yahoo's predefined Commodity ETFs "
+        "screener lists, which fund_listings reads. Agriculture and livestock "
+        "hold 0 listed markets: the map names no fund for them, and this "
         "map carries no futures because a chart of a futures series joins "
         "contracts at a price nobody traded. sectors_for answers only the "
         "sectors holding a market, so neither is walked or offered; "
@@ -769,9 +785,14 @@ MAP_SOURCES: dict[str, str] = {
         "readings above are what the 14 markets were last read at."
     ),
     CLASS_STOCKS: (
-        "At press time the list is Yahoo's predefined most_actives screener, "
-        "unauthenticated, up to 250 US equities ranked by regularMarketVolume; "
-        "screener_listings reads it. stock_groups.grouped files each stock "
+        "At press time stock_list reads Yahoo's predefined most_actives "
+        "screener, unauthenticated, up to 250 US equities ranked by "
+        "regularMarketVolume, then every stock the named venue's own product "
+        "records list, then every other stock the SEC ticker and exchange file "
+        "https://www.sec.gov/files/company_tickers_exchange.json names, or "
+        "Nasdaq Trader's symbol directory names where the SEC refuses, ETFs "
+        "and test issues left out. "
+        "stock_groups.grouped files each stock "
         "under one of 11 groups named in plain words, from the industry code "
         "the SEC publishes for its company at https://data.sec.gov/submissions/ "
         "through the ticker file https://www.sec.gov/files/company_tickers.json, "
@@ -779,7 +800,7 @@ MAP_SOURCES: dict[str, str] = {
         "request goes to the SEC until the Settings User tab holds an SEC "
         "contact. The quote's marketCap gives the size band FINRA publishes, "
         "its priceToBook the style, and its dividend rates the dividend. When "
-        "that screener refuses or answers no quote, the list is "
+        "every source refuses or answers no stock, the list is "
         "STOCKS_PORTFOLIO, grouped the same way: the operator's RA portfolio "
         "equities from src/simulator/portfolios.py, every non-crypto SYMBOLS "
         "name the commodities class's maps do not carry, on the yahoo chart "
@@ -984,10 +1005,13 @@ def deployability_badge(listing: Any, asset_class: Any = "") -> str:
 
 
 def exchange_listing(
-    symbol: Any, venue: Any = NO_VENUE, served: Any = (), sector: str = ""
+    symbol: Any,
+    venue: Any = NO_VENUE,
+    served: Any = (),
+    sector: str = "",
+    source: str = "",
 ) -> AssetListing:
-    """One crypto name as the row ``venue`` charts it under, carrying
-    ``served`` timeframes and its ``sector`` tag."""
+    """One crypto name as ``venue``'s row, carrying ``served`` timeframes, its ``sector`` tag and its ``source``."""
     name = str(symbol)
     return AssetListing(
         symbol=name,
@@ -998,6 +1022,7 @@ def exchange_listing(
         asset_class=CLASS_CRYPTO,
         served=tuple(str(one) for one in served or ()),
         sector=sector,
+        source=source,
     )
 
 
@@ -1142,20 +1167,14 @@ def listings_for(sector: Any, asset_class: Any) -> tuple[AssetListing, ...]:
 
 
 def listing_of(symbol: Any) -> Optional[AssetListing]:
-    """The row every map holds for one symbol, else the row the last
-    ``screener_listings`` or ``futures_listings`` read holds for it, else None."""
+    """The ``MAPS`` row for one symbol, else a press-time list read's row, else a ``futures_listings`` row, else None."""
     asked = str(symbol).strip().upper()
     for sectors in MAPS.values():
         for rows in sectors.values():
             for one in rows:
                 if one.symbol.upper() == asked:
                     return one
-    return _SCREENED.get(asked) or _FUTURES.get(asked)
-
-
-def screened_listings() -> tuple[AssetListing, ...]:
-    """The rows the last ``screener_listings`` read answered, in its order."""
-    return tuple(_SCREENED.values())
+    return _READ_ROWS.get(asked) or _FUTURES.get(asked)
 
 
 def portfolio_listings() -> list:
@@ -1260,6 +1279,7 @@ def contract_listing(
         underlying=underlying,
         asset_class=placed_class,
         rules=market.get("rules") or market_rules(market, mode, exchange_id=str(venue)),
+        source=VENUE_CONTRACTS_FORMAT.format(venue=venue),
     )
 
 
@@ -1314,9 +1334,22 @@ def futures_listings(reads: Any) -> tuple[list, dict, str]:
     return rows, contract_figures(venue, source, rows), ""
 
 
-def _screener_quotes(count: int, timeout_s: float) -> list:
-    """The quote dicts ``SCREENER_URL`` answers for ``SCREENER_ID``."""
-    params = {"scrIds": SCREENER_ID, "count": int(count)}
+#: The predefined Yahoo screener listing the broad commodity funds, read at press time.
+FUND_SCREENER_ID = "COMMODITY_ETFS"
+FUND_KIND = "ETF"
+FUND_REASON = "ATA-SPM scan: the broad commodity funds Yahoo lists"
+SCREENER_PRICE_KEY = "regularMarketPrice"
+#: What a list read that answered no row and named no cause is held as.
+NO_NAME_TEXT = "it answered no market"
+VENUE_NO_EQUITY_FORMAT = "{venue} lists no stock"
+#: The eight major currencies, ``USD`` first; each pairs with every other listed currency as exotic.
+MAJOR_CURRENCIES: tuple[str, ...] = (USD, *CROSS_ORDER)
+PAIR_JOIN = "/"
+
+
+def _screener_quotes(screen: str, count: int, timeout_s: float) -> list:
+    """The quote dicts ``SCREENER_URL`` answers for the predefined screener ``screen``."""
+    params = {"scrIds": screen, "count": int(count)}
     request = SafeRequest(f"{SCREENER_URL}?{urllib.parse.urlencode(params)}")
     request.add_header("User-Agent", USER_AGENT)
     with safe_urlopen(request, timeout=timeout_s) as response:
@@ -1325,79 +1358,329 @@ def _screener_quotes(count: int, timeout_s: float) -> list:
     return list((results[0] or {}).get("quotes") or []) if results else []
 
 
-def screener_listings(
-    count: int = SCREENER_COUNT, timeout_s: float = SCREENER_TIMEOUT_S
-) -> tuple[list, dict, str]:
-    """The stocks rows ``SCREENER_URL`` ranks by ``SCREENER_VOLUME_KEY``, their
-    figures by symbol, and the refusal when it answered none.
+@dataclass(frozen=True)
+class _ScreenAsk:
+    """One predefined screener read: its id, the quote type kept, its API log reason, its size."""
 
-    Each quote becomes one ``AssetListing`` on ``VENUE_YAHOO`` that ``grouped``
-    files under its stock group; the rows also fill ``_SCREENED`` for ``listing_of``.
-    """
+    screen: str
+    kind: str
+    reason: str
+    count: int = SCREENER_COUNT
+
+
+def _record_screen(ask: _ScreenAsk, result: str, start: float, level: str) -> None:
+    """One screener read in the API log, with its result, elapsed time and level."""
+    get_api_log().record(
+        exchange=VENUE_YAHOO,
+        action=SCREENER_ACTION,
+        reason=ask.reason,
+        endpoint=ask.screen,
+        params={"count": int(ask.count)},
+        result=result,
+        elapsed_ms=(time.monotonic() - start) * 1000,
+        level=level,
+        data_usage=API_DATA_USAGE,
+    )
+
+
+def _screened_quotes(ask: _ScreenAsk, timeout_s: float) -> tuple[dict, str]:
+    """Each ``ask.kind`` quote by upper-case symbol in screener order, and the refusal where none came."""
+    import http.client
+
     start = time.monotonic()
     try:
-        quotes = _screener_quotes(count, timeout_s)
-    except Exception as exc:  # noqa: BLE001 - the venue is off-process
+        quotes = _screener_quotes(ask.screen, ask.count, timeout_s)
+    except (OSError, ValueError, http.client.HTTPException) as exc:
         refusal = f"{type(exc).__name__}: {exc}"
         logger.debug(SCREENER_REFUSED_LOG, refusal)
-        get_api_log().record(
-            exchange=VENUE_YAHOO,
-            action=SCREENER_ACTION,
-            reason=SCREENER_REASON,
-            endpoint=SCREENER_ID,
-            params={"count": int(count)},
-            result=refusal,
-            elapsed_ms=(time.monotonic() - start) * 1000,
-            level=API_LEVEL_WARNING,
-            data_usage=API_DATA_USAGE,
-        )
-        return [], {}, refusal
-    rows: list = []
-    figures: dict = {}
+        _record_screen(ask, refusal, start, API_LEVEL_WARNING)
+        return {}, refusal
     kept: dict = {}
     for quote in quotes:
         if not isinstance(quote, dict):
             continue
         symbol = str(quote.get(SCREENER_SYMBOL_KEY) or "").strip().upper()
-        kind = str(quote.get(SCREENER_QUOTE_TYPE_KEY) or SCREENER_EQUITY).upper()
-        if not symbol or kind != SCREENER_EQUITY or symbol in kept:
-            continue
-        kept[symbol] = quote
-        try:
-            volume = float(quote.get(SCREENER_VOLUME_KEY) or 0.0)
-        except (TypeError, ValueError):
-            volume = 0.0
-        rows.append(
-            AssetListing(
-                symbol=symbol,
-                quote=USD,
-                venue=VENUE_YAHOO,
-                ticker=symbol,
-                sector=str(quote.get(SCREENER_SECTOR_KEY) or ""),
-                form=FORM_EQUITY,
-                asset_class=CLASS_STOCKS,
-            )
-        )
-        if volume > NO_VOLUME_FIGURE:
-            figures[symbol] = volume
-    sectors = {one.sector for one in rows if one.sector}
-    get_api_log().record(
-        exchange=VENUE_YAHOO,
-        action=SCREENER_ACTION,
-        reason=SCREENER_REASON,
-        endpoint=SCREENER_ID,
-        params={"count": int(count)},
-        result=SCREENER_RESULT_FORMAT.format(count=len(rows), sectors=len(sectors)),
-        elapsed_ms=(time.monotonic() - start) * 1000,
-        level=API_LEVEL_SUCCESS if rows else API_LEVEL_WARNING,
-        data_usage=API_DATA_USAGE,
+        kind = str(quote.get(SCREENER_QUOTE_TYPE_KEY) or ask.kind).upper()
+        if symbol and kind == ask.kind and symbol not in kept:
+            kept[symbol] = quote
+    sectors = {str(one.get(SCREENER_SECTOR_KEY) or "") for one in kept.values()} - {""}
+    result = SCREENER_RESULT_FORMAT.format(count=len(kept), sectors=len(sectors))
+    _record_screen(ask, result, start, API_LEVEL_SUCCESS if kept else API_LEVEL_WARNING)
+    return kept, "" if kept else SCREENER_EMPTY_TEXT
+
+
+def _quote_figure(held: Any) -> float:
+    """``held`` as a finite figure above zero, else ``NO_VOLUME_FIGURE``."""
+    try:
+        value = float(held or NO_VOLUME_FIGURE)
+    except (TypeError, ValueError):
+        return NO_VOLUME_FIGURE
+    return (
+        value if math.isfinite(value) and value > NO_VOLUME_FIGURE else NO_VOLUME_FIGURE
     )
-    if not rows:
-        return [], {}, SCREENER_EMPTY_TEXT
+
+
+def screener_listings(
+    count: int = SCREENER_COUNT, timeout_s: float = SCREENER_TIMEOUT_S
+) -> tuple[list, dict, str]:
+    """The most_actives stock rows grouped, their volume figures by symbol, and the screener's refusal."""
+    ask = _ScreenAsk(SCREENER_ID, SCREENER_EQUITY, SCREENER_REASON, int(count))
+    kept, refusal = _screened_quotes(ask, timeout_s)
+    if not kept:
+        return [], {}, refusal
+    rows = [
+        replace(
+            stock_row(symbol, SCREENER_ROWS_SOURCE),
+            sector=str(quote.get(SCREENER_SECTOR_KEY) or ""),
+        )
+        for symbol, quote in kept.items()
+    ]
+    figures = {
+        symbol: _quote_figure(quote.get(SCREENER_VOLUME_KEY))
+        for symbol, quote in kept.items()
+    }
     rows = grouped(rows, kept, timeout_s)
-    _SCREENED.clear()
-    _SCREENED.update({one.symbol: one for one in rows})
-    return rows, figures, ""
+    _READ_ROWS.update({one.symbol: one for one in rows})
+    return rows, {k: v for k, v in figures.items() if v > NO_VOLUME_FIGURE}, ""
+
+
+def stock_row(symbol: Any, source: str) -> AssetListing:
+    """One US stock as the ``VENUE_YAHOO`` row it charts on, naming the list it came from."""
+    name = str(symbol)
+    return AssetListing(
+        symbol=name,
+        quote=USD,
+        venue=VENUE_YAHOO,
+        ticker=name,
+        form=FORM_EQUITY,
+        asset_class=CLASS_STOCKS,
+        source=source,
+    )
+
+
+def fund_listings(timeout_s: float = SCREENER_TIMEOUT_S) -> tuple[list, dict, str]:
+    """The broad commodity funds Yahoo's Commodity ETFs screener lists, their dollar volumes, and its refusal."""
+    kept, refusal = _screened_quotes(
+        _ScreenAsk(FUND_SCREENER_ID, FUND_KIND, FUND_REASON), timeout_s
+    )
+    rows = [
+        AssetListing(
+            symbol=symbol,
+            quote=USD,
+            venue=VENUE_YAHOO,
+            ticker=symbol,
+            form=FORM_ETF,
+            asset_class=CLASS_COMMODITIES,
+            source=FUND_ROWS_SOURCE,
+        )
+        for symbol in kept
+    ]
+    figures = {
+        symbol: _quote_figure(quote.get(SCREENER_VOLUME_KEY))
+        * _quote_figure(quote.get(SCREENER_PRICE_KEY))
+        for symbol, quote in kept.items()
+    }
+    _READ_ROWS.update({one.symbol: one for one in rows})
+    return rows, {k: v for k, v in figures.items() if v > NO_VOLUME_FIGURE}, refusal
+
+
+class ClassList:
+    """One Sector's press-time rows, their figures, each source's row count and each refusal."""
+
+    def __init__(self) -> None:
+        self.rows: list = []
+        self.figures: dict = {}
+        self.counts: dict = {}
+        self.refusals: dict = {}
+
+    def add(self, source: str, rows: Any) -> None:
+        """Append each row of ``rows`` no held row names, counted under ``source``."""
+        held = {str(one.symbol) for one in self.rows}
+        added = 0
+        for one in rows or ():
+            if str(one.symbol) in held:
+                continue
+            held.add(str(one.symbol))
+            self.rows.append(one)
+            added += 1
+        if added:
+            self.counts[source] = self.counts.get(source, 0) + added
+
+    def refuse(self, source: str, refusal: Any) -> None:
+        """Hold why ``source`` added no row."""
+        self.refusals[source] = str(refusal or NO_NAME_TEXT)
+
+    def hold(self) -> None:
+        """Put every row a source read, not a fixed row, where ``listing_of`` finds it."""
+        _READ_ROWS.update(
+            {one.symbol: one for one in self.rows if one.source != FIXED_ROWS_SOURCE}
+        )
+
+
+def first_answer(asks: Any) -> tuple[str, tuple, dict]:
+    """The first ``(source, read)`` of ``asks`` whose read lists names, its names, and each refusal before it."""
+    refusals: dict = {}
+    for source, read in asks:
+        names, refusal = read()
+        if names:
+            return str(source), tuple(names), refusals
+        refusals[str(source)] = str(refusal or NO_NAME_TEXT)
+    return "", (), refusals
+
+
+def class_bases(table: Any, venue: Any, asset_class: str) -> set:
+    """The bases of ``table``'s dollar-quoted records ``market_asset_class`` places in ``asset_class``."""
+    from ..exchange.market_inspector_fetcher import DEFAULT_QUOTES
+
+    found: set = set()
+    for symbol, market in dict(table or {}).items():
+        if not isinstance(market, dict) or PAIR_JOIN not in str(symbol):
+            continue
+        base, quote = str(symbol).split(PAIR_JOIN, 1)
+        if quote.upper() not in DEFAULT_QUOTES:
+            continue
+        if market_asset_class(market, None, str(venue)) == asset_class:
+            found.add(base.strip().upper())
+    return found
+
+
+def venue_equities(reads: Any) -> tuple[tuple, str]:
+    """The stock symbols the venue in ``reads`` lists in its own product records, and its refusal."""
+    from ..exchange.market_inspector_fetcher import asset_infos, market_table
+    from ..exchange.market_lists import CHART_CLASS_MARK, CLASS_MARK
+    from .stock_groups import SEC_LISTED_TICKER
+
+    venue, source = next(iter(dict(reads).items()))
+    try:
+        found = class_bases(market_table(source, load=True), venue, CLASS_STOCKS)
+        infos = asset_infos(source)
+    except Exception as exc:
+        return (), venue_refusal(str(venue), exc)
+    found |= {
+        str(getattr(one, "base", "")).strip().upper()
+        for one in infos
+        if not getattr(one, "quote", "") and getattr(one, "active", True)
+    }
+    spelled = {one.replace(CLASS_MARK, CHART_CLASS_MARK) for one in found}
+    names = tuple(sorted(one for one in spelled if SEC_LISTED_TICKER.fullmatch(one)))
+    if names:
+        return names, ""
+    held = str(getattr(source, "text", "") or "")
+    return (), held or VENUE_NO_EQUITY_FORMAT.format(venue=venue)
+
+
+def _venue_stock_names(reads: Any, found: ClassList) -> tuple[str, tuple]:
+    """The stock venue in ``reads``, its product source name and its stock symbols, its refusal held on ``found``."""
+    if not reads:
+        return "", ()
+    source = VENUE_PRODUCTS_FORMAT.format(venue=str(next(iter(dict(reads)))))
+    names, refusal = venue_equities(reads)
+    if not names:
+        found.refuse(source, refusal)
+    return source, names
+
+
+def stock_list(reads: Any = None, timeout_s: float = SCREENER_TIMEOUT_S) -> ClassList:
+    """The screener's stocks, then the named stock venue's, then the first public directory's, grouped and named."""
+    from ..exchange.market_lists import NASDAQ_SOURCE, nasdaq_equities
+    from .stock_groups import SEC_EXCHANGE_SOURCE, exchange_tickers
+
+    found = ClassList()
+    rows, figures, refusal = screener_listings(SCREENER_COUNT, timeout_s)
+    found.add(SCREENER_ROWS_SOURCE, rows)
+    found.figures.update(figures)
+    if refusal:
+        found.refuse(SCREENER_ROWS_SOURCE, refusal)
+    venue_source, venue_names = _venue_stock_names(reads, found)
+    source, names, refusals = first_answer(
+        [
+            (SEC_EXCHANGE_SOURCE, lambda: exchange_tickers(timeout_s)),
+            (NASDAQ_SOURCE, lambda: _names_of(nasdaq_equities())),
+        ]
+    )
+    for named, why in refusals.items():
+        found.refuse(named, why)
+    held = {str(one.symbol) for one in found.rows}
+    fresh: list = []
+    for listed, named in ((venue_source, venue_names), (source, names)):
+        fresh.extend(stock_row(one, listed) for one in named if one not in held)
+        held.update(named)
+    filed = grouped(fresh, {}, timeout_s) if fresh else []
+    for listed in dict.fromkeys(one.source for one in filed):
+        found.add(listed, [one for one in filed if one.source == listed])
+    if not found.rows:
+        found.add(FIXED_ROWS_SOURCE, portfolio_listings())
+    found.hold()
+    return found
+
+
+def _names_of(read: Any) -> tuple[tuple, str]:
+    """One ``market_lists.ListRead`` as its names and its refusal."""
+    return tuple(read.names), str(read.refusal)
+
+
+def forex_pairs(currencies: Any, source: str) -> list:
+    """Forex rows on ``currencies``: majors, minors, then each major against every other listed currency."""
+    held = {str(one).upper() for one in currencies or ()}
+    tiered = [
+        replace(one, source=source)
+        for sector in (SECTOR_MAJOR, SECTOR_MINOR)
+        for one in MAPS[CLASS_FOREX][sector]
+        if set(one.symbol.split(PAIR_JOIN)) <= held
+    ]
+    smaller = sorted(held - set(MAJOR_CURRENCIES))
+    exotic = [
+        replace(
+            _yahoo_fx(f"{major}{PAIR_JOIN}{code}"), sector=SECTOR_EXOTIC, source=source
+        )
+        for major in MAJOR_CURRENCIES
+        if major in held
+        for code in smaller
+    ]
+    return tiered + exotic
+
+
+def forex_list() -> ClassList:
+    """The forex rows the ECB's currencies make, else the fixed pairs, each naming its source."""
+    from ..exchange.market_lists import ecb_currencies
+
+    found = ClassList()
+    for read in ecb_currencies():
+        if read.names:
+            found.add(read.source, forex_pairs(read.names, read.source))
+        else:
+            found.refuse(read.source, read.refusal)
+    if not found.rows:
+        found.add(
+            FIXED_ROWS_SOURCE,
+            [
+                one
+                for sector in sectors_for(CLASS_FOREX)
+                for one in listings_for(sector, CLASS_FOREX)
+            ],
+        )
+    found.hold()
+    return found
+
+
+def commodity_list(timeout_s: float = SCREENER_TIMEOUT_S) -> ClassList:
+    """The fixed commodity rows and the broad funds Yahoo's Commodity ETFs screener lists, each naming its source."""
+    found = ClassList()
+    found.add(
+        FIXED_ROWS_SOURCE,
+        [
+            one
+            for sector in sectors_for(CLASS_COMMODITIES)
+            for one in listings_for(sector, CLASS_COMMODITIES)
+        ],
+    )
+    rows, figures, refusal = fund_listings(timeout_s)
+    found.add(FUND_ROWS_SOURCE, rows)
+    found.figures.update(figures)
+    if refusal:
+        found.refuse(FUND_ROWS_SOURCE, refusal)
+    found.hold()
+    return found
 
 
 def _adapter_for(venue: str) -> Any:
@@ -1555,8 +1838,24 @@ __all__ = [
     "CLASS_DEPLOYABILITY",
     "CONTRACT_FORMS",
     "CROSS_ORDER",
+    "ClassList",
     "DELISTED_TICKERS",
     "Deployability",
+    "FIXED_ROWS_SOURCE",
+    "FUND_ROWS_SOURCE",
+    "MAJOR_CURRENCIES",
+    "SCREENER_ROWS_SOURCE",
+    "VENUE_CONTRACTS_FORMAT",
+    "VENUE_PRODUCTS_FORMAT",
+    "class_bases",
+    "commodity_list",
+    "first_answer",
+    "forex_list",
+    "forex_pairs",
+    "fund_listings",
+    "stock_list",
+    "stock_row",
+    "venue_equities",
     "FORM_ETF",
     "FORM_EQUITY",
     "FORM_FUTURE",
@@ -1631,7 +1930,6 @@ __all__ = [
     "organisation_page",
     "organisation_site",
     "portfolio_listings",
-    "screened_listings",
     "scan_all_pace",
     "scan_now_pace",
     "screener_listings",

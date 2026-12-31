@@ -399,10 +399,22 @@ CRYPTO_NO_FIGURE_SOURCE_FORMAT = "name, {venue} sent no volume figure, {listed}"
 CRYPTO_REFUSED_SOURCE_FORMAT = "no market list: {refusal}"
 CRYPTO_NO_MARKET_FORMAT = "{venue} lists no market against {quotes}"
 VENUE_ORDER_SOURCE_FORMAT = "last complete daily bar volume x close on {venue}"
-STOCKS_SCREENER_SOURCE_FORMAT = "{source}, {sectors} sector(s)"
-STOCKS_PORTFOLIO_SOURCE_FORMAT = (
-    "RA portfolio equities in map order, the screener refused: {refusal}"
+COMMODITY_ORDER_SOURCE_FORMAT = (
+    "{bars}, and the screener's volume x price for its funds"
 )
+STOCKS_SCREENER_SOURCE_FORMAT = "{source}, {sectors} sector(s)"
+#: What an order line names for a Sector's list: each source's row count, then each refusal.
+LIST_ORDER_FORMAT = "{order}; {listed}"
+LIST_SOURCES_FORMAT = "{total} market(s) from {counts}"
+LIST_SOURCE_COUNT_FORMAT = "{source} {count}"
+LIST_REFUSED_FORMAT = "{source} refused: {refusal}"
+LIST_NO_SOURCE_TEXT = "no source"
+LIST_PART_JOIN = ", "
+LIST_TAIL_JOIN = "; "
+#: The meta a walked Sector whose list holds no market carries, never ``SECTOR_EXHAUSTED_TEXT``.
+EMPTY_ORDER_META_FORMAT = "no market listed: {source}"
+#: What one walked market's activity line adds: the list its row came from.
+MARKET_SOURCE_FORMAT = "{line} · listed by {source}"
 STOCKS_GROUP_SOURCE_FORMAT = "{source}, the {group} group only"
 FUTURES_ORDER_SOURCE_FORMAT = "{source}, {expiring} expiring, {perpetual} perpetual"
 FUTURES_REFUSED_SOURCE_FORMAT = "no contract list: {refusal}"
@@ -1781,7 +1793,8 @@ def entry_meta(scan: Any, calls: Any) -> str:
     """The counts one scan's zone entry carries: market, by-volume or sector.
 
     A by-volume scan counts the markets it read and says what stopped it,
-    ``ata_spm.STOPPED_AT_TARGET_TEXT`` or ``ata_spm.SECTOR_EXHAUSTED_TEXT``.
+    ``ata_spm.STOPPED_AT_TARGET_TEXT`` or ``ata_spm.SECTOR_EXHAUSTED_TEXT``;
+    one whose list held no market carries ``EMPTY_ORDER_META_FORMAT`` instead.
     """
     if scan.ticker:
         return ata_spm.MARKET_META_FORMAT.format(
@@ -1789,6 +1802,8 @@ def entry_meta(scan: Any, calls: Any) -> str:
             votes=len(scan.votes),
             hits=len(calls),
         )
+    if ata_spm.walks_order(scan) and not scan.order.listings:
+        return EMPTY_ORDER_META_FORMAT.format(source=scan.order.source_line)
     if ata_spm.walks_order(scan):
         return ata_spm.VOLUME_META_FORMAT.format(
             read=scan.markets_read,
@@ -3427,29 +3442,91 @@ def ranked_order(
     )
 
 
-def stocks_markets() -> Any:
-    """The stocks ``ata_spm.MarketOrder``: ``screener_listings`` ranked by its
-    volume figures, or ``portfolio_listings`` in map order when the screener refused.
-
-    The source names which list was read and, on the screener, how many
-    stock groups its rows carry.
-    """
-    rows, figures, refusal = ata_asset_maps.screener_listings()
-    if rows:
-        sectors = {one.sector for one in rows if one.sector}
-        return ranked_order(
-            rows,
-            figures,
-            STOCKS_SCREENER_SOURCE_FORMAT.format(
-                source=ata_asset_maps.SCREENER_SOURCE_TEXT, sectors=len(sectors)
-            ),
-        )
-    held = ata_asset_maps.portfolio_listings()
-    return ata_spm.MarketOrder(
-        listings=held,
-        source=STOCKS_PORTFOLIO_SOURCE_FORMAT.format(refusal=refusal),
-        unfigured=len(held),
+def list_sources(found: Any) -> str:
+    """The order line's words for one ``ata_asset_maps.ClassList``: each source's row count, then each refusal."""
+    counts = LIST_PART_JOIN.join(
+        LIST_SOURCE_COUNT_FORMAT.format(source=source, count=count)
+        for source, count in found.counts.items()
     )
+    parts = [
+        LIST_SOURCES_FORMAT.format(
+            total=len(found.rows), counts=counts or LIST_NO_SOURCE_TEXT
+        )
+    ]
+    parts.extend(
+        LIST_REFUSED_FORMAT.format(source=source, refusal=refusal)
+        for source, refusal in found.refusals.items()
+    )
+    return LIST_TAIL_JOIN.join(parts)
+
+
+def listed_order(found: Any, figures: dict, order_source: str) -> Any:
+    """``found``'s rows as a ``ranked_order`` by ``figures``, its source naming ``order_source`` and ``list_sources``."""
+    listed = list_sources(found)
+    return ranked_order(
+        found.rows,
+        figures,
+        LIST_ORDER_FORMAT.format(order=order_source, listed=listed),
+        LIST_ORDER_FORMAT.format(order=ata_spm.MAP_ORDER_SOURCE_TEXT, listed=listed),
+    )
+
+
+def order_sources(order: Any) -> dict:
+    """Each row's ``source`` in ``order`` by symbol, for the rows naming one."""
+    return {
+        ata_spm.symbol_of(one): str(one.source)
+        for one in order.listings
+        if getattr(one, "source", "")
+    }
+
+
+def sourced_line(line: Any, source: Any) -> str:
+    """One walked market's ``line`` with ``MARKET_SOURCE_FORMAT`` naming its row's ``source``, unchanged for none."""
+    held = str(source or "")
+    return MARKET_SOURCE_FORMAT.format(line=line, source=held) if held else str(line)
+
+
+def stock_reads(reads: Any) -> dict:
+    """The venues of ``reads`` that ``asset_class_surface.serves`` for stocks, with their reads."""
+    from .asset_class_surface import serves
+
+    return {
+        venue: source
+        for venue, source in dict(reads or {}).items()
+        if serves(venue, ata_spm.CLASS_STOCKS)
+    }
+
+
+def stocks_markets(reads: Any = None) -> Any:
+    """The stocks ``ata_spm.MarketOrder``: every row ``ata_asset_maps.stock_list`` reads, by the screener's volume figures."""
+    found = ata_asset_maps.stock_list(stock_reads(reads))
+    sectors = {one.sector for one in found.rows if one.sector}
+    return listed_order(
+        found,
+        found.figures,
+        STOCKS_SCREENER_SOURCE_FORMAT.format(
+            source=ata_asset_maps.SCREENER_SOURCE_TEXT, sectors=len(sectors)
+        ),
+    )
+
+
+def forex_markets() -> Any:
+    """The forex ``ata_spm.MarketOrder``: the pairs ``ata_asset_maps.forex_list`` builds, in their order."""
+    found = ata_asset_maps.forex_list()
+    return listed_order(found, {}, ata_spm.MAP_ORDER_SOURCE_TEXT)
+
+
+def commodity_markets(pace: Any = None) -> Any:
+    """The commodities ``ata_spm.MarketOrder``: ``ata_asset_maps.commodity_list`` ranked by dollar volume."""
+    found = ata_asset_maps.commodity_list()
+    fixed = [
+        one for one in found.rows if one.source == ata_asset_maps.FIXED_ROWS_SOURCE
+    ]
+    figures = dict(found.figures)
+    figures.update(listing_volumes(fixed, pace))
+    venues = sorted({one.venue for one in found.rows if one.venue})
+    bars = VENUE_ORDER_SOURCE_FORMAT.format(venue=ORDER_VENUE_JOIN.join(venues))
+    return listed_order(found, figures, COMMODITY_ORDER_SOURCE_FORMAT.format(bars=bars))
 
 
 def stocks_in_group(order: Any, group: Any) -> Any:
@@ -3537,12 +3614,13 @@ def merge_orders(base: Any, joined: Any, asset_class: Any) -> Any:
 
 def crypto_markets(reads: Any) -> Any:
     """The crypto ``ata_spm.MarketOrder``: every base ``trading_products``
-    lists less ``STABLECOIN_DENYLIST``, by ``class_volumes``, non-trading
-    bases on ``dead``."""
+    lists less ``STABLECOIN_DENYLIST`` and the venue's stock records, by
+    ``class_volumes``, non-trading bases on ``dead``."""
     from ...exchange.market_inspector_fetcher import (
         NO_VENUE_TEXT,
         STABLECOIN_DENYLIST,
         exchange_timeframes,
+        market_table,
         trading_products,
         venue_refusal,
     )
@@ -3569,10 +3647,18 @@ def crypto_markets(reads: Any) -> Any:
         )
     served = exchange_timeframes(reads)
     tags = load_sector_map()
-    listed = sorted(base for base in trading if base not in STABLECOIN_DENYLIST)
+    stocks = ata_asset_maps.class_bases(
+        market_table(reads[venue]), venue, ata_spm.CLASS_STOCKS
+    )
+    listed = sorted(
+        base for base in trading if base not in STABLECOIN_DENYLIST | stocks
+    )
     dead = [base for base in listed if not trading[base]]
+    products = ata_asset_maps.VENUE_PRODUCTS_FORMAT.format(venue=venue)
     rows = [
-        ata_asset_maps.exchange_listing(base, venue, served, tags.get(base, ""))
+        ata_asset_maps.exchange_listing(
+            base, venue, served, tags.get(base, ""), source=products
+        )
         for base in listed
         if trading[base]
     ]
@@ -3598,17 +3684,18 @@ def crypto_markets(reads: Any) -> Any:
 def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
     """Every market one class holds as an ``ata_spm.MarketOrder``, largest first.
 
-    Crypto is ``crypto_markets`` and stocks ``stocks_markets``, every other
-    mapped class ranks ``listing_volumes`` over its ``ata_asset_maps.MAPS``
-    rows through ``pace``, and a ``FUTURES_CLASSES`` class then takes the
-    contracts ``futures_markets`` reads off the venue through ``merge_orders``.
+    Each class reads its own sources, and a ``FUTURES_CLASSES`` class adds the venue's contracts through ``merge_orders``.
     """
     if str(asset_class) == ata_spm.CLASS_CRYPTO:
         base = crypto_markets(reads)
     elif str(asset_class) == ata_spm.CLASS_STOCKS:
         from .class_filter_surface import held_group
 
-        base = stocks_in_group(stocks_markets(), held_group(asset_class))
+        base = stocks_in_group(stocks_markets(reads), held_group(asset_class))
+    elif ata_spm.asset_class_named(asset_class) == ata_spm.CLASS_FOREX:
+        base = forex_markets()
+    elif ata_spm.asset_class_named(asset_class) == ata_spm.CLASS_COMMODITIES:
+        base = commodity_markets(pace)
     else:
         rows = [
             one
