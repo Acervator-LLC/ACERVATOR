@@ -96,12 +96,13 @@ flowchart LR
 
 ### src/simulator/clone/venue.py
 
-Imported by 2. Imports 24.
+Imported by 3. Imports 24.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"]
     n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_clone_venue_py
+    n_src_simulator_rezero_misses_py["src/simulator/rezero_misses.py"] --> n_src_simulator_clone_venue_py
     n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_venue_py
     n_src_simulator_clone_venue_py --> n_src___init___py["src/__init__.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator___init___py["src/simulator/__init__.py"]

@@ -481,13 +481,14 @@ flowchart LR
 
 ### src/trading/bot_variants.py
 
-Imported by 10. Imports 2.
+Imported by 11. Imports 2.
 
 ```mermaid
 flowchart LR
     n_src_trading_bot_variants_py["src/trading/bot_variants.py"]
     n_src_gui_live_settings_settings_tab_py["src/gui/live_settings/settings_tab.py"] --> n_src_trading_bot_variants_py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_trading_bot_variants_py
+    n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"] --> n_src_trading_bot_variants_py
     n_src_gui_main_tabs_live_settings_tab_surface_py["src/gui/main_tabs/live_settings_tab_surface.py"] --> n_src_trading_bot_variants_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_bot_variants_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_bot_variants_py
