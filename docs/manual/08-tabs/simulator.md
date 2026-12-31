@@ -770,6 +770,39 @@ In a downloaded build, the process and each worker are the same program, each st
 
 Code: `src/simulator/frozen_run_hook.py`; `tools/spec_common.py, in runtime_hooks_for`
 
+### Live paused during a run
+
+With Pause Live During Simulations ticked on the Options page, each run that starts pauses each Live bot that is running. Start Run, Run Portfolio, Run Every Portfolio and Push to Back Test all do this, in both builds. With the box clear, a run changes no Live bot.
+
+Code: `src/simulator/run_process.py, in RunProcess.start`; `src/simulator/live_pause.py, in LivePause.began`; `src/simulator/sim_options.py, in pause_live`
+
+The run uses Live's own pause, the one a press of Pause on a bot row uses. A paused bot places no order and makes no Scrum or Fold. Its orders that rest at the venue stay there, and its fills and its cycles are still read.
+
+Code: `src/trading/bot_container.py, in BotContainer.pause`; `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._pause_live_bot`
+
+When the run ends, the bots it paused resume. This is so for the run's own end, a Stop, a failure and a lost process. When two runs that paused Live go at once, the bots resume when the last of them ends. Only a bot that is still paused resumes. A bot that was paused before the run was not running, so the run never resumes it.
+
+Code: `src/simulator/run_process.py, in RunProcess._read`; `src/simulator/live_pause.py, in LivePause._resume`
+
+If you pause or start one of those bots yourself during the run, the run lets it go and does not resume it at the end.
+
+Code: `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._release_live_bot`; `src/simulator/live_pause.py, in LivePause.release`
+
+A bot paused this way shows as paused wherever a bot's state shows, the same as after a press of Pause. That is the bot list, the header's BOTS count, the Swarm and the bot's status window. One line in Live's Activity log and in the system log names the run and each bot it paused. One more line names each bot it resumed.
+
+```python
+PAUSED_FORMAT = "Pause Live During Simulations: the {run} run paused Live bots {bots}."
+RESUMED_FORMAT = (
+    "Pause Live During Simulations: the {run} run ended, and Live bots {bots} resumed."
+)
+```
+
+Code: `src/simulator/live_pause.py, in LivePause._report`; `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._tell_live_pause`
+
+If the program closes or fails during a run, no bot stays paused. At the next launch, Live restores every bot as idle and starts the bots as it starts every bot.
+
+Code: `src/trading/container/restore.py, in StateRestoreMixin.restore_bots_from_state`; `src/gui/main_window.py, in MainWindow.run_fleet_sequence`
+
 ### The panel and the replay layer during a run
 
 While a run goes, the Indicators layer and the Replay layer draw that run, in both builds and in every mode.
