@@ -22,7 +22,14 @@ from .clone.core.log_paths import gate_log_files
 from .clone.exchange.history_store import read_lines
 from .clone.trading.gate_vocabulary import gate_for_blocker, gate_light_row
 from .clone.trading.stone_tablets.registry import NATIVE_TIMEFRAME, step_ms
-from .ytd_trade_source import ROW_FIGURES, ROW_FLAGS
+from .ytd_snapshot import (
+    LABELS,
+    SETTINGS_VALUE,
+    TARGET_VALUE,
+    TRANCHES_VALUE,
+    WIRE_VALUE,
+)
+from .ytd_trade_source import ANCHOR_SETTING, ROW_FIGURES, ROW_FLAGS, moment_ms
 
 logger = logging.getLogger("acervator.simulator.validation")
 
@@ -76,6 +83,7 @@ ROW_LOG_FORMAT = "Validation baseline (run %s): %s %s %s"
 BOT_ROW = "bot"
 CANDLE_ROW = "candle"
 UNMATCHED_ROW = "unmatched"
+SEAT_ROW = "seat"
 
 ORDER_FORMAT = "order: the copy's order in this candle was a {side} of {units:.8g}"
 SETTING_FORMAT = (
@@ -116,6 +124,22 @@ STOPPED_FORMAT = (
     "Validation baseline (run {run_id}): Stop ended the copy's run, so each candle "
     "after it reads not reached."
 )
+SEAT_LINE_FORMAT = (
+    "Validation seat (run {run_id}): {bot_id} ({symbol}): {values}; each "
+    "stretch is in the Simulator's own log."
+)
+SEAT_VALUE_FORMAT = (
+    "{label} recorded over {recorded} stretch(es) and not recorded over {missing}"
+)
+SEAT_GAP_FORMAT = (
+    "Validation seat (run {run_id}): {bot_id} first has no record of {label} "
+    "from {start} UTC to {end} UTC, where {holds} holds."
+)
+HELD_FORMAT = "the {source} of {at} UTC"
+#: What a stretch with no earlier record holds: the seated record's value, or the copy's own.
+SEATED_HOLDS = "the seated record's value"
+OWN_HOLDS = "the copy's own value"
+OWN_VALUES = (TRANCHES_VALUE, WIRE_VALUE)
 
 
 def iso_stamp(ts_ms: Any) -> str:
@@ -317,17 +341,6 @@ class CopyRows:
         return held[-1] if held else ""
 
 
-def parse_row_ms(stamp: Any) -> int:
-    """A gate row's ISO ``timestamp`` in epoch milliseconds, zero where it does not parse."""
-    try:
-        moment = datetime.fromisoformat(str(stamp))
-    except ValueError:
-        return 0
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=timezone.utc)
-    return int(round(moment.timestamp() * MS_PER_S))
-
-
 def live_fire_rows(
     trade_dir: Path, bot_ids: set[str]
 ) -> dict[str, list[tuple[int, dict]]]:
@@ -348,7 +361,7 @@ def live_fire_rows(
                     data = row.get("data")
                     if bot_id in bot_ids and isinstance(data, dict):
                         found.setdefault(bot_id, []).append(
-                            (parse_row_ms(row.get("timestamp")), data)
+                            (moment_ms(row.get("timestamp")), data)
                         )
         except OSError as exc:
             logger.warning("History data: %s could not be read (%s)", path.name, exc)
@@ -464,6 +477,15 @@ def missing_order_difference(
     return NOT_ARMED_FORMAT.format(side=side, exit=copy_row.get("tick_exit") or "none")
 
 
+def held_text(stretch: Any) -> str:
+    """What one stretch with no record holds: ``HELD_FORMAT`` of its earlier record, else ``OWN_HOLDS`` or ``SEATED_HOLDS``."""
+    if stretch.held_source:
+        return HELD_FORMAT.format(
+            source=stretch.held_source, at=iso_stamp(stretch.held_ms)
+        )
+    return OWN_HOLDS if stretch.kind in OWN_VALUES else SEATED_HOLDS
+
+
 @dataclass(frozen=True)
 class CandleAnswer:
     """One recorded trade of a bot and what the copy answered in its candle."""
@@ -505,6 +527,8 @@ class BotBaseline:
     candles: tuple[CandleAnswer, ...] = ()
     unmatched: tuple[dict, ...] = ()
     reason: str = ""
+    #: Each ``ytd_snapshot.ValueStretch`` of the bot's seat over its span.
+    stretches: tuple = ()
 
     def count(self, status: str) -> int:
         """How many ``candles`` read ``status``."""
@@ -516,7 +540,7 @@ class BotBaseline:
         return next((one for one in self.candles if one.status == DIFFERS), None)
 
     def lines(self, run_id: str) -> list[str]:
-        """``NOT_RUN_LINE_FORMAT``, or ``BOT_LINE_FORMAT`` and ``FIRST_LINE_FORMAT`` where a candle differs, each naming ``run_id``."""
+        """``NOT_RUN_LINE_FORMAT``, or ``BOT_LINE_FORMAT``, ``FIRST_LINE_FORMAT`` where a candle differs, and ``seat_lines``, each naming ``run_id``."""
         named = {
             "run_id": run_id,
             "bot_id": self.bot_id,
@@ -548,6 +572,43 @@ class BotBaseline:
                     difference=first.difference,
                 )
             )
+        return read + self.seat_lines(run_id)
+
+    def seat_lines(self, run_id: str) -> list[str]:
+        """``SEAT_LINE_FORMAT`` over ``stretches``, and ``SEAT_GAP_FORMAT`` for the first not recorded, each naming ``run_id``."""
+        if not self.stretches:
+            return []
+        values = []
+        for kind, label in LABELS.items():
+            held = [one for one in self.stretches if one.kind == kind]
+            values.append(
+                SEAT_VALUE_FORMAT.format(
+                    label=label,
+                    recorded=sum(1 for one in held if one.recorded),
+                    missing=sum(1 for one in held if not one.recorded),
+                )
+            )
+        read = [
+            SEAT_LINE_FORMAT.format(
+                run_id=run_id,
+                bot_id=self.bot_id,
+                symbol=self.symbol,
+                values="; ".join(values),
+            )
+        ]
+        gaps = [one for one in self.stretches if not one.recorded]
+        if gaps:
+            first = min(gaps, key=lambda one: one.from_ms)
+            read.append(
+                SEAT_GAP_FORMAT.format(
+                    run_id=run_id,
+                    bot_id=self.bot_id,
+                    label=LABELS[first.kind],
+                    start=iso_stamp(first.from_ms),
+                    end=iso_stamp(first.to_ms),
+                    holds=held_text(first),
+                )
+            )
         return read
 
     def row(self) -> dict:
@@ -559,6 +620,23 @@ class BotBaseline:
             "counts": {status: self.count(status) for status in STATUSES},
             "unmatched_candles": len(self.unmatched),
             "first_difference": None if first is None else first.row(),
+        }
+
+    def seat_row(self) -> dict:
+        """The bot's ``SEAT_ROW``: each value's ``stretches``, recorded with their sources, or with what holds."""
+        return {
+            kind: [
+                {
+                    "from": iso_stamp(one.from_ms),
+                    "to": iso_stamp(one.to_ms),
+                    "recorded": one.recorded,
+                    "sources": list(one.sources),
+                    "holds": "" if one.recorded else held_text(one),
+                }
+                for one in self.stretches
+                if one.kind == kind
+            ]
+            for kind in LABELS
         }
 
 
@@ -601,6 +679,22 @@ class Seated:
     config: dict = field(default_factory=dict)
     asks: Sequence[Any] = ()
     reason: str = ""
+    #: Each ``ytd_snapshot.RecordedValue`` seated on the copy's bot, by moment.
+    points: tuple = ()
+    #: Each ``ytd_snapshot.ValueStretch`` of the seat's span.
+    stretches: tuple = ()
+
+    def config_at(self, before_ms: int) -> dict:
+        """``config`` with each settings and anchor of ``points`` seated before ``before_ms`` written over it."""
+        held = dict(self.config)
+        for point in self.points:
+            if point.at_ms >= before_ms:
+                break
+            if point.kind == SETTINGS_VALUE:
+                held.update(point.value)
+            elif point.kind == TARGET_VALUE:
+                held[ANCHOR_SETTING] = point.value[1]
+        return held
 
 
 def answer_candles(
@@ -644,7 +738,7 @@ def answer_candles(
                     DIFFERS,
                     difference=missing_order_difference(
                         trade,
-                        seated.config,
+                        seated.config_at(candle_end),
                         live_row_at(live, trade.ts_ms),
                         rows.row_in_force(seated.bot_id, candle_end),
                         rows.refusal_in(seated.bot_id, trade.candle_ms, candle_end),
@@ -705,17 +799,24 @@ def bot_baseline(
     """The ``BotBaseline`` of ``seated``: its candles to ``end_ms`` answered from its
     asks and ``rows``, beside Live's gate rows ``live`` at its fills."""
     candles, unmatched = answer_candles(seated, rows, live, end_ms)
-    return BotBaseline(seated.bot_id, seated.symbol, candles, unmatched, seated.reason)
+    return BotBaseline(
+        seated.bot_id,
+        seated.symbol,
+        candles,
+        unmatched,
+        seated.reason,
+        seated.stretches,
+    )
 
 
 def log_list(run: ValidationRun) -> None:
-    """Write ``run.lines``, then each bot's ``BOT_ROW`` and the ``CANDLE_ROW`` and
-    ``UNMATCHED_ROW`` of each of its candles, as ``ROW_LOG_FORMAT`` lines to ``logger``.
-    """
+    """Write ``run.lines``, then each bot's ``BOT_ROW``, ``SEAT_ROW``, ``CANDLE_ROW`` and ``UNMATCHED_ROW`` rows through ``logger``."""
     for text in run.lines:
         logger.info("%s", text)
     for bot in run.bots:
         rows = [(BOT_ROW, bot.row())]
+        if bot.stretches:
+            rows.append((SEAT_ROW, bot.seat_row()))
         rows.extend((CANDLE_ROW, one.row()) for one in bot.candles)
         rows.extend((UNMATCHED_ROW, one) for one in bot.unmatched)
         for kind, row in rows:

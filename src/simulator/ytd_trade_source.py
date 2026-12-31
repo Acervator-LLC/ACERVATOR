@@ -9,6 +9,7 @@ import os
 import re
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
@@ -46,16 +47,20 @@ ROW_FLAGS = (
     ("profit_folding_active", "compounding_snapshot", "profit_folding_active"),
 )
 
+#: The setting holding a bot's Target Balance anchor.
+ANCHOR_SETTING = "target_balance"
+
 #: Each figure setting a row carries: the setting, its block, its field, and whether zero is refused.
 ROW_FIGURES = (
-    ("target_balance", "compounding_snapshot", "anchor_target_balance", True),
+    (ANCHOR_SETTING, "compounding_snapshot", "anchor_target_balance", True),
     ("max_target_growth_pct", "compounding_snapshot", "max_target_growth_pct", False),
 )
 
 #: The interval ``BELOW_INTERVAL_EXIT_FORMAT`` writes into a quiet tick's ``tick_exit`` and blockers.
 INTERVAL_TEXT = re.compile(r"below-interval\([^()%]*% of target < ([0-9.eE+-]+)%\)")
 
-#: The field ``row_settings`` names for the interval ``INTERVAL_TEXT`` reads.
+#: The setting ``INTERVAL_TEXT`` reads, and the field ``row_settings`` names for it.
+INTERVAL_SETTING = "scrumming_interval_pct"
 INTERVAL_FIELD = "gate.tick_exit"
 
 #: Milliseconds in one second, for ``HistoryFill.ts_ms``.
@@ -135,7 +140,18 @@ def live_trade_dir() -> Path:
     return root / TRADE_DIR_NAME
 
 
-def _quoted_after(line: bytes, mark: bytes) -> bytes:
+def moment_ms(stamp: Any) -> int:
+    """A record's ISO ``timestamp`` in epoch milliseconds, zero where it does not parse."""
+    try:
+        moment = datetime.fromisoformat(str(stamp))
+    except ValueError:
+        return 0
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return int(round(moment.timestamp() * MS_PER_S))
+
+
+def quoted_after(line: bytes, mark: bytes) -> bytes:
     """The bytes between the first ``mark`` in ``line`` and the next quote, empty without ``mark``."""
     start = line.find(mark)
     if start < 0:
@@ -187,13 +203,13 @@ def newest_rows(trade_dir: Path, wanted: dict[str, str]) -> dict[str, dict[str, 
         try:
             with open(path, "rb") as handle:
                 for line in handle:
-                    bot = _quoted_after(line, BOT_MARK)
+                    bot = quoted_after(line, BOT_MARK)
                     if (
                         bot not in marks
-                        or _quoted_after(line, EXCHANGE_MARK) != marks[bot]
+                        or quoted_after(line, EXCHANGE_MARK) != marks[bot]
                     ):
                         continue
-                    stamp = _quoted_after(line, TIME_MARK)
+                    stamp = quoted_after(line, TIME_MARK)
                     held = newest.setdefault(bot, {})
                     found = [ANY_ROW] + [
                         name for name, mark in ROW_MARKS if mark in line
@@ -223,13 +239,13 @@ def _row_data(line: Optional[bytes]) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _block_value(line: Optional[bytes], block: str, field: str) -> Any:
-    """The ``field`` of ``block`` under ``line``'s ``data``, None where either is absent."""
-    held = _row_data(line).get(block)
+def block_field(data: dict, block: str, field: str) -> Any:
+    """The ``field`` of ``block`` in a gate row's ``data``, None where either is absent."""
+    held = data.get(block)
     return held.get(field) if isinstance(held, dict) else None
 
 
-def _figure(value: Any, zero_refused: bool) -> Optional[float]:
+def figure_of(value: Any, zero_refused: bool) -> Optional[float]:
     """``value`` as a finite float at or above zero, above it while ``zero_refused``, else None."""
     if type(value) not in (int, float):
         return None
@@ -239,7 +255,7 @@ def _figure(value: Any, zero_refused: bool) -> Optional[float]:
     return figure
 
 
-def _interval(data: dict) -> Optional[float]:
+def interval_of(data: dict) -> Optional[float]:
     """The first positive interval ``INTERVAL_TEXT`` reads in ``data``'s ``tick_exit`` or blockers, else None."""
     texts = [data.get("tick_exit")]
     for key in ("scrum_blockers", "fold_blockers"):
@@ -274,16 +290,18 @@ def row_settings(
     if isinstance(sector, str) and sector and sector != UNNAMED_SEGMENT:
         found.append(("asset_class", sector, "gate.asset_class"))
     for name, block, field in ROW_FLAGS:
-        flag = _block_value(held.get(name), block, field)
+        flag = block_field(_row_data(held.get(name)), block, field)
         if type(flag) is bool:
             found.append((name, flag, f"gate.{block}.{field}"))
     for name, block, field, zero_refused in ROW_FIGURES:
-        figure = _figure(_block_value(held.get(name), block, field), zero_refused)
+        figure = figure_of(
+            block_field(_row_data(held.get(name)), block, field), zero_refused
+        )
         if figure is not None:
             found.append((name, figure, f"gate.{block}.{field}"))
-    interval = _interval(_row_data(held.get("interval")))
+    interval = interval_of(_row_data(held.get("interval")))
     if interval is not None:
-        found.append(("scrumming_interval_pct", interval, INTERVAL_FIELD))
+        found.append((INTERVAL_SETTING, interval, INTERVAL_FIELD))
     return tuple(found)
 
 
@@ -293,6 +311,10 @@ class YtdTradeSource:
     def __init__(self, trade_dir: Optional[Path] = None) -> None:
         """Read under ``trade_dir``, else under ``live_trade_dir``; nothing is created."""
         self._trade_dir = Path(trade_dir) if trade_dir is not None else live_trade_dir()
+
+    def trade_dir(self) -> Path:
+        """The trade folder holding ``root`` and the folder ``gate_log_files`` lists."""
+        return self._trade_dir
 
     def root(self) -> Path:
         """The History store's folder, ``HISTORY_STORE_DIR_NAME`` under the trade folder."""
@@ -387,7 +409,11 @@ class YtdTradeSource:
 
 
 __all__ = [
+    "ANCHOR_SETTING",
+    "BOT_MARK",
+    "EXCHANGE_MARK",
     "INTERVAL_FIELD",
+    "INTERVAL_SETTING",
     "LIVE_LOG_DIR_NAME",
     "ROOT_EMPTY",
     "ROOT_MISSING",
@@ -401,7 +427,12 @@ __all__ = [
     "RecordedBot",
     "RecordedFleet",
     "YtdTradeSource",
+    "block_field",
+    "figure_of",
+    "interval_of",
     "live_trade_dir",
+    "moment_ms",
     "newest_rows",
+    "quoted_after",
     "row_settings",
 ]
