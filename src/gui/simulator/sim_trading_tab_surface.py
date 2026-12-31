@@ -9,7 +9,7 @@ Started card carrying the mode's way-in
 buttons in its button position under ``placeholder_title_text`` and
 ``placeholder_hint_text`` with Clear Fleet above them while ``held`` records
 are held, the watchdog and the API-log listener not carried,
-and ``replay_layer``, ``flip_button``, ``layer_splitter`` and ``replay_header``
+and ``replay_layer``, ``layer_buttons``, ``layer_splitter`` and ``replay_header``
 added. ``SimTradingTabState`` owns the run mode, the ``ApiPauseBuffer`` and
 ``ApiLogPane`` one host reads and the venues it has seated; ``way_in_refused_line``
 is the Trading Gate Activity line both hosts write for a way-in whose run has not
@@ -101,11 +101,9 @@ PLACEHOLDER_ORDER = ["title", "mode_buttons", "way_in_buttons", "hint"]
 #: The tab ask's key carrying a mode pressed on the card.
 MODE_PARAM = "mode"
 
-FLIP_BUTTON_NAME = "sim-flip-button"
-
 #: The replay layer's header row, at the panel header's own margins and the
-#: panel column's spacing, read from ``indicator_panel_surface`` so the flip
-#: button lands at one corner under both layers.
+#: panel column's spacing, read from ``indicator_panel_surface`` so the layer
+#: buttons land at one corner under both layers.
 REPLAY_HEADER_LAYOUT = {
     "margins_px": list(cast(list, panel.HEADER["margins_px"])),
     "spacing_px": int(cast(int, panel.CONTAINER["spacing_px"])),
@@ -150,7 +148,7 @@ ACTIONS = {
     "layer.mode_button.clicked": "set_mode",
     "activity_pause_button.toggled": "toggle_activity_pause",
     "api_pause_button.toggled": "toggle_api_pause",
-    "flip_button.clicked": "flip_layer",
+    "layer_button.clicked": "show_layer",
     "tablet_chooser.changed": "choose_tablet",
     "retrieve_button.clicked": "retrieve_tablet",
 }
@@ -167,6 +165,8 @@ TABLET_CHOOSER_NAME = "sim-tablet-chooser"
 RETRIEVE_BUTTON_NAME = "sim-retrieve-button"
 #: The replay layer's figures label, after the flip's seat, both hosts.
 REPLAY_FIGURES_NAME = "sim-replay-figures"
+#: The replay layer's line naming why its two windows draw nothing, both hosts.
+REPLAY_REFUSAL_NAME = "sim-replay-refusal"
 #: The figures label's one line; ``NO_RUN_TEXT`` with no fill held.
 REPLAY_FIGURES_FORMAT = (
     "{bot_id} · {pairs} pair{plural} · distance mean {mean} · median {median} · "
@@ -221,8 +221,8 @@ RETRIEVAL_RESULT_FORMAT = "{rows} candles received, latest close={close}"
 RETRIEVAL_NO_DATA_TEXT = "No data"
 RETRIEVAL_ERROR_RESULT_FORMAT = "refused: {error}"
 RETRIEVAL_DATA_USAGE_FORMAT = (
-    "Appended to Stone Tablet {file} under {root}; the VWAP and Stone Tablet "
-    "Playback windows redraw from it"
+    "Appended to Stone Tablet {file} under {root}; the VWAP window and the "
+    "Replay chart redraw from it"
 )
 RETRIEVAL_ERROR_USAGE_TEXT = "Nothing written"
 
@@ -1073,21 +1073,32 @@ def pct_text(value: Any) -> str:
     return PCT_FORMAT.format(value=float(value))
 
 
+#: The figures line beside a run's candle, and the line while the shown bot has no fill yet.
+RUN_AT_FORMAT = "{figures} · run at {when}"
+RUN_NO_FILL_FORMAT = "{bot_id} · run at {when} · no fill yet"
+
+
 def replay_figures_text(figures: Any) -> str:
     """The header's one line over ``replay_figures``: ``REPLAY_FIGURES_FORMAT``
-    while ``held``, else ``NO_RUN_TEXT``."""
+    while ``held``, else ``NO_RUN_TEXT``; a held ``clock_ms`` adds the run's candle."""
     held = dict(figures or {})
+    clock_ms = held.get("clock_ms")
+    when = iso_stamp(int(clock_ms)) if clock_ms else ""
+    bot_id = str(held.get("bot_id") or "")
     if not held.get("held"):
+        if when:
+            return RUN_NO_FILL_FORMAT.format(bot_id=bot_id, when=when)
         return sim.NO_RUN_TEXT
     pairs = int(held.get("pairs") or 0)
-    return REPLAY_FIGURES_FORMAT.format(
-        bot_id=str(held.get("bot_id") or ""),
+    text = REPLAY_FIGURES_FORMAT.format(
+        bot_id=bot_id,
         pairs=pairs,
         plural="" if pairs == 1 else "s",
         mean=pct_text(held.get("mean_pct")),
         median=pct_text(held.get("median_pct")),
         improvement=pct_text(held.get("improvement_pct")),
     )
+    return RUN_AT_FORMAT.format(figures=text, when=when) if when else text
 
 
 def marks_reading(key: str, playback: Any, figures: Any) -> dict:
@@ -1189,17 +1200,24 @@ def trade_line(trade: Any) -> str:
     )
 
 
-def flip_button(layer: Any) -> dict:
-    """The flip button as it reads on ``layer``, with ``other_text`` the word
-    it reads on the other layer, so the page reserves one width for both."""
+#: The pair of layer buttons, and each button's name by its layer, in both hosts.
+LAYER_BUTTONS_NAME = "sim-layer-buttons"
+LAYER_BUTTON_NAME_FORMAT = "sim-layer-button-{layer}"
+
+
+def layer_buttons(layer: Any) -> list[dict]:
+    """One button per layer of ``sim.LAYERS``, each naming the layer it shows, ``checked`` on ``layer``."""
     shown = layer if layer in sim.LAYERS else sim.LAYER_INDICATORS
-    other = next(one for one in sim.LAYERS if one != shown)
-    return {
-        "text": sim.FLIP_BUTTON_TEXT[shown],
-        "other_text": sim.FLIP_BUTTON_TEXT[other],
-        "tooltip": sim.FLIP_BUTTON_TOOLTIPS[shown],
-        "name": FLIP_BUTTON_NAME,
-    }
+    return [
+        {
+            "layer": one,
+            "text": sim.LAYER_BUTTON_TEXT[one],
+            "tooltip": sim.LAYER_BUTTON_TOOLTIPS[one],
+            "name": LAYER_BUTTON_NAME_FORMAT.format(layer=one),
+            "checked": one == shown,
+        }
+        for one in sim.LAYERS
+    ]
 
 
 def replay_model(feed: Any, choices: Any = (), running: bool = False) -> dict:
@@ -1222,6 +1240,7 @@ def replay_model(feed: Any, choices: Any = (), running: bool = False) -> dict:
             "mean_pct": figures.get("mean_pct"),
             "median_pct": figures.get("median_pct"),
             "improvement_pct": figures.get("improvement_pct"),
+            "clock_ms": figures.get("clock_ms"),
         },
         "chooser": {
             "name": TABLET_CHOOSER_NAME,
@@ -1410,8 +1429,10 @@ def placeholder_title_text(label: Any) -> str:
     return f"No {label} Fleet Loaded"
 
 
-def placeholder_hint_text(label: Any) -> str:
-    """The line under the Get Started card's buttons for one layer."""
+def placeholder_hint_text(label: Any, mode: str) -> str:
+    """The line under the Get Started card's buttons for one layer, empty under ``MODE_VALIDATION``."""
+    if mode == sim.MODE_VALIDATION:
+        return ""
     return f"Load a {label} fleet to begin a run"
 
 
@@ -1542,7 +1563,7 @@ def layer_card(
     placeholder = card["placeholder"]
     placeholder["order"] = list(PLACEHOLDER_ORDER)
     placeholder["title"]["text"] = placeholder_title_text(card["label"])
-    placeholder["hint"]["text"] = placeholder_hint_text(card["label"])
+    placeholder["hint"]["text"] = placeholder_hint_text(card["label"], mode)
     placeholder["mode_buttons"] = placeholder_mode_buttons(mode)
     placeholder["mode_row_layout"] = dict(WAY_IN_ROW_LAYOUT)
     placeholder["way_in_buttons"] = placeholder_way_in_buttons(
@@ -1603,7 +1624,7 @@ def build_view_model(
         "chart_present": live.CHART_PRESENT,
         "replay_layer": shown,
         "replay_header": dict(REPLAY_HEADER_LAYOUT),
-        "flip_button": flip_button(shown),
+        "layer_buttons": layer_buttons(shown),
         "replay": dict(replay) if replay else replay_model(None),
         "activity_pane": {
             "layout": dict(live.ACTIVITY_PANE_LAYOUT),
@@ -1718,7 +1739,9 @@ class SimTradingTabState:
 
 # -- the voting panel's feed, one definition for both hosts ------------------
 
-#: The page's ask when the bot selector changes, the mirror of ``flip_layer``.
+#: The panel page's ask when a layer button is pressed, carrying ``REPLAY_LAYER_PARAM``.
+SHOW_LAYER_ACTION = "show_layer"
+#: The page's ask when the bot selector changes.
 SELECT_BOT_ACTION = "select_bot"
 BOT_ID_PARAM = "bot_id"
 
@@ -1757,11 +1780,15 @@ def rate_snapshot(statuses: list) -> Any:
     return CurrencyRateMonitor().update_from_prices(btc, eth, source=source)
 
 
-def _tablet_reading(source: Any, entry: Any, timeframe: str) -> tuple:
-    """``multi_tf_summary`` over ``window_of`` the tablet with the tablet as its history, and the window rows."""
+def _tablet_reading(
+    source: Any, entry: Any, timeframe: str, mode: str, bot_id: str
+) -> tuple:
+    """``multi_tf_summary`` over ``window_of`` the tablet at ``mode_weighting`` for its newest row; the window rows; that weighting."""
     held = source.candles(entry)
     rows = sim.window_of(held)
-    return sim.multi_tf_summary(rows, timeframe, held), rows
+    weighting = sim.mode_weighting(mode, bot_id, int(rows[-1][0]) if rows else None)
+    summary = sim.multi_tf_summary(rows, timeframe, held, weights=weighting["weights"])
+    return summary, rows, weighting
 
 
 def _empty_feed(bot: Any, cause: str, detail: dict, reason: str = "") -> dict:
@@ -1775,21 +1802,147 @@ def _empty_feed(bot: Any, cause: str, detail: dict, reason: str = "") -> dict:
     }
 
 
-def ivp_feed(source: Any, bot: Any, now: Optional[float] = None) -> dict:
-    """The voting panel's reading for ``bot`` over the tablet ``tablet_for``
-    finds, with each phantom timeframe merged and ``composite_net`` over the
-    phantom rows, or the one empty-state cause; a reading carries ``summary``,
-    ``stored``, ``when``, ``age`` and ``message`` for ``show_stored``.
+def merged_reading(timeframe: str, parent: dict, phantoms: dict) -> dict:
+    """``parent`` under ``timeframe`` with each row of ``phantoms``, ``composite_net`` over those ranked above it."""
+    from ...trading.ata_gate_scan import composite_net
+    from ...trading.phantom_balance import tf_rank
 
-    ``message`` carries the tablet's last day and
-    ``sim.WEIGHTING_NOT_RECORDED_TEXT``."""
+    row = dict(parent)
+    merged: dict = {timeframe: row}
+    higher: dict = {}
+    skipped: list = []
+    for phantom_tf, phantom_row in phantoms.items():
+        if phantom_tf == timeframe:
+            continue
+        merged[phantom_tf] = phantom_row
+        if tf_rank(phantom_tf) <= tf_rank(timeframe):
+            skipped.append(phantom_tf)
+        else:
+            higher[phantom_tf] = phantom_row
+    row["composite_net"] = composite_net(higher, timeframe, row["net_score"])
+    row["composite_skipped"] = skipped
+    return merged
+
+
+#: The panel's run line: a run's votes, its last votes once it ended, and none yet.
+RUN_VOTES_FORMAT = "{mode} run: this bot's votes at {when} on the run's clock."
+RUN_ENDED_VOTES_FORMAT = (
+    "{mode} run ended: this bot's last votes, at {when} on the run's clock."
+)
+RUN_NO_VOTE_FORMAT = "{mode} run: this bot's run has sent no votes yet."
+
+
+def run_panel_feed(votes: Any, mode: str, ended: bool) -> dict:
+    """The panel's reading of one ``RunVotes`` through ``merged_reading``, with its run ``line``; the line alone with none."""
+    label = sim.MODE_TEXT.get(mode, mode)
+    rows = dict(getattr(votes, "rows", None) or {})
+    parent = rows.pop(getattr(votes, "timeframe", ""), None)
+    if votes is None or not isinstance(parent, dict):
+        return {
+            "summary": {},
+            "symbol": str(getattr(votes, "symbol", "") or ""),
+            "line": RUN_NO_VOTE_FORMAT.format(mode=label),
+        }
+    form = RUN_ENDED_VOTES_FORMAT if ended else RUN_VOTES_FORMAT
+    return {
+        "summary": merged_reading(votes.timeframe, parent, rows),
+        "symbol": str(votes.symbol),
+        "line": form.format(mode=label, when=iso_stamp(votes.at_ms)),
+    }
+
+
+#: Each YTD mark's label by its History side, which ``ChartPainter`` paints in its SCRUM and FOLD colours.
+YTD_MARK_LABELS = {"SELL": "SCRUM", "BUY": "FOLD"}
+MS_PER_S = 1000
+
+
+def ytd_trades(fleet: Any, bot_id: str) -> list:
+    """The orders the History data books to ``bot_id``'s held record, through ``bot_trades``; none with no record."""
+    from ...simulator.validation import bot_trades
+    from ...simulator.ytd_trade_source import YtdTradeSource
+
+    record = fleet.record_for(bot_id) if bot_id else None
+    if record is None:
+        return []
+    return list(bot_trades(YtdTradeSource(), [record]).get(str(bot_id), []))
+
+
+def chart_payload(feed: dict, booked: Any) -> dict:
+    """The Replay chart over ``feed``'s ``chart_rows`` in epoch seconds, with ``booked`` YTD orders and the run's fills as marks."""
+    from ...simulator.back_test import SCRUM
+
+    rows = [list(row) for row in feed.get("chart_rows") or []]
+    first_ms = int(rows[0][0]) if rows else 0
+    gap_ms = int(rows[-1][0]) - int(rows[-2][0]) if len(rows) > 1 else 0
+    end_ms = int(rows[-1][0]) + gap_ms if rows else 0
+    entry = feed.get("entry")
+    return {
+        "symbol": "" if entry is None else sim.tablet_key(entry),
+        "timeframe": "" if entry is None else str(entry.timeframe),
+        "candles": [
+            [int(row[0]) // MS_PER_S, *(float(one) for one in row[1:6])] for row in rows
+        ],
+        "ytd_marks": [
+            {
+                "ts": int(one.ts_ms) // MS_PER_S,
+                "side": str(one.side).lower(),
+                "price": float(one.price),
+                "role": YTD_MARK_LABELS.get(str(one.side).upper(), ""),
+            }
+            for one in booked or ()
+            if first_ms <= int(one.ts_ms) < end_ms
+        ],
+        "run_marks": [
+            {
+                "time": int(one.ts_ms) // MS_PER_S,
+                "side": "sell" if one.side == SCRUM else "buy",
+                "price": float(one.price),
+            }
+            for one in feed.get("shown") or ()
+        ],
+        "refusal": str(feed.get("refusal") or ""),
+    }
+
+
+def chart_reading(chart: dict) -> dict:
+    """``chart``'s run marks as ``mark_count`` and its YTD marks as ``fills``, the keys ``marks_reading`` reads."""
+    return {
+        "mark_count": len(chart.get("run_marks") or []),
+        "fills": len(chart.get("ytd_marks") or []),
+    }
+
+
+def copy_trade(fill: Any) -> Any:
+    """``fill``, one ``CopyFill``, as the ``SimTrade`` both hosts log and mark, at its 5-minute candle's open."""
+    from ...simulator.back_test import FOLD, SCRUM, SimTrade
+    from ...trading.stone_tablets.registry import NATIVE_TIMEFRAME, step_ms
+
+    at_ms = int(fill.at_ms)
+    return SimTrade(
+        bot_id=str(fill.bot_id),
+        symbol=str(fill.symbol),
+        side=SCRUM if fill.is_sale else FOLD,
+        ts_ms=at_ms - at_ms % step_ms(NATIVE_TIMEFRAME),
+        price=float(fill.price),
+        units=float(fill.units),
+        usd=float(fill.usd),
+        fee_usd=float(fill.fee_usd),
+        timeframe=NATIVE_TIMEFRAME,
+    )
+
+
+def ivp_feed(source: Any, bot: Any, now: Optional[float] = None, *, mode: str) -> dict:
+    """The voting panel's reading for ``bot`` over the tablet ``tablet_for``
+    finds, at ``mode``'s TA Weights, with each phantom timeframe merged and
+    ``composite_net`` over the phantom rows, or the one empty-state cause; a
+    reading carries ``summary``, ``stored``, ``when``, ``age`` and ``message``.
+
+    ``message`` carries the tablet's last day and the ``mode_weighting`` line."""
     import time
 
-    from ...trading.ata_gate_scan import composite_net
     from ...trading.phantom_balance import (
         default_phantom_timeframes,
         one_active_phantom_timeframe,
-        tf_rank,
     )
     from ..indicator_panel import age_phrase
 
@@ -1807,7 +1960,9 @@ def ivp_feed(source: Any, bot: Any, now: Optional[float] = None) -> dict:
     entry = sim.tablet_for(source, bot.exchange_id, bot.asset, timeframe)
     if entry is None:
         return _empty_feed(bot, "", detail, sim.NO_TABLET_TEXT)
-    summary, rows = _tablet_reading(source, entry, timeframe)
+    summary, rows, weighting = _tablet_reading(
+        source, entry, timeframe, mode, str(bot.bot_id)
+    )
     if len(rows) < sim.MIN_CANDLES:
         reason = sim.SHORT_TABLET_FORMAT.format(
             asset=entry.asset, year=entry.year, count=len(rows), need=sim.MIN_CANDLES
@@ -1815,10 +1970,7 @@ def ivp_feed(source: Any, bot: Any, now: Optional[float] = None) -> dict:
         return _empty_feed(bot, "", detail, reason)
     if not summary:
         return _empty_feed(bot, "", detail, sim.NO_TABLET_TEXT)
-    parent = summary[timeframe]
-    merged: dict = {timeframe: parent}
-    phantom_rows: dict = {}
-    skipped: list = []
+    phantoms: dict = {}
     if bot.phantoms_enabled:
         phantom_tfs, _set_aside = one_active_phantom_timeframe(
             list(bot.phantom_timeframes)
@@ -1835,18 +1987,14 @@ def ivp_feed(source: Any, bot: Any, now: Optional[float] = None) -> dict:
                     PHANTOM_SKIPPED_FORMAT, bot.asset, phantom_tf, bot.exchange_id
                 )
                 continue
-            phantom_summary, _rows = _tablet_reading(source, phantom_entry, phantom_tf)
+            phantom_summary, _rows, _weighting = _tablet_reading(
+                source, phantom_entry, phantom_tf, mode, str(bot.bot_id)
+            )
             if not phantom_summary:
                 continue
-            merged[phantom_tf] = phantom_summary[phantom_tf]
-            if tf_rank(phantom_tf) <= tf_rank(timeframe):
-                skipped.append(phantom_tf)
-            else:
-                phantom_rows[phantom_tf] = phantom_summary[phantom_tf]
-    parent["composite_net"] = composite_net(
-        phantom_rows, timeframe, parent["net_score"]
-    )
-    parent["composite_skipped"] = skipped
+            phantoms[phantom_tf] = phantom_summary[phantom_tf]
+    merged = merged_reading(timeframe, summary[timeframe], phantoms)
+    skipped = merged[timeframe]["composite_skipped"]
     taken_at = float(rows[-1][0]) / 1000.0
     moment = time.time() if now is None else float(now)
     symbol = str(bot.symbol or "")
@@ -1865,7 +2013,7 @@ def ivp_feed(source: Any, bot: Any, now: Optional[float] = None) -> dict:
         "message": (
             sim.TABLET_ENDS_FORMAT.format(day=sim.iso_day(rows[-1][0]))
             + " "
-            + sim.WEIGHTING_NOT_RECORDED_TEXT
+            + weighting["line"]
         ),
         "tablet": entry.file,
         "skipped_phantoms": skipped,

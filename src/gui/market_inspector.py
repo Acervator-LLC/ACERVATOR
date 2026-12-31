@@ -2161,6 +2161,7 @@ if _HAS_QT:
                     max_supporting_indicators,
                     class_source,
                     self._on_scan_progress,
+                    self._history_source(),
                 )
             except Exception as exc:  # noqa: BLE001 - the scan runs off-thread
                 logger.exception("ATA-SPM scan all failed: %s", exc)
@@ -2178,6 +2179,29 @@ if _HAS_QT:
                 if source is not None and source != self._scanned_candles:
                     return host, list(source(symbol, timeframe) or []), ""
                 return self._read_candles(symbol, timeframe)
+
+            return ata_spm.paced_read(self._scan_pace, host, read)[1]
+
+        def _history_source(self) -> Optional[Callable]:
+            """``_paced_history``, the earlier-candle read ``ata_spm.pull`` takes; none for an injected candle source."""
+            source = self._ata_candle_source
+            if source is not None and source != self._scanned_candles:
+                return None
+            return self._paced_history
+
+        def _paced_history(self, symbol, timeframe, before_s) -> list:
+            """``sector_candle_read`` before ``before_s`` through ``_scan_pace``, as ``_paced_candles`` reads the call's candles."""
+            host = ata_asset_maps.host_of(symbol, self._scan_venue)
+
+            def read() -> tuple:
+                return sector_candle_read(
+                    None,
+                    symbol,
+                    timeframe,
+                    self._venue_reads_now(),
+                    "",
+                    float(before_s),
+                )
 
             return ata_spm.paced_read(self._scan_pace, host, read)[1]
 
@@ -2266,6 +2290,7 @@ if _HAS_QT:
                     hits_per_scan,
                     at,
                     self._on_scan_progress,
+                    self._history_source(),
                 )
             except Exception as exc:  # noqa: BLE001 - the scan runs off-thread
                 logger.exception("ATA-SPM scan failed: %s", exc)

@@ -15,7 +15,7 @@ and ``refresh_votes`` hands the panel model the fleet, its own rates and the
 selected bot's ``ivp_feed`` over ``TabletSource``, drawn through ``show_votes``;
 every ``fleet_changed`` first writes the sim fleet file through
 ``FleetSource.save``. ``SimTradingPage`` reads the page's asks off the console line the host script
-writes; ``run_action`` answers the flip, the Pause Console press through
+writes; ``run_action`` answers a layer press, the Pause Console press through
 ``set_activity_paused``, the panel's ``select_bot``, both bot
 tables' own asks and the venue page's ``+ New Bot`` and command bar, so a row's Fire reaches
 ``_on_bot_fire``, a row's Detail on either table reaches ``_on_bot_detail``,
@@ -97,14 +97,15 @@ line, and Stop on a run row reaches ``_stop_run``, which asks the process to
 stop, each Start Run press emitting ``START_PRESSED_SIGNAL`` through
 ``signal_contract``; a venue sub-tab press reaches
 ``run_action`` as the ``exchange`` ask and ``show_tab`` makes that venue
-current. A flip ask from either page module carries the pressed button's
+current. A layer button's ask from either page module carries the pair's
 rect under ``FLIP_RECT_PARAM``, and ``show_layer`` emits
 ``LAYER_FLIPPED_SIGNAL`` with it against the previous press's rect. The
 replay layer behind the panel is pushed as the tab's ``replay``:
 ``_refresh_replay`` builds the chooser's items from ``tablet_choices`` and
 ``_feed_replay`` pushes ``replay_model`` over ``replay_feed`` through
-``show_tab``, at build, on every ``fleet_changed``, on the flip, on the
-chooser's ``tablet`` ask, on ``select_bot`` and after a retrieval; the
+``show_tab``, at build, on every ``fleet_changed``, on a layer press, on the
+chooser's ``tablet`` ask, on ``select_bot``, after a retrieval and while a
+run's ``run_votes`` and fills arrive; the
 ``retrieve_tablet`` ask reaches ``_retrieve_tablet``, which runs
 ``tablet_retrieval.retrieve`` on a daemon thread over the host's
 ``ReadOnlyConnector``, the one venue path, whose every call crosses on
@@ -546,10 +547,10 @@ def roster() -> tuple[str, ...]:
 
 
 def panel_payload(panel: indicator_panel_surface.IndicatorPanelModel) -> dict:
-    """The voting panel's payload under ``PANEL_METHOD``, with the flip button."""
+    """The voting panel's payload under ``PANEL_METHOD``, with the layer buttons."""
     payload = dict(indicator_panel_surface.build_payload(panel))
     payload["method"] = PANEL_METHOD
-    payload["flip_button"] = tab_surface.flip_button(sim.LAYER_INDICATORS)
+    payload["layer_buttons"] = tab_surface.layer_buttons(sim.LAYER_INDICATORS)
     return payload
 
 
@@ -978,6 +979,10 @@ if _HAS_WEBENGINE:
         #: One ``BotStatsSnapshot`` a ``RunProcess`` sent through ``StatsRelay``,
         #: so the record is written on the GUI thread.
         bot_stats = Signal(object)
+        #: One ``RunVotes`` any ``RunProcess`` sent, drawn on the panel on the GUI thread.
+        run_votes = Signal(object)
+        #: One ``CopyFill`` a Validation or Directed Back Test ``RunProcess`` sent.
+        run_copy_fill = Signal(object)
         #: One Trading Gate Activity line and its level from a retrieval's worker
         #: thread.
         retrieval_line = Signal(str, str)
@@ -1041,6 +1046,15 @@ if _HAS_WEBENGINE:
             #: Each bot's newest ``BotStatsSnapshot.zone_count``, by ``bot_id``.
             self._zone_counts: dict = {}
             self._battery_outcome: Any = None
+            #: Each bot's newest ``RunVotes`` and its run clock, by ``bot_id``.
+            self._run_votes: dict[str, Any] = {}
+            self._run_clocks: dict[str, int] = {}
+            #: Each shown bot's History orders, by ``bot_id``, for the Replay chart's YTD marks.
+            self._ytd_cache: dict[str, list] = {}
+            #: The last ``chart_payload`` painted and its ``chart_image``, so an unchanged chart is not painted again.
+            self._chart_held: dict = {}
+            self._feed_mode = ""
+            self._feed_ended = False
             self._bot_manager = SimBotManager(self._fleet_source)
             self._theme = theme
             self._state = tab_surface.SimTradingTabState()
@@ -1071,11 +1085,17 @@ if _HAS_WEBENGINE:
             self.run_trade.connect(self.log_trade)
             self.run_finished.connect(self._take_run)
             self.bot_stats.connect(self._take_bot_stats)
+            self.run_votes.connect(self._take_run_votes)
+            self.run_copy_fill.connect(self._take_copy_fill)
             self._stats_dirty = False
             self._stats_redraw_timer = QTimer(self)
             self._stats_redraw_timer.setSingleShot(True)
             self._stats_redraw_timer.setInterval(tab_surface.STATS_REDRAW_MS)
             self._stats_redraw_timer.timeout.connect(self._redraw_stats)
+            self._replay_redraw_timer = QTimer(self)
+            self._replay_redraw_timer.setSingleShot(True)
+            self._replay_redraw_timer.setInterval(tab_surface.STATS_REDRAW_MS)
+            self._replay_redraw_timer.timeout.connect(self._feed_replay)
             self.retrieval_line.connect(self.log)
             self.retrieval_call.connect(self._record_venue_call)
             self.retrieval_finished.connect(self._take_retrieval)
@@ -1425,7 +1445,7 @@ if _HAS_WEBENGINE:
                 self._fleet_source.bots(),
                 venue=dialog.chosen_venue(),
             )
-            self._begin_fills()
+            self._begin_fills(sim.MODE_PORTFOLIO_BATTERY)
             # Run Every Portfolio loads each portfolio's fleet in turn through
             # _battery_portfolio_started, so the press itself holds none.
             self._fleet_source.hold_battery_fleet(() if every else plan.bots)
@@ -1460,6 +1480,7 @@ if _HAS_WEBENGINE:
                     self.retrieval_call.emit,
                     self.battery_finished.emit,
                     tab_surface.battery_failed_line,
+                    self.run_votes.emit,
                 ),
             )
             self._battery_process.start()
@@ -1472,7 +1493,7 @@ if _HAS_WEBENGINE:
             fire ``fleet_changed`` so the venues seat and the page's rows and
             the strip draw them, and write ``battery_loaded_line`` with their
             budget."""
-            self._begin_fills()
+            self._begin_fills(sim.MODE_PORTFOLIO_BATTERY)
             self._fleet_source.hold_battery_fleet(list(bots))
             self.fleet_changed.emit()
             self.log(
@@ -1511,6 +1532,7 @@ if _HAS_WEBENGINE:
             line through ``log_report`` on the GUI thread; hold ``outcome`` for the
             replay layer's improvement figure and redraw the layer on the run's
             last bot through ``_refresh_replay``."""
+            self._feed_ended = True
             stopper = self._battery.get("stopper")
             if stopper:
                 self.log(f"Bot {stopper} stopped.", "info")
@@ -1638,7 +1660,7 @@ if _HAS_WEBENGINE:
                 "stopper": "",
                 "wires": None,
             }
-            self._begin_fills()
+            self._begin_fills(directed_back_test.RUN_TEXT)
             for bot_id in self._run["bot_ids"]:
                 self._bot_manager.start(bot_id)
             self.fleet_changed.emit()
@@ -1656,6 +1678,8 @@ if _HAS_WEBENGINE:
                     lambda text: tab_surface.run_failed_line(
                         directed_back_test.RUN_TEXT, text
                     ),
+                    self.run_votes.emit,
+                    self.run_copy_fill.emit,
                 ),
             )
             self._run_process.start()
@@ -1856,7 +1880,7 @@ if _HAS_WEBENGINE:
                 "stopper": "",
                 "wires": wires,
             }
-            self._begin_fills()
+            self._begin_fills(mode)
             cost = None
             if mode == sim.MODE_VALIDATION:
                 for one in bots:
@@ -1900,6 +1924,8 @@ if _HAS_WEBENGINE:
                     self.bot_stats.emit,
                     self.run_finished.emit,
                     lambda text: tab_surface.run_failed_line(mode, text),
+                    self.run_votes.emit,
+                    self.run_copy_fill.emit,
                 ),
             )
             self._run_process.start()
@@ -1926,6 +1952,7 @@ if _HAS_WEBENGINE:
             ``_hold_run_wires`` writes the run's wire rows and ledgers back to
             the sim fleet file first, so what a wire carried is on disk whether
             the pass finished or raised."""
+            self._feed_ended = True
             for bot_id in self._run.get("bot_ids", []):
                 try:
                     self._bot_manager.stop(bot_id)
@@ -1964,11 +1991,15 @@ if _HAS_WEBENGINE:
             self._fleet_source.save()
             return held
 
-        def _begin_fills(self) -> None:
-            """Empty ``_fills`` and drop ``_battery_outcome`` as a run starts,
-            so the replay layer marks that run alone."""
+        def _begin_fills(self, mode: str) -> None:
+            """Empty ``_fills``, ``_run_votes`` and ``_run_clocks`` and drop ``_battery_outcome`` as a ``mode`` run starts."""
             self._fills = []
             self._battery_outcome = None
+            self._run_votes = {}
+            self._run_clocks = {}
+            self._ytd_cache = {}
+            self._feed_mode = str(mode)
+            self._feed_ended = False
 
         def log_trade(self, trade: SimTrade) -> None:
             """One Trading Gate Activity line per ``SimTrade``: ``trade_line`` under
@@ -1984,6 +2015,35 @@ if _HAS_WEBENGINE:
             )
             if not self._trade_push_timer.isActive():
                 self._trade_push_timer.start()
+            self._arm_replay_redraw()
+
+        def _take_copy_fill(self, fill: Any) -> None:
+            """Log one ``CopyFill`` through ``log_trade`` as ``copy_trade`` makes it a ``SimTrade``."""
+            self.log_trade(tab_surface.copy_trade(fill))
+
+        def _take_run_votes(self, votes: Any) -> None:
+            """Hold ``votes`` and its clock by bot, draw them when the panel shows that bot, and arm the replay redraw."""
+            bot_id = str(votes.bot_id)
+            self._run_votes[bot_id] = votes
+            self._run_clocks[bot_id] = int(votes.at_ms)
+            if bot_id == str(self._panel.selected_bot_id or ""):
+                self._feed_votes(bot_id)
+            self._arm_replay_redraw()
+
+        def _arm_replay_redraw(self) -> None:
+            """Start ``_replay_redraw_timer`` while the replay layer shows and the timer is idle."""
+            if self._state.replay_layer != sim.LAYER_PLAYBACK:
+                return
+            if not self._replay_redraw_timer.isActive():
+                self._replay_redraw_timer.start()
+
+        def _in_run(self, bot_id: str) -> bool:
+            """True while ``bot_id`` belongs to a run in flight that has not ended."""
+            if self._feed_ended:
+                return False
+            if self.battery_running():
+                return self._fleet_source.bot_for(bot_id) is not None
+            return self.run_running() and bot_id in self._run.get("bot_ids", [])
 
         def _take_bot_stats(self, snapshot: Any) -> None:
             """Write one ``BotStatsSnapshot`` into the held record through
@@ -2066,7 +2126,7 @@ if _HAS_WEBENGINE:
                 return False
             held["method"] = PANEL_METHOD
             held.setdefault(
-                "flip_button", tab_surface.flip_button(sim.LAYER_INDICATORS)
+                "layer_buttons", tab_surface.layer_buttons(sim.LAYER_INDICATORS)
             )
             self._votes = held
             return self.show_models({PANEL_METHOD: held})
@@ -2178,34 +2238,55 @@ if _HAS_WEBENGINE:
             )
 
         def _feed_votes(self, bot_id: str = "") -> dict:
-            """Apply ``ivp_feed`` for ``bot_id``, or the selected bot, to the panel
-            model, step the bars ``settled_frames`` times as Live's push does,
-            and push the payload through ``show_votes``."""
+            """Apply ``bot_id``'s run votes, else its ``ivp_feed``, for it or the
+            selected bot, to the panel model, step the bars ``settled_frames``
+            times as Live's push does, and push the payload through ``show_votes``."""
             chosen = str(bot_id or self._panel.selected_bot_id or "")
             self._panel.set_timing(self._timing_reading(chosen))
-            if not chosen:
-                feed = {"cause": "no_selection", "detail": {}, "reason": ""}
+            votes = self._run_votes.get(chosen)
+            if chosen and (votes is not None or self._in_run(chosen)):
+                feed = self._show_run_feed(votes)
+            else:
+                feed = self._show_tablet_feed(chosen)
+            for _frame in range(settled_frames()):
+                self._panel.bars_a.step()
+                self._panel.bars_b.step()
+            self.show_votes(panel_payload(self._panel))
+            return feed
+
+        def _show_run_feed(self, votes: Any) -> dict:
+            """Apply ``run_panel_feed`` of ``votes`` to the panel model, its run line on the staleness band."""
+            feed = tab_surface.run_panel_feed(votes, self._feed_mode, self._feed_ended)
+            if feed["summary"]:
+                self._panel.set_summary(feed["summary"], feed["symbol"])
+                self._panel.staleness_line = feed["line"]
+            else:
+                self._panel.show_no_data(feed["line"])
+            return feed
+
+        def _show_tablet_feed(self, bot_id: str) -> dict:
+            """Apply ``ivp_feed`` of ``bot_id`` over the tablets to the panel model, or its one empty-state cause."""
+            if not bot_id:
+                feed: dict = {"cause": "no_selection", "detail": {}, "reason": ""}
             else:
                 feed = tab_surface.ivp_feed(
-                    self._tablet_source, self._fleet_source.bot_for(chosen)
+                    self._tablet_source,
+                    self._fleet_source.bot_for(bot_id),
+                    mode=self.mode(),
                 )
             if feed.get("summary"):
                 self._panel.no_data_cause = ""
                 self._panel.show_stored(
                     feed["stored"], feed["when"], feed["age"], feed["message"]
                 )
-            else:
-                cause = str(feed.get("cause") or "")
-                message = (
-                    describe_no_data_cause(cause, feed.get("detail"))
-                    if cause
-                    else str(feed.get("reason") or "")
-                )
-                self._panel.show_no_data(message, cause)
-            for _frame in range(settled_frames()):
-                self._panel.bars_a.step()
-                self._panel.bars_b.step()
-            self.show_votes(panel_payload(self._panel))
+                return feed
+            cause = str(feed.get("cause") or "")
+            message = (
+                describe_no_data_cause(cause, feed.get("detail"))
+                if cause
+                else str(feed.get("reason") or "")
+            )
+            self._panel.show_no_data(message, cause)
             return feed
 
         def _create_bot(
@@ -2542,16 +2623,17 @@ if _HAS_WEBENGINE:
             """Seat a venue for each exchange the fleet names and drop the rest.
 
             The caption is ``exchange_display_name`` over the id, as Live
-            captions an exchange saved with no name.
+            captions an exchange saved with no name. The panel and the replay
+            layer draw before ``refresh_bots``, whose table may refuse a row.
             """
             wanted = [str(eid) for eid in self._fleet_source.exchanges() if eid]
             for eid in wanted:
                 self.add_exchange_tab(eid, exchange_display_name({"exchange_id": eid}))
             self._drop_unlisted_exchange_tabs(wanted)
-            self.refresh_bots()
             self.refresh_votes()
             self._refresh_replay()
             self.show_tab({})
+            self.refresh_bots()
 
         def _selected_bot(self):
             chosen = str(self._panel.selected_bot_id or "")
@@ -2583,29 +2665,28 @@ if _HAS_WEBENGINE:
             self._choices = choices
             return self._feed_replay()
 
-        @staticmethod
-        def _playback_mark_images() -> dict:
-            """``mark_image_uri`` of each ``back_test`` side in its ``replay_colours`` mark colour, keyed by side."""
-            from PySide6.QtGui import QColor
+        def _ytd_trades(self, bot_id: str) -> list:
+            """``bot_id``'s History orders through ``ytd_trades``, read once until the next run starts."""
+            if bot_id and bot_id not in self._ytd_cache:
+                self._ytd_cache[bot_id] = tab_surface.ytd_trades(
+                    self._fleet_source, bot_id
+                )
+            return list(self._ytd_cache.get(bot_id, []))
 
-            from ..native_chart import mark_image_uri
+        def _chart_image(self, chart: dict) -> dict:
+            """``chart_image`` of one ``chart_payload``, painted again only when the payload changed."""
+            from .sim_replay_chart import chart_image
 
-            colours = sim.replay_colours()
-            return {
-                back_test.SCRUM: mark_image_uri(
-                    back_test.SCRUM, QColor(colours["mark_scrum"])
-                ),
-                back_test.FOLD: mark_image_uri(
-                    back_test.FOLD, QColor(colours["mark_fold"])
-                ),
-            }
+            if self._chart_held.get("chart") != chart:
+                self._chart_held = {"chart": chart, "image": chart_image(chart)}
+            return dict(self._chart_held["image"])
 
         def _feed_replay(self) -> dict:
-            """Build ``replay_feed`` for the chosen key, the run's fills marked
-            on the playback and the figures beside it, push it as the tab's
-            ``replay`` through ``show_tab``, so the page redraws the chooser, the
-            button, the figures and the two windows, and emit
-            ``MARKS_DRAWN_SIGNAL`` with the pushed state against the feed."""
+            """Build ``replay_feed`` for the chosen key, paint its ``chart_payload``
+            with the YTD and run marks through ``_chart_image``, push it as the
+            tab's ``replay`` through ``show_tab``, so the page redraws the
+            chooser, the button, the figures and the two windows, and emit
+            ``MARKS_DRAWN_SIGNAL`` with the pushed state against the chart."""
             last = self._fills[-1].bot_id if self._fills else ""
             feed = sim.replay_feed(
                 self.replay_source(),
@@ -2615,12 +2696,15 @@ if _HAS_WEBENGINE:
                 outcome=self._battery_outcome,
                 last_bot_id=last,
                 selected_bot_id=str(self._panel.selected_bot_id or ""),
+                clocks=self._run_clocks,
             )
             self._replay = feed
+            chart = tab_surface.chart_payload(feed, self._ytd_trades(feed["bot_id"]))
+            reading = tab_surface.chart_reading(chart)
             model = tab_surface.replay_model(
                 feed, self._choices, self.retrieval_running()
             )
-            model["playback"]["mark_images"] = self._playback_mark_images()
+            model["playback"] = {"image": self._chart_image(chart), **reading}
             self.show_tab({tab_surface.REPLAY_PARAM: model})
             pushed = dict(self._state.replay or {})
             _pin_emit(
@@ -2629,7 +2713,7 @@ if _HAS_WEBENGINE:
                     self._tablet_key, pushed.get("playback"), pushed.get("figures")
                 ),
                 expected=tab_surface.marks_reading(
-                    self._tablet_key, feed["playback"], feed["figures"]
+                    self._tablet_key, reading, feed["figures"]
                 ),
                 context={"layer": self._state.replay_layer, "mode": self.mode()},
             )
@@ -2814,9 +2898,9 @@ if _HAS_WEBENGINE:
 
         def show_layer(self, layer: str, pressed: Optional[dict] = None) -> str:
             """Show ``layer`` behind the panel slot and redraw the tab; a change
-            of layer emits ``LAYER_FLIPPED_SIGNAL`` with ``pressed``, the flip
-            button's rect the page read at the press, against the previous
-            press's rect."""
+            of layer emits ``LAYER_FLIPPED_SIGNAL`` with ``pressed``, the layer
+            buttons' rect the page read at the press, against the previous
+            press's rect, and a change to the replay layer re-reads the chooser."""
             leaving = self._state.replay_layer
             if layer in sim.LAYERS:
                 self.show_tab({tab_surface.REPLAY_LAYER_PARAM: layer})
@@ -2832,23 +2916,12 @@ if _HAS_WEBENGINE:
                 sink = _pin_sink()
                 if sink is not None:
                     sink.flush()
-            return shown
-
-        def flip_layer(self, pressed: Optional[dict] = None) -> str:
-            """Swap the page between the panel layer and the replay layer; a
-            flip to the replay layer re-reads the chooser off the disk."""
-            other = (
-                sim.LAYER_PLAYBACK
-                if self._state.replay_layer == sim.LAYER_INDICATORS
-                else sim.LAYER_INDICATORS
-            )
-            shown = self.show_layer(other, pressed)
-            if shown == sim.LAYER_PLAYBACK:
-                self._refresh_replay()
+                if shown == sim.LAYER_PLAYBACK:
+                    self._refresh_replay()
             return shown
 
         def run_action(self, payload: str) -> None:
-            """Answer the flip, the Pause Console and Pause API Log presses,
+            """Answer a layer press, the Pause Console and Pause API Log presses,
             a corner or card way-in, the card's mode buttons, the replay
             layer's chooser and retrieval press, a venue sub-tab press, the
             panel's ``select_bot``, both bot tables' asks and the venue page's
@@ -2898,9 +2971,13 @@ if _HAS_WEBENGINE:
                 wanted = params.get(tab_surface.LOG_PAUSED_PARAM)
                 if wanted is not None:
                     self.set_activity_paused(bool(wanted))
-            elif method == PANEL_METHOD and params.get("action") == "flip_layer":
-                self.flip_layer(
-                    tab_surface.flip_rect(params.get(tab_surface.FLIP_RECT_PARAM))
+            elif (
+                method == PANEL_METHOD
+                and params.get("action") == tab_surface.SHOW_LAYER_ACTION
+            ):
+                self.show_layer(
+                    str(params.get(tab_surface.REPLAY_LAYER_PARAM) or ""),
+                    tab_surface.flip_rect(params.get(tab_surface.FLIP_RECT_PARAM)),
                 )
             elif (
                 method == PANEL_METHOD

@@ -231,10 +231,13 @@
   var MARK_IMAGE_HEIGHT_SHARE = "height_share";
   var MARK_KEY_JOIN = " ";
   var GEOMETRY_PIN_EVERY_MS = "pin_every_ms";
-  var GEOMETRY_HEIGHT = "height";
-  var GEOMETRY_RESIZE_GRIP = "resize_grip_px";
+  // The bands `grip_bands` and the sub-pane rows lay out, each a `top` to `bot` span.
+  var GEOMETRY_GRIPS = "grips";
+  var GEOMETRY_SUB_PANES = "sub_panes";
+  var BAND_TOP = "top";
+  var BAND_BOT = "bot";
 
-  // The pointer over the bottom bar, as `CandlestickChart.mouseMoveEvent`
+  // The pointer over a pane's grip, as `CandlestickChart.mouseMoveEvent`
   // shows it on the Qt widget.
   var GRIP_CURSOR = "ns-resize";
 
@@ -1919,20 +1922,18 @@
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
-  // The cursor the host wears while the pointer is at ``y``: the vertical
-  // resize arrows inside the painted bottom bar, which drags both pane
-  // heights, and the host's own cursor everywhere else.
+  // True when `y` falls in one band of geometry `field`; `closed` takes the band's `bot` row too, as `grip_at` does.
+  function inBands(into, field, y, closed) {
+    return listField(into.acervatorGeometry, field).some(function (band) {
+      var top = Number(band[BAND_TOP]);
+      var bot = Number(band[BAND_BOT]);
+      return y >= top && (closed ? y <= bot : y < bot);
+    });
+  }
+
+  // The cursor the host wears at `y`: the resize arrows over a pane's grip, else the host's own.
   function gripCursor(into, y) {
-    var geometry = into.acervatorGeometry;
-    if (!isPlainObject(geometry)) {
-      return EMPTY;
-    }
-    var paintedHeight = Number(geometry[GEOMETRY_HEIGHT]);
-    var gripPx = Number(geometry[GEOMETRY_RESIZE_GRIP]);
-    if (!(paintedHeight > ZERO) || !(gripPx > ZERO)) {
-      return EMPTY;
-    }
-    return y >= paintedHeight - gripPx ? GRIP_CURSOR : EMPTY;
+    return inBands(into, GEOMETRY_GRIPS, y, true) ? GRIP_CURSOR : EMPTY;
   }
 
   // One pointer input to the tab; a moved window comes back with its image.
@@ -2004,6 +2005,11 @@
     sendView(mount, into, VIEW_CROSSHAIR, point, extra);
   }
 
+  // True when a wheel turn at `y` lands on a sub-pane with Ctrl not held, as `wheel_scrolls` reads it.
+  function wheelScrolls(into, y, controlHeld) {
+    return !controlHeld && inBands(into, GEOMETRY_SUB_PANES, y, false);
+  }
+
   // The five inputs the Qt widget answers, wired once onto the chart host.
   function wireHost(mount, into) {
     if (into.getAttribute(WIRED_ATTR)) {
@@ -2041,11 +2047,15 @@
     into.addEventListener(
       "wheel",
       function (event) {
+        var point = hostPoint(into, event);
+        if (wheelScrolls(into, point.y, event.ctrlKey)) {
+          return;
+        }
         event.preventDefault();
         var extra = {};
         extra[VIEW_DELTA_PARAM] = WHEEL_SIGN * event.deltaY;
         extra[VIEW_CONTROL_PARAM] = Boolean(event.ctrlKey);
-        sendView(mount, into, VIEW_WHEEL, hostPoint(into, event), extra);
+        sendView(mount, into, VIEW_WHEEL, point, extra);
       },
       PASSIVE_OFF
     );

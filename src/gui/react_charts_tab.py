@@ -360,10 +360,6 @@ if _HAS_WEBENGINE:
             self._history_connected = False
             self._image: dict = {}
             self._image_key_held = ""
-            # Where a press in the image's bottom grip strip started, and the
-            # image height it started from; None between drags.
-            self._grip_start_y: Optional[int] = None
-            self._grip_start_height: Optional[int] = None
             self._payload: dict = {}
             self._page_ready = False
             self._drawn = False
@@ -610,7 +606,7 @@ if _HAS_WEBENGINE:
                 ],
                 "width": int(width_px),
                 "height": int(height_px),
-                "sub_pane": self._painter._sub_pane_height(),
+                "panes": self._painter.held_heights(),
                 "ratio": float(ratio),
             }
             digest = hashlib.sha256(
@@ -624,9 +620,10 @@ if _HAS_WEBENGINE:
             """The chart ``painter`` paints at ``width_px`` by ``height_px`` CSS pixels and ``ratio``, as a PNG data URI.
 
             The image is never under the painter's natural height for the
-            overlays on, so no sub-pane draws under ``SUB_PANE_READABLE_PX``
-            and a shorter slot scrolls it; a taller slot gives the rest to the
-            price pane. The same inputs answer the last image without a repaint.
+            overlays on, so a shorter slot scrolls it; a taller slot gives the
+            rest to the price pane until a grip drag holds the pane heights,
+            and from then the image is their sum. The same inputs answer the
+            last image without a repaint.
             """
             width = int(width_px or 0) or FALLBACK_IMAGE_WIDTH_PX
             scale = float(ratio or 0.0) or 1.0
@@ -638,7 +635,9 @@ if _HAS_WEBENGINE:
             self._feed_painter()
             natural = int(self._painter._natural_height_for_panes(width))
             minimum = int(self._painter._minimum_height_for_panes(width))
-            height = max(natural, asked_height)
+            height = (
+                natural if self._painter.panes_held() else max(natural, asked_height)
+            )
             image = paint_image(self._painter, width, height, scale)
             painted_ms = (time.perf_counter() - started) * 1000.0
             buffer = QBuffer()
@@ -677,9 +676,10 @@ if _HAS_WEBENGINE:
             A wheel tick, a drag move and a double-click move ``painter``'s
             window through the same methods the Qt widget's handlers call;
             a press and a release bound the drag; a crosshair names the
-            candle the page drew under the pointer. A press in the image's
-            bottom grip strip starts a height drag instead of a pan, which
-            ``_grip_drag`` answers as the Qt widget's ``mouseMoveEvent`` does.
+            candle the page drew under the pointer. A press on a pane's grip
+            starts that pane's height drag instead of a pan, through the
+            painter's ``grip_pressed`` and ``grip_dragged`` the Qt widget calls,
+            and a wheel tick ``wheel_scrolls`` names moves nothing.
             The answer carries the window and, when it moved, the repainted
             image with its geometry.
             """
@@ -693,24 +693,25 @@ if _HAS_WEBENGINE:
                 int(asked.get(surface.VIEW_WIDTH_PARAM) or 0) or FALLBACK_IMAGE_WIDTH_PX
             )
             moved = False
-            if action == surface.VIEW_ACTION_PRESS and self._grip_pressed(y):
+            if action == surface.VIEW_ACTION_PRESS and painter.grip_pressed(y):
                 return self._view_answer(action, False, None)
-            if action == surface.VIEW_ACTION_DRAG and self._grip_start_y is not None:
+            if action == surface.VIEW_ACTION_DRAG and painter.grip_dragged(y):
                 return self._view_answer(
                     action,
                     True,
-                    self._grip_drag(y, width, asked.get(surface.VIEW_RATIO_PARAM)),
+                    self.chart_image(width, asked.get(surface.VIEW_RATIO_PARAM)),
                 )
             if action == surface.VIEW_ACTION_RELEASE:
-                self._grip_start_y = None
-                self._grip_start_height = None
+                painter.grip_released()
             if action == surface.VIEW_ACTION_WHEEL:
-                moved = painter.wheel_turned(
-                    x,
-                    float(asked.get(surface.VIEW_DELTA_PARAM) or 0.0),
-                    width,
-                    bool(asked.get(surface.VIEW_CONTROL_PARAM, False)),
-                )
+                control_held = bool(asked.get(surface.VIEW_CONTROL_PARAM, False))
+                if not painter.wheel_scrolls(y, control_held):
+                    moved = painter.wheel_turned(
+                        x,
+                        float(asked.get(surface.VIEW_DELTA_PARAM) or 0.0),
+                        width,
+                        control_held,
+                    )
             elif action == surface.VIEW_ACTION_PRESS:
                 painter.pointer_pressed(x)
             elif action == surface.VIEW_ACTION_DRAG:
@@ -743,30 +744,6 @@ if _HAS_WEBENGINE:
                 surface.VIEW_COUNT_KEY: self._painter._visible_count,
                 surface.VIEW_IMAGE_KEY: image,
             }
-
-        def _grip_pressed(self, y: int) -> bool:
-            """Whether ``y`` lands in the last image's bottom grip strip, which
-            starts a height drag and records the height it starts from."""
-            held = int(self._image.get("height_px") or 0)
-            if not held or not native_chart_surface.in_grip(int(y), held):
-                return False
-            self._grip_start_y = int(y)
-            self._grip_start_height = held
-            return True
-
-        def _grip_drag(self, y: int, width: int, ratio) -> dict:
-            """The image the chart draws after the bottom bar is dragged to ``y``.
-
-            The height never goes under ``_readable_height_for_panes`` at
-            ``width``, and ``set_pane_drag_height`` gives every sub-pane its
-            share of it, as ``CandlestickChart.mouseMoveEvent`` does.
-            """
-            asked = native_chart_surface.resize_height(
-                self._grip_start_height, int(self._grip_start_y or 0), int(y)
-            )
-            height = max(self._painter._readable_height_for_panes(width), asked)
-            self._painter.set_pane_drag_height(height, width)
-            return self.chart_image(width, ratio, height)
 
         @property
         def panel(self):

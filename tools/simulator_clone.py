@@ -1,4 +1,4 @@
-"""Write the Simulator's copy of Live's bots and variants under ``CLONE_ROOT``; ``--check`` exits 1 while it is stale."""
+"""Write the Simulator's copy of Live's bots, variants and chart painter under ``CLONE_ROOT``; ``--check`` exits 1 while stale."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ ENTRY_MODULES = [
     "src.trading.scrumming_bot",
     "src.trading.extractor_bot",
     "src.trading.bot_variants",
+    "src.gui.native_chart",
 ]
 VERSION_MODULE = "src._version"
 
