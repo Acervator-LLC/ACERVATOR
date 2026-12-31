@@ -973,3 +973,8 @@ if _HAS_QT and _HAS_WEBENGINE:
             screen = self.screen()
             room = screen.availableGeometry().width() if screen is not None else needed
             self.resize(surface.fitted_width(self.width(), needed, room), self.height())
+            logger.info(
+                surface.TOP_ROW_FIT_FORMAT.format(
+                    needed=int(needed), free=int(room), width=self.width()
+                )
+            )

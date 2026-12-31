@@ -12,6 +12,10 @@ The window opens wide enough to show the whole top row on one line, with no scro
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._fit_tab_row`; `src/gui/react_settings_dialog.py, in SettingsDialogReact._fit_top_row`
 
+Each opening writes one log line that begins SETTINGS TOP ROW. It names the width the row needs, the free width of the screen and the width of the window.
+
+Code: `src/gui/main_tabs/settings_dialog_surface.py, in TOP_ROW_FIT_FORMAT`
+
 Each sub-tab opens one page. The Simulator section holds the Options page and a TA Weights page. The Paper section and the Live section each hold the Exchanges page and a TA Weights page.
 
 Code: `src/gui/main_tabs/settings_dialog_surface.py, in SECTION_PAGES`

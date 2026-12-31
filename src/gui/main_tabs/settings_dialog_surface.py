@@ -212,6 +212,11 @@ SETTINGS_CLOSED_FORMAT = (
     "SETTINGS CLOSED from {route}: {pressed} Save pressed, "
     "{applied} reached the running window"
 )
+#: The log line each build writes once it reads the pixels its top row needs.
+TOP_ROW_FIT_FORMAT = (
+    "SETTINGS TOP ROW: {needed} px wide on one line, {free} px free on the "
+    "screen, window {width} px wide"
+)
 NO_PAGE_SHOWN = "no"
 NO_VENUE_PRESSED = "none"
 

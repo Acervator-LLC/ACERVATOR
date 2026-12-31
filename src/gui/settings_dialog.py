@@ -305,13 +305,20 @@ if _HAS_QT:
             self._fit_tab_row()
 
         def _fit_tab_row(self) -> None:
-            """Turn off ``_tabs``' scroll arrows and eliding, unless the window's minimum width then passes the screen's free width."""
+            """Drop ``_tabs``' scroll arrows where the screen holds the whole row, size the window, and log ``sds.TOP_ROW_FIT_FORMAT``."""
             self._tabs.setElideMode(Qt.ElideNone)
             self._tabs.setUsesScrollButtons(False)
             screen = self.screen()
             room = screen.availableGeometry().width() if screen is not None else 0
-            if room and self.minimumSizeHint().width() > room:
+            needed = self.minimumSizeHint().width()
+            if room and needed > room:
                 self._tabs.setUsesScrollButtons(True)
+            self.adjustSize()
+            logger.info(
+                sds.TOP_ROW_FIT_FORMAT.format(
+                    needed=needed, free=room, width=self.width()
+                )
+            )
 
         def _describe_controls(self) -> None:
             """Sets each ``sds.CONTROL_SPECS`` tooltip on the control held as ``self._<name>``."""
