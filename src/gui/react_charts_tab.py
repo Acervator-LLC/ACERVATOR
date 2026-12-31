@@ -508,6 +508,7 @@ if _HAS_WEBENGINE:
             painter = self._painter
             painter.symbol = str(panel.label)
             painter.set_timeframe(str(panel.chart_timeframe or panel.timeframe))
+            painter.set_cycle_market(panel.cycle_market, panel.cycle_zone_pct)
             if panel.candles is not self._fed_candles:
                 self._fed_candles = panel.candles
                 read = [native_chart_surface.row_prices(row) for row in panel.candles]

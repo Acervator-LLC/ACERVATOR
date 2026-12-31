@@ -54,9 +54,9 @@ Code: `src/trading/otd_math.py, in minimum_opposing_trade_distance_pct`; `src/tr
 
 Code: `src/trading/market_cycles.py, in POINTS_PER_CYCLE`
 
-The header's cycle counts read the market, not the bot's trades. Each run of 5-minute candles that touch one Bollinger Band makes one point, and three points make one cycle.
+The header's cycle counts read the market, not the bot's trades. Each run of candles of the bot's TA Timeframe that touch one Bollinger Band makes one point. Three points make one cycle, and the third point begins the next cycle.
 
-Code: `src/trading/market_cycles.py, in zigzag_points`; `src/trading/market_cycles.py, in cycle_figures`
+Code: `src/trading/market_cycles.py, in zigzag_points`; `src/trading/market_cycles.py, in cycle_ends`; `src/trading/market_cycles.py, in cycle_figures`
 
 **Initial-Purchase-Price Floor on Folds.** A Fold after a Scrum buys below that Scrum's sale price. A Fold pays a Fold Tranche only once the price sits at least the Minimum Opposing Trade Distance below the sale that queued it. A Fold Tranche whose own dollars cannot buy back its units there waits for a lower price where they can. The Fold Tranches table shows that price as Min rebuy $. Entry 13 of [the novel concepts page](05-novel-concepts.md) holds the rule.
 
