@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any, Iterable, Optional
 
 from .asset_class_surface import (
+    class_groups,
     display_name,
     normalise,
     recorded_symbol_classes,
@@ -33,8 +34,17 @@ TAB_SUBJECTS = {
 }
 
 EMPTY_NOTE = "No {name} {subject} to show."
+EMPTY_GROUP_NOTE = "No {name} {subject} in {group} to show."
+
+#: What the status bar names while ``read_groups`` runs.
+GROUP_READ_DOING = "Filing each stock under its group"
+GROUP_READ_SOURCE = "Yahoo and the SEC"
+GROUP_READ_FAILED_FORMAT = "Stock groups not read: {kind}: {reason}"
+
+SYMBOL_SEPARATOR = "/"
 
 _active = ""
+_active_group = ""
 
 
 def active() -> str:
@@ -43,10 +53,102 @@ def active() -> str:
 
 
 def set_active(name: Any) -> str:
-    """Record ``name`` as the active asset class and answer the key held."""
-    global _active
-    _active = normalise(name)
+    """Record ``name`` as the active asset class, clearing ``_active_group`` when the class moves."""
+    global _active, _active_group
+    key = normalise(name)
+    if key != _active:
+        _active_group = ""
+    _active = key
     return _active
+
+
+def active_group() -> str:
+    """The group of the active class the header layer last selected, empty for none."""
+    return _active_group
+
+
+def set_active_group(name: Any) -> str:
+    """Record ``name`` as the active group where ``class_groups`` of the active class holds it."""
+    global _active_group
+    asked = str(name or "").strip()
+    _active_group = asked if asked in class_groups(active()) else ""
+    return _active_group
+
+
+def symbol_base(symbol: Any) -> str:
+    """The upper-case asset left of ``SYMBOL_SEPARATOR`` in one market symbol."""
+    return str(symbol or "").split(SYMBOL_SEPARATOR)[0].strip().upper()
+
+
+def group_members(name: Any, group: Any) -> frozenset:
+    """The symbols ``members_of`` files under ``group``, empty where ``class_groups`` of ``name`` lacks it."""
+    if str(group or "") not in class_groups(name):
+        return frozenset()
+    from ...trading.stock_groups import members_of
+
+    return members_of(group)
+
+
+def held_group(name: Any = None, group: Any = None) -> str:
+    """The group a filter of ``name`` applies: ``group`` where given, else ``active_group`` while ``name`` is active."""
+    key = normalise(name) if name is not None else active()
+    if group is not None:
+        return str(group or "")
+    return active_group() if key == active() else ""
+
+
+def rows_in_group(rows: Any, name: Any = None, group: Any = None) -> list:
+    """The ``rows`` whose ``symbol_base`` is among ``group_members`` of ``held_group``, every row for no group."""
+    key = normalise(name) if name is not None else active()
+    picked = held_group(key, group)
+    held = list(rows or [])
+    if not picked:
+        return held
+    members = group_members(key, picked)
+    return [
+        one
+        for one in held
+        if isinstance(one, dict) and symbol_base(one.get("symbol")) in members
+    ]
+
+
+def groups_unread(name: Any, symbols: Any = ()) -> bool:
+    """True where ``class_groups`` of ``name`` is not empty and ``filed_rows`` lacks a ``symbols`` base or every row."""
+    if not class_groups(name):
+        return False
+    from ...trading.stock_groups import filed_rows
+
+    filed = {str(one.symbol).strip().upper() for one in filed_rows()}
+    asked = {symbol_base(one) for one in symbols or ()} - {""}
+    return not filed or not asked <= filed
+
+
+def read_groups(name: Any, symbols: Any = ()) -> int:
+    """Read the Stocks list once through ``stocks_markets``, then ``grouped`` each unfiled ``symbols`` base."""
+    if not class_groups(name):
+        return 0
+    from ...trading import ata_asset_maps
+    from ...trading.stock_groups import filed_rows, grouped
+    from .market_inspector_surface import stocks_markets
+
+    if not filed_rows():
+        stocks_markets()
+    filed = {str(one.symbol).strip().upper() for one in filed_rows()}
+    missing = sorted({symbol_base(one) for one in symbols or ()} - filed - {""})
+    if missing:
+        grouped(
+            [
+                ata_asset_maps.AssetListing(
+                    symbol=one,
+                    form=ata_asset_maps.FORM_EQUITY,
+                    asset_class=normalise(name),
+                )
+                for one in missing
+            ],
+            {},
+            ata_asset_maps.SCREENER_TIMEOUT_S,
+        )
+    return len(filed_rows())
 
 
 def market_class(
@@ -78,10 +180,13 @@ def bot_class(status: Any) -> str:
     return market_class(venue, held.get("symbol", ""))
 
 
-def bots_of_class(statuses: Any, name: Optional[Any] = None) -> list:
-    """Every bot status whose market belongs to one asset class."""
+def bots_of_class(
+    statuses: Any, name: Optional[Any] = None, group: Optional[Any] = None
+) -> list:
+    """Every bot status whose market belongs to one asset class, narrowed by ``rows_in_group``."""
     key = normalise(name) if name is not None else active()
-    return [one for one in (statuses or []) if bot_class(one) == key]
+    kept = [one for one in (statuses or []) if bot_class(one) == key]
+    return rows_in_group(kept, key, group)
 
 
 def venues_of_class(venue_ids: Iterable, name: Optional[Any] = None) -> list:
@@ -130,4 +235,9 @@ def empty_note(tab: Any, name: Optional[Any] = None) -> str:
     subject = TAB_SUBJECTS.get(str(tab))
     if not subject:
         return ""
+    group = held_group(key)
+    if group:
+        return EMPTY_GROUP_NOTE.format(
+            subject=subject, name=display_name(key), group=group
+        )
     return EMPTY_NOTE.format(subject=subject, name=display_name(key))

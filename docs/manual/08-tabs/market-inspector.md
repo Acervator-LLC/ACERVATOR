@@ -1916,7 +1916,7 @@ Code: `src/trading/stock_groups.py, in industry_reads`; `src/trading/stock_group
         return {one: IndustryRead(why=why) for one in asked}
 ```
 
-The scan walks the list by volume and reads no group. When the screener answers, the order line counts the groups the stocks carry. Where the screener refuses or answers no quote, the list is the portfolio equities the simulator holds. That list holds every non-crypto name the other maps do not carry: 47 names, in map order. Each takes its group from the SEC alone, because the press read no quote. The order line names which list the press read.
+The scan walks the list by volume. When the screener answers, the order line counts the groups the stocks carry. Where the screener refuses or answers no quote, the list is the portfolio equities the simulator holds. That list holds every non-crypto name the other maps do not carry: 47 names, in map order. Each takes its group from the SEC alone, because the press read no quote. The order line names which list the press read.
 
 Code: `src/trading/ata_asset_maps.py, in portfolio_listings`; `src/gui/main_tabs/market_inspector_surface.py, in STOCKS_PORTFOLIO_SOURCE_FORMAT`
 
@@ -1925,6 +1925,17 @@ STOCKS_SCREENER_SOURCE_FORMAT = "{source}, {sectors} sector(s)"
 STOCKS_PORTFOLIO_SOURCE_FORMAT = (
     "RA portfolio equities in map order, the screener refused: {refusal}"
 )
+```
+
+While a group of the Stock layer is chosen, a scan of stocks walks only the stocks the list files under that group. The order line then names the group. With no group chosen, the scan walks the whole list. Both builds of the Inspector read the list through the same call.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in stocks_in_group`; `src/gui/main_tabs/market_inspector_surface.py, in class_markets`
+
+```python
+    picked = str(group or "")
+    if not picked:
+        return order
+    kept = stocks_matching(order.listings, group=picked)
 ```
 
 ### The futures list
