@@ -11,6 +11,7 @@ are the records it draws from.
 from __future__ import annotations
 
 import logging
+import math
 from bisect import bisect_right
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +19,7 @@ from typing import Optional
 
 from src._variant import resolve_variant
 from src.core.signal_contract import emit as _pin_emit
+from src.exchange.history_store import TIMESTAMP_KEY, fill_count
 from src.gui import design_system as ds
 from src.gui.main_tabs.native_chart_surface import (
     CAPTION_PX,
@@ -100,6 +102,23 @@ from src.trading.ta_engine import Candle as IndicatorCandle
 from src.trading.indicators.zscore import ZScoreBar
 
 logger = logging.getLogger("acervator.gui")
+
+
+def fill_rows(markers: list[TradeMarker]) -> list[dict]:
+    """One History row per marker of ``markers``, its time under ``TIMESTAMP_KEY``."""
+    return [{TIMESTAMP_KEY: float(one.time)} for one in markers]
+
+
+def refused_fill_counts(
+    rows: list[dict], off_scale: list[dict], first_s: float, end_s: float
+) -> tuple[int, int, int]:
+    """``fill_count`` of ``rows`` before ``first_s``, of ``rows`` from ``end_s``,
+    and of ``off_scale`` between the two."""
+    return (
+        fill_count(rows, -math.inf, first_s),
+        fill_count(rows, end_s),
+        fill_count(off_scale, first_s, end_s),
+    )
 
 
 def zscore_bars(candles: list[Candle], turns: Optional[ChartTurns]) -> list:
@@ -1049,6 +1068,7 @@ if _HAS_QT:
             self._turns: Optional[ChartTurns] = None
             self._refused_candles = 0
             self._markers: list[TradeMarker] = []
+            self._fill_rows: list[dict] = []
             self._positions: list[PositionMarker] = []
             self._current_tf = "1h"
             self._mouse_x: Optional[int] = None
@@ -1569,7 +1589,8 @@ if _HAS_QT:
             }
 
         def set_trade_history_markers(self, trades: list[dict]) -> None:
-            """Replace ``_markers`` with one ``TradeMarker`` per trade dict.
+            """Replace ``_markers`` with one ``TradeMarker`` per trade dict, and
+            ``_fill_rows`` with their ``fill_rows``.
 
             Each dict carries ``ts`` or ``time``, ``side``, ``price``
             and ``role`` or ``label``; a dict without a positive ``ts``
@@ -1591,6 +1612,7 @@ if _HAS_QT:
                     self._markers.append(m)
                 except (TypeError, ValueError, KeyError):
                     continue
+            self._fill_rows = fill_rows(self._markers)
             self._repaint()
 
         def set_positions(self, positions: list[PositionMarker]) -> None:
@@ -2517,23 +2539,18 @@ if _HAS_QT:
             times = [c.time for c in visible_candles]
             mark_h = price_h * MARK_HEIGHT_FRACTION
             mark_bounds = QRectF(ML, price_top, chart_w, price_h)
-            fills_in_window = 0
             price_marks: list = []
+            off_scale: list = []
             self._fills_on_candle.clear()
             for m in self._markers:
-                if m.time < t_first:
-                    self._fills_before_window += 1
-                    continue
-                if m.time >= t_end:
-                    self._fills_after_window += 1
+                if not t_first <= m.time < t_end:
                     continue
                 idx = max(0, bisect_right(times, m.time) - 1)
                 self._fills_on_candle.setdefault(v_start + idx, []).append(m)
                 my = p2y(m.price)
                 if not price_top <= my <= price_bot:
-                    self._fills_off_price += 1
+                    off_scale.append(m)
                     continue
-                fills_in_window += 1
                 is_buy = m.side == "buy"
                 mark_side = FOLD_SIDE if is_buy else SCRUM_SIDE
                 mark_colour = type_colors.get(
@@ -2550,6 +2567,16 @@ if _HAS_QT:
                 )
                 price_marks.append((i2x(idx) + cw / 2, mark_side, mark_colour))
                 drawn_counts["fills"] += 1
+            (
+                self._fills_before_window,
+                self._fills_after_window,
+                self._fills_off_price,
+            ) = refused_fill_counts(
+                self._fill_rows, fill_rows(off_scale), t_first, t_end
+            )
+            fills_in_window = (
+                fill_count(self._fill_rows, t_first, t_end) - self._fills_off_price
+            )
             self._sub_marks_drawn = self._paint_sub_pane_marks(
                 p, sub_layout, price_marks, min(SUB_MARK_PX, mark_h), ML, chart_w
             )
@@ -2776,7 +2803,7 @@ if _HAS_QT:
                     "positions": drawn_counts["positions"],
                 },
                 {
-                    "fills_fed": len(self._markers),
+                    "fills_fed": fill_count(self._fill_rows, -math.inf),
                     "fills_off_window": self._fills_before_window
                     + self._fills_after_window,
                     "fills_older_than_window": self._fills_before_window,
