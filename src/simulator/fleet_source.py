@@ -684,18 +684,26 @@ class SavedVote:
 
 @dataclass(frozen=True)
 class SavedFleet:
-    """One read of the saved fleet file: each ``saved_settings`` by ``bot_id``, and per kind each setting's ``SavedVote``."""
+    """One read of the saved fleet file: each ``saved_settings`` and settings history by ``bot_id``, and per kind each ``SavedVote``."""
 
     held: dict[str, dict[str, Any]]
     votes: dict[str, dict[str, SavedVote]]
+    histories: dict[str, list]
 
 
 def read_saved_fleet(records: dict[str, dict]) -> SavedFleet:
     """The ``SavedFleet`` of ``records``, a ``FleetSource.stored_records`` map, keeping each record ``saved_settings`` loads."""
+    from .clone.trading.container.fleet_changes import SETTINGS_HISTORY_KEY
+
     held = {
         bot_id: settings
         for bot_id, record in records.items()
         if (settings := saved_settings(record)) is not None
+    }
+    histories = {
+        bot_id: list(record[SETTINGS_HISTORY_KEY])
+        for bot_id, record in records.items()
+        if bot_id in held and isinstance(record.get(SETTINGS_HISTORY_KEY), list)
     }
     kinds: dict[str, list[dict[str, Any]]] = {}
     for settings in held.values():
@@ -707,11 +715,13 @@ def read_saved_fleet(records: dict[str, dict]) -> SavedFleet:
         }
         for kind, bots in kinds.items()
     }
-    return SavedFleet(held=held, votes=votes)
+    return SavedFleet(held=held, votes=votes, histories=histories)
 
 
 def history_record(bot: RecordedBot, saved: SavedFleet) -> dict:
-    """``wizard_record`` of ``bot.settings`` and ``saved`` for the rest, its own id, ``HISTORY_SEAT_KEY`` naming each source."""
+    """``wizard_record`` of ``bot.settings`` and ``saved`` for the rest, its own id, its saved settings history, ``HISTORY_SEAT_KEY`` naming each source."""
+    from .clone.trading.container.fleet_changes import SETTINGS_HISTORY_KEY
+
     from_record = {name: field for name, _value, field in bot.settings}
     recorded = {name: value for name, value, _field in bot.settings}
     bare = wizard_record(recorded)
@@ -746,6 +756,8 @@ def history_record(bot: RecordedBot, saved: SavedFleet) -> dict:
     )
     record["bot_id"] = bot.bot_id
     record["origin"] = YTD_ORIGIN
+    if own is not None and bot.bot_id in saved.histories:
+        record[SETTINGS_HISTORY_KEY] = copy.deepcopy(saved.histories[bot.bot_id])
     held = {*record["config"], *(key for key in RECORD_SETTINGS if key in record)}
     record[HISTORY_SEAT_KEY] = {
         SEAT_FROM_RECORD: from_record,

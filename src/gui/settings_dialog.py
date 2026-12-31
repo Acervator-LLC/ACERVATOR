@@ -247,13 +247,15 @@ if _HAS_QT:
                 sds.USER_TAB: self._create_user_tab,
                 sds.SIM_OPTIONS_TAB: self._create_sim_options_tab,
                 sds.EXCHANGE_TAB: self._create_exchange_tab,
-                sds.PHANTOM_TAB: self._create_phantom_tab,
                 sds.THEME_TAB: self._create_theme_tab,
                 sds.SOUND_TAB: self._create_sound_tab,
                 sds.SMS_TAB: self._create_sms_tab,
                 sds.AI_TAB: self._create_ai_monitor_tab,
             }
-            own_builders = {sds.TA_TAB: self._create_ta_tab}
+            own_builders = {
+                sds.TA_TAB: self._create_ta_tab,
+                sds.PHANTOM_TAB: self._create_phantom_tab,
+            }
             self._weight_sliders: dict = {}
             self._pages = {
                 title: builders[title]()
@@ -1467,36 +1469,41 @@ if _HAS_QT:
                 layout.addLayout(row)
             return sliders
 
-        def _create_phantom_tab(self) -> QWidget:
+        def _create_phantom_tab(self, section: str) -> QWidget:
+            """``section``'s Phantom Bots page, each control held as ``self._`` plus its ``sds.phantom_control_name``."""
+            phantom_set = sds.SECTION_PHANTOM_SETS[section]
             w = QWidget()
             layout = QVBoxLayout(w)
-            from src.gui.main_tabs.settings_dialog_surface import (
-                LOCK_CANDLE_DEFAULT,
-                PHANTOM_ENABLE_DEFAULT,
-                PHANTOM_TIMEFRAME_DEFAULT,
-                PHANTOM_TIMEFRAMES,
-            )
+            note = sds.PHANTOM_SET_NOTES.get(phantom_set)
+            if note:
+                words = QLabel(note)
+                words.setWordWrap(True)
+                layout.addWidget(words)
 
-            self._phantoms_enabled = QCheckBox("Enable Phantom Bots for Scrumming")
-            self._phantoms_enabled.setChecked(PHANTOM_ENABLE_DEFAULT)
-            layout.addWidget(self._phantoms_enabled)
+            enabled = QCheckBox(sds.PHANTOM_ENABLE_TEXT)
+            enabled.setChecked(sds.PHANTOM_ENABLE_DEFAULT)
+            layout.addWidget(enabled)
 
-            layout.addWidget(QLabel("Default Phantom Timeframes:"))
-            self._phantom_timeframe = QComboBox()
-            for tf in PHANTOM_TIMEFRAMES:
-                self._phantom_timeframe.addItem(tf, tf)
-            self._phantom_timeframe.setCurrentIndex(
-                self._phantom_timeframe.findData(PHANTOM_TIMEFRAME_DEFAULT)
-            )
-            layout.addWidget(self._phantom_timeframe)
-            lock_group = QGroupBox("Higher-TF Lock Settings")
+            layout.addWidget(QLabel(sds.PHANTOM_HEADING))
+            timeframe = QComboBox()
+            for tf in sds.PHANTOM_TIMEFRAMES:
+                timeframe.addItem(tf, tf)
+            timeframe.setCurrentIndex(timeframe.findData(sds.PHANTOM_TIMEFRAME_DEFAULT))
+            layout.addWidget(timeframe)
+            lock_group = QGroupBox(sds.LOCK_GROUP_TITLE)
             lock_form = QFormLayout(lock_group)
-            self._lock_candles = QSpinBox()
-            self._lock_candles.setRange(1, 10)
-            self._lock_candles.setValue(LOCK_CANDLE_DEFAULT)
-            lock_form.addRow("Lock duration (candles):", self._lock_candles)
+            lock = QSpinBox()
+            lock.setRange(*sds.LOCK_CANDLES_RANGE)
+            lock.setValue(sds.LOCK_CANDLE_DEFAULT)
+            lock_form.addRow(sds.LOCK_CANDLES_LABEL, lock)
             layout.addWidget(lock_group)
             layout.addStretch()
+            for name, held in (
+                (sds.PHANTOM_ENABLE_NAME, enabled),
+                (sds.PHANTOM_TIMEFRAME_NAME, timeframe),
+                (sds.LOCK_CANDLES_NAME, lock),
+            ):
+                setattr(self, "_" + sds.phantom_control_name(name, phantom_set), held)
             return w
 
         def _create_theme_tab(self) -> QWidget:
@@ -1984,9 +1991,6 @@ if _HAS_QT:
             from src.gui.main_tabs.settings_dialog_surface import (
                 ACCENT_DEFAULT,
                 LOCAL_CURRENCY_DEFAULT,
-                LOCK_CANDLE_DEFAULT,
-                PHANTOM_ENABLE_DEFAULT,
-                PHANTOM_TIMEFRAME_DEFAULT,
                 THEME_DEFAULT,
             )
 
@@ -2015,24 +2019,7 @@ if _HAS_QT:
                     self._fred_api_key.setText,
                     "",
                 ),
-                (
-                    "default_enable_phantoms",
-                    self._phantoms_enabled.isChecked,
-                    lambda value: self._phantoms_enabled.setChecked(bool(value)),
-                    PHANTOM_ENABLE_DEFAULT,
-                ),
-                (
-                    "default_phantom_timeframe",
-                    self._phantom_timeframe.currentData,
-                    _ItemWriter(self._phantom_timeframe, self._show_data),
-                    PHANTOM_TIMEFRAME_DEFAULT,
-                ),
-                (
-                    "default_lock_candle_count",
-                    self._lock_candles.value,
-                    self._put_stored(self._lock_candles),
-                    LOCK_CANDLE_DEFAULT,
-                ),
+                *self._phantom_rows(sds.LIVE_PHANTOMS),
                 (
                     "theme",
                     self._theme_combo.currentData,
@@ -2305,6 +2292,59 @@ if _HAS_QT:
                 ),
             )
 
+        def _phantom_rows(self, phantom_set: str = sds.LIVE_PHANTOMS) -> tuple:
+            """One stored row per ``phantom_set`` Phantom Bots control, keyed by its ``sds.PHANTOM_FIELDS`` field."""
+            enabled, timeframe, lock = (
+                getattr(self, "_" + sds.phantom_control_name(name, phantom_set))
+                for name in (
+                    sds.PHANTOM_ENABLE_NAME,
+                    sds.PHANTOM_TIMEFRAME_NAME,
+                    sds.LOCK_CANDLES_NAME,
+                )
+            )
+            controls = {
+                sds.PHANTOM_ENABLE_NAME: (
+                    enabled.isChecked,
+                    lambda value: enabled.setChecked(bool(value)),
+                ),
+                sds.PHANTOM_TIMEFRAME_NAME: (
+                    timeframe.currentData,
+                    _ItemWriter(timeframe, self._show_data),
+                ),
+                sds.LOCK_CANDLES_NAME: (lock.value, self._put_stored(lock)),
+            }
+            return tuple(
+                (key, *controls[name], fallback)
+                for key, name, fallback in sds.PHANTOM_FIELDS
+            )
+
+        def _live_phantoms(self) -> dict:
+            """The three Phantom Bots values Live's wizards open on, read from ``_sm``."""
+            return {
+                key: self._sm.get(key, fallback) if self._sm else fallback
+                for key, _name, fallback in sds.PHANTOM_FIELDS
+            }
+
+        def _phantom_set_stores(self) -> tuple:
+            """Each section whose Phantom Bots set has its own file: the section, its stored read and its store write."""
+            from functools import partial
+
+            from src.paper import paper_options
+            from src.simulator import sim_options
+
+            return (
+                (
+                    sds.SIMULATOR_SECTION,
+                    partial(sim_options.phantom_defaults, self._live_phantoms),
+                    sim_options.store_phantom_defaults,
+                ),
+                (
+                    sds.PAPER_SECTION,
+                    partial(paper_options.phantom_defaults, self._live_phantoms),
+                    paper_options.store_phantom_defaults,
+                ),
+            )
+
         def _put_stored(
             self, box: object, scale: float = 1.0
         ) -> Callable[[object], None]:
@@ -2439,6 +2479,13 @@ if _HAS_QT:
                 for key, read, show, fallback in self._ta_weight_rows(weight_set):
                     self._show_stored(
                         f"{group}.{key}", show, stored.get(key, fallback), read
+                    )
+            for section, held, _write in self._phantom_set_stores():
+                stored = held()
+                phantom_set = sds.SECTION_PHANTOM_SETS[section]
+                for key, read, show, fallback in self._phantom_rows(phantom_set):
+                    self._show_stored(
+                        phantom_set + key, show, stored.get(key, fallback), read
                     )
             for exch in self._sm.list_exchanges():
                 _eid = (exch.get("exchange_id", "") or "").lower()
@@ -2805,6 +2852,23 @@ if _HAS_QT:
                 except (OSError, TypeError, ValueError) as e:
                     failed.append(f"{group} ({e})")
                     print(f"[SETTINGS ERROR] {group}: {e}", file=sys.stderr, flush=True)
+
+            for section, held, write in self._phantom_set_stores():
+                phantom_set = sds.SECTION_PHANTOM_SETS[section]
+                kept = {
+                    key: read()
+                    for key, read, _show, _fallback in self._phantom_rows(phantom_set)
+                    if not self._untouched_since_refusal(phantom_set + key, read)
+                }
+                if not kept:
+                    continue
+                named = f"{section} {sds.PHANTOM_TAB}"
+                try:
+                    write({**held(), **kept})
+                    saved += 1
+                except (OSError, TypeError, ValueError) as e:
+                    failed.append(f"{named} ({e})")
+                    print(f"[SETTINGS ERROR] {named}: {e}", file=sys.stderr, flush=True)
 
             try:
                 self.settings_changed.emit()

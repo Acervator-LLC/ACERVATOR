@@ -85,6 +85,9 @@ PIECE_FIELDS = (
     "timestamp",
 )
 
+#: The piece line key naming which records tied a written piece to its bot; a booked piece holds none.
+NAMED_FROM_KEY = "named_from"
+
 #: The piece line key holding the facts of the tick that placed the piece's order.
 FACTS_KEY = "facts"
 
@@ -302,7 +305,7 @@ def fill_row(record: Any) -> Optional[dict]:
 
 
 def piece_row(record: Any) -> Optional[dict]:
-    """The piece a bot booked that ``record`` holds, or None where its bot, side, units, price, filled units or time is missing."""
+    """The piece ``record`` holds with ``NAMED_FROM_KEY``; None where its bot, side, units, price, filled units or time is missing."""
     held = record if isinstance(record, dict) else {}
     bot_id = str(held.get("bot_id") or "")
     side = held.get("side")
@@ -325,6 +328,7 @@ def piece_row(record: Any) -> Optional[dict]:
         "fee_usd": finite(held.get("fee_usd")) or 0.0,
         "filled": max(filled, amount),
         "timestamp": stamp,
+        NAMED_FROM_KEY: str(held.get(NAMED_FROM_KEY) or ""),
     }
 
 
@@ -430,7 +434,10 @@ def market_rows(record: MarketRecord, start_s: float, in_fleet: bool = True) -> 
             continue
         held[key] = held.get(key, 0.0) + units
         rows.append(piece_history_row(piece, units))
-    first_piece = min((one["timestamp"] for one in record.pieces), default=None)
+    first_piece = min(
+        (one["timestamp"] for one in record.pieces if not one[NAMED_FROM_KEY]),
+        default=None,
+    )
     first_at: dict = {}
     for row in rows:
         key = order_key(row)
@@ -782,6 +789,37 @@ class HistoryStore:
         with self._lock:
             return [dict(one) for one in self._market(exchange, symbol).pieces]
 
+    def market_fills(self, exchange: str, symbol: str) -> list:
+        """A copy of each ``fill_row`` one stored market holds."""
+        with self._lock:
+            return [dict(one) for one in self._market(exchange, symbol).fills.values()]
+
+    def add_named_pieces(self, exchange: str, symbol: str, rows: Iterable[dict]) -> int:
+        """Append each piece of ``rows`` holding ``NAMED_FROM_KEY`` whose order this market has no piece for; answers the lines appended."""
+        with self._lock:
+            record = self._market(exchange, symbol)
+            booked = {order_key(one) for one in record.pieces}
+            fresh = []
+            for one in rows:
+                held = piece_row(one)
+                if held is None or not held[NAMED_FROM_KEY]:
+                    continue
+                if (held["exchange"], held["symbol"]) != (exchange, symbol):
+                    continue
+                if order_key(held) not in booked:
+                    fresh.append(held)
+            if not fresh:
+                return 0
+            lines = [
+                stored_line(PIECE_KIND, one, PIECE_FIELDS + (NAMED_FROM_KEY,))
+                for one in fresh
+            ]
+            if not self._append(self.market_path(exchange, symbol), lines):
+                return 0
+            record.pieces.extend(fresh)
+            self.rows_version += 1
+            return len(fresh)
+
     def add_piece_facts(self, exchange: str, symbol: str, facts: dict) -> int:
         """Rewrite one market's file with ``line_with_facts`` of each line, changing nothing else; answers the lines changed."""
         path = self.market_path(exchange, symbol)
@@ -955,6 +993,7 @@ __all__ = [
     "GATE_ROW_SOURCE",
     "HistoryStore",
     "MarketRecord",
+    "NAMED_FROM_KEY",
     "NO_BOT_KEY",
     "ORDERS_KEY",
     "OTHER_HOLDER",
