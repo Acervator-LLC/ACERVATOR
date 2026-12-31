@@ -33,7 +33,7 @@ Code: `src/core/settings.py, in AppSettings`
 | Tab | What it sets | Code |
 | --- | --- | --- |
 | User | Your name, the Fleet Lock password and the currency of the header's local total. | `src/gui/settings_dialog.py, in SettingsDialog._create_user_tab` |
-| Simulator | A section. Its Options page sets how many Simulator bots run at once. Its TA Weights page sets the weights of the Back Test and of the Portfolio Battery. Its Phantom Bots page sets the phantom choices a new Simulator bot's wizard opens on. | `src/gui/settings_dialog.py, in SettingsDialog._create_sim_options_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_phantom_tab` |
+| Simulator | A section. Its Options page sets how many Simulator bots run at once and whether a Simulator run pauses Live's bots. Its TA Weights page sets the weights of the Back Test and of the Portfolio Battery. Its Phantom Bots page sets the phantom choices a new Simulator bot's wizard opens on. | `src/gui/settings_dialog.py, in SettingsDialog._create_sim_options_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_phantom_tab` |
 | Paper | A section. Its Exchanges page holds each venue's keys, for one asset class. Its TA Weights page sets the weights Paper's bots vote at. Its Phantom Bots page sets the phantom choices a new Paper bot's wizard opens on. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_phantom_tab` |
 | Live | A section. Its Exchanges page is the one Paper shows. Its TA Weights page sets the weights Live's bots vote at. Its Phantom Bots page sets the phantom choices a new Live bot's wizard opens on. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_phantom_tab` |
 | Theme | The colour theme and the accent colour. | `src/gui/settings_dialog.py, in SettingsDialog._create_theme_tab` |
@@ -207,6 +207,10 @@ The Options page writes the Simulator's own file, never the settings file. Save 
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._sim_option_rows`; `src/simulator/sim_options.py, in store_simultaneous_bots`
 
+Save puts the Pause Live During Simulations box in the same file, under its own key.
+
+Code: `src/simulator/sim_options.py, in store_pause_live`
+
 The Simulator's TA Weights page writes the same file. Save puts the Back Test's twelve weights under one key and the Portfolio Battery's under another.
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._weight_set_stores`; `src/simulator/sim_options.py, in store_ta_weights`
@@ -258,6 +262,7 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._store_exchange`; `src/gui/
 | `message_channels` | SMS | At Save. | `src/gui/main_window.py, in MainWindow._on_settings_changed` |
 | `ai_monitor` | AI Monitor | At Save. | `src/trading/bot_container.py, in BotManager.configure_live_monitor` |
 | `simultaneous_bots`, in `sim_options.json` | Options, under Simulator | At the start of the next Validation run. | `src/simulator/bot_workers.py, in worker_count` |
+| `pause_live`, in `sim_options.json` | Options, under Simulator | At the start of the next Simulator run. | `src/simulator/live_pause.py, in LivePause.began` |
 | `back_test_ta_weights`, in `sim_options.json` | TA Weights, under Simulator | At the start of the next Back Test walk. | `src/simulator/back_test.py, in run_weights` |
 | `portfolio_battery_ta_weights`, in `sim_options.json` | TA Weights, under Simulator | At the start of the next Portfolio Battery walk. | `src/simulator/portfolio_battery.py, in run_symbol` |
 | `ta_indicator_weights`, in `paper_options.json` | TA Weights, under Paper | At the next vote of each Paper bot. | `src/paper/paper_run.py, in PaperRunner.take_weights` |
@@ -404,6 +409,7 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._create_sim_options_tab`
 | Row | What it does and what it reads | Code |
 | --- | --- | --- |
 | Simulator bots at once (1 to this computer's processor count, 1) | Sets how many Simulator bots a Validation run runs side by side. A run never runs more than the bots that open. Reads `simultaneous_bots` in `sim_options.json`. | `src/simulator/sim_options.py, in simultaneous_bots`; `src/simulator/bot_workers.py, in worker_count` |
+| Pause Live During Simulations (ticked or clear, clear) | While it is ticked, each Simulator run that starts pauses each Live bot that is running. When the run ends, exactly those bots resume. [Live paused during a run](simulator.md#live-paused-during-a-run) says more. Reads `pause_live` in `sim_options.json`. | `src/simulator/sim_options.py, in pause_live`; `src/simulator/live_pause.py, in LivePause.began` |
 
 The highest number is the count of logical processors this computer reports, because each Simulator bot runs in a worker process of its own.
 

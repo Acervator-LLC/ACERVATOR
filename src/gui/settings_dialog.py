@@ -428,7 +428,7 @@ if _HAS_QT:
             return w
 
         def _create_sim_options_tab(self) -> QWidget:
-            """The Simulator section's Options page, holding ``_sim_bots`` from ``sds.SIM_BOTS_NAME``'s spec."""
+            """The Simulator section's Options page, holding ``_sim_bots`` and ``_pause_live`` from their specs."""
             w = QWidget()
             form = QFormLayout(w)
             spec = sds.spec_for(sds.SIM_BOTS_NAME)
@@ -437,6 +437,12 @@ if _HAS_QT:
             self._sim_bots.setRange(*spec["range"])
             self._sim_bots.setValue(spec["value"])
             form.addRow(spec["label"], self._sim_bots)
+            pause = sds.spec_for(sds.PAUSE_LIVE_NAME)
+            self._pause_live = QCheckBox(pause["text"])
+            self._pause_live.setAccessibleName(pause["text"])
+            self._pause_live.setToolTip(pause["tooltip"])
+            self._pause_live.setChecked(pause["checked"])
+            form.addRow(self._pause_live)
             return w
 
         def _create_fleet_lock_group(self, parent: QWidget) -> QGroupBox:
@@ -2099,8 +2105,11 @@ if _HAS_QT:
         def _sim_option_rows(self) -> tuple:
             """Each value kept in the Simulator's own options file: key, control read, control write, stored read, store write."""
             from src.simulator.sim_options import (
+                PAUSE_LIVE_KEY,
                 SIMULTANEOUS_BOTS_KEY,
+                pause_live,
                 simultaneous_bots,
+                store_pause_live,
                 store_simultaneous_bots,
             )
 
@@ -2111,6 +2120,13 @@ if _HAS_QT:
                     self._put_stored(self._sim_bots),
                     simultaneous_bots,
                     store_simultaneous_bots,
+                ),
+                (
+                    PAUSE_LIVE_KEY,
+                    self._pause_live.isChecked,
+                    self._pause_live.setChecked,
+                    pause_live,
+                    store_pause_live,
                 ),
             )
 

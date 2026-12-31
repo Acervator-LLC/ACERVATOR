@@ -24,6 +24,11 @@ logger = logging.getLogger("acervator.gui")
 UNAVAILABLE_LOG = "Sim tab unavailable: %s"
 NOTE_REFUSED_LOG = "Sim tab build note unavailable: %s"
 
+#: The topics ``BotContainer.pause`` and ``BotContainer.resume`` send on Live's bus.
+LIVE_STATE_TOPICS = ("bot.paused", "bot.resumed")
+#: The Activity log level Live's own Pause press writes its line at.
+LIVE_PAUSE_LEVEL = "warning"
+
 NOTE_NAME = "sim-tab-build-failure"
 NOTE_HEADING_NAME = "sim-tab-build-failure-heading"
 NOTE_REASON_NAME = "sim-tab-build-failure-reason"
@@ -90,14 +95,75 @@ class BuildFailureNote(QWidget):
 
 
 class SimulatorTabMixin:
-    """Supplies ``_build_simulator_tab`` to the main window."""
+    """Supplies ``_build_simulator_tab``, and the Live calls ``_attach_live_pause`` hands ``live_pause.HOLD``, to the main window."""
 
     # MainWindow supplies these at runtime; the annotations create no attribute.
     _main_tabs: Any
     _schedule_async: Callable[..., Any]
+    _bus: Any
+
+    def _attach_live_pause(self) -> None:
+        """Hand ``live_pause.HOLD`` Live's calls, and let it drop a bot ``LIVE_STATE_TOPICS`` names."""
+        from ...simulator.live_pause import HOLD, LiveFleet
+
+        HOLD.attach(
+            LiveFleet(
+                bot_ids=self._live_bot_ids,
+                pause=self._pause_live_bot,
+                resume=self._resume_live_bot,
+                schedule=self._schedule_async,
+                tell=self._tell_live_pause,
+            )
+        )
+        for topic in LIVE_STATE_TOPICS:
+            self._bus.subscribe(topic, self._release_live_bot)
+
+    def _live_bot(self, bot_id: str) -> Any:
+        """``BotManager.get_bot`` of ``bot_id``, None without a bot manager."""
+        manager = getattr(self, "_bot_manager", None)
+        return None if manager is None else manager.get_bot(bot_id)
+
+    def _live_bot_ids(self) -> list[str]:
+        """Every bot id ``_bot_manager`` holds, empty without a bot manager."""
+        manager = getattr(self, "_bot_manager", None)
+        return [str(bot_id) for bot_id in getattr(manager, "_bots", {})]
+
+    async def _pause_live_bot(self, bot_id: str) -> bool:
+        """``BotContainer.pause`` on a bot Pause All takes; answers whether it paused."""
+        from ...trading.container.config import LIVE_FLEET_STATES, fleet_takes
+        from .exchange_tab_surface import PAUSE_COMMAND
+
+        bot = self._live_bot(bot_id)
+        if bot is None or not fleet_takes(LIVE_FLEET_STATES, PAUSE_COMMAND, bot.state):
+            return False
+        await bot.pause()
+        return True
+
+    async def _resume_live_bot(self, bot_id: str) -> bool:
+        """``BotContainer.resume`` on a bot still ``BotState.PAUSED``; answers whether it resumed."""
+        from ...trading.container.config import BotState
+
+        bot = self._live_bot(bot_id)
+        if bot is None or bot.state != BotState.PAUSED:
+            return False
+        await bot.resume()
+        return True
+
+    def _tell_live_pause(self, line: str) -> None:
+        """Write ``line`` to Live's Activity log at ``LIVE_PAUSE_LEVEL``."""
+        status_log = getattr(self, "_status_log", None)
+        if status_log is not None:
+            status_log.log(line, LIVE_PAUSE_LEVEL)
+
+    def _release_live_bot(self, event: Any) -> None:
+        """``HOLD.release`` of the bot a ``LIVE_STATE_TOPICS`` event names."""
+        from ...simulator.live_pause import HOLD
+
+        HOLD.release(str(event.data.get("bot_id", "")))
 
     def _build_simulator_tab(self) -> None:
-        """Insert the Sim tab at ``SIMULATOR_BUILD_INDEX``."""
+        """``_attach_live_pause``, then insert the Sim tab at ``SIMULATOR_BUILD_INDEX``."""
+        self._attach_live_pause()
         try:
             from ..variant_surface import SIMULATOR, surface_class
 
