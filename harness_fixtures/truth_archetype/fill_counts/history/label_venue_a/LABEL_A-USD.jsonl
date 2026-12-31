@@ -1,0 +1,7 @@
+{"amount":1.0,"exchange":"label_venue_a","fee":0.01,"fee_currency":"USD","id":"label-fill-a1","kind":"fill","order_id":"label-order-a1","price":10.0,"side":"BUY","symbol":"LABEL_A/USD","timestamp":1717243200}
+{"amount":1.0,"exchange":"label_venue_a","fee":0.01,"fee_currency":"USD","id":"label-fill-a2","kind":"fill","order_id":"label-order-a2","price":12.0,"side":"SELL","symbol":"LABEL_A/USD","timestamp":1731672000}
+{"amount":1.0,"exchange":"label_venue_a","fee":0.01,"fee_currency":"USD","id":"label-fill-a3","kind":"fill","order_id":"label-order-a3","price":11.0,"side":"BUY","symbol":"LABEL_A/USD","timestamp":1736510400}
+{"amount":1.0,"exchange":"label_venue_a","fee":0.01,"fee_currency":"USD","id":"label-fill-a4","kind":"fill","order_id":"label-order-a4","price":13.0,"side":"SELL","symbol":"LABEL_A/USD","timestamp":1740988800}
+{"amount":1.0,"exchange":"label_venue_a","fee":0.01,"fee_currency":"USD","id":"label-fill-a4","kind":"fill","order_id":"label-order-a4","price":13.0,"side":"SELL","symbol":"LABEL_A/USD","timestamp":1740988800}
+{"amount":1.0,"exchange":"label_venue_a","fee":0.01,"fee_currency":"USD","id":"label-fill-a5","kind":"fill","order_id":"label-order-a5","price":12.0,"side":"BUY","symbol":"LABEL_A/USD","timestamp":1742472000}
+{"amount":1.0,"exchange":"label_venue_a","fee":0.01,"fee_currency":"USD","id":"label-fill-a6","kind":"fill","order_id":"label-order-a6","price":14.0,"side":"SELL","symbol":"LABEL_A/USD","timestamp":1751630400}

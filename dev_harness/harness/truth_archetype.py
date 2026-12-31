@@ -10,6 +10,8 @@ one, and `T010` a statistics word, a figure naming no data, or a replay's
 figure not called a replay.
 `T011` reports a backticked citation of a path and a symbol whose path does not
 exist or whose file defines no such symbol.
+`T012` reports a count of fills that the History store's `fill_count` over its
+span contradicts.
 """
 
 from __future__ import annotations
@@ -2023,10 +2025,389 @@ def citation_spans(text: str) -> list[tuple[int, str, str]]:
     return found
 
 
+_FILL_RULE = "T012"
+_FILL_DECIDED_WORDS = frozenset({"venue", "stored", "recorded", "booked", "total"})
+_FILL_COUNT = re.compile(
+    rf"(?P<number>{_INTEGER})\s+(?P<words>(?:[A-Za-z][A-Za-z'-]*\s+){{0,2}}?)"
+    r"(?P<noun>fills?)\b",
+    re.IGNORECASE,
+)
+_FILL_LIMIT_BEFORE = re.compile(
+    r"(?:\b(?:more|fewer|less)\s+than|\b(?:over|under|about|around|nearly|almost"
+    r"|roughly|approximately|past|beyond|above|below|within|first|last|latest"
+    r"|newest|oldest|top|next|previous)|[~<>\u2248\u2264\u2265])\s*$",
+    re.IGNORECASE,
+)
+_FILL_LIMIT_AFTER = re.compile(
+    r"^\s*(?:or\s+(?:so|less|under|over)|each|apiece"
+    r"|a\s+(?:day|call|read|request)|an\s+(?:answer|hour))\b",
+    re.IGNORECASE,
+)
+_FILL_YEAR = re.compile(r"(?:19|20)\d{2}")
+_FILL_YEAR_BEFORE = re.compile(
+    r"(?:\b(?:in|during|since|before|after|from|for|until|through|by)"
+    rf"|(?-i:\b(?:{_MONTH})))\s*$",
+    re.IGNORECASE,
+)
+_FILL_SINGULAR_TAIL = re.compile(
+    r"\s*(?:$|[.,;:!?)]|(?:in|on|from|before|since|during|for|to|this|today"
+    r"|yesterday|and|or)\b)",
+    re.IGNORECASE,
+)
+_STORE_PART = re.compile(
+    r"\b(?:bots?|bot's|markets?|pairs?|symbols?|bases?|assets?|coins?|tokens?"
+    r"|order|order's|sides?|buys?|bought|sells?|sold|sales?|scrums?|folds?"
+    r"|exports?|exported|statements?|csv|records?|charts?|pages?|tables?"
+    r"|panels?|windows?|screens?|tabs?|answers?|calls?|requests?|responses?"
+    r"|batch(?:es)?|exchange|venue|accounts?|tranches?|pieces?|simulat\w*"
+    r"|replay\w*|paper|back[- ]?tests?)\b",
+    re.IGNORECASE,
+)
+_MONTH_NAMES = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
+_MONTH_NUMBERS = {
+    **{month.lower(): at for at, month in enumerate(_MONTH_NAMES, start=1)},
+    **{month[:3].lower(): at for at, month in enumerate(_MONTH_NAMES, start=1)},
+    "sept": 9,
+}
+_YEAR_TEXT = r"(?<![\d,.#/:$-])(?:19|20)\d{2}(?![\d]|[,.-]\d)"
+_DAY_TEXT = (
+    r"(?<![\w,.-])(?:\d{4}-\d{2}-\d{2}"
+    rf"|\d{{1,2}}\s+(?-i:(?:{_MONTH}))\b(?:\s+{_YEAR_TEXT})?)"
+)
+_FILL_TIME_WORD = re.compile(
+    rf"{_YEAR_TEXT}|(?-i:\b(?:{_MONTH})\b)"
+    r"|\b(?:today|tonight|yesterday|tomorrow|ytd|years?|yearly|annual\w*|months?"
+    r"|monthly|weeks?|weekly|days?|daily|hours?|hourly|minutes?|seconds?|morning"
+    r"|evening|night|since|until|till|through|before|after|between|during|last"
+    r"|past|recent\w*|earlier|later|ago|window|period|span|quarters?|seasons?"
+    r"|sessions?|launch\w*|start\w*|began|begun|opened|utc|then|when|while|once"
+    r"|so far|to date|dated?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b",
+    re.IGNORECASE,
+)
+_DAY_S = 86400.0
+_TRADE_DIR_NAME = "trade"
+
+
+@dataclass(frozen=True)
+class _FillSpan:
+    """The `fill_count` start and end a sentence names, and its finding `label`."""
+
+    start_s: float | None
+    end_s: float
+    label: str
+
+
+_YEAR_TO_DATE = _FillSpan(None, math.inf, "over the year to date")
+
+
+@dataclass(frozen=True)
+class _FillClaim:
+    """One fill count: its line, `phrase`, number, sentence, and `span` or reason."""
+
+    line: int
+    phrase: str
+    stated: int
+    sentence: str
+    span: _FillSpan | None
+    undecided: str
+
+
+def _utc_s(year: int, month: int = 1, day: int = 1) -> float | None:
+    """Return Unix seconds at 00:00 UTC on `year`, `month`, `day`, else None."""
+    from datetime import UTC, datetime
+
+    try:
+        return datetime(year, month, day, tzinfo=UTC).timestamp()
+    except ValueError:
+        return None
+
+
+def _utc_today() -> float:
+    """Return the `_utc_s` of the UTC day holding the moment of the call."""
+    from datetime import UTC, datetime
+
+    now = datetime.now(UTC)
+    return _utc_s(now.year, now.month, now.day) or 0.0
+
+
+def _day_of(text: str, year: int | None) -> tuple[float, int, str] | None:
+    """Return the start, year and label of day `text`, its year else `year`."""
+    iso = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", text)
+    if iso:
+        held, month, day = (int(part) for part in iso.groups())
+    else:
+        words = text.split()
+        named = int(words[2]) if len(words) > 2 else year
+        if named is None:
+            return None
+        held, month, day = named, _MONTH_NUMBERS[words[1].lower()], int(words[0])
+    start = _utc_s(held, month, day)
+    if start is None:
+        return None
+    return start, held, f"{day} {_MONTH_NAMES[month - 1]} {held}"
+
+
+def _range_span(found: re.Match[str], _today_s: float) -> _FillSpan | None:
+    """Return the `_FillSpan` from the first day of `found` to the end of its last."""
+    last = _day_of(found.group("b"), None)
+    first = _day_of(found.group("a"), last[1]) if last else None
+    if first is None or last is None or first[0] > last[0]:
+        return None
+    return _FillSpan(first[0], last[0] + _DAY_S, f"from {first[2]} to {last[2]}")
+
+
+def _edge_of(found: re.Match[str]) -> tuple[float, str] | None:
+    """Return the start and label of the year or day that `found` names."""
+    if found.group("year"):
+        year = int(found.group("year"))
+        start = _utc_s(year)
+        return None if start is None else (start, str(year))
+    day = _day_of(found.group("a"), None)
+    return None if day is None else (day[0], day[2])
+
+
+def _before_span(found: re.Match[str], _today_s: float) -> _FillSpan | None:
+    """Return the `_FillSpan` of every row before the `_edge_of` that `found` names."""
+    edge = _edge_of(found)
+    return None if edge is None else _FillSpan(0.0, edge[0], f"before {edge[1]}")
+
+
+def _since_span(found: re.Match[str], _today_s: float) -> _FillSpan | None:
+    """Return the `_FillSpan` of every row from the `_edge_of` that `found` names."""
+    edge = _edge_of(found)
+    return None if edge is None else _FillSpan(edge[0], math.inf, f"from {edge[1]}")
+
+
+def _day_span(found: re.Match[str], _today_s: float) -> _FillSpan | None:
+    """Return the `_FillSpan` of the one UTC day `found` names with its year."""
+    day = _day_of(found.group("a"), None)
+    return None if day is None else _FillSpan(day[0], day[0] + _DAY_S, f"on {day[2]}")
+
+
+def _month_span(found: re.Match[str], _today_s: float) -> _FillSpan | None:
+    """Return the `_FillSpan` of the UTC month and year `found` names."""
+    year, at = int(found.group("year")), _MONTH_NUMBERS[found.group("month").lower()]
+    start, end = _utc_s(year, at), _utc_s(year + at // 12, at % 12 + 1)
+    if start is None or end is None:
+        return None
+    return _FillSpan(start, end, f"in {_MONTH_NAMES[at - 1]} {year}")
+
+
+def _year_span(found: re.Match[str], _today_s: float) -> _FillSpan | None:
+    """Return the `_FillSpan` of the UTC year `found` names."""
+    year = int(found.group("year"))
+    start, end = _utc_s(year), _utc_s(year + 1)
+    if start is None or end is None:
+        return None
+    return _FillSpan(start, end, f"in {year}")
+
+
+def _clock_span(found: re.Match[str], today_s: float) -> _FillSpan:
+    """Return the `_FillSpan` of today, yesterday or `_YEAR_TO_DATE` per `found`."""
+    word = found.group(0).lower()
+    if word == "today":
+        return _FillSpan(today_s, math.inf, "today")
+    if word == "yesterday":
+        return _FillSpan(today_s - _DAY_S, today_s, "yesterday")
+    return _YEAR_TO_DATE
+
+
+_FILL_SPANS: tuple[
+    tuple[re.Pattern[str], Callable[[re.Match[str], float], _FillSpan | None]], ...
+] = (
+    (
+        re.compile(
+            rf"\b(?:from|between)\s+(?P<a>{_DAY_TEXT})\s+(?:to|and|until|through)"
+            rf"\s+(?P<b>{_DAY_TEXT})",
+            re.IGNORECASE,
+        ),
+        _range_span,
+    ),
+    (
+        re.compile(
+            rf"\bbefore\s+(?:(?P<a>{_DAY_TEXT})|(?P<year>{_YEAR_TEXT}))", re.IGNORECASE
+        ),
+        _before_span,
+    ),
+    (
+        re.compile(
+            rf"\b(?:since|from)\s+(?:(?P<a>{_DAY_TEXT})|(?P<year>{_YEAR_TEXT}))",
+            re.IGNORECASE,
+        ),
+        _since_span,
+    ),
+    (re.compile(rf"(?:\bon\s+)?(?P<a>{_DAY_TEXT})", re.IGNORECASE), _day_span),
+    (
+        re.compile(
+            rf"(?:\b(?:in|during|for)\s+)?(?-i:\b(?P<month>{_MONTH}))\b"
+            rf"\s+(?P<year>{_YEAR_TEXT})",
+            re.IGNORECASE,
+        ),
+        _month_span,
+    ),
+    (
+        re.compile(
+            r"(?:\b(?:in|during|for)\s+(?:the\s+year\s+)?)?"
+            rf"(?P<year>{_YEAR_TEXT})(?:\s+(?:to\s+date|so\s+far))?",
+            re.IGNORECASE,
+        ),
+        _year_span,
+    ),
+    (
+        re.compile(
+            r"\b(?:today|yesterday|this\s+year|(?:the\s+)?year[- ]to[- ]date|ytd"
+            r"|to\s+date|so\s+far)\b",
+            re.IGNORECASE,
+        ),
+        _clock_span,
+    ),
+)
+
+
+def _blank(text: str, start: int, end: int) -> str:
+    """Return `text` with the characters from `start` to `end` replaced by spaces."""
+    return text[:start] + " " * (end - start) + text[end:]
+
+
+def fill_span(text: str, count: re.Match[str], today_s: float) -> _FillSpan | str:
+    """Return the `_FillSpan` of `count` in `text`, or why `T012` reads none."""
+    rest = _blank(text, count.start(), count.end())
+    phrases: list[tuple[int, _FillSpan]] = []
+    for pattern, reader in _FILL_SPANS:
+        for found in pattern.finditer(rest):
+            span = reader(found, today_s)
+            if span is not None:
+                phrases.append((found.start(), span))
+                rest = _blank(rest, found.start(), found.end())
+    after = [
+        span
+        for start, span in phrases
+        if start >= count.end() and not text[count.end() : start].strip()
+    ]
+    if after:
+        return after[0]
+    if _FILL_TIME_WORD.search(rest):
+        return "the sentence names a time this rule does not read"
+    named = {span for _, span in phrases}
+    if len(named) > 1:
+        return "the sentence names more than one span, and none follows the count"
+    return named.pop() if named else _YEAR_TO_DATE
+
+
+def _not_fill_count(text: str, count: re.Match[str], stated: int) -> bool:
+    """True when `count` in `text` is a limit, a year, or another noun's count."""
+    before, after = text[: count.start()], text[count.end() :]
+    if _NOT_MEASURED_BEFORE.search(before) or _FILL_LIMIT_BEFORE.search(before):
+        return True
+    if _NOT_MEASURED_AFTER.match(after) or _FILL_LIMIT_AFTER.match(after):
+        return True
+    if _FILL_YEAR.fullmatch(count.group("number")) and _FILL_YEAR_BEFORE.search(before):
+        return True
+    words = [word.lower() for word in count.group("words").split()]
+    if any(word.endswith("s") and word not in _FILL_DECIDED_WORDS for word in words):
+        return True
+    singular = count.group("noun").lower() == "fill"
+    return singular and (stated != 1 or not _FILL_SINGULAR_TAIL.match(after))
+
+
+def _fill_reading(
+    text: str, count: re.Match[str], parts: re.Pattern[str] | None, today_s: float
+) -> tuple[_FillSpan | None, str]:
+    """Return the `fill_span` of `count`, or None and why `T012` leaves it undecided."""
+    stated = count.group(0)
+    words = count.group("words").split()
+    other = [word for word in words if word.lower() not in _FILL_DECIDED_WORDS]
+    if other:
+        return None, f"{stated!r}: the word {other[0]!r} narrows the fills it counts."
+    rest = _blank(text, count.start(), count.end())
+    part = _STORE_PART.search(rest) or (parts.search(rest) if parts else None)
+    if part:
+        return None, f"{stated!r}: the sentence names {part.group(0)!r}, a store part."
+    span = fill_span(text, count, today_s)
+    if isinstance(span, str):
+        return None, f"{stated!r}: {span}."
+    return span, ""
+
+
+def fill_claims(
+    text: str, parts: re.Pattern[str] | None, today_s: float
+) -> list[_FillClaim]:
+    """Return a `_FillClaim` per fill count in the `grounding_units` of `text`."""
+    claims: list[_FillClaim] = []
+    for unit in grounding_units(text):
+        for count in _FILL_COUNT.finditer(unit.text):
+            stated = int(count.group("number").replace(",", ""))
+            if _not_fill_count(unit.text, count, stated):
+                continue
+            span, why = _fill_reading(unit.text, count, parts, today_s)
+            claims.append(
+                _FillClaim(unit.line, count.group(0), stated, unit.text, span, why)
+            )
+    return claims
+
+
+def _store_market(raw: bytes) -> tuple[str, str]:
+    """Return the exchange and symbol the first readable line of `raw` names."""
+    for line in raw.split(b"\n"):
+        try:
+            held = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(held, dict) and held.get("exchange") and held.get("symbol"):
+            return str(held["exchange"]), str(held["symbol"])
+    return "", ""
+
+
+def store_rows(folder: Path) -> list[dict[str, Any]] | None:
+    """Return the `market_rows` of each market file in `folder`, else None."""
+    from src.exchange.history_store import RECORDS_SUFFIX, market_rows, read_lines
+
+    files = sorted(folder.glob(f"*/*{RECORDS_SUFFIX}")) if folder.is_dir() else []
+    if not files:
+        return None
+    rows: list[dict[str, Any]] = []
+    for path in files:
+        raw = path.read_bytes()
+        record, _, _ = read_lines(raw, *_store_market(raw))
+        rows.extend(market_rows(record, 0.0))
+    return rows
+
+
+def _store_parts(rows: list[dict[str, Any]]) -> re.Pattern[str] | None:
+    """Return a pattern of the exchanges and bases `rows` name, else None."""
+    exchanges = sorted({str(row.get("exchange") or "") for row in rows})
+    bases = sorted({str(row.get("symbol") or "").partition("/")[0] for row in rows})
+    words = [f"(?i:{re.escape(name)})" for name in exchanges if len(name) > 1]
+    words += [re.escape(name) for name in bases if len(name) > 1]
+    if not words:
+        return None
+    return re.compile(rf"(?<![A-Za-z0-9])(?:{'|'.join(words)})(?![A-Za-z0-9])")
+
+
+def _default_store() -> Path:
+    """Return the trade/history folder under `resolve_log_root`, creating nothing."""
+    from src.core.log_paths import HISTORY_STORE_DIR_NAME, resolve_log_root
+
+    return resolve_log_root() / _TRADE_DIR_NAME / HISTORY_STORE_DIR_NAME
+
+
 class TruthArchetype:
     """Resolves a text's claims against the tree, and names the undecidable.
 
-    `review` runs the eleven analyzers named in `tools` over one Markdown or text
+    `review` runs the twelve analyzers named in `tools` over one Markdown or text
     target.
     """
 
@@ -2044,18 +2425,28 @@ class TruthArchetype:
         "public_text",
         "test_statements",
         "grounding",
+        "fill_counts",
     )
 
-    def __init__(self, root: Path | None = None, item: int | None = None) -> None:
+    def __init__(
+        self,
+        root: Path | None = None,
+        item: int | None = None,
+        history: Path | None = None,
+    ) -> None:
         """Bind the tree `root` every claim is resolved against.
 
         `item` is the issue number `_run_scope` grounds a subject against, and
         None leaves that number to be read from the document's own citation.
+        `history` is the store folder `_run_fill_counts` reads, else `_default_store`.
         """
         self.root = Path(root or REPO_ROOT).resolve()
         self._index: _TreeIndex | None = None
         self._top_level: set[str] | None = None
         self._item = item
+        self._history = history
+        self._store: list[dict[str, Any]] | None = None
+        self._store_read = False
         self._subjects: re.Pattern[str] | None = None
         self._subjects_built = False
         self._views: dict[int, tuple[dict[str, str], str]] = {}
@@ -2111,6 +2502,7 @@ class TruthArchetype:
             ("public_text", self._run_public_text),
             ("test_statements", self._run_test_statements),
             ("grounding", self._run_grounding),
+            ("fill_counts", self._run_fill_counts),
         ):
             try:
                 findings, status = runner(files)
@@ -2191,6 +2583,58 @@ class TruthArchetype:
         for path in files:
             findings.extend(grounding_findings(path, self._read(path)))
         return findings, "ok"
+
+    def _store_rows(self) -> list[dict[str, Any]] | None:
+        """Return `store_rows` of the `history` folder, else `_default_store`, once."""
+        if not self._store_read:
+            folder = Path(self._history) if self._history else _default_store()
+            self._store = store_rows(folder)
+            self._store_read = True
+        return self._store
+
+    def _run_fill_counts(self, files: list[Path]) -> tuple[list[Finding], str]:
+        """Report `T012` for each `fill_claims` count the store contradicts."""
+        rows = self._store_rows()
+        parts = _store_parts(rows) if rows else None
+        today_s = _utc_today()
+        findings: list[Finding] = []
+        for path in files:
+            for claim in fill_claims(self._read(path), parts, today_s):
+                found = self._fill_finding(path, claim, rows)
+                if found is not None:
+                    findings.append(found)
+        return findings, "ok"
+
+    def _fill_finding(
+        self, path: Path, claim: _FillClaim, rows: list[dict[str, Any]] | None
+    ) -> Finding | None:
+        """Return the `T012` or `T000` record of `claim`, else None."""
+        from src.exchange.history_store import fill_count
+
+        if claim.span is None:
+            return self._undecided(path, claim.line, _FILL_RULE, claim.undecided)
+        if rows is None:
+            return self._undecided(
+                path,
+                claim.line,
+                _FILL_RULE,
+                f"{claim.phrase!r}: no History store was found to count against.",
+            )
+        held = fill_count(rows, claim.span.start_s, claim.span.end_s)
+        if held == claim.stated:
+            return None
+        return Finding(
+            tool="truth",
+            severity="high",
+            file=str(path),
+            line=claim.line,
+            rule_id=_FILL_RULE,
+            message=(
+                f"stated {claim.phrase!r} {claim.span.label}; the History store's "
+                f"fill_count over that span reads {held:,}. "
+                f"Sentence: {claim.sentence[:160]!r}"
+            ),
+        )
 
     def _enumerate(self, target: Path) -> list[Path]:
         if target.is_file():
@@ -2930,6 +3374,24 @@ class TruthArchetype:
             "holds is reported, and one held in a form they miss stays T000."
         )
 
+    @staticmethod
+    def _falsification_of_fill_counts() -> str:
+        return (
+            "(m) T012 read a fill count only as a whole number, at most two words "
+            "and fill or fills, outside code spans, fences, double quotes and "
+            "block quotes, and left out a limit, a year and another noun's count. "
+            "It decides a count with no word between, or venue, stored, recorded, "
+            "booked or total, in a sentence naming no part of the store from its "
+            "word list or the store's own exchanges and bases, over a year, a "
+            "month, a day, a range of days, before or since a year or a day, "
+            "today, yesterday or the year to date. It counts the market_rows of "
+            "each market file under the --history folder, else trade/history "
+            "under the log root, with fill_count, so a line read_lines cannot "
+            "read is not counted, a row written after the review changes the "
+            "count, and a part of the store named in words outside its list "
+            "reads as the whole store."
+        )
+
     def _gh_issue_view(self, number: int) -> tuple[dict[str, str], str]:
         """Return the `gh issue view` row for `number`, or why there is none."""
         if number in self._views:
@@ -3141,6 +3603,7 @@ class TruthArchetype:
             self._falsification_of_statements(),
             self._falsification_of_grounding(),
             self._falsification_of_citations(),
+            self._falsification_of_fill_counts(),
         ]
         if index is not None:
             parts.append(
@@ -3159,9 +3622,17 @@ def main(argv: list[str] | None = None) -> int:
     argv = argv if argv is not None else sys.argv[1:]
     if not argv or argv[0] in ("-h", "--help"):
         print("usage: python -m dev_harness.harness.truth_archetype <path>")
-        print("       [--item <issue number>]")
+        print("       [--item <issue number>] [--history <History store folder>]")
         print("       resolves the claims in a markdown/text file against the tree")
         return 2
+    history: Path | None = None
+    if "--history" in argv:
+        position = argv.index("--history")
+        if position + 1 >= len(argv):
+            print("--history needs a folder", file=sys.stderr)
+            return 2
+        history = Path(argv[position + 1])
+        argv = argv[:position] + argv[position + 2 :]
     item: int | None = None
     if "--item" in argv:
         position = argv.index("--item")
@@ -3173,7 +3644,7 @@ def main(argv: list[str] | None = None) -> int:
     if not argv:
         print("no path given", file=sys.stderr)
         return 2
-    report = TruthArchetype(item=item).review(Path(argv[0]))
+    report = TruthArchetype(item=item, history=history).review(Path(argv[0]))
     print(json.dumps(report.to_dict(), indent=2))
     return cli_exit(report)
 
