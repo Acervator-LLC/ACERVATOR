@@ -530,6 +530,39 @@ A gate row holds no settings, tranche records, wire credits or build. So a copie
 
 Code: `src/exchange/history_store.py, in line_with_facts`; `src/exchange/history_store.py, in HistoryStore.add_piece_facts`
 
+The first launch of a build that names the bot behind older fills writes, once, a piece line for each stored fill whose order the records tie to one bot. It runs after the copy of gate facts and before any bot starts. A file in the history folder then marks it done, so it never runs again.
+
+Code: `main.py, in main`; `src/trading/older_fill_bots.py, in write_once`
+
+Two kinds of record name a bot at a fill. A gate row written at a fill names the bot, the exchange, the market, the side and the moment. A profit and loss row names the bot, the market, the side, the units and the moment, where SCRUM is a sale and FOLD is a buy. The step reads every gate log, the archived set among them, and every daily profit and loss file.
+
+Code: `src/trading/older_fill_bots.py, in gate_records`; `src/trading/older_fill_bots.py, in pnl_records`; `src/core/log_paths.py, in pnl_day_files`
+
+A record ties an order when the two share the market and the side, and the exchange where the record names one. The record's moment lies from 2 seconds before the order's first fill to 2 seconds after its last. A profit and loss row's units equal the order's units; a gate row holds no units, so it ties by the rest. No other stored order meets these, so a record that meets them for two orders ties neither.
+
+Code: `src/trading/older_fill_bots.py, in meets`; `src/trading/older_fill_bots.py, in matched`; `src/trading/older_fill_bots.py, in tied_bots`
+
+An order with no piece line is named for a bot when every record that ties it names that one bot. Where two records tie it to two bots, it stays unnamed. So does an order with no venue order id, and each order that no record ties.
+
+Code: `src/trading/older_fill_bots.py, in write_once`
+
+The step appends one piece line for each fill of a named order. The line holds the bot, the order, the fill's units, price, fee in dollars and time, and the units its order had filled by then. It also names the kinds of record that tied it. The step changes no existing line, and a market's file takes no piece for an order that already holds one.
+
+Code: `src/trading/older_fill_bots.py, in named_pieces`; `src/exchange/history_store.py, in HistoryStore.add_named_pieces`
+
+A written piece adds no units, because the order's fills already hold them. Every reader of the trade record reads it as it reads a piece that a bot booked. The market's first piece, which decides which orders read "no bot", stays the first piece that a bot booked.
+
+Code: `src/exchange/history_store.py, in unread_units`; `src/exchange/history_store.py, in market_rows`
+
+```python
+NAMED_FROM_KEY = "named_from"
+
+first_piece = min(
+    (one["timestamp"] for one in record.pieces if not one[NAMED_FROM_KEY]),
+    default=None,
+)
+```
+
 A read that the venue answered in full is kept in a file beside the market's file, as its span.
 
 Code: `src/exchange/history_store.py, in HistoryStore._join_read`; `src/exchange/history_store.py, in READS_SUFFIX`
@@ -612,7 +645,7 @@ The line shows the side, the units, the average price, the fees and the fills. T
 
 Code: `src/exchange/history_store.py, in OrderLine`; `src/exchange/history_store.py, in HistoryStore.market_orders`
 
-Each order goes to one bot of its market, on its exchange. A piece line gives the order to the bot that booked it. An order with no piece, from before the market's first piece, goes to the market's first bot. An order with no piece from after that goes to the exchange's Other orders row. So does an order booked by a bot that no longer trades that market.
+Each order goes to one bot of its market, on its exchange. A piece line gives the order to the bot that booked it. An order with no piece, from before the market's first piece, goes to the market's first bot. An order with no piece from after that goes to the exchange's Other orders row. So does an order booked by a bot that no longer trades that market. A piece written at launch for an older fill gives its order to the bot it names, and is not the market's first piece.
 
 Code: `src/exchange/history_store.py, in market_rows`; `src/exchange/history_store.py, in row_holder`
 
@@ -860,7 +893,7 @@ The rows are always newest first, and nothing sorts them again.
 
 Code: `src/exchange/history_read_contract.py, in ROW_ORDER`
 
-The Bot column names the bot that booked the order. Before a market's first stored piece, an order on a market that a bot trades on the order's own exchange reads as that bot's.
+The Bot column names the bot that booked the order. Before a market's first stored piece, an order on a market that a bot trades on the order's own exchange reads as that bot's. A piece written at launch for an older fill names its order's bot here too.
 
 Code: `src/exchange/history_store.py, in market_rows`; `src/exchange/history_helpers.py, in resolve_bot_id_for_row`
 
