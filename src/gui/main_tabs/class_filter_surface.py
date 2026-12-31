@@ -124,15 +124,14 @@ def groups_unread(name: Any, symbols: Any = ()) -> bool:
 
 
 def read_groups(name: Any, symbols: Any = ()) -> int:
-    """Read the Stocks list once through ``stocks_markets``, then ``grouped`` each unfiled ``symbols`` base."""
+    """Read the screener's stocks once, else the portfolio's, then ``grouped`` each unfiled ``symbols`` base."""
     if not class_groups(name):
         return 0
     from ...trading import ata_asset_maps
     from ...trading.stock_groups import filed_rows, grouped
-    from .market_inspector_surface import stocks_markets
 
-    if not filed_rows():
-        stocks_markets()
+    if not filed_rows() and not ata_asset_maps.screener_listings()[0]:
+        ata_asset_maps.portfolio_listings()
     filed = {str(one.symbol).strip().upper() for one in filed_rows()}
     missing = sorted({symbol_base(one) for one in symbols or ()} - filed - {""})
     if missing:

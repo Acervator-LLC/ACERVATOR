@@ -349,7 +349,7 @@ def asset_class_named(name: Any) -> str:
     """
 ```
 
-This table gives the sectors each class holds, and how many markets the shipped map lists in each. A press reads the crypto list and the stocks list instead. Crypto comes from the venue's own product list, and stocks from the screener. Those two counts move with the venue.
+This table gives the sectors each class holds, and how many markets the shipped map lists in each. A press reads the crypto, stocks and forex lists from their own sources instead. It also adds Yahoo's broad commodity funds to the commodities rows. [Where each list comes from](#where-each-list-comes-from) names each source. Those counts move with each source.
 
 Code: `src/trading/ata_asset_maps.py, in MAPS`
 
@@ -374,7 +374,7 @@ Code: `src/trading/ata_asset_maps.py, in sectors_for`; `src/trading/ata_asset_ma
 TICKER_EMPTY_SECTORS_FORMAT = "{sectors}: 0 market(s) listed, {reason}."
 ```
 
-For commodities, the line reads "agriculture, livestock: 0 market(s) listed, no fund listed in dollars holds them, and this map carries no futures." For forex, it reads "exotic: 0 market(s) listed, no pair is named for this tier yet."
+For commodities, the line reads "agriculture, livestock: 0 market(s) listed, the map names no fund for them, and a commodities scan adds only Yahoo's broad commodity funds and the venue's contracts." For forex, it reads "exotic: 0 market(s) listed, the map names none, and a forex scan reads them from the ECB's currencies."
 
 Code: `src/trading/ata_asset_maps.py, in SECTOR_ABSENCE`
 
@@ -442,7 +442,7 @@ Code: `src/trading/ata_asset_maps.py, in FORM_LABELS`; `src/trading/ata_asset_ma
 | a crypto pair on the exchange | `spot` | `src/trading/ata_asset_maps.py, in FORM_SPOT` |
 | a commodity spot pair | `spot` | `src/trading/ata_asset_maps.py, in METALS_SPOT` |
 | a fund share | `ETF` | `src/trading/ata_asset_maps.py, in FORM_ETF` |
-| a portfolio equity or a screener quote | `equity` | `src/trading/ata_asset_maps.py, in FORM_EQUITY` |
+| a stock from any stocks source | `equity` | `src/trading/ata_asset_maps.py, in FORM_EQUITY` |
 | a dated venue contract | `future` | `src/trading/ata_asset_maps.py, in FORM_FUTURE` |
 | a perpetual venue contract | `perpetual` | `src/trading/ata_asset_maps.py, in FORM_PERPETUAL` |
 
@@ -851,6 +851,110 @@ class MarketMemo:
     so ``_scan_until_hits`` asks ``candle_source`` for each timeframe once."""
 ```
 
+### Where each list comes from
+
+Each Sector reads the fullest sources that list its markets. A venue's own interface comes first. A public file comes next, read only, for the markets no interface lists. The rows written into the asset maps come last, where no source answers. Each row names the source it came from.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in class_markets`; `src/trading/ata_asset_maps.py, in ClassList`
+
+| Sector | Sources, in the order a press reads them | Code |
+| ------ | ---------------------------------------- | ---- |
+| crypto | the product list of the venue the Exchange box names | `src/gui/main_tabs/market_inspector_surface.py, in crypto_markets` |
+| stocks | the most-active screener; the named venue's own stock products; the SEC ticker and exchange file, else Nasdaq Trader's symbol directory; the portfolio rows only where every source refuses | `src/trading/ata_asset_maps.py, in stock_list` |
+| forex | the ECB data API, else the ECB daily reference file; the fixed pairs only where both refuse | `src/trading/ata_asset_maps.py, in forex_list` |
+| commodities | the fixed fund rows and Yahoo's Commodity ETFs screener, then the named venue's contracts | `src/trading/ata_asset_maps.py, in commodity_list` |
+| indices | the named venue's contracts on index roots | `src/gui/main_tabs/market_inspector_surface.py, in futures_markets` |
+| futures_perps | the named venue's contract markets | `src/gui/main_tabs/market_inspector_surface.py, in futures_markets` |
+
+No source found lists single-commodity funds by sector, or index markets. Those Sectors keep the fixed rows and the venue's contracts.
+
+The stocks list takes the rows of the screener first, for their volume figures. Then it takes each stock the named venue's own products list, and then each other stock the first public directory names. A stock that two sources list keeps the first source.
+
+Code: `src/trading/ata_asset_maps.py, in stock_list`; `src/trading/ata_asset_maps.py, in venue_equities`
+
+```python
+    venue_source, venue_names = _venue_stock_names(reads, found)
+    source, names, refusals = first_answer(
+        [
+            (SEC_EXCHANGE_SOURCE, lambda: exchange_tickers(timeout_s)),
+            (NASDAQ_SOURCE, lambda: _names_of(nasdaq_equities())),
+        ]
+    )
+```
+
+The crypto list leaves out each product the venue records as a stock. An equity product then goes to the stocks list and not to the crypto list.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in crypto_markets`; `src/trading/ata_asset_maps.py, in class_bases`
+
+```python
+    stocks = ata_asset_maps.class_bases(
+        market_table(reads[venue]), venue, ata_spm.CLASS_STOCKS
+    )
+```
+
+The SEC file goes out only while the User tab of Settings holds an SEC contact. Each request carries that contact, as the SEC asks of each program, and asks for a compressed answer. The ECB files and the symbol directory files ask for no contact. The program keeps each file it reads for one day.
+
+Code: `src/trading/stock_groups.py, in exchange_tickers`; `src/exchange/market_lists.py, in nasdaq_equities`
+
+```python
+NASDAQ_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt"
+OTHER_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt"
+ECB_FILE_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
+```
+
+The SEC reads file each new stock under its group, one read for each company. Before those reads start, the log names how many companies wait for a read and the least time they take.
+
+Code: `src/trading/stock_groups.py, in industry_reads`; `src/trading/stock_groups.py, in SEC_READING_LOG`
+
+```python
+SEC_READING_LOG = (
+    "stock groups: reading the SEC industry code of %d company(ies), %.0f s at least"
+)
+```
+
+The forex list holds every major and minor pair whose two currencies the ECB quotes. Each major currency then pairs with every other currency the ECB quotes, as the exotic tier.
+
+Code: `src/trading/ata_asset_maps.py, in forex_pairs`
+
+```python
+    smaller = sorted(held - set(MAJOR_CURRENCIES))
+    exotic = [
+        replace(
+            _yahoo_fx(f"{major}{PAIR_JOIN}{code}"), sector=SECTOR_EXOTIC, source=source
+        )
+        for major in MAJOR_CURRENCIES
+        if major in held
+        for code in smaller
+    ]
+```
+
+Each order line names every source the press read and the count of markets each one gave. For a source that refuses, times out or answers nothing, the line gives its name and its cause, and the Sector reads its next source.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in list_sources`
+
+```python
+LIST_ORDER_FORMAT = "{order}; {listed}"
+LIST_SOURCES_FORMAT = "{total} market(s) from {counts}"
+LIST_SOURCE_COUNT_FORMAT = "{source} {count}"
+LIST_REFUSED_FORMAT = "{source} refused: {refusal}"
+```
+
+A walked Sector whose list holds no market reads "no market listed", followed by the order line's words. It never reads "sector exhausted".
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in entry_meta`
+
+```python
+EMPTY_ORDER_META_FORMAT = "no market listed: {source}"
+```
+
+Each walked market's line in the Trading Gate Activity names the list its row came from.
+
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._take_scan_progress`; `src/gui/main_tabs/market_inspector_surface.py, in sourced_line`
+
+```python
+MARKET_SOURCE_FORMAT = "{line} · listed by {source}"
+```
+
 ### The order a walk reads
 
 The walk takes every class largest first, by the figure that class publishes. The open entry's first line names the source of the order, the markets read in order, and the count not read.
@@ -860,8 +964,8 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in class_markets`; `src/tr
 | Class | The figure the order uses | Code |
 | ----- | ------------------------- | ---- |
 | crypto | the 24-hour quote volume of the venue the Exchange box names | `src/gui/main_tabs/market_inspector_surface.py, in class_volumes` |
-| stocks | the screener's own volume ranking | `src/gui/main_tabs/market_inspector_surface.py, in stocks_markets` |
-| commodities | the last complete daily bar's volume times its close | `src/trading/ata_asset_maps.py, in venue_quote_volume` |
+| stocks | the screener's own volume ranking; every stock the screener does not hold follows, by name | `src/gui/main_tabs/market_inspector_surface.py, in stocks_markets` |
+| commodities | the last complete daily bar's volume times its close for a fixed row, and the screener's volume times price for a fund | `src/gui/main_tabs/market_inspector_surface.py, in commodity_markets` |
 | forex | map order, because every pair's bar carries volume 0, so no figure exists | `src/trading/ata_spm.py, in MAP_ORDER_SOURCE_TEXT` |
 | indices and futures_perps | the named venue's 24-hour quote volume for each contract | `src/gui/main_tabs/market_inspector_surface.py, in futures_markets` |
 
@@ -869,10 +973,7 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in class_markets`; `src/tr
 def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
     """Every market one class holds as an ``ata_spm.MarketOrder``, largest first.
 
-    Crypto is ``crypto_markets`` and stocks ``stocks_markets``, every other
-    mapped class ranks ``listing_volumes`` over its ``ata_asset_maps.MAPS``
-    rows through ``pace``, and a ``FUTURES_CLASSES`` class then takes the
-    contracts ``futures_markets`` reads off the venue through ``merge_orders``.
+    Each class reads its own sources, and a ``FUTURES_CLASSES`` class adds the venue's contracts through ``merge_orders``.
     """
 ```
 
@@ -898,12 +999,14 @@ CRYPTO_REFUSED_SOURCE_FORMAT = "no market list: {refusal}"
 CRYPTO_NO_MARKET_FORMAT = "{venue} lists no market against {quotes}"
 ```
 
-A crypto order drops every stablecoin. One list names the stablecoins, and the Refresh drops the same bases from the markets it reads.
+A crypto order drops every stablecoin, and every product the venue records as a stock. One list names the stablecoins, and the Refresh drops the same bases from the markets it reads.
 
 Code: `src/exchange/market_inspector_fetcher.py, in STABLECOIN_DENYLIST`; `src/gui/main_tabs/market_inspector_surface.py, in crypto_markets`
 
 ```python
-listed = sorted(base for base in trading if base not in STABLECOIN_DENYLIST)
+listed = sorted(
+    base for base in trading if base not in STABLECOIN_DENYLIST | stocks
+)
 dead = [base for base in listed if not trading[base]]
 ```
 
@@ -1657,7 +1760,7 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in CANDLES_FRESH_SECONDS`;
 CANDLES_FRESH_SECONDS = DEFAULT_MIN_REFRESH_S
 ```
 
-The scan tries its sources in order and stops at the first that answers. A map row or a screener row reads its own venue. A crypto name takes a Refresh of the same venue under fifteen minutes old. Every other crypto name and every contract row reads the venue the Exchange box names. With no venue named, the scan reads nothing, and the market's line says so.
+The scan tries its sources in order and stops at the first that answers. A map row, and a row that a list read at press time answered, reads its own venue. A crypto name takes a Refresh of the same venue under fifteen minutes old. Every other crypto name and every contract row reads the venue the Exchange box names. With no venue named, the scan reads nothing, and the market's line says so.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in sector_candle_read`
 
@@ -1683,8 +1786,7 @@ Code: `src/trading/ata_asset_maps.py, in listing_of`; `src/trading/ata_asset_map
 
 ```python
 def listing_of(symbol: Any) -> Optional[AssetListing]:
-    """The row every map holds for one symbol, else the row the last
-    ``screener_listings`` or ``futures_listings`` read holds for it, else None."""
+    """The ``MAPS`` row for one symbol, else a press-time list read's row, else a ``futures_listings`` row, else None."""
 ```
 
 The markets one class holds come back in the order their source ranked them.
@@ -1883,7 +1985,7 @@ def _candles_of(ticker: str, rows: Any) -> list:
 
 ### The stocks list
 
-At press time, the stocks list is the chart venue's predefined most-active screener. It needs no sign-in, and it ranks by regular market volume. Each quote carries the company's market value, its price to book value and its dividend rates. None of the 100 quotes read on 28 December named a sector.
+At press time, the stocks list opens with the chart venue's predefined most-active screener, at up to 250 quotes a call. It needs no sign-in, and it ranks by regular market volume. Each quote carries the company's market value, its price to book value and its dividend rates. None of the 100 quotes read on 28 December named a sector. The rest of the list comes from the sources that [Where each list comes from](#where-each-list-comes-from) names.
 
 Code: `src/trading/ata_asset_maps.py, in screener_listings`
 
@@ -1892,7 +1994,7 @@ Code: `src/trading/ata_asset_maps.py, in screener_listings`
 SCREENER_URL = "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved"
 SCREENER_ID = "most_actives"
 #: The screener serves at most 250 quotes per call.
-SCREENER_COUNT = 100
+SCREENER_COUNT = 250
 ```
 
 Each stock on the list carries one of 11 groups, named in plain words, and its size, style and dividend. The group comes from the industry code the SEC publishes for the company. Where the quote names a sector, the code checks the group against it. The stock's row records a difference with its reason. [16-sector-exchange-product-tree.md](../../reference/16-sector-exchange-product-tree.md), section "The Stocks sector's 11 groups", describes the groups, the sources and the filter.
@@ -1900,9 +2002,8 @@ Each stock on the list carries one of 11 groups, named in plain words, and its s
 Code: `src/trading/ata_asset_maps.py, in screener_listings`; `src/trading/stock_groups.py, in grouped`
 
 ```python
-    if not rows:
-        return [], {}, SCREENER_EMPTY_TEXT
     rows = grouped(rows, kept, timeout_s)
+    _READ_ROWS.update({one.symbol: one for one in rows})
 ```
 
 No request goes to the SEC until the User tab of Settings holds an SEC contact. Until then, each stock takes the sector its quote names, so a stock whose quote names none carries no group. The log names the reason on one line for each read of the list.
@@ -1916,15 +2017,12 @@ Code: `src/trading/stock_groups.py, in industry_reads`; `src/trading/stock_group
         return {one: IndustryRead(why=why) for one in asked}
 ```
 
-The scan walks the list by volume. When the screener answers, the order line counts the groups the stocks carry. Where the screener refuses or answers no quote, the list is the portfolio equities the simulator holds. That list holds every non-crypto name the other maps do not carry: 47 names, in map order. Each takes its group from the SEC alone, because the press read no quote. The order line names which list the press read.
+The scan walks the list by volume: the rows of the screener first, then every other row by name. The order line counts the groups the stocks carry. Where every source refuses or answers no stock, the list is the portfolio equities the simulator holds. That list holds every non-crypto name the other maps do not carry: 47 names, in map order. Each takes its group from the SEC alone, because the press read no quote. The order line names each list the press read.
 
-Code: `src/trading/ata_asset_maps.py, in portfolio_listings`; `src/gui/main_tabs/market_inspector_surface.py, in STOCKS_PORTFOLIO_SOURCE_FORMAT`
+Code: `src/trading/ata_asset_maps.py, in portfolio_listings`; `src/gui/main_tabs/market_inspector_surface.py, in stocks_markets`
 
 ```python
 STOCKS_SCREENER_SOURCE_FORMAT = "{source}, {sectors} sector(s)"
-STOCKS_PORTFOLIO_SOURCE_FORMAT = (
-    "RA portfolio equities in map order, the screener refused: {refusal}"
-)
 ```
 
 While a group of the Stock layer is chosen, a scan of stocks walks only the stocks the list files under that group. The order line then names the group. With no group chosen, the scan walks the whole list. Both builds of the Inspector read the list through the same call.
