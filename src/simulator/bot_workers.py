@@ -533,8 +533,10 @@ def run_side_by_side(
     stop: threading.Event,
     shipper: LogShipper,
     progress: SideProgress,
+    relay: Callable[..., None],
 ) -> dict[str, Any]:
     """Run each of ``jobs`` in its own ``Worker``, at most ``count`` at once, starting the next once each running worker sent ``PROGRESS`` and ``room_for_one`` holds; write each piece they ship through ``writer``, and answer each bot's ``SeatResult``, or the text of why its worker failed."""
+    from .run_feed import FEED_KINDS
     from .run_process import FAILED, LINE
 
     queued = deque(jobs)
@@ -572,6 +574,8 @@ def run_side_by_side(
                 tell(*args)
             elif kind == PROGRESS:
                 progress.take(*args)
+            elif kind in FEED_KINDS:
+                relay(kind, *args)
             elif kind == DONE:
                 found[worker.bot_id] = args[0]
             elif kind == FAILED:
@@ -581,11 +585,58 @@ def run_side_by_side(
     return found
 
 
+def copy_votes(bot: Any, at_s: float) -> Any:
+    """The copy ``bot``'s newest ``RunVotes`` at ``at_s``, its phantoms' rows beside its own; None before its first vote."""
+    from .clone.trading.phantom_balance import summary_row
+    from .run_feed import run_votes
+
+    summary = getattr(bot, "_last_summary", None)
+    if summary is None:
+        return None
+    config = bot.config
+    timeframe = str(config.ta_timeframe or summary.timeframe or "")
+    rows: dict = {timeframe: {**summary_row(summary), "locks": []}}
+    if getattr(bot, "_phantoms_enabled", False):
+        for phantom_tf, row in bot.get_multi_tf_summary().items():
+            rows.setdefault(phantom_tf, row)
+    return run_votes(bot.bot_id, config.symbol, timeframe, at_s, rows)
+
+
+class CopyFeed:
+    """Sends ``VOTES`` for each copy bot ``hold`` keeps, and one ``COPY_FILL`` for each fill notice ``take_fill`` reads."""
+
+    def __init__(self, send: Callable[..., None]) -> None:
+        self._send = send
+        self.bots: list = []
+
+    def hold(self, bots: list) -> None:
+        """Keep ``bots``, the copy's bots ``run_window`` built, for ``send_votes``."""
+        self.bots.extend(bots)
+
+    def send_votes(self, at_s: float) -> None:
+        """Send ``copy_votes`` at ``at_s`` of each held bot that has voted."""
+        from .run_feed import VOTES
+
+        for bot in self.bots:
+            votes = copy_votes(bot, at_s)
+            if votes is not None:
+                self._send(VOTES, votes)
+
+    def take_fill(self, event: Any) -> None:
+        """Send the ``CopyFill`` that ``fill_of`` reads off one fill notice ``event``."""
+        from .run_feed import COPY_FILL, fill_of
+
+        fill = fill_of(event.data, event.timestamp)
+        if fill is not None:
+            self._send(COPY_FILL, fill)
+
+
 def run_worker(
     job: WorkerJob, send: Callable[..., None], stop: threading.Event
 ) -> SeatResult:
     """Run ``job``'s bot on the copy, as one bot of a Validation run, under ``held_run`` in this worker's own log folder, shipping each line through ``send``."""
     from . import rezero_misses, validation
+    from .clone.core.emit_contracts import FILL_TOPIC
     from .clone.core.event_bus import get_event_bus
     from .clone.core.log_paths import get_log_root
     from .clone.trading.capital_reservation import (
@@ -641,9 +692,11 @@ def run_worker(
             bots: list = []
             reached_ms = 0
             if seats:
+                feed = CopyFeed(send)
 
                 def beat(now_s: float, fills: int) -> None:
                     send(PROGRESS, bot_id, now_s, fills)
+                    feed.send_votes(now_s)
                     shipper.ship()
 
                 progress = CopyProgress(
@@ -653,17 +706,20 @@ def run_worker(
                 held = [
                     bus.subscribe(topic, rows.take) for topic in validation.READ_TOPICS
                 ]
+                held.append(bus.subscribe(FILL_TOPIC, feed.take_fill))
                 try:
                     bots = run_window(
                         seats,
                         line=lambda text: send(LINE, text, WARNING_LEVEL),
                         stop=stop.is_set,
                         progress=progress.take,
+                        on_bots=feed.hold,
                     )
                 finally:
                     for remove in held:
                         remove()
                 reached_ms = round(progress.last_s * MS_PER_S)
+                feed.send_votes(progress.last_s)
             end_lines = copy_end_lines(seats, bots, reached_ms, iso_minute)
             gate_rows = rows.gates.get(bot_id, [])
             baseline = None

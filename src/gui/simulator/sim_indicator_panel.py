@@ -994,8 +994,8 @@ if _HAS_QT:
                 self._showing_stored = False
                 self._shown_stored = None
                 self.update_data({}, symbol_text)
-                self._staleness_label.setText("")
-                self._staleness_label.hide()
+                self._staleness_label.setText(message)
+                self._staleness_label.setVisible(bool(message))
                 logger.info(
                     "INDICATOR PANEL: empty state for %s (%s) [%s]: %s",
                     str(bot_id)[:8] or "(none)",
@@ -1009,6 +1009,14 @@ if _HAS_QT:
                     "(%s); the panel may still be showing older values",
                     exc,
                 )
+
+        def show_run(self, timeframes: dict, symbol: str, line: str) -> None:
+            """Draw ``timeframes``, a run's votes, through ``update_data`` with the run ``line`` on the staleness label."""
+            self._no_data_cause = ""
+            self._no_data_message = str(line or "")
+            self.update_data(dict(timeframes or {}), str(symbol or ""))
+            self._staleness_label.setText(self._no_data_message)
+            self._staleness_label.setVisible(bool(self._no_data_message))
 
         def show_stored(self, stored: dict, when: str, age: str, message: str) -> None:
             """Draw ``stored["timeframes"]`` and raise the age banner over it,

@@ -79,16 +79,17 @@ lines and the report line; Stop on a run row reaches ``_stop_run``, which asks
 the process to stop, so the pass ends where it is and the report reads
 ``stopped``; each Start Run press emits ``START_PRESSED_SIGNAL`` through
 ``signal_contract``.
-The replay layer, ``LineView`` over ``PlaybackView``, sits behind the
-panel in ``_layer_stack``, reached by ``flip_layer``; its header row holds the
-flip button, the ``Tablet:`` chooser and the retrieval button. The one
-``FlipButton`` sits first in whichever header row is showing, at
-``FLIP_SEAT_INDEX``, and each press emits ``LAYER_FLIPPED_SIGNAL`` through
-``signal_contract`` with ``flip_rect`` against the previous press's rect.
+The replay layer, ``LineView`` over ``ReplayChart``, sits behind the
+panel in ``_layer_stack``, reached by ``show_layer``; its header row holds the
+layer buttons, the ``Tablet:`` chooser and the retrieval button. The one
+``LayerButtons`` pair sits first in whichever header row is showing, at
+``FLIP_SEAT_INDEX``, and each change of layer emits ``LAYER_FLIPPED_SIGNAL``
+through ``signal_contract`` with ``flip_rect`` against the previous press's rect.
 ``_refresh_replay`` fills the chooser from ``tablet_choices`` and
 ``_feed_replay`` draws ``replay_feed`` on the two windows, at build, on every
-``fleet_changed``, on the flip, on the chooser's change, on ``bot_selected``
-and after a retrieval. ``_retrieve_tablet`` runs ``tablet_retrieval.retrieve``
+``fleet_changed``, on a layer press, on the chooser's change, on
+``bot_selected``, after a retrieval, and while a run's ``run_votes`` and fills
+arrive. ``_retrieve_tablet`` runs ``tablet_retrieval.retrieve``
 on a daemon thread over the tab's ``ReadOnlyConnector``, the one venue path,
 which answers ``get_ohlcv`` over the public candle endpoint and raises
 ``SendRefused`` for every other name; each venue call crosses on
@@ -133,11 +134,9 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
-    QSizePolicy,
+    QScrollArea,
     QSplitter,
     QStackedWidget,
-    QStyle,
-    QStyleOptionButton,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -187,7 +186,7 @@ from ..main_tabs.trading_tab_surface import (
     exchange_layers,
     venue_tab_tooltip,
 )
-from ..simulator_tab import LineView, PlaybackView
+from ..simulator_tab import LineView
 from ..theme_engine import NIGREDO, TONE_PROPERTY
 from ..variant_surface import SIM_BOT_DETAIL, SIM_BOT_WIZARD, surface_class
 from ..widgets.bot_selection import BotListPanelLink
@@ -196,6 +195,7 @@ from .sim_bot_status_table_surface import usd_rates
 from .sim_exchange_choice import SimExchangeChoiceDialog, SimPortfolioChoiceDialog
 from .sim_exchange_tab import SimExchangeTab
 from .sim_indicator_panel import SimIndicatorVotingPanel
+from .sim_replay_chart import REPLAY_SCROLL_NAME, ReplayChart
 from .sim_status_log import SimStatusLog
 from . import sim_trading_tab_surface as tab_surface
 from .sim_trading_tab_surface import (
@@ -212,7 +212,6 @@ PLACEHOLDER_CARD_BORDER_ALPHA = 68
 
 ACCESSIBLE_NAME = "Sim"
 
-FLIP_BUTTON_NAME = "sim-flip-button"
 TABLET_LABEL_NAME = tab_surface.TABLET_LABEL_NAME
 TABLET_CHOOSER_NAME = tab_surface.TABLET_CHOOSER_NAME
 RETRIEVE_BUTTON_NAME = tab_surface.RETRIEVE_BUTTON_NAME
@@ -220,14 +219,7 @@ REPLAY_FIGURES_NAME = tab_surface.REPLAY_FIGURES_NAME
 
 TABLET_CHOOSER_WIDTH_PX = tab_surface.TABLET_CHOOSER_WIDTH_PX
 
-#: The theme gives a button 20 px of side padding; the flip button keeps 4 px
-#: so its text draws whole beside the panel title at the window's floor.
-FLIP_BUTTON_SIDE_PADDING_PX = 4
-FLIP_BUTTON_QSS = (
-    f"QPushButton#{FLIP_BUTTON_NAME} {{ padding-left: {FLIP_BUTTON_SIDE_PADDING_PX}px; "
-    f"padding-right: {FLIP_BUTTON_SIDE_PADDING_PX}px; }}"
-)
-#: The flip button's seat in both header rows: the row's first item.
+#: The layer buttons' seat in both header rows: the row's first item.
 FLIP_SEAT_INDEX = 0
 
 #: The card column's seat of its first way-in: after the title and the mode row.
@@ -247,6 +239,8 @@ class WayInSlot:
         card: QVBoxLayout,
         accent: str,
         mode_buttons: Optional[dict[str, QPushButton]] = None,
+        hint: Optional[QLabel] = None,
+        label: str = "",
     ) -> None:
         self.row = row
         self.row_widget = row_widget
@@ -255,41 +249,68 @@ class WayInSlot:
         self.row_buttons: list[QPushButton] = []
         self.card_buttons: list[QPushButton] = []
         self.mode_buttons: dict[str, QPushButton] = dict(mode_buttons or {})
+        self.hint = hint
+        self.label = label
 
 
-class FlipButton(QPushButton):
-    """A ``QPushButton`` named ``FLIP_BUTTON_NAME`` that asks one width for
-    every word in ``texts`` and whose layout may shrink it to width 0."""
+#: The two layer buttons' gap, and the side padding each keeps where the theme gives 20 px.
+LAYER_BUTTON_SPACING_PX = 2
+LAYER_BUTTON_SIDE_PADDING_PX = 4
+LAYER_BUTTON_QSS = (
+    f"QPushButton {{ padding-left: {LAYER_BUTTON_SIDE_PADDING_PX}px; "
+    f"padding-right: {LAYER_BUTTON_SIDE_PADDING_PX}px; }} "
+    f"QPushButton:checked {{ border: 1px solid {ds.PRIMARY}; color: {ds.PRIMARY}; }}"
+)
 
-    def __init__(self, texts: dict, parent: Optional[QWidget] = None) -> None:
-        super().__init__(texts[surface.LAYER_INDICATORS], parent)
-        self._texts = tuple(texts[layer] for layer in surface.LAYERS)
-        self.setObjectName(FLIP_BUTTON_NAME)
-        self.setAccessibleName(FLIP_BUTTON_NAME)
-        self.setSizePolicy(QSizePolicy.Preferred, self.sizePolicy().verticalPolicy())
-        self.setStyleSheet(FLIP_BUTTON_QSS)
 
-    def hint_for(self, text: str) -> QSize:
-        """The size the style asks for ``text``, the way ``QPushButton.sizeHint`` asks it."""
-        self.ensurePolished()
-        option = QStyleOptionButton()
-        self.initStyleOption(option)
-        option.text = text
-        contents = self.fontMetrics().size(Qt.TextShowMnemonic, text)
-        option.rect.setSize(contents)
-        return self.style().sizeFromContents(
-            QStyle.CT_PushButton, option, contents, self
-        )
+class LayerButton(QPushButton):
+    """One checkable button named ``name``, reading ``text``, whose layout may shrink it to width 0."""
 
-    def sizeHint(self) -> QSize:  # noqa: N802
-        """The base hint, widened to the widest word in ``texts``."""
-        base = super().sizeHint()
-        widest = max(self.hint_for(text).width() for text in self._texts)
-        return QSize(max(base.width(), widest), base.height())
+    def __init__(self, text: str, name: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(text, parent)
+        self.setObjectName(name)
+        self.setAccessibleName(name)
+        self.setCheckable(True)
+        self.setStyleSheet(LAYER_BUTTON_QSS)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         """The base hint's height over a width of 0."""
         return QSize(0, super().minimumSizeHint().height())
+
+
+class LayerButtons(QWidget):
+    """The ``layer_buttons`` pair named ``LAYER_BUTTONS_NAME``; ``layer_pressed`` carries the layer a press names."""
+
+    layer_pressed = Signal(str)
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setObjectName(tab_surface.LAYER_BUTTONS_NAME)
+        self.setAccessibleName(tab_surface.LAYER_BUTTONS_NAME)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(LAYER_BUTTON_SPACING_PX)
+        self._buttons: dict[str, QPushButton] = {}
+        for entry in tab_surface.layer_buttons(surface.LAYER_INDICATORS):
+            button = LayerButton(entry["text"], entry["name"])
+            button.setChecked(entry["checked"])
+            set_description(button, entry["tooltip"])
+            button.clicked.connect(
+                lambda _checked=False, layer=entry["layer"]: self.layer_pressed.emit(
+                    layer
+                )
+            )
+            row.addWidget(button)
+            self._buttons[entry["layer"]] = button
+
+    def buttons(self) -> dict[str, QPushButton]:
+        """Each layer button by the layer it shows."""
+        return dict(self._buttons)
+
+    def show_layer(self, layer: str) -> None:
+        """Check the button of ``layer`` and clear the other."""
+        for key, button in self._buttons.items():
+            button.setChecked(key == layer)
 
 
 class SimTradingTab(QWidget):
@@ -320,6 +341,10 @@ class SimTradingTab(QWidget):
     #: One ``BotStatsSnapshot`` a ``RunProcess`` sent through ``StatsRelay``,
     #: so the record is written on the GUI thread.
     bot_stats = Signal(object)
+    #: One ``RunVotes`` any ``RunProcess`` sent, drawn on the panel on the GUI thread.
+    run_votes = Signal(object)
+    #: One ``CopyFill`` a Validation or Directed Back Test ``RunProcess`` sent.
+    run_copy_fill = Signal(object)
     #: One Trading Gate Activity line and its level from a retrieval's worker thread.
     retrieval_line = Signal(str, str)
     #: One ``VenueCall`` the read-only connector made on the worker thread.
@@ -378,11 +403,22 @@ class SimTradingTab(QWidget):
         #: Each bot's newest ``BotStatsSnapshot.zone_count``, by ``bot_id``.
         self._zone_counts: dict = {}
         self._battery_outcome: Any = None
+        #: Each bot's newest ``RunVotes`` and its run clock, by ``bot_id``.
+        self._run_votes: dict[str, Any] = {}
+        self._run_clocks: dict[str, int] = {}
+        #: Each shown bot's History orders, by ``bot_id``, for the Replay chart's YTD marks.
+        self._ytd_cache: dict[str, list] = {}
+        self._feed_mode = ""
+        self._feed_ended = False
         self._stats_dirty = False
         self._stats_redraw_timer = QTimer(self)
         self._stats_redraw_timer.setSingleShot(True)
         self._stats_redraw_timer.setInterval(tab_surface.STATS_REDRAW_MS)
         self._stats_redraw_timer.timeout.connect(self._redraw_stats)
+        self._replay_redraw_timer = QTimer(self)
+        self._replay_redraw_timer.setSingleShot(True)
+        self._replay_redraw_timer.setInterval(tab_surface.STATS_REDRAW_MS)
+        self._replay_redraw_timer.timeout.connect(self._feed_replay)
         self._build()
         self._draw_way_ins()
         self._api_log.add_listener(self._on_api_event)
@@ -403,6 +439,8 @@ class SimTradingTab(QWidget):
         self.run_trade.connect(self.log_trade)
         self.run_finished.connect(self._take_run)
         self.bot_stats.connect(self._take_bot_stats)
+        self.run_votes.connect(self._take_run_votes)
+        self.run_copy_fill.connect(self._take_copy_fill)
         self.retrieval_line.connect(self._status_log.log)
         self.retrieval_call.connect(self._record_venue_call)
         self.retrieval_finished.connect(self._take_retrieval)
@@ -615,6 +653,9 @@ class SimTradingTab(QWidget):
         for slot in self._way_in_slots:
             for key, mode_btn in slot.mode_buttons.items():
                 mode_btn.setStyleSheet(mode_sheets.get(key, mode_btn.styleSheet()))
+            if slot.hint is not None:
+                slot.hint.setText(placeholder_hint_text(slot.label, self._mode))
+                slot.hint.setVisible(bool(slot.hint.text()))
             for layout, drawn in (
                 (slot.row, slot.row_buttons),
                 (slot.card, slot.card_buttons),
@@ -812,7 +853,7 @@ class SimTradingTab(QWidget):
             self._fleet_source.bots(),
             venue=dialog.chosen_venue(),
         )
-        self._begin_fills()
+        self._begin_fills(surface.MODE_PORTFOLIO_BATTERY)
         # Run Every Portfolio loads each portfolio's fleet in turn through
         # _battery_portfolio_started, so the press itself holds none.
         self._fleet_source.hold_battery_fleet(() if every else plan.bots)
@@ -847,6 +888,7 @@ class SimTradingTab(QWidget):
                 self.retrieval_call.emit,
                 self.battery_finished.emit,
                 tab_surface.battery_failed_line,
+                self.run_votes.emit,
             ),
         )
         self._battery_process.start()
@@ -858,7 +900,7 @@ class SimTradingTab(QWidget):
         fleet through ``FleetSource.hold_battery_fleet``, fire
         ``fleet_changed`` so the venues seat and the rows and the strip draw
         them, and write ``battery_loaded_line`` with their budget."""
-        self._begin_fills()
+        self._begin_fills(surface.MODE_PORTFOLIO_BATTERY)
         self._fleet_source.hold_battery_fleet(list(bots))
         self.fleet_changed.emit()
         self._status_log.log(
@@ -896,6 +938,7 @@ class SimTradingTab(QWidget):
         line through ``log_report`` on the GUI thread; hold ``outcome`` for the
         replay layer's improvement figure and redraw the layer on the run's
         last bot through ``_refresh_replay``."""
+        self._feed_ended = True
         stopper = self._battery.get("stopper")
         if stopper:
             self._status_log.log(f"Bot {stopper} stopped.", "info")
@@ -1026,7 +1069,7 @@ class SimTradingTab(QWidget):
             "stopper": "",
             "wires": None,
         }
-        self._begin_fills()
+        self._begin_fills(directed_back_test.RUN_TEXT)
         for bot_id in self._run["bot_ids"]:
             self._bot_manager.start(bot_id)
         self.fleet_changed.emit()
@@ -1044,6 +1087,8 @@ class SimTradingTab(QWidget):
                 lambda text: tab_surface.run_failed_line(
                     directed_back_test.RUN_TEXT, text
                 ),
+                self.run_votes.emit,
+                self.run_copy_fill.emit,
             ),
         )
         self._run_process.start()
@@ -1223,7 +1268,7 @@ class SimTradingTab(QWidget):
             "stopper": "",
             "wires": wires,
         }
-        self._begin_fills()
+        self._begin_fills(mode)
         cost = None
         if mode == surface.MODE_VALIDATION:
             for one in bots:
@@ -1269,6 +1314,8 @@ class SimTradingTab(QWidget):
                 self.bot_stats.emit,
                 self.run_finished.emit,
                 lambda text: tab_surface.run_failed_line(mode, text),
+                self.run_votes.emit,
+                self.run_copy_fill.emit,
             ),
         )
         self._run_process.start()
@@ -1294,6 +1341,7 @@ class SimTradingTab(QWidget):
         ``_hold_run_wires`` writes the run's wire rows and ledgers back to the
         sim fleet file first, so what a wire carried is on disk whether the pass
         finished or raised."""
+        self._feed_ended = True
         for bot_id in self._run.get("bot_ids", []):
             try:
                 self._bot_manager.stop(bot_id)
@@ -1332,11 +1380,15 @@ class SimTradingTab(QWidget):
         self._fleet_source.save()
         return held
 
-    def _begin_fills(self) -> None:
-        """Empty ``_fills`` and drop ``_battery_outcome`` as a run starts, so
-        the replay layer marks that run alone."""
+    def _begin_fills(self, mode: str) -> None:
+        """Empty ``_fills``, ``_run_votes`` and ``_run_clocks`` and drop ``_battery_outcome`` as a ``mode`` run starts."""
         self._fills = []
         self._battery_outcome = None
+        self._run_votes = {}
+        self._run_clocks = {}
+        self._ytd_cache = {}
+        self._feed_mode = str(mode)
+        self._feed_ended = False
 
     def log_trade(self, trade: SimTrade) -> None:
         """One Trading Gate Activity line per ``SimTrade``: ``trade_line`` under
@@ -1348,6 +1400,41 @@ class SimTradingTab(QWidget):
             tab_surface.trade_line(trade),
             tab_surface.TRADE_LINE_LEVEL,
         )
+        self._arm_replay_redraw()
+
+    def _take_copy_fill(self, fill: Any) -> None:
+        """Log one ``CopyFill`` through ``log_trade`` as ``copy_trade`` makes it a ``SimTrade``."""
+        self.log_trade(tab_surface.copy_trade(fill))
+
+    def _take_run_votes(self, votes: Any) -> None:
+        """Hold ``votes`` and its clock by bot, draw them when the panel shows that bot, and arm the replay redraw."""
+        bot_id = str(votes.bot_id)
+        self._run_votes[bot_id] = votes
+        self._run_clocks[bot_id] = int(votes.at_ms)
+        if bot_id == str(self._indicator_panel.selected_bot_id or ""):
+            self._feed_votes(bot_id)
+        self._arm_replay_redraw()
+
+    def _arm_replay_redraw(self) -> None:
+        """Start ``_replay_redraw_timer`` while the replay layer shows and the timer is idle."""
+        if self._layer != surface.LAYER_PLAYBACK:
+            return
+        if not self._replay_redraw_timer.isActive():
+            self._replay_redraw_timer.start()
+
+    def _ytd_trades(self, bot_id: str) -> list:
+        """``bot_id``'s History orders through ``ytd_trades``, read once until the next run starts."""
+        if bot_id and bot_id not in self._ytd_cache:
+            self._ytd_cache[bot_id] = tab_surface.ytd_trades(self._fleet_source, bot_id)
+        return list(self._ytd_cache.get(bot_id, []))
+
+    def _in_run(self, bot_id: str) -> bool:
+        """True while ``bot_id`` belongs to a run in flight that has not ended."""
+        if self._feed_ended:
+            return False
+        if self.battery_running():
+            return self._fleet_source.bot_for(bot_id) is not None
+        return self.run_running() and bot_id in self._run.get("bot_ids", [])
 
     def _take_bot_stats(self, snapshot: Any) -> None:
         """Write one ``BotStatsSnapshot`` into the held record through
@@ -1482,14 +1569,22 @@ class SimTradingTab(QWidget):
             ph_layout.addWidget(mode_row_widget, alignment=Qt.AlignCenter)
             # The card's button position, between the mode row and the hint,
             # holds the run mode's two way-ins, drawn by _draw_way_ins.
-            self._way_in_slots.append(
-                WayInSlot(way_in_row, way_in_row_widget, ph_layout, accent, card_modes)
-            )
-            ph_hint = QLabel(placeholder_hint_text(label_text))
+            ph_hint = QLabel(placeholder_hint_text(label_text, self._mode))
             ph_hint.setStyleSheet(
                 f"color: {ds.TEXT_PLACEHOLDER}; font-size: 10px; border: none;"
             )
             ph_hint.setAlignment(Qt.AlignCenter)
+            self._way_in_slots.append(
+                WayInSlot(
+                    way_in_row,
+                    way_in_row_widget,
+                    ph_layout,
+                    accent,
+                    card_modes,
+                    ph_hint,
+                    label_text,
+                )
+            )
             ph_layout.addWidget(ph_hint)
             ph_outer.addWidget(ph_card, alignment=Qt.AlignCenter)
             set_description(
@@ -1535,17 +1630,14 @@ class SimTradingTab(QWidget):
         # Right panel: the forked voting panel, with the replay layer behind it
         self._indicator_panel = SimIndicatorVotingPanel()
         self._chart = None  # No chart in trading tab
-        self._flip_button = FlipButton(surface.FLIP_BUTTON_TEXT)
-        set_description(
-            self._flip_button, surface.FLIP_BUTTON_TOOLTIPS[surface.LAYER_INDICATORS]
-        )
-        self._flip_button.clicked.connect(self.flip_layer)
-        # The rect the last flip press read, in the layer stack's coordinates.
+        self._layer_buttons = LayerButtons()
+        self._layer_buttons.layer_pressed.connect(self.show_layer)
+        # The rect the last layer press read, in the layer stack's coordinates.
         self._last_flip_rect: Optional[dict] = None
         # At the header's left edge, before the title: the same seat the
         # replay layer's header gives it, so the way back is where the way in was.
         self._indicator_panel.title_part().insertWidget(
-            FLIP_SEAT_INDEX, self._flip_button
+            FLIP_SEAT_INDEX, self._layer_buttons
         )
         self._layer_stack = QStackedWidget()
         self._layer_stack.addWidget(self._indicator_panel)
@@ -1680,9 +1772,9 @@ class SimTradingTab(QWidget):
         trading_layout.addWidget(main_splitter)
 
     def _build_chart_pane(self) -> QWidget:
-        """The replay layer: a header row for the flip button, the ``Tablet:``
-        chooser and the retrieval button, over ``LineView`` and
-        ``PlaybackView`` in one splitter."""
+        """The replay layer: a header row for the layer buttons, the ``Tablet:``
+        chooser and the retrieval button, over ``LineView`` and the scrolled
+        ``ReplayChart`` in one splitter."""
         pane = QWidget()
         column = QVBoxLayout(pane)
         column.setContentsMargins(0, 0, 0, 0)
@@ -1723,13 +1815,29 @@ class SimTradingTab(QWidget):
         self._replay_figures.setWordWrap(True)
         self._replay_figures.setContentsMargins(panel_header.contentsMargins())
         column.addWidget(self._replay_figures)
+        self._replay_refusal = QLabel("")
+        self._replay_refusal.setObjectName(tab_surface.REPLAY_REFUSAL_NAME)
+        self._replay_refusal.setAccessibleName(tab_surface.REPLAY_REFUSAL_NAME)
+        self._replay_refusal.setWordWrap(True)
+        self._replay_refusal.setContentsMargins(panel_header.contentsMargins())
+        self._replay_refusal.setStyleSheet(f"color: {ds.TEXT_EMPTY_STATE};")
+        self._replay_refusal.hide()
+        column.addWidget(self._replay_refusal)
         self._layer_splitter = QSplitter(Qt.Vertical)
         self._layer_splitter.setHandleWidth(surface.HANDLE_WIDTH_PX)
         self._layer_splitter.setChildrenCollapsible(False)
         self._vwap_view = LineView()
-        self._playback_view = PlaybackView()
+        self._playback_view = ReplayChart()
+        self._replay_scroll = QScrollArea()
+        self._replay_scroll.setObjectName(REPLAY_SCROLL_NAME)
+        self._replay_scroll.setAccessibleName(REPLAY_SCROLL_NAME)
+        self._replay_scroll.setWidgetResizable(True)
+        self._replay_scroll.setFrameShape(QFrame.NoFrame)
+        self._replay_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self._replay_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self._replay_scroll.setWidget(self._playback_view)
         self._layer_splitter.addWidget(self._vwap_view)
-        self._layer_splitter.addWidget(self._playback_view)
+        self._layer_splitter.addWidget(self._replay_scroll)
         self._layer_splitter.setSizes(surface.LAYER_SPLITTER_SIZES)
         column.addWidget(self._layer_splitter, 1)
         return pane
@@ -1910,8 +2018,18 @@ class SimTradingTab(QWidget):
         if not chosen:
             panel.show_no_data(cause="no_selection")
             return {"cause": "no_selection"}
+        votes = self._run_votes.get(chosen)
+        if votes is not None or self._in_run(chosen):
+            run = tab_surface.run_panel_feed(votes, self._feed_mode, self._feed_ended)
+            if run["summary"]:
+                panel.show_run(run["summary"], run["symbol"], run["line"])
+            else:
+                panel.show_no_data(
+                    bot_id=chosen, symbol=run["symbol"], reason=run["line"]
+                )
+            return run
         feed = tab_surface.ivp_feed(
-            self._tablet_source, self._fleet_source.bot_for(chosen)
+            self._tablet_source, self._fleet_source.bot_for(chosen), mode=self.mode()
         )
         if feed.get("summary"):
             panel.show_stored(
@@ -1987,11 +2105,15 @@ class SimTradingTab(QWidget):
             outcome=self._battery_outcome,
             last_bot_id=last,
             selected_bot_id=str(self._indicator_panel.selected_bot_id or ""),
+            clocks=self._run_clocks,
         )
         self._replay = feed
+        chart = tab_surface.chart_payload(feed, self._ytd_trades(feed["bot_id"]))
         self._vwap_view.set_payload(feed["vwap"])
-        self._playback_view.set_payload(feed["playback"])
+        self._playback_view.show_chart(chart)
         self._replay_figures.setText(tab_surface.replay_figures_text(feed["figures"]))
+        self._replay_refusal.setText(str(feed["refusal"]))
+        self._replay_refusal.setVisible(bool(feed["refusal"]))
         self._retrieve_button.setText(feed["button_text"])
         set_description(
             self._retrieve_button, surface.retrieve_tooltip(feed["button_text"])
@@ -2005,7 +2127,7 @@ class SimTradingTab(QWidget):
                 self._tablet_key, self._playback_view.payload(), feed["figures"]
             ),
             expected=tab_surface.marks_reading(
-                self._tablet_key, feed["playback"], feed["figures"]
+                self._tablet_key, tab_surface.chart_reading(chart), feed["figures"]
             ),
             context={"layer": self._layer, "mode": self._mode},
         )
@@ -2429,40 +2551,40 @@ class SimTradingTab(QWidget):
             bot = self._fleet_source.bot_for(target_id) if target_id else None
 
     def flip_rect(self) -> dict:
-        """The flip button's rect in the layer stack's coordinates."""
-        corner = self._flip_button.mapTo(self._layer_stack, QPoint(0, 0))
+        """The layer buttons' rect in the layer stack's coordinates."""
+        corner = self._layer_buttons.mapTo(self._layer_stack, QPoint(0, 0))
         return {
             "x": corner.x(),
             "y": corner.y(),
-            "width": self._flip_button.width(),
-            "height": self._flip_button.height(),
+            "width": self._layer_buttons.width(),
+            "height": self._layer_buttons.height(),
         }
 
-    def flip_layer(self) -> str:
-        """Swap the stack between the panel layer and the chart layer; emits
-        ``LAYER_FLIPPED_SIGNAL`` with the pressed rect against the previous
-        press's rect."""
+    def layer_buttons(self) -> dict[str, QPushButton]:
+        """Each layer button by the layer it shows, read off ``LayerButtons``."""
+        return self._layer_buttons.buttons()
+
+    def show_layer(self, layer: str) -> str:
+        """Show ``layer`` with its button checked, seat the buttons in its header, emit ``LAYER_FLIPPED_SIGNAL`` on a change."""
+        if layer not in surface.LAYERS or layer == self._layer:
+            self._layer_buttons.show_layer(self._layer)
+            return self._layer
         pressed = self.flip_rect()
         leaving = self._layer
-        self._layer = (
-            surface.LAYER_PLAYBACK
-            if leaving == surface.LAYER_INDICATORS
-            else surface.LAYER_INDICATORS
-        )
-        # One button, seated first on whichever layer is showing, so the way
+        self._layer = layer
+        # One pair, seated first on whichever layer is showing, so the way
         # back is never hidden with the panel and sits where the way in sat.
         if self._layer == surface.LAYER_PLAYBACK:
-            self._indicator_panel.title_part().removeWidget(self._flip_button)
-            self._chart_header.insertWidget(FLIP_SEAT_INDEX, self._flip_button)
+            self._indicator_panel.title_part().removeWidget(self._layer_buttons)
+            self._chart_header.insertWidget(FLIP_SEAT_INDEX, self._layer_buttons)
         else:
-            self._chart_header.removeWidget(self._flip_button)
+            self._chart_header.removeWidget(self._layer_buttons)
             self._indicator_panel.title_part().insertWidget(
-                FLIP_SEAT_INDEX, self._flip_button
+                FLIP_SEAT_INDEX, self._layer_buttons
             )
         self._layer_stack.setCurrentIndex(surface.LAYERS.index(self._layer))
-        self._flip_button.setText(surface.FLIP_BUTTON_TEXT[self._layer])
-        set_description(self._flip_button, surface.FLIP_BUTTON_TOOLTIPS[self._layer])
-        self._flip_button.show()
+        self._layer_buttons.show_layer(self._layer)
+        self._layer_buttons.show()
         _pin_emit(
             tab_surface.LAYER_FLIPPED_SIGNAL,
             **tab_surface.flipped_pin(
