@@ -210,6 +210,16 @@ POSITION_TAG_FORMAT = "POSITION {price}"
 STRIP_UPPER = "upper"
 STRIP_LOWER = "lower"
 
+#: The overlay key of the Cycle Map, and the count check it draws, with and without a market's trades.
+CYCLE_MAP_KEY = "cycles"
+CYCLE_CHECK_FORMAT = "CYCLES {cycles}  ·  POINTS {points}  ·  TRADES {trades}"
+CYCLE_CHECK_NO_TRADES_FORMAT = "CYCLES {cycles}  ·  POINTS {points}"
+
+#: The Cycle Map's line width, a point's dot radius, and the radius where two cycles meet.
+CYCLE_LINE_WIDTH_PX = 1.6
+CYCLE_POINT_RADIUS_PX = 2.5
+CYCLE_JOIN_RADIUS_PX = 4.0
+
 #: The header texts naming the fills the paint refused, one format a reason,
 #: so a market whose fills fall outside the drawn candles says so on screen.
 FILLS_OLDER_HEADER_FORMAT = "{count} {fills} older than this chart"
@@ -490,6 +500,15 @@ CHART_OVERLAYS: tuple[ChartOverlay, ...] = (
         occludes=True,
         draw="_draw_bullseye",
         tooltip=INDICATOR_TOOLTIPS["bbullseye"],
+    ),
+    ChartOverlay(
+        key=CYCLE_MAP_KEY,
+        label="Cycle Map",
+        colour_field="chart_band_mid",
+        pane=PRICE_PANE,
+        occludes=True,
+        draw="_draw_cycle_map",
+        tooltip=INDICATOR_TOOLTIPS[CYCLE_MAP_KEY],
     ),
 )
 
@@ -1096,6 +1115,13 @@ if _HAS_QT:
             # The RGB values each sub-pane's lines and bars drew last paint, by overlay key.
             self._sub_pane_rgbs: dict[str, set] = {}
             self._sub_marks_drawn = 0
+            # The Cycle Map's kept candles, drawn start, zone, market, points and trades.
+            self._cycle_source: list = []
+            self._cycle_first = 0
+            self._cycle_zone_pct: Optional[float] = None
+            self._cycle_market: Optional[tuple] = None
+            self._cycle_points: tuple = ()
+            self._cycle_trades = None
 
         @property
         def symbol(self) -> str:
@@ -1119,12 +1145,16 @@ if _HAS_QT:
             self._refused_candles = int(refused) + dropped_here
             self._error_text = ""
             self._candles = kept
+            self._cycle_source, self._cycle_first = kept, 0
+            self._cycle_points, self._cycle_trades = (), None
             if kept:
                 series = self._indicator_series(kept, turns)
                 earlier = history_count(series, len(kept), window)
                 for key, values in series.items():
                     setattr(self, f"_{key}_data", values[earlier:])
                 self._candles = kept[earlier:]
+                self._cycle_first = earlier
+                self._read_cycles()
                 self._status_text = candle_count_text(
                     len(self._candles), self._refused_candles
                 )
@@ -1147,6 +1177,52 @@ if _HAS_QT:
             else:
                 self._status_text = DEFAULT_STATUS_TEXT
             self._repaint()
+
+        def set_cycle_market(
+            self, market: Optional[tuple], zone_pct: Optional[float] = None
+        ) -> None:
+            """Read the Cycle Map at ``zone_pct`` and count ``market``'s History store trades beside it; None counts none."""
+            held = None if market is None else (str(market[0]), str(market[1]))
+            zone = None if zone_pct is None else float(zone_pct)
+            if (held, zone) == (self._cycle_market, self._cycle_zone_pct):
+                return
+            self._cycle_market, self._cycle_zone_pct = held, zone
+            self._read_cycles()
+            self._repaint()
+
+        def _read_cycles(self) -> None:
+            """Set ``_cycle_points`` by ``window_points`` of the kept candles, and ``_cycle_trades`` by ``span_trades`` over the drawn ones."""
+            from ..trading.market_cycles import (
+                default_zone_pct,
+                span_trades,
+                window_points,
+            )
+
+            zone = self._cycle_zone_pct
+            if zone is None:
+                zone = default_zone_pct()
+            self._cycle_points = window_points(
+                self._cycle_source, zone, self._cycle_first
+            )
+            self._cycle_trades = None
+            if self._cycle_market is None or not self._candles:
+                return
+            start_s = self._candles[0].time
+            end_s = self._candles[-1].time + self._candle_interval(self._candles)
+            self._cycle_trades = span_trades(*self._cycle_market, start_s, end_s)
+
+        def cycle_check_text(self) -> str:
+            """The count check: ``cycle_ends`` and points over the drawn candles, then ``_cycle_trades`` by ``figure_text``."""
+            from ..exchange.history_store import figure_text
+            from ..trading.market_cycles import cycle_ends
+
+            cycles = len(cycle_ends(self._cycle_points))
+            points = len(self._cycle_points)
+            if self._cycle_trades is None:
+                return CYCLE_CHECK_NO_TRADES_FORMAT.format(cycles=cycles, points=points)
+            return CYCLE_CHECK_FORMAT.format(
+                cycles=cycles, points=points, trades=figure_text(self._cycle_trades)
+            )
 
         def set_source_label(self, source: str) -> None:
             self._source_label = source
@@ -1378,6 +1454,8 @@ if _HAS_QT:
             if key == "rsi":
                 value = self._rsi_data[-1] if self._rsi_data else None
                 return None if value is None else f"{value:.2f}"
+            if key == CYCLE_MAP_KEY:
+                return self.cycle_check_text()
             return None
 
         @staticmethod
@@ -3104,6 +3182,70 @@ if _HAS_QT:
                     poly = upr + list(reversed(lwr))
                     p.setBrush(QBrush(self.ZONE_SCRUM_WICK))
                     p.drawPolygon(QPolygonF(poly))
+
+        def _draw_cycle_map(self, ctx) -> None:
+            """Paint the zig-zag through ``_cycle_points``, each ``cycle_ends`` cycle solid and the rest dashed, then the count check."""
+            from ..trading.indicators.bb_proximity import BAND_UPPER
+            from ..trading.market_cycles import CYCLE_STEP, cycle_ends
+
+            p = ctx.p
+            overlay = next(one for one in CHART_OVERLAYS if one.key == CYCLE_MAP_KEY)
+            colour = self.overlay_colour(overlay)
+            spots = [
+                QPointF(
+                    ctx.i2x(index - ctx.v_start) + ctx.cw / 2,
+                    ctx.p2y(
+                        self._candles[index].high
+                        if band == BAND_UPPER
+                        else self._candles[index].low
+                    ),
+                )
+                for index, band in self._cycle_points
+            ]
+            solid = CYCLE_STEP * len(cycle_ends(self._cycle_points))
+            p.save()
+            p.setClipRect(
+                QRectF(
+                    ctx.ML,
+                    ctx.price_top,
+                    ctx.w - ctx.ML - ctx.MR,
+                    ctx.price_bot - ctx.price_top,
+                )
+            )
+            width = ctx.pen_w(CYCLE_LINE_WIDTH_PX)
+            for at in range(1, len(spots)):
+                style = Qt.SolidLine if at <= solid else Qt.DashLine
+                p.setPen(QPen(colour, width, style))
+                p.drawLine(spots[at - 1], spots[at])
+            p.setPen(Qt.NoPen)
+            p.setBrush(QBrush(colour))
+            for at, spot in enumerate(spots):
+                radius = (
+                    CYCLE_JOIN_RADIUS_PX
+                    if at % CYCLE_STEP == 0
+                    else CYCLE_POINT_RADIUS_PX
+                )
+                p.drawEllipse(spot, radius, radius)
+            p.restore()
+            self._draw_cycle_check(ctx, colour)
+
+        def _draw_cycle_check(self, ctx, colour: QColor) -> None:
+            """Paint ``cycle_check_text`` at the price area's top left, on ``FIELD_SURFACE`` inside a ``colour`` border."""
+            p = ctx.p
+            text = self.cycle_check_text()
+            metrics = QFontMetrics(ctx.font_sm)
+            box = QRectF(
+                ctx.ML + FIELD_PAD_PX,
+                ctx.price_top + FIELD_PAD_PX,
+                metrics.horizontalAdvance(text) + FIELD_PAD_PX * 2,
+                LEGEND_ROW_H + FIELD_PAD_PX,
+            )
+            p.setBrush(QBrush(self.FIELD_SURFACE))
+            p.setPen(QPen(colour, ctx.px))
+            p.drawRect(box)
+            p.setFont(ctx.font_sm)
+            p.setPen(QPen(self.TEXT_LIGHT))
+            p.drawText(box, Qt.AlignCenter, text)
 
         def _draw_slingshot(self, ctx) -> None:
             """Paint one mark per ``SlingshotBar`` release or snapback in view.

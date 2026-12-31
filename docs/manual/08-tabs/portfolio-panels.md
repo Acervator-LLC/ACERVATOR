@@ -442,7 +442,7 @@ Code: `src/gui/main_tabs/header_strip_surface.py, in TICKED_KEYS`; `src/gui/main
 
 The fleet's bot rows limit the AMMO column and CYCLE TIME to the asset class in front.
 
-Code: `src/gui/main_tabs/header_strip_surface.py, in sector_ammo`; `src/gui/main_tabs/header_strip_surface.py, in cycle_time_s`
+Code: `src/gui/main_tabs/header_strip_surface.py, in sector_ammo`; `src/gui/main_tabs/header_strip_surface.py, in cycle_bots`
 
 [The header strip](../06-trading-tab.md#the-header-strip) on the Trading page says when the strip redraws.
 

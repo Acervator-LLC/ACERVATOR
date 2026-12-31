@@ -295,6 +295,8 @@ UPDATE_STRIP_SET = "update.strip_set"
 UPDATE_STRIP_FAILED = "update.strip_failed"
 UPDATE_POSITION_SET = "update.position_set"
 UPDATE_POSITION_FAILED = "update.position_failed"
+UPDATE_CYCLE_MARKET_SET = "update.cycle_market_set"
+UPDATE_CYCLE_MARKET_FAILED = "update.cycle_market_failed"
 UPDATE_CHART_REPAINTED = "update.chart_repainted"
 UPDATE_PANEL_DROPPED = "update.panel_dropped"
 UPDATE_EMIT_MOUNTED = "update.emit_mounted"
@@ -653,6 +655,8 @@ class PanelSink:
         self.armed: Optional[dict] = None
         self.strip: Optional[dict] = None
         self.position: Optional[dict] = None
+        self.cycle_market: Optional[tuple] = None
+        self.cycle_zone_pct: Optional[float] = None
         self.overlays: Optional[list] = None
         self.call: Optional[dict] = None
         self.caption = ""
@@ -762,6 +766,15 @@ class PanelSink:
         self.position = None if position is None else dict(position)
         self.chart_repaints += 1
         self.calls.append(["chart.set_positions", self.position])
+
+    def set_cycle_market(self, market: Any, zone_pct: Any = None) -> None:
+        """Set the market and zone ``ChartPainter.set_cycle_market`` reads, or clear both."""
+        self.cycle_market = None if market is None else (str(market[0]), str(market[1]))
+        self.cycle_zone_pct = None if zone_pct is None else float(zone_pct)
+        self.chart_repaints += 1
+        self.calls.append(
+            ["chart.set_cycle_market", self.cycle_market, self.cycle_zone_pct]
+        )
 
     def set_overlays(self, keys: Optional[list]) -> None:
         """Switch on exactly ``keys`` through ``ChartPainter.show_only``, or None to leave the toggles."""
@@ -1182,6 +1195,7 @@ class TradeChartsTabModel:
         self.panel.set_symbol_property(symbol)
         self.panel.set_candles([])
         self.panel.set_markers([])
+        self.panel.set_cycle_market(None)
         self.panel.set_source(EMPTY_SOURCE)
         call = record.get(CALL_KEY) if self.showing_ata() else None
         if call is not None:
@@ -1244,6 +1258,7 @@ class TradeChartsTabModel:
         self.panel.set_armed(fire_armed_state({}))
         self.panel.set_landing_strip(None)
         self.panel.set_position(None)
+        self.panel.set_cycle_market(None)
 
     def update_charts(
         self,
@@ -1483,12 +1498,22 @@ class TradeChartsTabModel:
         )
 
     def _feed_overlays(self, bot_id: Any, symbol: Any, bot: Any, panel: Any) -> None:
-        """Put this bot's strip, position, overlay lines and glow on the chart.
+        """Put this bot's Cycle Map market, strip, position, overlay lines and glow on the chart.
 
-        Each of the four is guarded on its own, so one that refuses
-        leaves the other three drawn.
+        Each of the five is guarded on its own, so one that refuses
+        leaves the other four drawn.
         """
         del symbol
+        try:
+            from ...exchange.history_helpers import market_of
+
+            panel.set_cycle_market(market_of(bot), bot.config.bb_tolerance_pct)
+            self.calls.append(
+                [UPDATE_CYCLE_MARKET_SET, bot_id, panel.cycle_market is not None]
+            )
+        except Exception as exc:
+            self.calls.append([UPDATE_CYCLE_MARKET_FAILED, bot_id, type(exc).__name__])
+
         try:
             panel.set_landing_strip(
                 landing_strip(getattr(bot, BB_ATTRIBUTE, None), bot_timeframe(bot))
