@@ -68,15 +68,10 @@ def _entry_bucket_key(entry: dict) -> Optional[tuple]:
     return (bot_id, int(ts) // 60)
 
 
-def join_bucket_keys(rows: list, bot_manager) -> set:
-    """The ``(bot_id, minute)`` keys the gate and voting lookups can reach.
-
-    ``lookup_gate_entry`` reads a row's own minute and the two beside it, so an
-    index holding only these keys answers every lookup identically.
-    """
+def _bot_rows(rows: list, bot_manager) -> Generator[tuple, None, None]:
+    """Each of ``rows`` with a positive stamp and a ``resolve_bot_id_for_row`` bot, as ``(row, bot_id, stamp)``."""
     from src.exchange.history_helpers import resolve_bot_id_for_row
 
-    keys: set = set()
     bot_ids: dict = {}
     for row in rows:
         ts = float(row.get("timestamp", 0) or 0)
@@ -91,13 +86,54 @@ def join_bucket_keys(rows: list, bot_manager) -> set:
         if bot_id is None:
             bot_id = resolve_bot_id_for_row(bot_manager, row)
             bot_ids[row_identity] = bot_id
-        if not bot_id:
-            continue
-        minute = int(ts) // 60
-        keys.add((bot_id, minute - 1))
-        keys.add((bot_id, minute))
-        keys.add((bot_id, minute + 1))
+        if bot_id:
+            yield row, bot_id, ts
+
+
+def minute_keys(bot_id: str, ts: float) -> tuple:
+    """The ``(bot_id, minute)`` keys ``lookup_gate_entry`` reads for a row at ``ts``: its minute and both beside it."""
+    minute = int(ts) // 60
+    return ((bot_id, minute - 1), (bot_id, minute), (bot_id, minute + 1))
+
+
+def join_bucket_keys(rows: list, bot_manager) -> set:
+    """The ``(bot_id, minute)`` keys the gate and voting lookups can reach.
+
+    ``lookup_gate_entry`` reads a row's own minute and the two beside it, so an
+    index holding only these keys answers every lookup identically.
+    """
+    keys: set = set()
+    for _row, bot_id, ts in _bot_rows(rows, bot_manager):
+        keys.update(minute_keys(bot_id, ts))
     return keys
+
+
+class JoinWants:
+    """The log keys and stamps of rows whose record lacks a gate or voting reading, and the rows holding each."""
+
+    def __init__(self) -> None:
+        self.gate_keys: set = set()
+        self.voting_keys: set = set()
+        self.gate_stamps: list = []
+        self.voting_stamps: list = []
+        self.gate_held = 0
+        self.voting_held = 0
+
+    def add(self, rows: list, bot_manager) -> None:
+        """Count each of ``rows`` whose record holds a reading, else add its ``minute_keys`` and stamp for that log."""
+        from src.exchange.history_store import GATE_READING_KEY, VOTING_READING_KEY
+
+        for row, bot_id, ts in _bot_rows(rows, bot_manager):
+            if row.get(GATE_READING_KEY):
+                self.gate_held += 1
+            else:
+                self.gate_keys.update(minute_keys(bot_id, ts))
+                self.gate_stamps.append(ts)
+            if row.get(VOTING_READING_KEY):
+                self.voting_held += 1
+            else:
+                self.voting_keys.update(minute_keys(bot_id, ts))
+                self.voting_stamps.append(ts)
 
 
 #: Seconds one step of ``read_join_indexes`` reads log entries before it yields.
@@ -110,84 +146,106 @@ STEP_ROWS = 1000
 RENDER_STEP_ROWS = 25
 
 
-def read_join_indexes(
-    since, wanted_keys: set
-) -> Generator[None, None, tuple[dict, dict, int]]:
-    """The gate and voting indexes from ``since``, holding only ``wanted_keys``,
-    each entry kept as its JSON text, ``JOIN_STEP_S`` of reading a step.
-
-    Answers the two indexes and the entries kept; a raising read empties that
-    side's index while the count stands, so a caller can see the loss.
-    """
-    from src.trading.live_log_reader import (
-        live_gate_decisions,
-        live_voting_panel_snapshots,
-    )
-
-    gate_index: dict = {}
-    voting_index: dict = {}
+def _index_steps(
+    entries, keys: set, side: str
+) -> Generator[None, None, tuple[dict, int, float]]:
+    """``entries`` whose bucket key ``keys`` holds, as JSON text, ``JOIN_STEP_S`` a step; a torn read empties the index."""
+    held: dict = {}
     kept = 0
+    spent = 0.0
     began = time.monotonic()
     try:
-        for entry in live_gate_decisions(since=since, validate=False):
+        for entry in entries:
             key = _entry_bucket_key(entry)
-            if key is not None and key in wanted_keys:
-                gate_index.setdefault(key, []).append(json.dumps(entry))
+            if key is not None and key in keys:
+                held.setdefault(key, []).append(json.dumps(entry))
                 kept += 1
             if time.monotonic() - began >= JOIN_STEP_S:
+                spent += time.monotonic() - began
                 yield
                 began = time.monotonic()
-    except Exception as _gate_exc:  # noqa: BLE001 - a torn log read
-        logger.debug("history: gate index read fail-soft: %s", _gate_exc)
-        gate_index = {}
-    try:
-        for entry in live_voting_panel_snapshots(since=since):
-            key = _entry_bucket_key(entry)
-            if key is not None and key in wanted_keys:
-                voting_index.setdefault(key, []).append(json.dumps(entry))
-                kept += 1
-            if time.monotonic() - began >= JOIN_STEP_S:
-                yield
-                began = time.monotonic()
-    except Exception as _vote_exc:  # noqa: BLE001 - a torn log read
-        logger.debug("history: voting index read fail-soft: %s", _vote_exc)
-        voting_index = {}
-    return (
-        {key: tuple(held) for key, held in gate_index.items()},
-        {key: tuple(held) for key, held in voting_index.items()},
-        kept,
+    except (OSError, ValueError) as exc:
+        logger.debug("history: %s index read fail-soft: %s", side, exc)
+        held = {}
+    spent += time.monotonic() - began
+    return {key: tuple(one) for key, one in held.items()}, kept, spent
+
+
+def read_join_indexes(wants: JoinWants) -> Generator[None, None, dict]:
+    """The gate and voting indexes ``wants`` asks for, each log read over the ``join_spans`` of its stamps alone."""
+    from src.exchange.history_helpers import join_spans
+    from src.trading.live_log_reader import (
+        SpanRead,
+        gate_decisions_in,
+        voting_snapshots_in,
     )
 
+    gate_spans = join_spans(wants.gate_stamps)
+    voting_spans = join_spans(wants.voting_stamps)
+    gate_files = SpanRead()
+    voting_files = SpanRead()
+    gate, gate_kept, gate_s = yield from _index_steps(
+        gate_decisions_in(gate_spans, gate_files), wants.gate_keys, "gate"
+    )
+    voting, voting_kept, voting_s = yield from _index_steps(
+        voting_snapshots_in(voting_spans, voting_files), wants.voting_keys, "voting"
+    )
+    return {
+        "gate": gate,
+        "voting": voting,
+        "kept": gate_kept + voting_kept,
+        "gate_spans": gate_spans,
+        "voting_spans": voting_spans,
+        "gate_files": gate_files,
+        "voting_files": voting_files,
+        "read_s": gate_s + voting_s,
+    }
 
-def join_since(rows: list) -> Optional[datetime]:
-    """The read's lower bound: the earliest row less the join tolerance."""
-    from src.exchange.history_helpers import JOIN_TOLERANCE_SECONDS
 
-    stamps = [
-        float(r.get("timestamp", 0) or 0) for r in rows if (r.get("timestamp") or 0) > 0
-    ]
-    if not stamps:
-        return None
-    return datetime.fromtimestamp(
-        max(0.0, min(stamps) - JOIN_TOLERANCE_SECONDS), tz=timezone.utc
+def spans_text(spans: list) -> str:
+    """``spans`` as their count and the UTC moments of the first start and the last end, or "no time"."""
+    if not spans:
+        return "no time"
+    shape = "%Y-%m-%d %H:%M:%S"
+    first = datetime.fromtimestamp(spans[0][0], tz=timezone.utc).strftime(shape)
+    last = datetime.fromtimestamp(spans[-1][1], tz=timezone.utc).strftime(shape)
+    return f"{len(spans)} spans from {first} to {last} UTC"
+
+
+def join_line(rows: int, wants: JoinWants, read: dict, wall_s: float) -> str:
+    """The log line of one History read: rows read from fill records and from logs, spans, files and seconds."""
+    gate_files = read["gate_files"]
+    voting_files = read["voting_files"]
+    no_bot = rows - wants.gate_held - len(wants.gate_stamps)
+    return (
+        f"History read {rows} rows, {no_bot} with no bot: gate readings from fill "
+        f"records {wants.gate_held}, from the gate logs {len(wants.gate_stamps)}; "
+        f"voting readings from fill records {wants.voting_held}, from the voting "
+        f"log {len(wants.voting_stamps)}; gate logs read over "
+        f"{spans_text(read['gate_spans'])}, {gate_files.opened} of "
+        f"{gate_files.opened + gate_files.passed} files opened; voting log read "
+        f"over {spans_text(read['voting_spans'])}, {voting_files.opened} of "
+        f"{voting_files.opened + voting_files.passed} files opened; the log read "
+        f"took {read['read_s']:.2f} s of work and {wall_s:.2f} s from start to end"
     )
 
 
 def join_steps(rows: list, bot_manager) -> Generator[None, None, dict]:
-    """``read_join_indexes`` for the keys ``rows`` can reach, the keys built
-    ``STEP_ROWS`` rows a step."""
+    """``read_join_indexes`` of the ``JoinWants`` of ``rows``, built ``STEP_ROWS`` rows a step, with its ``join_line``."""
     began = time.monotonic()
-    wanted: set = set()
+    wants = JoinWants()
     for start in range(0, len(rows), STEP_ROWS):
-        wanted |= join_bucket_keys(rows[start : start + STEP_ROWS], bot_manager)
+        wants.add(rows[start : start + STEP_ROWS], bot_manager)
         yield
-    gate, voting, kept = yield from read_join_indexes(join_since(rows), wanted)
+    read = yield from read_join_indexes(wants)
+    seconds = time.monotonic() - began
     return {
-        "gate": gate,
-        "voting": voting,
-        "kept": kept,
+        "gate": read["gate"],
+        "voting": read["voting"],
+        "kept": read["kept"],
         "rows": len(rows),
-        "seconds": time.monotonic() - began,
+        "seconds": seconds,
+        "line": join_line(len(rows), wants, read, seconds),
     }
 
 
@@ -1230,6 +1288,8 @@ if _HAS_QT:
             if payload.get("build_id") != self._join_build_id:
                 return
             self._hold_indexes(payload.get("gate") or {}, payload.get("voting") or {})
+            if payload.get("line"):
+                logger.info("%s", payload["line"])
 
             # An emptied index collapses _bucketed while kept stands.
             _bucketed = sum(len(v) for v in self._page_gate_index.values()) + sum(
