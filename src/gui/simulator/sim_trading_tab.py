@@ -79,7 +79,7 @@ lines and the report line; Stop on a run row reaches ``_stop_run``, which asks
 the process to stop, so the pass ends where it is and the report reads
 ``stopped``; each Start Run press emits ``START_PRESSED_SIGNAL`` through
 ``signal_contract``.
-The replay layer, ``LineView`` over ``PlaybackView``, sits behind the
+The replay layer, ``LineView`` over ``ReplayChart``, sits behind the
 panel in ``_layer_stack``, reached by ``show_layer``; its header row holds the
 layer buttons, the ``Tablet:`` chooser and the retrieval button. The one
 ``LayerButtons`` pair sits first in whichever header row is showing, at
@@ -134,6 +134,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSplitter,
     QStackedWidget,
     QTabWidget,
@@ -185,7 +186,7 @@ from ..main_tabs.trading_tab_surface import (
     exchange_layers,
     venue_tab_tooltip,
 )
-from ..simulator_tab import LineView, PlaybackView
+from ..simulator_tab import LineView
 from ..theme_engine import NIGREDO, TONE_PROPERTY
 from ..variant_surface import SIM_BOT_DETAIL, SIM_BOT_WIZARD, surface_class
 from ..widgets.bot_selection import BotListPanelLink
@@ -194,6 +195,7 @@ from .sim_bot_status_table_surface import usd_rates
 from .sim_exchange_choice import SimExchangeChoiceDialog, SimPortfolioChoiceDialog
 from .sim_exchange_tab import SimExchangeTab
 from .sim_indicator_panel import SimIndicatorVotingPanel
+from .sim_replay_chart import REPLAY_SCROLL_NAME, ReplayChart
 from .sim_status_log import SimStatusLog
 from . import sim_trading_tab_surface as tab_surface
 from .sim_trading_tab_surface import (
@@ -404,6 +406,8 @@ class SimTradingTab(QWidget):
         #: Each bot's newest ``RunVotes`` and its run clock, by ``bot_id``.
         self._run_votes: dict[str, Any] = {}
         self._run_clocks: dict[str, int] = {}
+        #: Each shown bot's History orders, by ``bot_id``, for the Replay chart's YTD marks.
+        self._ytd_cache: dict[str, list] = {}
         self._feed_mode = ""
         self._feed_ended = False
         self._stats_dirty = False
@@ -1382,6 +1386,7 @@ class SimTradingTab(QWidget):
         self._battery_outcome = None
         self._run_votes = {}
         self._run_clocks = {}
+        self._ytd_cache = {}
         self._feed_mode = str(mode)
         self._feed_ended = False
 
@@ -1416,6 +1421,12 @@ class SimTradingTab(QWidget):
             return
         if not self._replay_redraw_timer.isActive():
             self._replay_redraw_timer.start()
+
+    def _ytd_trades(self, bot_id: str) -> list:
+        """``bot_id``'s History orders through ``ytd_trades``, read once until the next run starts."""
+        if bot_id and bot_id not in self._ytd_cache:
+            self._ytd_cache[bot_id] = tab_surface.ytd_trades(self._fleet_source, bot_id)
+        return list(self._ytd_cache.get(bot_id, []))
 
     def _in_run(self, bot_id: str) -> bool:
         """True while ``bot_id`` belongs to a run in flight that has not ended."""
@@ -1761,9 +1772,9 @@ class SimTradingTab(QWidget):
         trading_layout.addWidget(main_splitter)
 
     def _build_chart_pane(self) -> QWidget:
-        """The replay layer: a header row for the flip button, the ``Tablet:``
-        chooser and the retrieval button, over ``LineView`` and
-        ``PlaybackView`` in one splitter."""
+        """The replay layer: a header row for the layer buttons, the ``Tablet:``
+        chooser and the retrieval button, over ``LineView`` and the scrolled
+        ``ReplayChart`` in one splitter."""
         pane = QWidget()
         column = QVBoxLayout(pane)
         column.setContentsMargins(0, 0, 0, 0)
@@ -1816,9 +1827,17 @@ class SimTradingTab(QWidget):
         self._layer_splitter.setHandleWidth(surface.HANDLE_WIDTH_PX)
         self._layer_splitter.setChildrenCollapsible(False)
         self._vwap_view = LineView()
-        self._playback_view = PlaybackView()
+        self._playback_view = ReplayChart()
+        self._replay_scroll = QScrollArea()
+        self._replay_scroll.setObjectName(REPLAY_SCROLL_NAME)
+        self._replay_scroll.setAccessibleName(REPLAY_SCROLL_NAME)
+        self._replay_scroll.setWidgetResizable(True)
+        self._replay_scroll.setFrameShape(QFrame.NoFrame)
+        self._replay_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self._replay_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self._replay_scroll.setWidget(self._playback_view)
         self._layer_splitter.addWidget(self._vwap_view)
-        self._layer_splitter.addWidget(self._playback_view)
+        self._layer_splitter.addWidget(self._replay_scroll)
         self._layer_splitter.setSizes(surface.LAYER_SPLITTER_SIZES)
         column.addWidget(self._layer_splitter, 1)
         return pane
@@ -2089,8 +2108,9 @@ class SimTradingTab(QWidget):
             clocks=self._run_clocks,
         )
         self._replay = feed
+        chart = tab_surface.chart_payload(feed, self._ytd_trades(feed["bot_id"]))
         self._vwap_view.set_payload(feed["vwap"])
-        self._playback_view.set_payload(feed["playback"])
+        self._playback_view.show_chart(chart)
         self._replay_figures.setText(tab_surface.replay_figures_text(feed["figures"]))
         self._replay_refusal.setText(str(feed["refusal"]))
         self._replay_refusal.setVisible(bool(feed["refusal"]))
@@ -2107,7 +2127,7 @@ class SimTradingTab(QWidget):
                 self._tablet_key, self._playback_view.payload(), feed["figures"]
             ),
             expected=tab_surface.marks_reading(
-                self._tablet_key, feed["playback"], feed["figures"]
+                self._tablet_key, tab_surface.chart_reading(chart), feed["figures"]
             ),
             context={"layer": self._layer, "mode": self._mode},
         )

@@ -220,7 +220,7 @@ Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.show_layer`; `src/
 | Figures line | Names the bot shown, its pairs of a scrum and a fold, and their mean and median distance. After a Portfolio Battery, it adds the bot's gain over just holding. Once a run has reached the bot shown, it adds the time on the run's clock, and it says when that bot has no fill yet. It reads no run while no fill of that bot matches the tablet's timeframe and no run has reached it. So after a walk, a 1h bot over a 5-minute tablet reads no run. So does the view after Run Every Portfolio, which holds no bot. | `src/gui/main_tabs/simulator_tab_surface.py, in fills_for`; `src/gui/main_tabs/simulator_tab_surface.py, in trade_pairs`; `src/gui/simulator/sim_trading_tab_surface.py, in replay_figures_text` |
 | Refusal line | Under the figures line, names why the two windows draw nothing: no tablet on disk, or too few candles. During a run, too few candles means too few up to the time the run reached. The line hides while the windows draw, in both builds. | `src/gui/main_tabs/simulator_tab_surface.py, in replay_feed`; `src/gui/main_tabs/simulator_tab_surface.py, in RUN_SHORT_FORMAT` |
 | VWAP window | Draws the close and the VWAP, the average price weighted by volume. Once a run has reached the bot shown, it draws the 100 candles up to the time that run reached. Otherwise it draws the tablet's last 100 candles. | `src/gui/main_tabs/simulator_tab_surface.py, in vwap_payload`; `src/gui/main_tabs/simulator_tab_surface.py, in rows_until` |
-| Stone Tablet Playback window | Draws those candles and marks the fills of the bot shown. That bot is the one with the run's last fill, else the selected bot, else the bot with the lowest id on that market. A fill is marked when its timeframe matches the tablet's, and its time is the time of a candle in the window. A fill of a Validation run or a Validation Directed Back Test is marked on the 5-minute candle it filled in. Each mark is the fill's hermetic symbol, a twentieth of the window tall and whole inside it. The Charts tab draws its marks with the same function. | `src/gui/main_tabs/simulator_tab_surface.py, in mark_shapes`; `src/gui/simulator/sim_trading_tab_surface.py, in copy_trade`; `src/gui/native_chart.py, in paint_mark` |
+| Replay chart | Draws the tablet's 300 candles up to the time the run reached, or its last 300, with the indicators the Charts tab draws. The Simulator's own copy of the Charts tab's painter draws it. It marks two sets of trades for the bot shown. That bot is the one with the run's last fill, else the selected bot, else the bot with the lowest id on that market. The bot's YTD trades from the History data take the Charts tab's Scrum and Fold marks. The run's fills take the buy and sell mark colours, one mark below their price. A fill is marked when its timeframe matches the tablet's. A fill of a Validation run or a Validation Directed Back Test is marked on the 5-minute candle it filled in. A chart taller than its window scrolls, in both builds. | `src/gui/simulator/sim_trading_tab_surface.py, in chart_payload`; `src/gui/simulator/sim_replay_chart.py, in paint_run_marks`; `src/gui/simulator/sim_replay_chart.py, in chart_image` |
 
 ### The two log panes
 
@@ -764,7 +764,7 @@ Code: `src/simulator/clone/venue.py, in run_window`; `src/simulator/clone/bubble
 
 ### The Simulator's own copy of all Live's bots and variants
 
-The Simulator holds its own copy of all Live's bots and variants, and of each module they import, in the clone folder of the Simulator's section. The folder is laid out as the program's source folder is. Validation runs the copy, as [The copy's run in Validation](#the-copys-run-in-validation) says. No other run mode runs it yet.
+The Simulator holds its own copy of all Live's bots and variants, of the Charts tab's chart painter, and of each module they import, in the clone folder of the Simulator's section. The folder is laid out as the program's source folder is. Validation runs the copy, as [The copy's run in Validation](#the-copys-run-in-validation) says. No other run mode runs it yet. The Replay chart draws through the copy's painter.
 
 Code: `src/simulator/clone/trading/scrumming_bot.py, in ScrummingBot`; `src/simulator/clone/trading/extractor_bot.py, in ExtractorBot`
 
@@ -777,7 +777,7 @@ python -m tools.simulator_clone --check    exits 0 when the copy is current, 1 w
 
 Code: `tools/simulator_clone.py, in main`
 
-The command starts from a list of entry modules and copies each module they import, in turn. The list holds Live's Scrumming bot, Live's Extractor bot and the bot variants' module. A later run with more entries on the list copies what those entries import as well.
+The command starts from a list of entry modules and copies each module they import, in turn. The list holds Live's Scrumming bot, Live's Extractor bot, the bot variants' module and the Charts tab's chart painter. A later run with more entries on the list copies what those entries import as well.
 
 Code: `tools/simulator_clone.py, in ENTRY_MODULES`
 

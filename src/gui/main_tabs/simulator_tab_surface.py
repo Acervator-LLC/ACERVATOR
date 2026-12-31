@@ -335,7 +335,7 @@ LAYER_BUTTON_TEXT = {
 }
 LAYER_BUTTON_TOOLTIPS = {
     LAYER_INDICATORS: "Shows the Indicators layer: the TA-IVP panel's votes for the selected bot.",
-    LAYER_PLAYBACK: "Shows the Replay layer: the VWAP window over the Stone Tablet Playback window.",
+    LAYER_PLAYBACK: "Shows the Replay layer: the VWAP window over the Replay chart, with the YTD's trades and the run's.",
 }
 #: The word the old tab's one flip button reads on each layer: the other layer's name.
 FLIP_BUTTON_TEXT = {
@@ -1018,6 +1018,9 @@ def replay_figures(
     }
 
 
+#: The tablet rows the Replay chart reads, up to the shown bot's run time where one is held.
+CHART_ROWS = 300
+
 #: The playback's refusal while a run's candle leaves too few candles of the tablet on show.
 RUN_SHORT_FORMAT = (
     "The run has reached {count} candles of {asset} {year}; {need} are needed to draw."
@@ -1048,11 +1051,8 @@ def replay_feed(
         else None
     )
     clock_ms = (clocks or {}).get(bot.bot_id) if bot is not None else None
-    candles = (
-        window_of(rows_until(source.candles(entry), clock_ms))
-        if entry is not None
-        else []
-    )
+    reached = rows_until(source.candles(entry), clock_ms) if entry is not None else []
+    candles = window_of(reached)
     refusal = ""
     if entry is None:
         refusal = NO_TABLET_TEXT
@@ -1081,6 +1081,9 @@ def replay_feed(
         "vwap": vwap_payload(drawable),
         "playback": playback_payload(drawable, shown),
         "figures": replay_figures(bot, shown, improvement, clock_ms),
+        "bot_id": str(bot.bot_id) if bot is not None else "",
+        "shown": list(shown),
+        "chart_rows": [] if refusal else [list(row) for row in reached[-CHART_ROWS:]],
         "colours": replay_colours(),
         "button_text": (
             UPDATE_TABLET_TEXT if entry is not None else RETRIEVE_TABLET_TEXT

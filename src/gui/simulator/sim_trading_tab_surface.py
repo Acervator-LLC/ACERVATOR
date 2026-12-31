@@ -221,8 +221,8 @@ RETRIEVAL_RESULT_FORMAT = "{rows} candles received, latest close={close}"
 RETRIEVAL_NO_DATA_TEXT = "No data"
 RETRIEVAL_ERROR_RESULT_FORMAT = "refused: {error}"
 RETRIEVAL_DATA_USAGE_FORMAT = (
-    "Appended to Stone Tablet {file} under {root}; the VWAP and Stone Tablet "
-    "Playback windows redraw from it"
+    "Appended to Stone Tablet {file} under {root}; the VWAP window and the "
+    "Replay chart redraw from it"
 )
 RETRIEVAL_ERROR_USAGE_TEXT = "Nothing written"
 
@@ -1844,6 +1844,68 @@ def run_panel_feed(votes: Any, mode: str, ended: bool) -> dict:
         "summary": merged_reading(votes.timeframe, parent, rows),
         "symbol": str(votes.symbol),
         "line": form.format(mode=label, when=iso_stamp(votes.at_ms)),
+    }
+
+
+#: Each YTD mark's label by its History side, which ``ChartPainter`` paints in its SCRUM and FOLD colours.
+YTD_MARK_LABELS = {"SELL": "SCRUM", "BUY": "FOLD"}
+MS_PER_S = 1000
+
+
+def ytd_trades(fleet: Any, bot_id: str) -> list:
+    """The orders the History data books to ``bot_id``'s held record, through ``bot_trades``; none with no record."""
+    from ...simulator.validation import bot_trades
+    from ...simulator.ytd_trade_source import YtdTradeSource
+
+    record = fleet.record_for(bot_id) if bot_id else None
+    if record is None:
+        return []
+    return list(bot_trades(YtdTradeSource(), [record]).get(str(bot_id), []))
+
+
+def chart_payload(feed: dict, booked: Any) -> dict:
+    """The Replay chart over ``feed``'s ``chart_rows`` in epoch seconds, with ``booked`` YTD orders and the run's fills as marks."""
+    from ...simulator.back_test import SCRUM
+
+    rows = [list(row) for row in feed.get("chart_rows") or []]
+    first_ms = int(rows[0][0]) if rows else 0
+    gap_ms = int(rows[-1][0]) - int(rows[-2][0]) if len(rows) > 1 else 0
+    end_ms = int(rows[-1][0]) + gap_ms if rows else 0
+    entry = feed.get("entry")
+    return {
+        "symbol": "" if entry is None else sim.tablet_key(entry),
+        "timeframe": "" if entry is None else str(entry.timeframe),
+        "candles": [
+            [int(row[0]) // MS_PER_S, *(float(one) for one in row[1:6])]
+            for row in rows
+        ],
+        "ytd_marks": [
+            {
+                "ts": int(one.ts_ms) // MS_PER_S,
+                "side": str(one.side).lower(),
+                "price": float(one.price),
+                "role": YTD_MARK_LABELS.get(str(one.side).upper(), ""),
+            }
+            for one in booked or ()
+            if first_ms <= int(one.ts_ms) < end_ms
+        ],
+        "run_marks": [
+            {
+                "time": int(one.ts_ms) // MS_PER_S,
+                "side": "sell" if one.side == SCRUM else "buy",
+                "price": float(one.price),
+            }
+            for one in feed.get("shown") or ()
+        ],
+        "refusal": str(feed.get("refusal") or ""),
+    }
+
+
+def chart_reading(chart: dict) -> dict:
+    """``chart``'s run marks as ``mark_count`` and its YTD marks as ``fills``, the keys ``marks_reading`` reads."""
+    return {
+        "mark_count": len(chart.get("run_marks") or []),
+        "fills": len(chart.get("ytd_marks") or []),
     }
 
 

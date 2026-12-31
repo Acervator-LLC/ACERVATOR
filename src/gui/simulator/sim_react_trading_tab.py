@@ -1049,6 +1049,10 @@ if _HAS_WEBENGINE:
             #: Each bot's newest ``RunVotes`` and its run clock, by ``bot_id``.
             self._run_votes: dict[str, Any] = {}
             self._run_clocks: dict[str, int] = {}
+            #: Each shown bot's History orders, by ``bot_id``, for the Replay chart's YTD marks.
+            self._ytd_cache: dict[str, list] = {}
+            #: The last ``chart_payload`` painted and its ``chart_image``, so an unchanged chart is not painted again.
+            self._chart_held: dict = {}
             self._feed_mode = ""
             self._feed_ended = False
             self._bot_manager = SimBotManager(self._fleet_source)
@@ -1993,6 +1997,7 @@ if _HAS_WEBENGINE:
             self._battery_outcome = None
             self._run_votes = {}
             self._run_clocks = {}
+            self._ytd_cache = {}
             self._feed_mode = str(mode)
             self._feed_ended = False
 
@@ -2658,29 +2663,28 @@ if _HAS_WEBENGINE:
             self._choices = choices
             return self._feed_replay()
 
-        @staticmethod
-        def _playback_mark_images() -> dict:
-            """``mark_image_uri`` of each ``back_test`` side in its ``replay_colours`` mark colour, keyed by side."""
-            from PySide6.QtGui import QColor
+        def _ytd_trades(self, bot_id: str) -> list:
+            """``bot_id``'s History orders through ``ytd_trades``, read once until the next run starts."""
+            if bot_id and bot_id not in self._ytd_cache:
+                self._ytd_cache[bot_id] = tab_surface.ytd_trades(
+                    self._fleet_source, bot_id
+                )
+            return list(self._ytd_cache.get(bot_id, []))
 
-            from ..native_chart import mark_image_uri
+        def _chart_image(self, chart: dict) -> dict:
+            """``chart_image`` of one ``chart_payload``, painted again only when the payload changed."""
+            from .sim_replay_chart import chart_image
 
-            colours = sim.replay_colours()
-            return {
-                back_test.SCRUM: mark_image_uri(
-                    back_test.SCRUM, QColor(colours["mark_scrum"])
-                ),
-                back_test.FOLD: mark_image_uri(
-                    back_test.FOLD, QColor(colours["mark_fold"])
-                ),
-            }
+            if self._chart_held.get("chart") != chart:
+                self._chart_held = {"chart": chart, "image": chart_image(chart)}
+            return dict(self._chart_held["image"])
 
         def _feed_replay(self) -> dict:
-            """Build ``replay_feed`` for the chosen key, the run's fills marked
-            on the playback and the figures beside it, push it as the tab's
-            ``replay`` through ``show_tab``, so the page redraws the chooser, the
-            button, the figures and the two windows, and emit
-            ``MARKS_DRAWN_SIGNAL`` with the pushed state against the feed."""
+            """Build ``replay_feed`` for the chosen key, paint its ``chart_payload``
+            with the YTD and run marks through ``_chart_image``, push it as the
+            tab's ``replay`` through ``show_tab``, so the page redraws the
+            chooser, the button, the figures and the two windows, and emit
+            ``MARKS_DRAWN_SIGNAL`` with the pushed state against the chart."""
             last = self._fills[-1].bot_id if self._fills else ""
             feed = sim.replay_feed(
                 self.replay_source(),
@@ -2693,10 +2697,12 @@ if _HAS_WEBENGINE:
                 clocks=self._run_clocks,
             )
             self._replay = feed
+            chart = tab_surface.chart_payload(feed, self._ytd_trades(feed["bot_id"]))
+            reading = tab_surface.chart_reading(chart)
             model = tab_surface.replay_model(
                 feed, self._choices, self.retrieval_running()
             )
-            model["playback"]["mark_images"] = self._playback_mark_images()
+            model["playback"] = {"image": self._chart_image(chart), **reading}
             self.show_tab({tab_surface.REPLAY_PARAM: model})
             pushed = dict(self._state.replay or {})
             _pin_emit(
@@ -2705,7 +2711,7 @@ if _HAS_WEBENGINE:
                     self._tablet_key, pushed.get("playback"), pushed.get("figures")
                 ),
                 expected=tab_surface.marks_reading(
-                    self._tablet_key, feed["playback"], feed["figures"]
+                    self._tablet_key, reading, feed["figures"]
                 ),
                 context={"layer": self._state.replay_layer, "mode": self.mode()},
             )
