@@ -1,5 +1,6 @@
 """Chart candles: a venue ``recorded_candle_venue`` names reads ``minute_record``; every
-other venue reads its ``MarketDataPool`` slot alone."""
+other venue reads its ``MarketDataPool`` slot, then
+``ChartDataFetcher._earlier_candles``."""
 
 from __future__ import annotations
 
@@ -32,6 +33,12 @@ VENUE_REFUSED_FORMAT = "{venue} answered no {timeframe} candles of {symbol}: {ca
 #: The line a chart draws where the venue answered no candle.
 VENUE_EMPTY_FORMAT = "{venue} answered no {timeframe} candle of {symbol}."
 
+#: What ``ChartDataFetcher._earlier_candles`` names its venue read as feeding.
+HISTORY_FEEDS_FORMAT = "the {timeframe} chart's indicator history of {symbol}"
+
+#: Why ``ChartDataFetcher._earlier_candles`` asks the venue now.
+HISTORY_CAUSE_FORMAT = "the held candles stop short of the {count} before {opened} UTC"
+
 
 @dataclass
 class OHLCVCandle:
@@ -43,8 +50,30 @@ class OHLCVCandle:
     volume: float
 
 
+def ohlcv_candles(rows: list) -> list[OHLCVCandle]:
+    """One ``OHLCVCandle`` per CCXT ``[timestamp_ms, open, high, low, close, volume]`` row of ``rows``."""
+    return [
+        OHLCVCandle(
+            time=int(row[0] / 1000),
+            open=float(row[1]),
+            high=float(row[2]),
+            low=float(row[3]),
+            close=float(row[4]),
+            volume=float(row[5]),
+        )
+        for row in rows or []
+        if isinstance(row, (list, tuple)) and len(row) >= 6
+    ]
+
+
 class ChartDataFetcher:
     """One venue's candles, or why none draw."""
+
+    def __init__(self) -> None:
+        # Per (venue, symbol, timeframe): candles held by time, the span held, the window refused.
+        self._held: dict[tuple, dict[int, OHLCVCandle]] = {}
+        self._covered: dict[tuple, tuple[int, int]] = {}
+        self._refused_at: dict[tuple, int] = {}
 
     async def fetch(
         self,
@@ -53,14 +82,16 @@ class ChartDataFetcher:
         exchange=None,
         limit: int = 100,
         venue: str = "",
+        history: int = 0,
     ) -> tuple[list[OHLCVCandle], str]:
-        """Fetch candles and their source label, or none and the line naming the venue and cause."""
+        """The newest ``limit`` candles after up to ``history`` earlier ones, and their source, or none and the cause."""
         from .robinhood_connector import recorded_candle_venue
         from .timeframes import UnservedCandle, available_timeframes, refuse_unserved
 
         named = str(venue or getattr(exchange, "exchange_id", "") or "")
+        earlier = max(0, int(history))
         if recorded_candle_venue(named):
-            return self._fetch_record(named, symbol, timeframe, limit)
+            return self._fetch_record(named, symbol, timeframe, limit + earlier)
         if not named:
             return [], NO_VENUE_FORMAT.format(symbol=symbol)
         try:
@@ -73,7 +104,7 @@ class ChartDataFetcher:
             )
         try:
             candles, source = await self._fetch_exchange(
-                exchange, named, symbol, timeframe, limit
+                exchange, named, symbol, timeframe, limit, earlier
             )
         except Exception as exc:
             logger.debug(
@@ -120,12 +151,16 @@ class ChartDataFetcher:
             )
         return candles, RECORD_SOURCE_FORMAT.format(venue=venue.capitalize())
 
-    @staticmethod
     async def _fetch_exchange(
-        exchange, venue: str, symbol: str, timeframe: str, limit: int
+        self,
+        exchange,
+        venue: str,
+        symbol: str,
+        timeframe: str,
+        limit: int,
+        history: int = 0,
     ) -> tuple[list[OHLCVCandle], str]:
-        """The candles of ``symbol`` from the ``MarketDataPool`` slot the bots read, which asks the venue once after
-        each candle closes, the forming candle closed at the pool's shared price."""
+        """The pool slot's newest ``limit`` candles, the forming one at the shared price, after ``_earlier_candles``."""
         from ..stocks.broker_base import BrokerBase
         from ..stocks.broker_exchange import BrokerExchange
         from .data_pool import get_data_pool
@@ -137,28 +172,73 @@ class ChartDataFetcher:
         raw = await pool.get_or_fetch_ohlcv(
             reader, venue, symbol, timeframe, limit=limit
         )
-        if not raw:
+        candles = ohlcv_candles(raw)
+        if not candles:
             return [], ""
-
-        candles = []
-        for row in raw:
-            # CCXT returns [timestamp_ms, open, high, low, close, volume]
-            if isinstance(row, (list, tuple)) and len(row) >= 6:
-                candles.append(
-                    OHLCVCandle(
-                        time=int(row[0] / 1000),  # ms → seconds
-                        open=float(row[1]),
-                        high=float(row[2]),
-                        low=float(row[3]),
-                        close=float(row[4]),
-                        volume=float(row[5]),
-                    )
-                )
         held = pool.get_ticker(venue, symbol)
-        if candles and held is not None and held.is_fresh:
+        if held is not None and held.is_fresh:
             forming = candles[-1]
             price = float(held.last)
             forming.close = price
             forming.high = max(forming.high, price)
             forming.low = min(forming.low, price)
+        if history > 0:
+            earlier = await self._earlier_candles(
+                pool, reader, (venue, symbol, timeframe), candles, history
+            )
+            candles = earlier + candles
         return candles, f"{venue.capitalize()} OHLCV"
+
+    async def _earlier_candles(
+        self, pool, reader, key: tuple, window: list[OHLCVCandle], history: int
+    ) -> list[OHLCVCandle]:
+        """Up to ``history`` closed candles before ``window``: those held, and one ``get_ohlcv_since`` for a stretch not held."""
+        from ..trading.band_touch import MS_PER_S
+        from .api_logger import asked_because
+        from .data_pool import TF_SECONDS
+        from .fleet_clock import utc_clock
+
+        venue, symbol, timeframe = key
+        period_s = int(TF_SECONDS.get(timeframe, 0))
+        if period_s <= 0:
+            return []
+        first_s = window[0].time
+        from_s = first_s - history * period_s
+        held = self._held.setdefault(key, {})
+        covered = self._covered.get(key)
+        if covered is None or first_s > covered[1] + period_s:
+            held.clear()
+            covered = (first_s, first_s)
+        covered_from = covered[0]
+        for one in window:
+            held[one.time] = one
+        if covered_from > from_s and self._refused_at.get(key) != first_s:
+            try:
+                with asked_because(
+                    HISTORY_FEEDS_FORMAT.format(timeframe=timeframe, symbol=symbol),
+                    HISTORY_CAUSE_FORMAT.format(
+                        count=history, opened=utc_clock(float(first_s))
+                    ),
+                ):
+                    rows = await pool.get_ohlcv_since(
+                        reader,
+                        venue,
+                        symbol,
+                        timeframe,
+                        since=int(from_s * MS_PER_S),
+                        limit=history,
+                    )
+            except Exception as exc:
+                logger.debug(
+                    "%s %s history of %s refused: %s", venue, timeframe, symbol, exc
+                )
+                self._refused_at[key] = first_s
+            else:
+                for one in ohlcv_candles(rows):
+                    if from_s <= one.time < first_s:
+                        held[one.time] = one
+                covered_from = from_s
+        for at in [at for at in held if at < from_s]:
+            del held[at]
+        self._covered[key] = (max(covered_from, from_s), window[-1].time)
+        return [held[at] for at in sorted(held) if at < first_s]

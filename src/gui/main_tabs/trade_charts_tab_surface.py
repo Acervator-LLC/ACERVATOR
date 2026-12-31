@@ -51,6 +51,7 @@ from .native_chart_surface import LEGEND_ON_BOOK_TEXT as PANEL_LEGEND_ON_BOOK
 from .native_chart_surface import TIMEFRAME_LABEL as PANEL_TIMEFRAME_LABEL
 from .native_chart_surface import TIMEFRAMES as PANEL_TIMEFRAME_OPTIONS
 from .native_chart_surface import TIMEFRAME_TOOLTIP as PANEL_TIMEFRAME_TOOLTIP
+from ...trading.indicators.zscore import ZScoreIndicator
 
 logger = logging.getLogger("acervator.gui.trade_charts_tab_surface")
 
@@ -155,10 +156,10 @@ FOLLOW_LOG_FORMAT = "Asset Charts: panel for bot %s follows %s -> %s"
 
 FETCH_THROTTLE_S = 30
 
-#: Candles one fetch asks for, and so the span a fill's glyph can land in;
-#: 300 is the Coinbase candles route's one-request ceiling, recorded as
-#: ``RA_CHUNK_DAYS``. ``src.gui.widgets.trade_charts_tab`` imports this name.
+#: The newest candles one fetch asks for and the chart draws, the Coinbase route's 300-candle request ceiling.
 FETCH_LIMIT = 300
+#: Closed candles one fetch also asks for before the drawn ones, the Z-Score's ``first_judged_bar``.
+HISTORY_LIMIT = ZScoreIndicator().first_judged_bar
 STALE_AFTER_S = 90.0
 AGE_DECIMALS = 3
 NEVER_FETCHED = 0
@@ -642,6 +643,7 @@ class PanelSink:
         self.timeframe = COMBO_TIMEFRAME
         self.chart_timeframe = ""
         self.candles: list = []
+        self.window: Optional[int] = None
         self.turns: Any = None
         self.error_text = ""
         self.source = ""
@@ -707,9 +709,12 @@ class PanelSink:
         self.label = text
         self.calls.append(["chart._symbol", text])
 
-    def set_candles(self, candles: Any, turns: Any = None) -> None:
-        """Replace the candles and the Z-Score ``turns`` drawn beside them, which clears any error line."""
+    def set_candles(
+        self, candles: Any, turns: Any = None, window: Optional[int] = None
+    ) -> None:
+        """Replace the candles, the Z-Score ``turns`` and the ``window`` drawn of them, which clears any error line."""
         self.candles = [list(one) for one in candles]
+        self.window = window
         self.turns = turns
         self.error_text = ""
         self.chart_repaints += 1
@@ -806,6 +811,7 @@ class PanelSink:
             "chart_timeframe": self.chart_timeframe,
             "candles": [list(one) for one in self.candles],
             "candle_count": len(self.candles),
+            "window": self.window,
             "error_text": self.error_text,
             "source": self.source,
             "markers": [dict(one) for one in self.markers],
@@ -868,9 +874,10 @@ class FetchSource:
         exchange: Any = None,
         limit: int = FETCH_LIMIT,
         venue: Any = DEFAULT_EXCHANGE_ID,
+        history: int = 0,
     ) -> tuple:
         """One fetch: the next answer, or the next refusal."""
-        self.asked.append([symbol, timeframe, exchange, limit, venue])
+        self.asked.append([symbol, timeframe, exchange, limit, venue, history])
         if not self.answers:
             return [], EMPTY_SOURCE
         answer = self.answers.pop(0)
@@ -1637,6 +1644,7 @@ class TradeChartsTabModel:
                 exchange=exchange,
                 limit=FETCH_LIMIT,
                 venue=record.get(EXCHANGE_ID_KEY, DEFAULT_EXCHANGE_ID),
+                history=HISTORY_LIMIT,
             )
             elapsed = self._tick() - started
             returned = len(rows or [])
@@ -1653,6 +1661,7 @@ class TradeChartsTabModel:
                         symbol,
                         timeframe,
                     ),
+                    FETCH_LIMIT,
                 )
                 self.panel.set_source(answered)
                 outcome = OUTCOME_CANDLES
@@ -1942,6 +1951,7 @@ def build_view_model(
         "fetch": {
             "throttle_s": FETCH_THROTTLE_S,
             "limit": FETCH_LIMIT,
+            "history": HISTORY_LIMIT,
             "stale_after_s": STALE_AFTER_S,
             "age_decimals": AGE_DECIMALS,
             "never_fetched": NEVER_FETCHED,

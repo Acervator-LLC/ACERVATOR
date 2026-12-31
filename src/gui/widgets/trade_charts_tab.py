@@ -805,6 +805,7 @@ if _HAS_QT:
             reads the count back off the chart with the source beside it. An
             answer ``_still_shows`` refuses draws nothing.
             """
+            from ..main_tabs.trade_charts_tab_surface import HISTORY_LIMIT
             from ..native_chart import Candle
             from ...trading.indicators.zscore import chart_turns
 
@@ -839,6 +840,7 @@ if _HAS_QT:
                     exchange=exchange,
                     limit=FETCH_LIMIT,
                     venue=entry.get("exchange_id", ""),
+                    history=HISTORY_LIMIT,
                 )
                 elapsed = _time.monotonic() - started
                 raw_count = len(raw or [])
@@ -861,7 +863,8 @@ if _HAS_QT:
                                 volume=one.volume,
                             )
                             for one in raw
-                        ]
+                        ],
+                        window=FETCH_LIMIT,
                     )
                     self._panel.set_source(source)
                     outcome = "candles"
