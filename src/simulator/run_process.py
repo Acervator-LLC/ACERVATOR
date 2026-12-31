@@ -685,8 +685,8 @@ def run_on_copy(
     writer: Any,
     shipper: Any,
 ) -> Any:
-    """Seat ``job.records`` over the tablets under ``root``, fill their market rules once, run each opened bot in a worker of its own through ``bot_workers.run_side_by_side`` with ``writer`` the one writer of the log set, and write their ``ValidationRun`` named by ``new_run_id`` through ``validation.log_list``."""
-    from . import bot_workers, validation
+    """Seat ``job.records`` over the tablets under ``root``, fill their market rules once, run each opened bot in a worker of its own through ``bot_workers.run_side_by_side`` with ``writer`` the one writer of the log set, and write their ``ValidationRun`` named by ``new_run_id`` through ``validation.log_list`` and ``rezero_misses.log_rows``."""
+    from . import bot_workers, rezero_misses, validation
     from .market_rules_reader import fill_record
     from .sim_bus import SYSTEM_LOGGER, VALIDATION, new_run_id
     from .tablet_check import iso_minute
@@ -746,12 +746,16 @@ def run_on_copy(
                 )
             elif outcome.end_line:
                 tell(outcome.end_line)
+    baselines = copy_baselines(job.records, trades, spans, unseated, outcomes)
+    misses = rezero_misses.run_misses(baselines, outcomes)
     run = validation.ValidationRun(
-        bots=tuple(copy_baselines(job.records, trades, spans, unseated, outcomes)),
+        bots=tuple(baselines),
         run_id=run_id,
         stopped=stop.is_set(),
+        miss_lines=tuple(rezero_misses.run_lines(run_id, misses)),
     )
     validation.log_list(run)
+    rezero_misses.log_rows(run_id, misses)
     return run
 
 

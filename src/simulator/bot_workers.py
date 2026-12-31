@@ -65,13 +65,14 @@ class WorkerJob:
 
 @dataclass(frozen=True)
 class SeatResult:
-    """What one bot's worker sends back: its end line, its clock at the end, its fills and its ``BotBaseline``."""
+    """What one bot's worker sends back: its end line, its clock at the end, its fills, its ``BotBaseline`` and its ``rezero_misses.BotMisses``."""
 
     bot_id: str
     end_line: str
     reached_ms: int
     fills: int
     baseline: Any
+    misses: Any = None
 
 
 @dataclass(frozen=True)
@@ -563,7 +564,7 @@ def run_worker(
     job: WorkerJob, send: Callable[..., None], stop: threading.Event
 ) -> SeatResult:
     """Run ``job``'s bot on the copy, as one bot of a Validation run, under ``held_run`` in this worker's own log folder, shipping each line through ``send``."""
-    from . import validation
+    from . import rezero_misses, validation
     from .clone.core.event_bus import get_event_bus
     from .clone.core.log_paths import get_log_root
     from .clone.trading.capital_reservation import (
@@ -630,11 +631,14 @@ def run_worker(
             end_lines = copy_end_lines(seats, bots, reached_ms, iso_minute)
             seated = copy_seated([job.record], trades, seats, bots, unseated)[0]
             baseline = validation.bot_baseline(seated, rows, job.live_rows, reached_ms)
+            misses = rezero_misses.seat_misses(
+                baseline, seats, bots, rows.gates.get(bot_id, []), reached_ms
+            )
             fills = sum(len(bot.exchange.fills) for bot in bots)
     finally:
         shipper.ship()
     return SeatResult(
-        bot_id, end_lines[0] if end_lines else "", reached_ms, fills, baseline
+        bot_id, end_lines[0] if end_lines else "", reached_ms, fills, baseline, misses
     )
 
 

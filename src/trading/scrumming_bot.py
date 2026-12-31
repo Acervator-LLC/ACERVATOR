@@ -140,7 +140,6 @@ def vwap_growth_line(
     paid: Sequence[tuple[Optional[float], float]],
     vwap: Optional[float],
     surplus_usd: float,
-    standing_usd: float,
 ) -> str:
     """The ``bot.log`` line of what ``paid`` pairs ``below_vwap`` grow of ``surplus_usd``, empty while nothing is held."""
     from .scrumming.sizing import below_vwap
@@ -152,12 +151,9 @@ def vwap_growth_line(
     )
     if paid and len(below) == len(paid):
         return ""
-    if surplus_usd <= GROWTH_DUST_USD and standing_usd <= GROWTH_DUST_USD:
+    if surplus_usd <= GROWTH_DUST_USD:
         return ""
-    held = (
-        f"the ${surplus_usd:.4f} Surplus grows no Target and the "
-        f"${standing_usd:.4f} standing surplus waits"
-    )
+    held = f"the ${surplus_usd:.4f} Surplus grows no Target"
     if not paid:
         return f"TARGET GROWTH HELD: this fill paid no Fold Tranche, so {held}."
     if vwap is None:
@@ -200,36 +196,49 @@ class GrowthApplied(float):
         return value
 
 
-def target_growth_line(growth: TargetGrowth, order_id: str, consumed_usd: float) -> str:
-    """The ``bot.log`` line one ``TargetGrowth`` writes, naming the venue ``order_id`` and
-    the cycle's ``consumed_usd`` after it."""
+def surplus_shares(payers: Sequence[tuple[str, float]], surplus_usd: float) -> str:
+    """Each ``(event id, usd)`` of ``payers`` with its dollars' share of ``surplus_usd``, for ``target_growth_line``."""
+    total = math.fsum(max(0.0, float(usd)) for _name, usd in payers)
+    if total <= 0.0:
+        return "no Fold Tranche"
+    return "; ".join(
+        f"the Fold Tranche of {name or 'an unnamed sale'} paid ${float(usd):.4f}, "
+        f"share ${surplus_usd * max(0.0, float(usd)) / total:.4f}"
+        for name, usd in payers
+    )
+
+
+def target_growth_line(
+    growth: TargetGrowth,
+    order_id: str,
+    consumed_usd: float,
+    payers: Sequence[tuple[str, float]] = (),
+) -> str:
+    """The ``bot.log`` line of one ``TargetGrowth``, naming ``order_id``, ``consumed_usd`` after it and ``surplus_shares`` of ``payers``."""
     head = f"({growth.source}, order {order_id or 'unnamed'})"
+    shares = surplus_shares(payers, growth.surplus_usd)
+    held = (
+        f"${growth.past_cap_usd:.4f} of this fold's Surplus sits past the Cap Room; "
+        f"held past the Cap Room now ${growth.held_past_cap_usd:.4f}."
+    )
     if growth.applied_usd > 0.0:
-        drained = max(0.0, growth.standing_usd - growth.standing_after_usd)
-        pool = (
-            f" + ${growth.standing_usd:.4f} standing (${drained:.4f} drained)"
-            if growth.standing_usd > GROWTH_DUST_USD
-            else ""
-        )
         return (
-            f"TARGET GROWN {head}: surplus ${growth.surplus_usd:.4f}{pool}, applied "
-            f"${growth.applied_usd:.4f} (cap remaining ${growth.cap_room_usd:.4f} of "
-            f"${growth.cycle_cap_usd:.4f}). New target ${growth.target_usd:.4f}, cycle "
-            f"consumed ${consumed_usd:.4f}. Standing pool now "
-            f"${growth.standing_after_usd:.4f}."
+            f"TARGET GROWN {head}: Surplus ${growth.surplus_usd:.4f}, from {shares}. "
+            f"Applied ${growth.applied_usd:.4f} (Cap Room ${growth.cap_room_usd:.4f} "
+            f"of ${growth.cycle_cap_usd:.4f}). New target ${growth.target_usd:.4f}, "
+            f"cycle consumed ${consumed_usd:.4f}. {held}"
         )
-    if growth.standing_after_usd > GROWTH_DUST_USD:
+    if growth.past_cap_usd > GROWTH_DUST_USD:
         return (
-            f"TARGET-GROW HELD {head}: surplus ${growth.surplus_usd:.4f} accrues to "
-            f"standing pool (now ${growth.standing_after_usd:.4f}). Cap "
-            f"${growth.cycle_cap_usd:.4f} fully consumed this cycle."
+            f"TARGET-GROW HELD {head}: Surplus ${growth.surplus_usd:.4f}, from "
+            f"{shares}. The cycle's ${growth.cycle_cap_usd:.4f} cap leaves no Cap "
+            f"Room, so no target bump. {held}"
         )
     return (
         f"[COMPOUND SKIPPED] {head}: accum_profit ${growth.gain:.4f} × quote "
         f"{growth.quote_to_usd:.4f} = ${growth.surplus_usd:.4f} — fold produced no "
-        f"surplus, and no standing surplus is parked. No target bump. (This is "
-        f"expected when a fold buys back at cost basis or when scrum→fold spread is "
-        f"eaten by fees.)"
+        f"surplus. No target bump. (This is expected when a fold buys back at cost "
+        f"basis or when scrum→fold spread is eaten by fees.)"
     )
 
 
@@ -497,7 +506,7 @@ class ScrummingBot(
         self._fold_piece_laddered: bool = False
         self._fold_queue_ref_price: float = 0.0
 
-        self._standing_surplus_usd: float = 0.0
+        self._surplus_past_cap_usd: float = 0.0
         self._standing_profits_usd: float = 0.0
 
         self._hold_tick_counter: int = 0
@@ -907,6 +916,7 @@ class ScrummingBot(
         fill_price: float = 0.0,
         fee_pct: Optional[float] = None,
         wire_share_pct: float = WIRE_ABSENT_PCT,
+        payers: Sequence[tuple[str, float]] = (),
     ) -> GrowthApplied:
         """Grow ``_target_balance`` by ``target_growth_applied`` of ``accum_profit`` at
         ``_quote_to_usd``, under ``fold_cap_remaining_usd`` of ``cycle_growth_cap_usd``.
@@ -931,15 +941,16 @@ class ScrummingBot(
             return GrowthApplied(0.0, None)
         quote = float(self._quote_to_usd or 1.0)
         surplus_usd = growth_surplus_usd(accum_profit, quote)
-        standing = float(getattr(self, "_standing_surplus_usd", 0.0) or 0.0)
         consumed = float(self._fold_cycle_cap_consumed)
         cycle_cap = self.cycle_growth_cap_usd
         cap_room = fold_cap_remaining_usd(cycle_cap, consumed)
-        applied, standing_after = target_growth_applied(surplus_usd, standing, cap_room)
+        applied, past_cap = target_growth_applied(surplus_usd, cap_room)
         self._target_balance = float(self._target_balance) + applied
         self._fold_cycle_cap_consumed += applied
         self._fold_accumulator += applied
-        self._standing_surplus_usd = standing_after
+        self._surplus_past_cap_usd = (
+            float(getattr(self, "_surplus_past_cap_usd", 0.0) or 0.0) + past_cap
+        )
         if applied > 0.0:
             self._target_grow_last_side = "lower"
         growth = TargetGrowth(
@@ -952,19 +963,21 @@ class ScrummingBot(
             gain=float(accum_profit),
             quote_to_usd=quote,
             surplus_usd=surplus_usd,
-            standing_usd=standing,
+            past_cap_usd=past_cap,
             cycle_cap_usd=float(cycle_cap),
             consumed_usd=consumed,
             cap_room_usd=float(cap_room),
             applied_usd=applied,
-            standing_after_usd=standing_after,
+            held_past_cap_usd=self._surplus_past_cap_usd,
             target_usd=float(self._target_balance),
         )
         self._emit_growth_line(
-            target_growth_line(growth, order_id, float(self._fold_cycle_cap_consumed))
+            target_growth_line(
+                growth, order_id, float(self._fold_cycle_cap_consumed), payers
+            )
         )
         try:
-            self.stats.standing_surplus_usd = self._standing_surplus_usd
+            self.stats.surplus_past_cap_usd = self._surplus_past_cap_usd
         except Exception as _sup:
             logger.debug(
                 "suppressed in %s: %s: %s",
@@ -998,9 +1011,14 @@ class ScrummingBot(
         fill_price: float = 0.0,
         fee_pct: Optional[float] = None,
         wire_share_pct: float = WIRE_ABSENT_PCT,
+        names: Sequence[str] = (),
     ) -> GrowthApplied:
         """``_credit_standing_profits`` of the ``standing_profit_share`` of ``surplus``, then ``_apply_fold_target_growth`` of the rest's ``surplus_share_below_vwap``, after ``vwap_growth_line``."""
-        from .scrumming.sizing import standing_profit_share, surplus_share_below_vwap
+        from .scrumming.sizing import (
+            below_vwap,
+            standing_profit_share,
+            surplus_share_below_vwap,
+        )
 
         standing_part = surplus * standing_profit_share(paid, standing_usd)
         self._credit_standing_profits(standing_part)
@@ -1008,17 +1026,17 @@ class ScrummingBot(
         if not paid and standing_usd > 0.0:
             return GrowthApplied(0.0, None)
         vwap = self.venue_vwap()
-        line = vwap_growth_line(
-            paid,
-            vwap,
-            surplus * float(self._quote_to_usd or 1.0),
-            float(getattr(self, "_standing_surplus_usd", 0.0) or 0.0),
-        )
+        line = vwap_growth_line(paid, vwap, surplus * float(self._quote_to_usd or 1.0))
         if line:
             self._emit_growth_line(line)
         share = surplus_share_below_vwap(paid, vwap)
         if share <= 0.0:
             return GrowthApplied(0.0, None)
+        payers = [
+            (names[at] if at < len(names) else "", float(usd))
+            for at, (threshold, usd) in enumerate(paid)
+            if below_vwap(threshold, vwap)
+        ]
         return self._apply_fold_target_growth(
             surplus * share,
             source,
@@ -1027,6 +1045,7 @@ class ScrummingBot(
             fill_price=fill_price,
             fee_pct=fee_pct,
             wire_share_pct=wire_share_pct,
+            payers=payers,
         )
 
     def _emit_growth_line(self, message: str) -> None:
@@ -1095,7 +1114,6 @@ class ScrummingBot(
         )
         _applied, _ = target_growth_applied(
             _surplus * float(self._quote_to_usd or 1.0),
-            float(getattr(self, "_standing_surplus_usd", 0.0) or 0.0),
             fold_cap_remaining_usd(
                 self.cycle_growth_cap_usd, self._fold_cycle_cap_consumed
             ),
@@ -1935,6 +1953,11 @@ class ScrummingBot(
             if tranche is not None and not _mf_standing
             else []
         )
+        _mf_names = (
+            [str(tranche.get(EVENT_ID_KEY, "") or "")]
+            if tranche is not None and not _mf_standing
+            else []
+        )
         try:
             _mf_growth = self._apply_surplus_growth(
                 _mf_profit,
@@ -1946,6 +1969,7 @@ class ScrummingBot(
                 fill_price=float(fill_price),
                 fee_pct=_mf_fee,
                 wire_share_pct=wire_share_pct,
+                names=_mf_names,
             )
         except Exception as _mf_exc:  # noqa: BLE001
             _mf_growth = GrowthApplied(0.0, None)

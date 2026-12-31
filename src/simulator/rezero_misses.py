@@ -1,0 +1,765 @@
+"""``bot_misses`` names each re-zero miss of one Validation bot by candle and ``Cycle``, with its ``Change`` proposals."""
+
+from __future__ import annotations
+
+import bisect
+import json
+import logging
+import math
+from dataclasses import dataclass, replace
+from typing import Any, Optional, Sequence
+
+from .clone.trading.gate_vocabulary import gate_for_blocker
+from .clone.trading.indicators.bb_proximity import BAND_LOWER, BAND_UPPER
+from .clone.trading.indicators.types import Signal, SignalDirection
+from .clone.trading.market_cycles import BAND, MarketCycles, advance, missed_spans
+from .clone.trading.otd_math import (
+    DistanceSettings,
+    distance_settings,
+    fold_rebuy_price,
+    opposing_sale_price,
+)
+from .clone.trading.scrumming.sizing import target_delta_pct
+from .clone.trading.ta_engine import collate, three_agree
+from .clone.venue import side_name
+from .validation import (
+    BUY,
+    CANDLE_MS,
+    DIFFERS,
+    MS_PER_S,
+    NOT_REACHED,
+    SELL,
+    VOTE_LABEL,
+    block_value,
+    iso_stamp,
+)
+from .ytd_trade_source import ROW_FLAGS
+
+logger = logging.getLogger("acervator.simulator.rezero_misses")
+
+#: The fewest weighted indicators that vote a trade's direction under any proposal.
+CARRIERS_FOR_A_TRADE = 3
+#: The decimals a gate row holds each indicator weight at.
+WEIGHT_DECIMALS = 3
+#: The steps from 0 to 1 that ``opposing_scale`` searches.
+SCALE_STEPS = 10**WEIGHT_DECIMALS
+
+#: The places of a tablet row that ``cycle_of`` and ``read_point`` read.
+ROW_OPENED = 0
+ROW_HIGH = 2
+ROW_LOW = 3
+
+SCRUM = "Scrum"
+FOLD = "Fold"
+#: The History side, the trade and the carrying vote of a cycle point at each band.
+TRADE_AT_BAND = {
+    BAND_UPPER: (SELL, SCRUM, SignalDirection.BULLISH),
+    BAND_LOWER: (BUY, FOLD, SignalDirection.BEARISH),
+}
+OPPOSITE_SIDE = {SELL: BUY, BUY: SELL}
+
+SCRUM_FIXTURE = "scrum_fixture"
+FOLD_FIXTURE = "fold_fixture"
+DELTA_FIELD = "delta"
+COMPOUNDING = "compounding_snapshot"
+TARGET_FIELD = "target_balance"
+INDICATORS = "indicators"
+BLOCKERS_FIELD = {SELL: "scrum_blockers", BUY: "fold_blockers"}
+#: The gate row field that reads True where the vote carried each side.
+VOTE_CARRIED_FIELD = {
+    SELL: (SCRUM_FIXTURE, "eff_is_bullish"),
+    BUY: (FOLD_FIXTURE, "eff_is_bearish"),
+}
+
+INTERVAL_GATE = "INT"
+DISTANCE_GATE = "OTD"
+INTERVAL_SETTING = "scrumming_interval_pct"
+#: The flag setting whose gate label holds each side.
+FLAG_OF_GATE = {
+    ("TRND", SELL): "scrum_hold_in_uptrend",
+    ("HTF", SELL): "scrum_defer_to_htf",
+    ("HTF", BUY): "fold_defer_to_htf",
+}
+#: Each ``ROW_FLAGS`` setting's block and field in a gate row.
+FLAG_FIELDS = {name: (block, field) for name, block, field in ROW_FLAGS}
+
+WEIGHT_CHANGE = "weight"
+SETTING_CHANGE = "setting"
+
+HELD_BY_DISTANCE = (
+    "the Minimum Opposing Trade Distance held this trade, and no change moves a "
+    "trade past it"
+)
+NO_VOTES = "the gate row holds no indicator vote"
+VOTES_CARRY = (
+    "the recorded votes carry the trade at their weights, so no weight change "
+    "frees it"
+)
+NO_WEIGHT_CARRIES = (
+    "no weight of the opposing indicators lets three indicators carry the trade"
+)
+UNDER_ONE_FEE = (
+    "the Target Delta of {delta_pct:.4g}% is under one trading fee of {fee_pct:.4g}%"
+)
+NO_TARGET = "the gate row holds no Target Balance"
+NO_CHANGE_FOR_GATE = "no weight or setting moves the gate(s) that held it: {gates}"
+ARMED_NO_ORDER = "its side was armed and it sent no order"
+FEWER_THAN_THREE = (
+    "{count} weighted indicator(s) vote {direction}, and a trade needs "
+    f"{CARRIERS_FOR_A_TRADE} that clear the two-indicator line"
+)
+NOT_HELD_FORMAT = (
+    "its baseline does not hold: {differs} recorded trade candle(s) differ and "
+    "{unreached} were not reached"
+)
+NOT_READ_TEXT = "its worker sent no reading"
+NO_BAND_TEXT = "its seat holds no BB Tolerance"
+
+GATE_HELD_FORMAT = "the {gate} gate held it ({blocker})"
+UNLABELLED_HELD_FORMAT = "a hold with no gate label held it ({blocker})"
+CHANGE_FORMAT = "{name} from {held} to {proposed} ({record})"
+PROPOSES_FORMAT = "proposes {changes}"
+NO_PROPOSAL_FORMAT = "no proposal: {withheld}"
+RECORD_FORMAT = "the copy's gate row of {at} UTC, {field}"
+
+BOT_LINE_FORMAT = (
+    "Re-zero misses (run {run_id}): {bot_id} ({symbol}): {cycles} market "
+    "cycle(s), {missed} with no fill; {misses} potential re-zero miss(es) at "
+    "their {points} band point(s), {proposed} with a proposal."
+)
+UNREAD_LINE_FORMAT = (
+    "Re-zero misses (run {run_id}): {bot_id} ({symbol}): not read: {reason}."
+)
+FIRST_LINE_FORMAT = (
+    "Re-zero misses (run {run_id}): {bot_id} first missed a {trade} at the "
+    "candle of {at} UTC, in the cycle from {start} to {end} UTC (Lower Extent "
+    "{lower:.8g} at {lower_at} UTC, Upper Extent {upper:.8g} at {upper_at} "
+    "UTC); {held}; {proposal}."
+)
+LIST_LINE_FORMAT = (
+    "Re-zero misses (run {run_id}): each miss's row is in the Simulator's own log."
+)
+#: One row ``log_rows`` writes: the run's id, the bot, the row's kind and its JSON.
+ROW_LOG_FORMAT = "Re-zero misses (run %s): %s %s %s"
+BOT_ROW = "bot"
+MISS_ROW = "miss"
+
+
+@dataclass(frozen=True)
+class Extent:
+    """One end of a ``Cycle``: its ``price`` and the open of the candle that set it."""
+
+    price: float
+    candle_ms: int
+
+    def row(self) -> dict:
+        """The ``Extent`` as a ``MISS_ROW`` holds it."""
+        return {"price": self.price, "candle_at": iso_stamp(self.candle_ms)}
+
+
+@dataclass(frozen=True)
+class Cycle:
+    """One span of the copy's ``cycle_spans``, with its ``lower`` and ``upper`` ``Extent``."""
+
+    start_ms: int
+    end_ms: int
+    lower: Extent
+    upper: Extent
+
+    def row(self) -> dict:
+        """The ``Cycle`` as a ``MISS_ROW`` holds it."""
+        return {
+            "start": iso_stamp(self.start_ms),
+            "end": iso_stamp(self.end_ms),
+            "lower_extent": self.lower.row(),
+            "upper_extent": self.upper.row(),
+        }
+
+
+@dataclass(frozen=True)
+class Change:
+    """One proposed ``WEIGHT_CHANGE`` or ``SETTING_CHANGE``: its ``held`` and ``proposed`` values and the ``record`` behind them."""
+
+    kind: str
+    name: str
+    held: Any
+    proposed: Any
+    record: str
+
+    def row(self) -> dict:
+        """The ``Change`` as a ``MISS_ROW`` holds it."""
+        return {
+            "kind": self.kind,
+            "name": self.name,
+            "held": self.held,
+            "proposed": self.proposed,
+            "record": self.record,
+        }
+
+    def text(self) -> str:
+        """``CHANGE_FORMAT`` of this ``Change``."""
+        return CHANGE_FORMAT.format(
+            name=self.name, held=self.held, proposed=self.proposed, record=self.record
+        )
+
+
+@dataclass(frozen=True)
+class Fill:
+    """One fill of the copy's bot: its time, its History side and its price."""
+
+    at_ms: int
+    side: str
+    price: float
+
+
+@dataclass(frozen=True)
+class Miss:
+    """One missed ``trade`` at candle ``candle_ms`` of ``cycle``, its ``blockers``, and its ``changes`` or why they are ``withheld``."""
+
+    candle_ms: int
+    band: str
+    side: str
+    trade: str
+    cycle: Cycle
+    price: float
+    delta_usd: float
+    opposing: Optional[Fill]
+    distance_pct: float
+    gate_row_ms: int
+    blockers: tuple[str, ...]
+    changes: tuple[Change, ...] = ()
+    withheld: str = ""
+
+    def held_text(self) -> str:
+        """The first of ``blockers`` under its ``gate_for_blocker`` label, else ``ARMED_NO_ORDER``."""
+        if not self.blockers:
+            return ARMED_NO_ORDER
+        gate = gate_for_blocker(self.blockers[0])
+        if not gate:
+            return UNLABELLED_HELD_FORMAT.format(blocker=self.blockers[0])
+        return GATE_HELD_FORMAT.format(gate=gate, blocker=self.blockers[0])
+
+    def proposal_text(self) -> str:
+        """``PROPOSES_FORMAT`` of ``changes``, else ``NO_PROPOSAL_FORMAT`` of ``withheld``."""
+        if not self.changes:
+            return NO_PROPOSAL_FORMAT.format(withheld=self.withheld)
+        return PROPOSES_FORMAT.format(
+            changes="; ".join(one.text() for one in self.changes)
+        )
+
+    def row(self) -> dict:
+        """The ``Miss`` as its ``MISS_ROW`` holds it."""
+        opposing = self.opposing
+        return {
+            "candle_at": iso_stamp(self.candle_ms),
+            "band": self.band,
+            "side": self.side,
+            "trade": self.trade,
+            "cycle": self.cycle.row(),
+            "price": self.price,
+            "target_delta_usd": self.delta_usd,
+            "last_opposing_fill": (
+                None
+                if opposing is None
+                else {"at": iso_stamp(opposing.at_ms), "price": opposing.price}
+            ),
+            "minimum_opposing_trade_distance_pct": self.distance_pct,
+            "gate_row_at": iso_stamp(self.gate_row_ms),
+            "blockers": list(self.blockers),
+            "gates": [gate_for_blocker(one) for one in self.blockers],
+            "changes": [one.row() for one in self.changes],
+            "withheld": self.withheld,
+        }
+
+
+@dataclass(frozen=True)
+class BotMisses:
+    """One bot's ``misses`` among its ``cycles`` and ``missed`` cycles, or the ``reason`` they are not read."""
+
+    bot_id: str
+    symbol: str
+    cycles: int = 0
+    missed: int = 0
+    points: int = 0
+    misses: tuple[Miss, ...] = ()
+    reason: str = ""
+
+    @property
+    def proposed(self) -> int:
+        """How many of ``misses`` hold a ``Change``."""
+        return sum(1 for one in self.misses if one.changes)
+
+    def lines(self, run_id: str) -> list[str]:
+        """``UNREAD_LINE_FORMAT``, or ``BOT_LINE_FORMAT`` and ``FIRST_LINE_FORMAT`` of the first of ``misses``, each naming ``run_id``."""
+        named = {"run_id": run_id, "bot_id": self.bot_id, "symbol": self.symbol}
+        if self.reason:
+            return [UNREAD_LINE_FORMAT.format(**named, reason=self.reason)]
+        read = [
+            BOT_LINE_FORMAT.format(
+                **named,
+                cycles=self.cycles,
+                missed=self.missed,
+                misses=len(self.misses),
+                points=self.points,
+                proposed=self.proposed,
+            )
+        ]
+        if self.misses:
+            first = self.misses[0]
+            read.append(
+                FIRST_LINE_FORMAT.format(
+                    run_id=run_id,
+                    bot_id=self.bot_id,
+                    trade=first.trade,
+                    at=iso_stamp(first.candle_ms),
+                    start=iso_stamp(first.cycle.start_ms),
+                    end=iso_stamp(first.cycle.end_ms),
+                    lower=first.cycle.lower.price,
+                    lower_at=iso_stamp(first.cycle.lower.candle_ms),
+                    upper=first.cycle.upper.price,
+                    upper_at=iso_stamp(first.cycle.upper.candle_ms),
+                    held=first.held_text(),
+                    proposal=first.proposal_text(),
+                )
+            )
+        return read
+
+    def row(self) -> dict:
+        """The bot's ``BOT_ROW``: its counts and its ``reason``."""
+        return {
+            "symbol": self.symbol,
+            "reason": self.reason,
+            "cycles": self.cycles,
+            "missed_cycles": self.missed,
+            "band_points": self.points,
+            "misses": len(self.misses),
+            "with_a_proposal": self.proposed,
+        }
+
+
+class GateRows:
+    """One bot's gate rows of ``CopyRows.gates``, oldest first, read through ``in_force``."""
+
+    def __init__(self, held: Sequence[tuple[int, dict]]) -> None:
+        ordered = sorted(held, key=lambda one: one[0])
+        self._stamps = [int(at_ms) for at_ms, _data in ordered]
+        self._rows = [data for _at_ms, data in ordered]
+
+    def in_force(self, before_ms: int) -> Optional[tuple[int, dict]]:
+        """The newest row stamped before ``before_ms`` with its stamp, or None."""
+        at = bisect.bisect_left(self._stamps, before_ms) - 1
+        if at < 0:
+            return None
+        return self._stamps[at], self._rows[at]
+
+
+class FillBook:
+    """The copy's fills of one bot by side, oldest first, read through ``last_before``."""
+
+    def __init__(self, fills: Sequence[Fill]) -> None:
+        ordered = sorted(fills, key=lambda one: one.at_ms)
+        self._held = {
+            side: [one for one in ordered if one.side == side] for side in (BUY, SELL)
+        }
+        self._stamps = {
+            side: [one.at_ms for one in held] for side, held in self._held.items()
+        }
+
+    def last_before(self, side: str, before_ms: int) -> Optional[Fill]:
+        """The newest ``Fill`` on ``side`` before ``before_ms``, or None."""
+        at = bisect.bisect_left(self._stamps[side], before_ms) - 1
+        return self._held[side][at] if at >= 0 else None
+
+
+def venue_fills(trades: Sequence[Any]) -> list[Fill]:
+    """Each ``Trade`` of ``trades`` as a ``Fill``, its side through ``side_name``."""
+    return [
+        Fill(
+            int(round(float(one.timestamp) * MS_PER_S)),
+            side_name(one.side),
+            float(one.price),
+        )
+        for one in trades
+    ]
+
+
+def read_cycles(
+    rows: Sequence[Sequence[float]], start_ms: int, end_ms: int, tolerance_pct: float
+) -> MarketCycles:
+    """The copy's ``advance`` over each of ``rows`` closed by ``end_ms``, counted from ``start_ms`` at ``tolerance_pct``."""
+    warm_ms = start_ms - (BAND.period - 1) * CANDLE_MS
+    closed = [
+        row for row in rows if warm_ms <= int(row[ROW_OPENED]) <= end_ms - CANDLE_MS
+    ]
+    state = MarketCycles(count_from_ms=start_ms, tolerance_pct=tolerance_pct)
+    return advance(state, closed)
+
+
+def cycle_of(
+    rows: Sequence[Sequence[float]], stamps: Sequence[int], span: Sequence[int]
+) -> Optional[Cycle]:
+    """The ``Cycle`` of ``span``: the lowest low and the highest high of its ``rows``, None with none."""
+    first = bisect.bisect_left(stamps, int(span[0]))
+    last = bisect.bisect_left(stamps, int(span[1]))
+    held = rows[first:last]
+    if not held:
+        return None
+    low = min(held, key=lambda row: float(row[ROW_LOW]))
+    high = max(held, key=lambda row: float(row[ROW_HIGH]))
+    return Cycle(
+        int(span[0]),
+        int(span[1]),
+        Extent(float(low[ROW_LOW]), int(low[ROW_OPENED])),
+        Extent(float(high[ROW_HIGH]), int(high[ROW_OPENED])),
+    )
+
+
+def figure(row: dict, block: str, name: str) -> Optional[float]:
+    """The finite number ``block_value`` reads at ``name`` of ``block``, else None."""
+    held = block_value(row, block, name)
+    if type(held) not in (int, float) or not math.isfinite(held):
+        return None
+    return float(held)
+
+
+def panel_signals(panel: Any) -> list[Signal]:
+    """One ``Signal`` for each indicator of a gate row's ``panel`` that holds a direction, a confidence and a weight."""
+    signals: list[Signal] = []
+    if not isinstance(panel, dict):
+        return signals
+    for name, held in panel.items():
+        if not isinstance(held, dict):
+            continue
+        direction = SignalDirection.__members__.get(str(held.get("dir")))
+        confidence = held.get("conf")
+        weight = held.get("weight")
+        if direction is None:
+            continue
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
+            continue
+        if isinstance(weight, bool) or not isinstance(weight, (int, float)):
+            continue
+        if not (math.isfinite(confidence) and math.isfinite(weight)):
+            continue
+        signals.append(
+            Signal(
+                indicator=str(name),
+                timeframe="",
+                direction=direction,
+                confidence=float(confidence),
+                weight=float(weight),
+                timestamp=0.0,
+            )
+        )
+    return signals
+
+
+def carriers(signals: Sequence[Signal], direction: SignalDirection) -> int:
+    """How many of ``signals`` vote ``direction`` at a weight above zero."""
+    return sum(1 for one in signals if one.weight > 0.0 and one.direction == direction)
+
+
+def vote_carries(signals: Sequence[Signal], direction: SignalDirection) -> bool:
+    """True where ``CARRIERS_FOR_A_TRADE`` of ``signals`` vote ``direction``, ``collate`` reads it, and ``three_agree`` holds."""
+    if carriers(signals, direction) < CARRIERS_FOR_A_TRADE:
+        return False
+    tally = collate(signals)
+    if tally.consensus_direction != direction:
+        return False
+    return three_agree(tally.consensus_confidence, signals)
+
+
+def scaled(
+    signals: Sequence[Signal], against: SignalDirection, steps: int
+) -> list[Signal]:
+    """``signals`` with each weight that votes ``against`` cut to ``steps`` of ``SCALE_STEPS``, floored at ``WEIGHT_DECIMALS``."""
+    return [
+        (
+            replace(one, weight=math.floor(one.weight * steps) / SCALE_STEPS)
+            if one.direction == against and one.weight > 0.0
+            else one
+        )
+        for one in signals
+    ]
+
+
+def opposing_scale(
+    signals: Sequence[Signal], direction: SignalDirection
+) -> Optional[int]:
+    """The most steps of ``SCALE_STEPS`` at which ``scaled`` opposing weights let ``vote_carries`` hold, None at none."""
+    against = SignalDirection(-direction.value)
+    if not vote_carries(scaled(signals, against, 0), direction):
+        return None
+    low, high = 0, SCALE_STEPS - 1
+    while low < high:
+        middle = (low + high + 1) // 2
+        if vote_carries(scaled(signals, against, middle), direction):
+            low = middle
+        else:
+            high = middle - 1
+    return low
+
+
+def weight_changes(
+    signals: Sequence[Signal], voted: Sequence[Signal], record: str
+) -> list[Change]:
+    """One ``WEIGHT_CHANGE`` for each of ``signals`` whose weight ``voted`` holds differently, naming ``record``."""
+    return [
+        Change(
+            WEIGHT_CHANGE,
+            before.indicator,
+            before.weight,
+            after.weight,
+            f"{record}.{before.indicator}.weight",
+        )
+        for before, after in zip(signals, voted, strict=True)
+        if after.weight != before.weight
+    ]
+
+
+def outside_distance(
+    side: str, price: float, opposing_price: float, distance_pct: float
+) -> bool:
+    """True where ``price`` is ``distance_pct`` past ``opposing_price``: above it for ``SELL``, below it for ``BUY``."""
+    if side == SELL:
+        return price >= opposing_sale_price(opposing_price, distance_pct)
+    return price <= fold_rebuy_price(opposing_price, distance_pct)
+
+
+def vote_changes(
+    signals: Sequence[Signal], direction: SignalDirection, row_at: str
+) -> tuple[list[Signal], list[Change], str]:
+    """The ``scaled`` signals and ``weight_changes`` at ``opposing_scale`` for ``direction``, or why no weight is proposed."""
+    if not signals:
+        return [], [], NO_VOTES
+    if vote_carries(signals, direction):
+        return [], [], VOTES_CARRY
+    steps = opposing_scale(signals, direction)
+    if steps is None:
+        return [], [], NO_WEIGHT_CARRIES
+    voted = scaled(signals, SignalDirection(-direction.value), steps)
+    record = RECORD_FORMAT.format(at=row_at, field=INDICATORS)
+    return voted, weight_changes(signals, voted, record), ""
+
+
+def interval_change(
+    row: dict, distance: DistanceSettings, row_at: str
+) -> tuple[list[Change], str]:
+    """``INTERVAL_SETTING`` moved to ``target_delta_pct`` of ``row``'s Target Delta, or why it is not proposed."""
+    delta_usd = figure(row, SCRUM_FIXTURE, DELTA_FIELD)
+    target_usd = figure(row, COMPOUNDING, TARGET_FIELD)
+    if delta_usd is None or target_usd is None or target_usd <= 0.0:
+        return [], NO_TARGET
+    delta_pct = target_delta_pct(delta_usd, target_usd)
+    if delta_pct < distance.fee_pct:
+        return [], UNDER_ONE_FEE.format(delta_pct=delta_pct, fee_pct=distance.fee_pct)
+    field = f"{SCRUM_FIXTURE}.{DELTA_FIELD} over {COMPOUNDING}.{TARGET_FIELD}"
+    record = RECORD_FORMAT.format(at=row_at, field=field)
+    return [
+        Change(
+            SETTING_CHANGE, INTERVAL_SETTING, distance.interval_pct, delta_pct, record
+        )
+    ], ""
+
+
+def flag_change(flag: str, row_at: str) -> Change:
+    """``flag`` turned off, naming its ``FLAG_FIELDS`` field in the gate row of ``row_at``."""
+    block, field = FLAG_FIELDS[flag]
+    record = RECORD_FORMAT.format(at=row_at, field=f"{block}.{field}")
+    return Change(SETTING_CHANGE, flag, True, False, record)
+
+
+def propose(
+    side: str,
+    direction: SignalDirection,
+    row: dict,
+    row_ms: int,
+    blockers: Sequence[str],
+    distance: DistanceSettings,
+) -> tuple[tuple[Change, ...], str]:
+    """The ``Change`` set that moves every gate of ``blockers`` in ``row``, or why none is proposed."""
+    gates = [gate_for_blocker(one) for one in blockers]
+    if DISTANCE_GATE in gates:
+        return (), HELD_BY_DISTANCE
+    row_at = iso_stamp(row_ms)
+    signals = panel_signals(row.get(INDICATORS))
+    voted = list(signals)
+    changes: list[Change] = []
+    unmoved: list[str] = []
+    for gate in dict.fromkeys(gates):
+        flag = FLAG_OF_GATE.get((gate, side))
+        withheld = ""
+        if gate == VOTE_LABEL and block_value(row, *VOTE_CARRIED_FIELD[side]) is False:
+            voted, found, withheld = vote_changes(signals, direction, row_at)
+        elif gate == INTERVAL_GATE:
+            found, withheld = interval_change(row, distance, row_at)
+        elif flag is not None and block_value(row, *FLAG_FIELDS[flag]) is True:
+            found = [flag_change(flag, row_at)]
+        else:
+            unmoved.append(gate)
+            continue
+        if withheld:
+            return (), withheld
+        changes.extend(found)
+    if unmoved or not changes:
+        named = ", ".join(one or "unlabelled" for one in unmoved)
+        return (), NO_CHANGE_FOR_GATE.format(gates=named) if named else ARMED_NO_ORDER
+    if not vote_carries(voted, direction):
+        return (), FEWER_THAN_THREE.format(
+            count=carriers(voted, direction), direction=direction.name
+        )
+    return tuple(changes), ""
+
+
+def read_point(
+    point: tuple[int, str],
+    cycle: Cycle,
+    candle: Sequence[float],
+    gates: GateRows,
+    fills: FillBook,
+    distance: DistanceSettings,
+) -> Optional[Miss]:
+    """The ``Miss`` at ``point`` where ``gates`` holds a Target Delta on its side, ``outside_distance`` of ``fills``, else None."""
+    candle_ms, band = point
+    side, trade, direction = TRADE_AT_BAND[band]
+    held = gates.in_force(candle_ms + CANDLE_MS)
+    if held is None:
+        return None
+    row_ms, row = held
+    delta_usd = figure(row, SCRUM_FIXTURE, DELTA_FIELD)
+    if delta_usd is None or (delta_usd <= 0.0 if side == SELL else delta_usd >= 0.0):
+        return None
+    price = float(candle[ROW_HIGH] if side == SELL else candle[ROW_LOW])
+    distance_pct = distance.rezero_pct()
+    opposing = fills.last_before(OPPOSITE_SIDE[side], candle_ms)
+    if opposing is not None and not outside_distance(
+        side, price, opposing.price, distance_pct
+    ):
+        return None
+    blockers = tuple(str(one) for one in row.get(BLOCKERS_FIELD[side]) or [])
+    changes, withheld = propose(side, direction, row, row_ms, blockers, distance)
+    return Miss(
+        candle_ms=candle_ms,
+        band=band,
+        side=side,
+        trade=trade,
+        cycle=cycle,
+        price=price,
+        delta_usd=delta_usd,
+        opposing=opposing,
+        distance_pct=distance_pct,
+        gate_row_ms=row_ms,
+        blockers=blockers,
+        changes=changes,
+        withheld=withheld,
+    )
+
+
+def bot_misses(
+    bot_id: str,
+    symbol: str,
+    seat: Any,
+    fills: Sequence[Fill],
+    gate_rows: Sequence[tuple[int, dict]],
+    end_ms: int,
+) -> BotMisses:
+    """``seat``'s ``BotMisses`` to ``end_ms``: each ``read_point`` of each cycle that ``missed_spans`` finds no fill in."""
+    try:
+        distance = distance_settings(seat.config)
+        tolerance_pct = float(seat.config.bb_tolerance_pct)
+    except (ValueError, TypeError, AttributeError) as exc:
+        return BotMisses(bot_id, symbol, reason=f"{NO_BAND_TEXT} ({exc})")
+    rows = seat.rows
+    stamps = [int(row[ROW_OPENED]) for row in rows]
+    state = read_cycles(rows, int(seat.start_ms), int(end_ms), tolerance_pct)
+    missed = missed_spans(state.spans, [one.at_ms / MS_PER_S for one in fills])
+    gates = GateRows(gate_rows)
+    open_price = float(seat.open_price or 0.0)
+    opening = [Fill(int(seat.start_ms), BUY, open_price)] if open_price > 0.0 else []
+    book = FillBook([*opening, *fills])
+    misses: list[Miss] = []
+    points = 0
+    for span in missed:
+        cycle = cycle_of(rows, stamps, span)
+        if cycle is None:
+            continue
+        for point in state.points:
+            if not span[0] <= point[0] < span[1] or point[1] not in TRADE_AT_BAND:
+                continue
+            points += 1
+            at = bisect.bisect_left(stamps, point[0])
+            if at == len(stamps) or stamps[at] != point[0]:
+                continue
+            miss = read_point(point, cycle, rows[at], gates, book, distance)
+            if miss is not None:
+                misses.append(miss)
+    return BotMisses(
+        bot_id, symbol, len(state.spans), len(missed), points, tuple(misses)
+    )
+
+
+def not_held_reason(baseline: Any) -> str:
+    """Why ``baseline`` does not hold, empty where it holds: its reason, else ``NOT_HELD_FORMAT`` of its ``DIFFERS`` and ``NOT_REACHED`` counts."""
+    if baseline.reason:
+        return str(baseline.reason)
+    differs = baseline.count(DIFFERS)
+    unreached = baseline.count(NOT_REACHED)
+    if differs or unreached:
+        return NOT_HELD_FORMAT.format(differs=differs, unreached=unreached)
+    return ""
+
+
+def seat_misses(
+    baseline: Any,
+    seats: Sequence[Any],
+    bots: Sequence[Any],
+    gate_rows: Sequence[tuple[int, dict]],
+    end_ms: int,
+) -> BotMisses:
+    """``bot_misses`` of the one seat a worker ran where ``baseline`` holds, else its ``not_held_reason``."""
+    reason = not_held_reason(baseline)
+    if not reason and not (seats and bots):
+        reason = NOT_READ_TEXT
+    if reason:
+        return BotMisses(baseline.bot_id, baseline.symbol, reason=reason)
+    seat = seats[0]
+    return bot_misses(
+        baseline.bot_id,
+        baseline.symbol,
+        seat,
+        venue_fills(bots[0].exchange.fills),
+        gate_rows,
+        min(int(end_ms), int(seat.end_ms)),
+    )
+
+
+def run_misses(baselines: Sequence[Any], outcomes: dict[str, Any]) -> list[BotMisses]:
+    """One ``BotMisses`` for each of ``baselines``: the one its worker sent back in ``outcomes``, else why none is read."""
+    found: list[BotMisses] = []
+    for baseline in baselines:
+        held = getattr(outcomes.get(baseline.bot_id), "misses", None)
+        if isinstance(held, BotMisses):
+            found.append(held)
+            continue
+        reason = not_held_reason(baseline) or NOT_READ_TEXT
+        found.append(BotMisses(baseline.bot_id, baseline.symbol, reason=reason))
+    return found
+
+
+def run_lines(run_id: str, bots: Sequence[BotMisses]) -> list[str]:
+    """Each of ``bots``'s ``BotMisses.lines``, then ``LIST_LINE_FORMAT`` where one holds a ``Miss``, each naming ``run_id``."""
+    read = [text for bot in bots for text in bot.lines(run_id)]
+    if any(bot.misses for bot in bots):
+        read.append(LIST_LINE_FORMAT.format(run_id=run_id))
+    return read
+
+
+def log_rows(run_id: str, bots: Sequence[BotMisses]) -> None:
+    """Write each bot's ``BOT_ROW`` and each ``MISS_ROW`` of ``bots`` as ``ROW_LOG_FORMAT`` lines to ``logger``."""
+    for bot in bots:
+        rows = [(BOT_ROW, bot.row())]
+        rows.extend((MISS_ROW, one.row()) for one in bot.misses)
+        for kind, row in rows:
+            logger.info(
+                ROW_LOG_FORMAT, run_id, bot.bot_id, kind, json.dumps(row, default=str)
+            )
