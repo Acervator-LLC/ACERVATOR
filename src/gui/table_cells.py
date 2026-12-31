@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 
 from . import design_system as ds
-from ..core.price_age import past_age_limit, price_age_limit_s
+from ..core.price_age import DEFAULT_PRICE_AGE_LIMIT_S, past_age_limit
 
 # One definition of the texts the Electron table also draws.
 from .main_tabs.table_cells_surface import (
@@ -141,7 +141,7 @@ def _compose_position_value_cell(
             "color": "",
             "tip": (
                 f"Exchange price is {price_age_s:,.0f}s old, past the "
-                f"{price_age_limit_s():g}s limit. Blank rather than a "
+                f"{DEFAULT_PRICE_AGE_LIMIT_S:g}s limit. Blank rather than a "
                 f"figure priced off it."
             ),
             "position_val": None,
