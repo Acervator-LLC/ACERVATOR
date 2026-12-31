@@ -111,7 +111,7 @@ CLASS_WINGS = {"crypto": CRYPTO_WING, "stocks": STOCK_WING}
 
 USER_TAB = "User"
 EXCHANGE_TAB = "Exchanges"
-TA_TAB = "TA Indicators"
+TA_TAB = "TA Weights"
 PHANTOM_TAB = "Phantom Bots"
 THEME_TAB = "Theme"
 SOUND_TAB = "Sound"
@@ -125,10 +125,13 @@ LIVE_SECTION = "Live"
 
 #: Each section on the top row, and the pages its own row of sub-tabs holds.
 SECTION_PAGES = {
-    SIMULATOR_SECTION: (SIM_OPTIONS_TAB,),
-    PAPER_SECTION: (EXCHANGE_TAB,),
-    LIVE_SECTION: (EXCHANGE_TAB,),
+    SIMULATOR_SECTION: (SIM_OPTIONS_TAB, TA_TAB),
+    PAPER_SECTION: (EXCHANGE_TAB, TA_TAB),
+    LIVE_SECTION: (EXCHANGE_TAB, TA_TAB),
 }
+
+#: The ``SECTION_PAGES`` pages each section builds with its own controls and store.
+SECTION_OWN_PAGES = (TA_TAB,)
 
 #: The top row in painted order, each entry a page or a ``SECTION_PAGES`` section.
 TOP_TABS = (
@@ -136,7 +139,6 @@ TOP_TABS = (
     SIMULATOR_SECTION,
     PAPER_SECTION,
     LIVE_SECTION,
-    TA_TAB,
     PHANTOM_TAB,
     THEME_TAB,
     SOUND_TAB,
@@ -145,7 +147,7 @@ TOP_TABS = (
 )
 
 #: The section a page opens under when a caller names the page and no section.
-PAGE_HOME_SECTION = {EXCHANGE_TAB: LIVE_SECTION}
+PAGE_HOME_SECTION = {EXCHANGE_TAB: LIVE_SECTION, TA_TAB: LIVE_SECTION}
 
 
 def _pages_in_order() -> tuple:
@@ -210,6 +212,11 @@ SETTINGS_CLOSED_FORMAT = (
     "SETTINGS CLOSED from {route}: {pressed} Save pressed, "
     "{applied} reached the running window"
 )
+#: The log line each build writes once it reads the pixels its top row needs.
+TOP_ROW_FIT_FORMAT = (
+    "SETTINGS TOP ROW: {needed} px wide on one line, {free} px free on the "
+    "screen, window {width} px wide"
+)
 NO_PAGE_SHOWN = "no"
 NO_VENUE_PRESSED = "none"
 
@@ -222,11 +229,14 @@ TAB_TOOLTIPS = {
     SIM_OPTIONS_TAB: "How many Simulator bots run at once.",
     PAPER_SECTION: (
         "The Paper Trader's settings. Its Exchanges page is the one Live shows, "
-        "with the same venue keys."
+        "with the same venue keys. Its TA Weights are Paper's own."
     ),
-    LIVE_SECTION: "Live's settings: the venue keys Live trades with.",
+    LIVE_SECTION: (
+        "Live's settings: the venue keys Live trades with, and the TA Weights "
+        "Live's bots vote at."
+    ),
     EXCHANGE_TAB: "Add, test and remove exchange keys, and see each venue's state.",
-    TA_TAB: "How much each indicator's vote counts in the voting engine.",
+    TA_TAB: "How much each indicator's vote counts, for this section's bots alone.",
     PHANTOM_TAB: "Phantom bot choices each new bot starts with.",
     THEME_TAB: "The colour theme and accent colour.",
     SOUND_TAB: "Which events play a sound, and how loud.",
@@ -237,7 +247,7 @@ TAB_TOOLTIPS = {
     AI_TAB: "The AI Monitor's API key, handshake phrases and behaviour.",
 }
 
-SCROLLING_TABS = (SMS_TAB, AI_TAB)
+SCROLLING_TABS = (TA_TAB, SMS_TAB, AI_TAB)
 
 CANCEL_BUTTON_TEXT = "Cancel"
 SAVE_BUTTON_TEXT = "Save"
@@ -446,7 +456,45 @@ TA_SLIDER_RANGE = (0, 200)
 TA_SLIDER_SCALE = 100
 TA_LABEL_MIN_WIDTH = 140
 TA_VALUE_MIN_WIDTH = 40
-TA_SLIDER_NAME_FORMAT = "ta_weight_{name}"
+TA_SLIDER_NAME_FORMAT = "{weight_set}ta_weight_{name}"
+
+#: Each set of twelve weights is named by the prefix its sliders carry.
+LIVE_WEIGHTS = ""
+PAPER_WEIGHTS = "paper_"
+VALIDATION_WEIGHTS = "sim_validation_"
+BACK_TEST_WEIGHTS = "sim_back_test_"
+BATTERY_WEIGHTS = "sim_battery_"
+
+#: The heading each Simulator set draws under on its section's TA Weights page.
+WEIGHT_SET_TITLES = {
+    VALIDATION_WEIGHTS: "Validation",
+    BACK_TEST_WEIGHTS: "Back Test",
+    BATTERY_WEIGHTS: "Portfolio Battery",
+}
+
+#: The sets a TA Weights page shows and never edits, each with the words it draws.
+READ_ONLY_WEIGHT_NOTES = {
+    VALIDATION_WEIGHTS: (
+        "Validation reads no set from this page. Each bot votes at the TA "
+        "Weights Live recorded for it, which the YTD snapshot seats at each "
+        "candle."
+    ),
+}
+
+#: Each section's sets on its TA Weights page, in painted order.
+SECTION_WEIGHT_SETS = {
+    SIMULATOR_SECTION: (VALIDATION_WEIGHTS, BACK_TEST_WEIGHTS, BATTERY_WEIGHTS),
+    PAPER_SECTION: (PAPER_WEIGHTS,),
+    LIVE_SECTION: (LIVE_WEIGHTS,),
+}
+
+#: Every set whose twelve sliders a TA Weights page draws, in ``SECTION_WEIGHT_SETS`` order.
+EDITED_WEIGHT_SETS = tuple(
+    one
+    for sets in SECTION_WEIGHT_SETS.values()
+    for one in sets
+    if one not in READ_ONLY_WEIGHT_NOTES
+)
 
 
 def ta_label(name: str) -> str:
@@ -454,9 +502,9 @@ def ta_label(name: str) -> str:
     return TA_LABEL_FORMAT.format(name=name.replace("_", " ").title())
 
 
-def ta_slider_name(name: str) -> str:
-    """The control name the indicator ``name`` weight slider answers to."""
-    return TA_SLIDER_NAME_FORMAT.format(name=name)
+def ta_slider_name(name: str, weight_set: str = LIVE_WEIGHTS) -> str:
+    """The control name of ``weight_set``'s slider for the indicator ``name``."""
+    return TA_SLIDER_NAME_FORMAT.format(weight_set=weight_set, name=name)
 
 
 def ta_slider_value(weight: float) -> int:
@@ -1815,19 +1863,20 @@ CONTROL_SPECS: tuple[dict, ...] = (
         "text": "Log AI feedback to trade journal",
         "checked": True,
     },
-    # One per indicator weight. label None keeps them out of `rows`; the TA_ROWS
-    # layout item draws them.
+    # One per indicator weight of each set. label None keeps them out of `rows`; the
+    # TA_ROWS layout item draws them.
     *(
         {
             "tab": TA_TAB,
             "group": None,
             "label": None,
-            "name": ta_slider_name(name),
+            "name": ta_slider_name(name, weight_set),
             "tooltip": ta_tooltip(name),
             "kind": SLIDER,
             "range": TA_SLIDER_RANGE,
             "value": ta_slider_value(weight),
         }
+        for weight_set in EDITED_WEIGHT_SETS
         for name, weight in TA_INDICATOR_WEIGHTS
     ),
 )
@@ -1926,13 +1975,16 @@ SOUND_BUTTON_SIGNAL_FORMAT = "sound_test[{name}].clicked"
 def connect_order() -> tuple:
     """Every signal connected, with its handler, in the order wired."""
     found = list(EXCHANGE_CONNECTIONS)
-    for name, _weight in TA_INDICATOR_WEIGHTS:
-        found.append(
-            (
-                TA_SLIDER_SIGNAL_FORMAT.format(name=ta_slider_name(name)),
-                TA_SLIDER_HANDLER,
+    for weight_set in EDITED_WEIGHT_SETS:
+        for name, _weight in TA_INDICATOR_WEIGHTS:
+            found.append(
+                (
+                    TA_SLIDER_SIGNAL_FORMAT.format(
+                        name=ta_slider_name(name, weight_set)
+                    ),
+                    TA_SLIDER_HANDLER,
+                )
             )
-        )
     found.extend(SOUND_CONNECTIONS)
     for _text, name, _tip in SOUND_TEST_BUTTONS:
         found.append(
@@ -1953,7 +2005,7 @@ ACTION_HANDLERS = dict(
 )
 
 
-HORIZONTAL_BAR_OFF_TABS = (SMS_TAB,)
+HORIZONTAL_BAR_OFF_TABS = (TA_TAB, SMS_TAB)
 CONTENT_SPACING = {
     SMS_TAB: SMS_CONTENT_SPACING_PX,
     AI_TAB: AI_CONTENT_SPACING_PX,
@@ -2079,7 +2131,7 @@ LAYOUT = {
             (BUTTON, REMOVE_BUTTON_TEXT),
         ),
     ),
-    TA_TAB: (COLUMN, ((LABEL, TA_HEADING), (TA_ROWS,), (STRETCH,))),
+    TA_TAB: (SCROLL, (COLUMN, ((LABEL, TA_HEADING), (TA_ROWS,), (STRETCH,)))),
     PHANTOM_TAB: (
         COLUMN,
         (
@@ -3263,31 +3315,72 @@ def feedback_style(level: Any) -> str:
     )
 
 
-#: Every control name the TA Indicators page holds a weight slider under.
+#: Every control name a TA Weights page holds a weight slider under.
 TA_SLIDER_NAMES = frozenset(
-    ta_slider_name(name) for name, _weight in TA_INDICATOR_WEIGHTS
+    ta_slider_name(name, weight_set)
+    for weight_set in EDITED_WEIGHT_SETS
+    for name, _weight in TA_INDICATOR_WEIGHTS
 )
 
+#: The payload key naming each section's sets: heading, read-only words, slider names.
+TA_SETS = "ta_sets"
 
-def ta_rows(values: Optional[dict] = None) -> tuple:
-    """Every indicator weight row: label, position, figure and control name.
+
+def ta_rows(values: Optional[dict] = None, weight_set: str = LIVE_WEIGHTS) -> tuple:
+    """Every indicator weight row of ``weight_set``: label, position, figure and control name.
 
     ``values`` is a control-name-to-value mapping; a row whose slider it
     carries draws at that position, and every other row at its default.
     """
     rows = []
     for name, weight in TA_INDICATOR_WEIGHTS:
-        held = (values or {}).get(ta_slider_name(name))
+        held = (values or {}).get(ta_slider_name(name, weight_set))
         position = ta_slider_value(weight) if held is None else int(held)
         rows.append(
             (
                 ta_label(name),
                 position,
                 slider_label_text(position),
-                ta_slider_name(name),
+                ta_slider_name(name, weight_set),
             )
         )
     return tuple(rows)
+
+
+def weight_rows(values: Optional[dict] = None) -> list:
+    """``ta_rows`` of every ``EDITED_WEIGHT_SETS`` set, each row a list."""
+    return [
+        list(one)
+        for weight_set in EDITED_WEIGHT_SETS
+        for one in ta_rows(values, weight_set)
+    ]
+
+
+def weight_sets_payload() -> dict:
+    """Each section's ``SECTION_WEIGHT_SETS``: heading, read-only words, and slider names in painted order."""
+    return {
+        section: [
+            [
+                WEIGHT_SET_TITLES.get(weight_set, EMPTY_TEXT),
+                READ_ONLY_WEIGHT_NOTES.get(weight_set, EMPTY_TEXT),
+                (
+                    []
+                    if weight_set in READ_ONLY_WEIGHT_NOTES
+                    else [
+                        ta_slider_name(name, weight_set)
+                        for name, _weight in TA_INDICATOR_WEIGHTS
+                    ]
+                ),
+            ]
+            for weight_set in sets
+        ]
+        for section, sets in SECTION_WEIGHT_SETS.items()
+    }
+
+
+def fitted_width(width: Any, needed: Any, room: Any) -> int:
+    """``needed`` pixels rounded up, never below ``width`` nor above ``room``."""
+    return int(min(max(int(width), math.ceil(float(needed))), int(room)))
 
 
 def slider_label_text(position: Any) -> str:
@@ -3757,7 +3850,7 @@ class SettingsDialogModel:
             self.enabled[button] = True
         for button in CHECKABLE_PRESS_NAMES:
             self.checked[button] = False
-        self.values[TA_ROWS] = [list(one) for one in ta_rows(self.values)]
+        self.values[TA_ROWS] = weight_rows(self.values)
         self.texts["vol_label"] = volume_label_text(spec_for("sound_volume")["value"])
         self.texts["api_feedback"] = ""
         self.styles["api_feedback"] = ""
@@ -4279,8 +4372,8 @@ class SettingsDialogModel:
         self._record("update_volume_label", position)
 
     def update_weight_label(self) -> None:
-        """Redraw the twelve weight rows so each prints its slider's figure."""
-        self.values[TA_ROWS] = [list(one) for one in ta_rows(self.values)]
+        """Redraw every set's weight rows so each prints its slider's figure."""
+        self.values[TA_ROWS] = weight_rows(self.values)
         self._record("update_weight_label")
 
     def sfx_volume_changed(self, position: Any) -> None:
@@ -4470,7 +4563,7 @@ class SettingsDialogModel:
         else:
             self.values[name] = self._seed_control(name, value)
         if name in TA_SLIDER_NAMES:
-            self.values[TA_ROWS] = [list(one) for one in ta_rows(self.values)]
+            self.values[TA_ROWS] = weight_rows(self.values)
         return self.values[name]
 
     def edit(self, name: str, value: Any) -> None:
@@ -4663,7 +4756,8 @@ def build_view_model(model: SettingsDialogModel) -> dict:
             "page_holds": VENUE_PAGE_HOLDS,
             "grid_columns": VENUE_GRID_COLUMNS,
         },
-        TA_ROWS: [list(one) for one in ta_rows(model.values)],
+        TA_ROWS: weight_rows(model.values),
+        TA_SETS: weight_sets_payload(),
         "sound_test_buttons": [list(one) for one in SOUND_TEST_BUTTONS],
         "spacing": {
             "content": dict(CONTENT_SPACING),

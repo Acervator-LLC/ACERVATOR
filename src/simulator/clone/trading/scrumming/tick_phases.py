@@ -1094,7 +1094,7 @@ class TickPhaseMixin:
                 f"INITIAL ENTRY BLOCKED: TA=NEUTRAL (0%). All "
                 f"{len(weights)} TA Indicator weights on this bot are zero, so it "
                 f"has no vote and makes no {self._entry_buy_word()}. Press Save on "
-                f"the TA Indicators page of Settings to give it your weights.",
+                f"Live's TA Weights page of Settings to give it your weights.",
                 FIRST_BUY_NO_WEIGHTS,
                 standing=True,
             )
