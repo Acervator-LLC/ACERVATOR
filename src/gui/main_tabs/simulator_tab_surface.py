@@ -328,16 +328,19 @@ LAYER_INDICATORS = "indicators"
 LAYER_PLAYBACK = "playback"
 LAYERS = (LAYER_INDICATORS, LAYER_PLAYBACK)
 
-#: The flip's text on each layer: the directive's word for the two windows on
-#: the panel, where the header row's room under a monospace theme is 90 px,
-#: and the panel's own word on the layer.
-FLIP_BUTTON_TEXT = {
-    LAYER_INDICATORS: "Replay",
-    LAYER_PLAYBACK: "Indicators",
+#: Each layer button's word: the name of the layer a press on it shows.
+LAYER_BUTTON_TEXT = {
+    LAYER_INDICATORS: "Indicators",
+    LAYER_PLAYBACK: "Replay",
 }
-FLIP_BUTTON_TOOLTIPS = {
-    LAYER_INDICATORS: "Shows the replay layer: VWAP, Stone Tablet playback and the Replay Log.",
-    LAYER_PLAYBACK: "Shows the indicator voting panel again.",
+LAYER_BUTTON_TOOLTIPS = {
+    LAYER_INDICATORS: "Shows the Indicators layer: the TA-IVP panel's votes for the selected bot.",
+    LAYER_PLAYBACK: "Shows the Replay layer: the VWAP window over the Stone Tablet Playback window.",
+}
+#: The word the old tab's one flip button reads on each layer: the other layer's name.
+FLIP_BUTTON_TEXT = {
+    LAYER_INDICATORS: LAYER_BUTTON_TEXT[LAYER_PLAYBACK],
+    LAYER_PLAYBACK: LAYER_BUTTON_TEXT[LAYER_INDICATORS],
 }
 
 VWAP_TITLE = "VWAP"
@@ -446,6 +449,15 @@ def window_of(candles: Sequence[Sequence[float]]) -> list[list[float]]:
     """The last ``WINDOW_CANDLES`` rows of ``candles``, oldest first."""
     rows = [list(row) for row in candles]
     return rows[-WINDOW_CANDLES:]
+
+
+def rows_until(
+    candles: Sequence[Sequence[float]], until_ms: Optional[int]
+) -> list[Sequence[float]]:
+    """The rows of ``candles`` opened at or before ``until_ms``; every row when ``until_ms`` is None."""
+    if until_ms is None:
+        return list(candles)
+    return [row for row in candles if int(row[0]) <= int(until_ms)]
 
 
 def typical_price(row: Sequence[float]) -> float:
@@ -985,7 +997,10 @@ def improvement_for(outcome: Any, bot_id: str, timeframe: str) -> Optional[float
 
 
 def replay_figures(
-    bot: Any, fills: Sequence[Any], improvement: Optional[float]
+    bot: Any,
+    fills: Sequence[Any],
+    improvement: Optional[float],
+    clock_ms: Optional[int] = None,
 ) -> dict:
     """The header's figures for ``bot`` over its ``fills``:
     ``opposing_trade_distances`` over ``trade_pairs``, the ``improvement``
@@ -999,7 +1014,14 @@ def replay_figures(
         "mean_pct": distances["mean_pct"],
         "median_pct": distances["median_pct"],
         "improvement_pct": improvement,
+        "clock_ms": clock_ms,
     }
+
+
+#: The playback's refusal while a run's candle leaves too few candles of the tablet on show.
+RUN_SHORT_FORMAT = (
+    "The run has reached {count} candles of {asset} {year}; {need} are needed to draw."
+)
 
 
 def replay_feed(
@@ -1010,28 +1032,36 @@ def replay_feed(
     outcome: Any = None,
     last_bot_id: str = "",
     selected_bot_id: str = "",
+    clocks: Optional[dict] = None,
 ) -> dict:
     """The two windows' payloads for the item ``key`` names: ``vwap_payload``
     and ``playback_payload`` over ``window_of`` the tablet, empty with no
     entry or under ``MIN_CANDLES``, with ``entry`` and ``refusal`` beside them,
     the playback marking ``fills_for`` the ``shown_bot`` at the entry's
     timeframe and ``figures`` reading ``replay_figures`` over the same fills
-    with ``improvement_for`` the bot's run in ``outcome``."""
+    with ``improvement_for`` the bot's run in ``outcome``. With ``clocks``
+    naming the shown bot, the window ends at that bot's run candle."""
     entry = source.entry_for(key) if key else None
-    candles = window_of(source.candles(entry)) if entry is not None else []
-    refusal = ""
-    if entry is None:
-        refusal = NO_TABLET_TEXT
-    elif len(candles) < MIN_CANDLES:
-        refusal = SHORT_TABLET_FORMAT.format(
-            asset=entry.asset, year=entry.year, count=len(candles), need=MIN_CANDLES
-        )
-    drawable: list[list[float]] = [] if refusal else candles
     bot = (
         shown_bot(bots, entry.asset, entry.exchange_id, last_bot_id, selected_bot_id)
         if entry is not None
         else None
     )
+    clock_ms = (clocks or {}).get(bot.bot_id) if bot is not None else None
+    candles = (
+        window_of(rows_until(source.candles(entry), clock_ms))
+        if entry is not None
+        else []
+    )
+    refusal = ""
+    if entry is None:
+        refusal = NO_TABLET_TEXT
+    elif len(candles) < MIN_CANDLES:
+        short_format = SHORT_TABLET_FORMAT if clock_ms is None else RUN_SHORT_FORMAT
+        refusal = short_format.format(
+            asset=entry.asset, year=entry.year, count=len(candles), need=MIN_CANDLES
+        )
+    drawable: list[list[float]] = [] if refusal else candles
     shown = (
         fills_for(fills, bot.bot_id, entry.timeframe)
         if bot is not None and entry is not None
@@ -1050,7 +1080,7 @@ def replay_feed(
         "window": len(candles),
         "vwap": vwap_payload(drawable),
         "playback": playback_payload(drawable, shown),
-        "figures": replay_figures(bot, shown, improvement),
+        "figures": replay_figures(bot, shown, improvement, clock_ms),
         "colours": replay_colours(),
         "button_text": (
             UPDATE_TABLET_TEXT if entry is not None else RETRIEVE_TABLET_TEXT

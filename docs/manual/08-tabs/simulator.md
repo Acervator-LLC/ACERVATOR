@@ -96,7 +96,7 @@ Code: `src/gui/simulator/sim_trading_tab_surface.py, in run_in_flight_line`; `sr
 
 | Part | What it does | Code |
 | --- | --- | --- |
-| Get Started tab | Shows on an asset class page that shows no exchange. The title reads No Crypto Fleet Loaded, and the hint reads Load a Crypto fleet to begin a run. Each names the class on show. See [Live's row](../06-trading-tab.md#one-sub-tab-per-exchange). | `src/gui/simulator/sim_trading_tab_surface.py, in placeholder_title_text` |
+| Get Started tab | Shows on an asset class page that shows no exchange. The title reads No Crypto Fleet Loaded, and the hint reads Load a Crypto fleet to begin a run. Each names the class on show. Under Validation, the card draws no hint, in both builds. See [Live's row](../06-trading-tab.md#one-sub-tab-per-exchange). | `src/gui/simulator/sim_trading_tab_surface.py, in placeholder_title_text`; `src/gui/simulator/sim_trading_tab_surface.py, in placeholder_hint_text` |
 | Validation, Back Test, Portfolio Battery (the saved mode, else Validation) | The same three mode buttons as an exchange page has, so you can leave an empty mode. | `src/gui/simulator/sim_trading_tab_surface.py, in placeholder_mode_buttons` |
 | Clear Fleet and the ways in | The buttons of the row above the exchange tabs, drawn at the card's size. Clear Fleet shows while this mode holds a bot. | `src/gui/simulator/sim_trading_tab_surface.py, in placeholder_way_in_buttons` |
 
@@ -186,13 +186,13 @@ Code: `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel`
 
 | Control | What is different from Live | Code |
 | --- | --- | --- |
-| Flip button: Replay, Indicators | Live's panel has no such button. Replay shows the replay view, and Indicators brings the panel back. The button sits first in the header in both views. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.flip_layer` |
+| Layer buttons: Indicators, Replay | Live's panel has no such buttons. Each button shows the layer it names: Indicators shows this panel, and Replay shows the replay layer. The button of the layer on show reads pressed. The two buttons sit first in the header on both layers, in both builds. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.show_layer`; `src/gui/simulator/sim_trading_tab_surface.py, in layer_buttons` |
 | Bot selector (the fleet's Scrumming bots; the first) | Lists the Scrumming bots of the mode's fleet. A pick also moves the Tablet chooser. In the Qt build, a pick also selects the bot's table row; on the React page it does not. No Previous or Next button draws. A Bot: label stands before the list, in the size and colour of the rest of the header. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). | `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel.update_bot_list` |
 | Timing row | Names the phase in the strategy's terms, as Live's does, with one bar filled to its printed percent. It measures from the walk's previous trade. It reads the band and the price of the walk's newest step, from the figures each step sends to the tab. Before a walk, it has no reading. It redraws with the bot rows after each step, so it follows the walk with no press on a bot. A walk arms no Minimum Opposing Trade Distance, so MOTD + BBEx turns green once the Scrumming Interval passes. A touch of the band, the step's own wick included, fires or holds as Live's touch does. Its trade now words follow the zone count in those figures. A bot the walk stopped shows none. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). | `src/simulator/back_test.py, in tape_meter`; `src/simulator/back_test.py, in stats_snapshot`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._take_bot_stats`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._redraw_stats`; `src/trading/zone_phase.py, in bot_count` |
-| Votes | While the bot is running or paused, the votes read the last 300 candles of a tablet at the bot's own timeframe. They use the weights your settings hold now. Every voter but the Z-Score reads the newest 100 of those candles. The Z-Score also reads the turns of the whole tablet, found once for each tablet. The tablets that come with the program are 5-minute tablets, so a bot at the wizard's opening value of 1h reads none. | `src/gui/simulator/sim_trading_tab_surface.py, in ivp_feed`; `src/gui/main_tabs/simulator_tab_surface.py, in tablet_turns` |
+| Votes | A bot of a run shows the votes its run sent last, as [The panel and the replay layer during a run](#the-panel-and-the-replay-layer-during-a-run) says. Otherwise, while the bot is running or paused, the votes read the last 300 candles of a tablet at the bot's own timeframe. They use the weights your settings hold now. Every voter but the Z-Score reads the newest 100 of those candles. The Z-Score also reads the turns of the whole tablet, found once for each tablet. The tablets that come with the program are 5-minute tablets, so a bot at the wizard's opening value of 1h reads none. | `src/gui/simulator/sim_trading_tab_surface.py, in ivp_feed`; `src/gui/main_tabs/simulator_tab_surface.py, in tablet_turns` |
 | TF column, Comp | A Phantom Bot's row needs a tablet at the phantom's timeframe. With 5-minute tablets, the bot's own row draws alone, and Comp reads no phantom. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). | `src/gui/simulator/sim_trading_tab_surface.py, in ivp_feed` |
 | Bars | Each voter's bar, and the Net and Comp pillars, draw from a centre line across the middle of their space. The Conf pillar fills up from its base. Both builds draw them as Live's panel does. Each takes the colour of its own reading. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). | `src/gui/simulator/sim_indicator_panel.py, in CollatedPillarsWidget`; `src/gui/web/sim_indicator_panel.js, in Pillar` |
-| Staleness label | Names the age of the votes, the tablet's last day and the note on the weights. With no votes, the React page names the cause, and the Qt build hides the label. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). | `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel.show_no_data` |
+| Staleness label | Names the age of the votes, the tablet's last day and the note on the weights. Over a run's votes, it names the run's mode and the time on the run's clock. With no votes, both builds name the cause on it. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). | `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel.show_no_data`; `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel.show_run` |
 | Rate strip | The A15 and A14 rates, read from the fleet's own rows, and a dash with no such row. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). | `src/gui/simulator/sim_trading_tab_surface.py, in rate_snapshot` |
 | Privacy dot | The Qt build hides the bot list's text as Live's does. Its dot shows the state by colour, where Live's shows a symbol. On the React page, the press reaches nothing. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). | `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel._apply_privacy_mask`; `src/gui/web/sim_indicator_panel.js, in renderPanel` |
 | BB, VTX, MACD, SRsi, Ichi, Vol, Sling, ADX, STrd, ZSc, KER, RSI, Net, Conf, Locks line | Nothing. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). | `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel` |
@@ -209,23 +209,24 @@ fill_top, fill_bottom = ivp.fill_edges_px(
 
 ### The replay layer
 
-The flip button's Replay face swaps the panel for the replay view.
+The Replay button shows the replay layer, and the Indicators button shows the panel again. While a run goes, the layer draws that run, as [The panel and the replay layer during a run](#the-panel-and-the-replay-layer-during-a-run) says.
 
-Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.flip_layer`
+Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.show_layer`; `src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact.show_layer`
 
 | Control | What it does | Code |
 | --- | --- | --- |
 | Tablet chooser (the tablets the mode reads; the selected bot's tablet, else the newest) | Lists every tablet the mode reads. Then it lists each loaded market that has no tablet at the size its bot reads, marked no tablet. Each exchange's items sit under their own heading, which cannot be picked, in both builds. A bot that names no exchange adds no market. Picking a bot moves the chooser to that bot's tablet. After a run, it takes the tablet of the bot with the run's last fill. With no such bot, it takes the selected bot's tablet, else the newest. | `src/gui/main_tabs/simulator_tab_surface.py, in tablet_choices`; `src/gui/main_tabs/simulator_tab_surface.py, in default_tablet_key` |
 | Retrieve Tablet, Update Tablet | Reads Retrieve for a market with no tablet, and Update for a market with one. A press fetches the chosen item's missing candles from that market's own exchange and adds them to the tablet. It reads the exchange's public candles with no key, Robinhood's minute record of its own prices, or a broker through its signed-in connection. Three cases refuse before any request, and the line names why. They are a candle size the exchange does not document, a broker with no signed-in connection, and an exchange the program cannot read candles from. Each read draws a block naming its exchange on the API Interaction Log. Robinhood's minute record makes no call. The first refusal ends the fetch. With no item chosen, the Qt button greys out, and on the React page a press writes one line. | `src/simulator/back_test.py, in adapter_for`; `src/trading/stone_tablets/fetcher.py, in adapter_builder` |
-| Figures line | Names the bot shown, its pairs of a scrum and a fold, and their mean and median distance. After a Portfolio Battery, it adds the bot's gain over just holding. A Validation run sends the tab no fill. It reads no run while no fill of that bot matches the tablet's timeframe. So after a walk, a 1h bot over a 5-minute tablet reads no run. So does the view after Run Every Portfolio, which holds no bot. | `src/gui/main_tabs/simulator_tab_surface.py, in fills_for`; `src/gui/main_tabs/simulator_tab_surface.py, in trade_pairs`; `src/gui/main_tabs/simulator_tab_surface.py, in improvement_for` |
-| VWAP window | Draws the close and the VWAP, the average price weighted by volume, over the tablet's last 100 candles. | `src/gui/main_tabs/simulator_tab_surface.py, in vwap_payload` |
-| Stone Tablet Playback window | Draws those candles and marks the fills of the bot shown. That bot is the one with the run's last fill, else the selected bot, else the bot with the lowest id on that market. A fill is marked when its timeframe matches the tablet's, and its time is the time of a candle in the window. Each mark is the fill's hermetic symbol, a twentieth of the window tall and whole inside it. The Charts tab draws its marks with the same function. | `src/gui/main_tabs/simulator_tab_surface.py, in mark_shapes`; `src/gui/native_chart.py, in paint_mark` |
+| Figures line | Names the bot shown, its pairs of a scrum and a fold, and their mean and median distance. After a Portfolio Battery, it adds the bot's gain over just holding. Once a run has reached the bot shown, it adds the time on the run's clock, and it says when that bot has no fill yet. It reads no run while no fill of that bot matches the tablet's timeframe and no run has reached it. So after a walk, a 1h bot over a 5-minute tablet reads no run. So does the view after Run Every Portfolio, which holds no bot. | `src/gui/main_tabs/simulator_tab_surface.py, in fills_for`; `src/gui/main_tabs/simulator_tab_surface.py, in trade_pairs`; `src/gui/simulator/sim_trading_tab_surface.py, in replay_figures_text` |
+| Refusal line | Under the figures line, names why the two windows draw nothing: no tablet on disk, or too few candles. During a run, too few candles means too few up to the time the run reached. The line hides while the windows draw, in both builds. | `src/gui/main_tabs/simulator_tab_surface.py, in replay_feed`; `src/gui/main_tabs/simulator_tab_surface.py, in RUN_SHORT_FORMAT` |
+| VWAP window | Draws the close and the VWAP, the average price weighted by volume. Once a run has reached the bot shown, it draws the 100 candles up to the time that run reached. Otherwise it draws the tablet's last 100 candles. | `src/gui/main_tabs/simulator_tab_surface.py, in vwap_payload`; `src/gui/main_tabs/simulator_tab_surface.py, in rows_until` |
+| Stone Tablet Playback window | Draws those candles and marks the fills of the bot shown. That bot is the one with the run's last fill, else the selected bot, else the bot with the lowest id on that market. A fill is marked when its timeframe matches the tablet's, and its time is the time of a candle in the window. A fill of a Validation run or a Validation Directed Back Test is marked on the 5-minute candle it filled in. Each mark is the fill's hermetic symbol, a twentieth of the window tall and whole inside it. The Charts tab draws its marks with the same function. | `src/gui/main_tabs/simulator_tab_surface.py, in mark_shapes`; `src/gui/simulator/sim_trading_tab_surface.py, in copy_trade`; `src/gui/native_chart.py, in paint_mark` |
 
 ### The two log panes
 
 | Control | What is different from Live | Code |
 | --- | --- | --- |
-| Trading Gate Activity | The same pane as [Live's](../06-trading-tab.md#the-two-log-panes), with no gate lights. A walk's trade line carries its candle's time. Each run adds its own lines. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.log_trade`; `src/gui/simulator/sim_status_log.py, in SimStatusLog.log` |
+| Trading Gate Activity | The same pane as [Live's](../06-trading-tab.md#the-two-log-panes), with no gate lights. A run's trade line carries its candle's time, in every mode. Each fill of a Validation run writes its line as the copy makes it. Each run adds its own lines. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.log_trade`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._take_copy_fill`; `src/gui/simulator/sim_status_log.py, in SimStatusLog.log` |
 | Pause Console, Resume Console | A pause holds new lines until Resume Console, as on [Live's](../06-trading-tab.md#the-two-log-panes). Both presses work in both builds. On the React page, a trade line held during the pause stops Resume Console at that line. That line and the held lines after it are lost. | `src/gui/simulator/sim_status_log.py, in SimStatusLogModel.log_at`; `src/gui/main_tabs/status_log_surface.py, in StatusLogModel.resume` |
 | API Interaction Log | The same block as [Live's](../06-trading-tab.md#the-two-log-panes). It takes two kinds of entry: one for each Stone Tablet call, and one for each Generate From YTD read. It refuses any other entry. | `src/simulator/sim_api_log.py, in SimApiLog.record` |
 | Pause API Log, Resume API Log | Both presses work in both builds. The Qt build holds lines as [Live's](../06-trading-tab.md#the-two-log-panes) does. When the held lines reach their limit, it drops the oldest line. On the React page, it drops the newest line. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._on_api_event`; `src/gui/main_tabs/trading_tab_surface.py, in ApiPauseBuffer.hold` |
@@ -601,11 +602,11 @@ The process starts with no environment setting whose name begins with ACERVATOR_
 
 Code: `src/simulator/run_process.py, in run_environment`
 
-The process builds its own Stone Tablet reader and its own bus, and it writes into the Simulator's logs. It sends each line, fill, portfolio start and end, tablet call and the run's end back to the tab. It sends a bot's figures at most once every two seconds, and each walk's start and end at once.
+The process builds its own Stone Tablet reader and its own bus, and it writes into the Simulator's logs. It sends each line, fill, portfolio start and end, tablet call and the run's end back to the tab. It sends a bot's figures and a bot's newest votes at most once every two seconds, and each walk's start and end at once.
 
-Code: `src/simulator/run_process.py, in run_job`; `src/simulator/run_process.py, in StatsRelay`
+Code: `src/simulator/run_process.py, in run_job`; `src/simulator/run_process.py, in StatsRelay`; `src/simulator/run_process.py, in VotesRelay`
 
-A Validation run's process loads none of Live's modules, and none of its workers does. Its job carries each bot as its id, symbol, exchange and asset alone. Only a Back Test or Portfolio Battery walk, which runs Live's modules, hands its signals and its bots' figures to the tab through them.
+A Validation run's process loads none of Live's modules, and none of its workers does. Its job carries each bot as its id, symbol, exchange and asset alone. Only a Back Test or Portfolio Battery walk, which runs Live's modules, hands its signals, its bots' figures and its bots' votes to the tab through them.
 
 Code: `src/simulator/run_process.py, in sendable`; `src/simulator/run_process.py, in live_routes`; `src/simulator/run_process.py, in validate`
 
@@ -635,6 +636,36 @@ Code: `src/simulator/run_process.py, in run_job`; `src/simulator/read_only_conne
 In a downloaded build, the process and each worker are the same program, each started with one argument of its own. A start-up hook reads that argument before the program's main file runs, and runs the process's or the worker's work in its place.
 
 Code: `src/simulator/frozen_run_hook.py`; `tools/spec_common.py, in runtime_hooks_for`
+
+### The panel and the replay layer during a run
+
+While a run goes, the Indicators layer and the Replay layer draw that run, in both builds and in every mode.
+
+Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._take_run_votes`; `src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact._take_run_votes`
+
+Each running bot's newest votes reach the tab. In a Validation run and a Validation Directed Back Test, each worker reads them off the copy's bot once a second, and once more at the bot's end. In a Back Test and a Portfolio Battery, the run's process reads the votes of each walk step off the run's bus.
+
+Code: `src/simulator/bot_workers.py, in copy_votes`; `src/simulator/bot_workers.py, in CopyFeed`; `src/simulator/run_process.py, in walk_votes`
+
+Each fill of a Validation run or a Validation Directed Back Test reaches the tab as the copy makes it. It is read from the copy's own fill notice, and its worker sends it on.
+
+Code: `src/simulator/run_feed.py, in fill_of`; `src/simulator/bot_workers.py, in run_side_by_side`
+
+The panel draws the selected bot's votes from its run. The band above them names the mode and the time on the run's clock. Before the bot's run sends its first votes, the band says so. After the run ends, the panel keeps each bot's last votes, and the band says the run ended, until the next run starts.
+
+Code: `src/gui/simulator/sim_trading_tab_surface.py, in run_panel_feed`; `src/gui/simulator/sim_trading_tab_surface.py, in merged_reading`
+
+While the Replay layer is on show, its two windows redraw at most once every two seconds while the run's votes and fills arrive. They end at the time the shown bot's run reached, so each new fill's mark shows at the right edge.
+
+Code: `src/gui/main_tabs/simulator_tab_surface.py, in replay_feed`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._arm_replay_redraw`
+
+```python
+VOTES = "votes"
+COPY_FILL = "copy_fill"
+FEED_KINDS = (VOTES, COPY_FILL)
+```
+
+Code: `src/simulator/run_feed.py, in FEED_KINDS`
 
 ### The tablets checked before a Validation run
 

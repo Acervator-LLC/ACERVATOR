@@ -25,7 +25,9 @@
   var REPLAY_LAYER = "replay_layer";
   var REPLAY_HEADER = "replay_header";
   var LAYER_SPLITTER = "layer_splitter";
-  var FLIP_BUTTON = "flip_button";
+  var LAYER_BUTTONS = "layer_buttons";
+  var LAYER_KEY = "layer";
+  var REFUSAL = "refusal";
   var REPLAY = "replay";
   var TABLET_LABEL = "tablet_label";
   var CHOOSER = "chooser";
@@ -62,7 +64,7 @@
     CHART_PRESENT,
     CONTAINER,
     EQUITY_EXCHANGE_IDS,
-    FLIP_BUTTON,
+    LAYER_BUTTONS,
     LAYERS,
     LAYER_SPLITTER,
     LOG_SPLITTER,
@@ -118,7 +120,6 @@
   var CURRENT_EXCHANGE = "current_exchange";
   var PLACEHOLDER_SHOWN = "placeholder_shown";
   var TEXT = "text";
-  var OTHER_TEXT = "other_text";
   var TOOLTIP = "tooltip";
   var MINIMUM_WIDTH = "minimum_width_px";
   var MINIMUM_SIZE = "minimum_size_px";
@@ -160,7 +161,7 @@
   var MODE_ACTION = "layer.mode_button.clicked";
   var ACTIVITY_TOGGLE_ACTION = "activity_pause_button.toggled";
   var API_TOGGLE_ACTION = "api_pause_button.toggled";
-  var FLIP_ACTION = "flip_button.clicked";
+  var LAYER_ACTION = "layer_button.clicked";
   var CHOOSER_ACTION = "tablet_chooser.changed";
   var RETRIEVE_ACTION = "retrieve_button.clicked";
   var WAY_IN_PARAM = "way_in";
@@ -304,7 +305,9 @@
   var LAYER_STACK_PART = "layer-stack";
   var REPLAY_LAYER_PART = "replay-layer";
   var REPLAY_HEADER_PART = "replay-header";
-  var FLIP_BUTTON_PART = "sim-flip-button";
+  var LAYER_BUTTONS_PART = "sim-layer-buttons";
+  var LAYER_BUTTON_PART = "sim-layer-button";
+  var REPLAY_REFUSAL_PART = "sim-replay-refusal";
   var VWAP_VIEW_PART = "sim-vwap-view";
   var PLAYBACK_VIEW_PART = "sim-playback-view";
   var TABLET_LABEL_PART = "sim-tablet-label";
@@ -355,7 +358,6 @@
   var ORIENTATION_ATTR = "data-orientation";
   var COLLAPSIBLE_ATTR = "data-collapsible";
   var LAYER_ATTR = "data-layer";
-  var OTHER_TEXT_ATTR = "data-other-text";
   var CURRENT_ATTR = "data-current";
   var EXCHANGE_ATTR = "data-exchange";
   var HOVERED_ATTR = "data-hovered";
@@ -1043,6 +1045,7 @@
     centred(hintProps.style, model[ALIGN]);
     hintProps[PART_ATTR] = HINT_PART;
     hintProps[KEY_ATTR] = text(props.layerKey);
+    hintProps.hidden = !text(model[TEXT]);
     return element(DIV_TAG, hintProps, text(model[TEXT]));
   }
 
@@ -1267,25 +1270,41 @@
     return element(DIV_TAG, stackProps, drawn);
   }
 
-  // The flip button on the replay layer's own header, the way back to the
-  // panel, first in the row as the panel module seats it before its title.
-  // It keeps its content width; `data-other-text` lets the sheet reserve the
-  // other layer's word so both layers draw one width.
-  function FlipButton(props) {
-    var model = objectField(props.model, FLIP_BUTTON);
-    var buttonProps = {
-      type: BUTTON_TYPE,
-      onClick: function (event) {
-        flipAsked(INDICATORS_LAYER, flipRect(event.currentTarget));
-      }
-    };
-    buttonProps.title = label(model[TOOLTIP]);
-    buttonProps[PART_ATTR] = FLIP_BUTTON_PART;
-    buttonProps[SLOT_ATTR] = FLIP_BUTTON_PART;
-    buttonProps[ACTION_ATTR] = text(props.actions[FLIP_ACTION]);
-    buttonProps[ARIA_LABEL] = label(model[NAME]);
-    buttonProps[OTHER_TEXT_ATTR] = text(model[OTHER_TEXT]);
-    return element(BUTTON_TAG, buttonProps, text(model[TEXT]));
+  // The layer buttons on the replay layer's own header, first in the row as
+  // the panel module seats them before its title; each shows the layer it
+  // names, and the one on show reads pressed.
+  function LayerButtons(props) {
+    var groupProps = { role: "group" };
+    groupProps[PART_ATTR] = LAYER_BUTTONS_PART;
+    groupProps[SLOT_ATTR] = LAYER_BUTTONS_PART;
+    groupProps[ARIA_LABEL] = LAYER_BUTTONS_PART;
+    var buttons = listField(props.model, LAYER_BUTTONS).map(function (one) {
+      var held = isPlainObject(one) ? one : {};
+      var buttonProps = {
+        key: text(held[LAYER_KEY]),
+        type: BUTTON_TYPE,
+        onClick: function (event) {
+          flipAsked(text(held[LAYER_KEY]), flipRect(event.currentTarget.parentNode));
+        }
+      };
+      buttonProps.title = label(held[TOOLTIP]);
+      buttonProps[PART_ATTR] = LAYER_BUTTON_PART;
+      buttonProps[ACTION_ATTR] = text(props.actions[LAYER_ACTION]);
+      buttonProps[ARIA_LABEL] = label(held[NAME]);
+      buttonProps[ARIA_PRESSED] = held[CHECKED] === true ? "true" : "false";
+      return element(BUTTON_TAG, buttonProps, text(held[TEXT]));
+    });
+    return element(DIV_TAG, groupProps, buttons);
+  }
+
+  // Why the two windows draw nothing, on the layer above them; hidden while they draw.
+  function ReplayRefusal(props) {
+    var refusal = text(objectField(props, REPLAY)[REFUSAL]);
+    var refusalProps = { style: { flexBasis: FULL, minWidth: ZERO }, hidden: !refusal };
+    refusalProps[PART_ATTR] = REPLAY_REFUSAL_PART;
+    refusalProps[SLOT_ATTR] = REPLAY_REFUSAL_PART;
+    refusalProps[ARIA_LABEL] = REPLAY_REFUSAL_PART;
+    return element(SPAN_TAG, refusalProps, refusal);
   }
 
   // The surface's unit-square points as one SVG path; a null point lifts
@@ -1560,15 +1579,18 @@
         DIV_TAG,
         headerProps,
         [
-          element(FlipButton, {
-            key: FLIP_BUTTON_PART,
+          element(LayerButtons, {
+            key: LAYER_BUTTONS_PART,
             model: model,
             actions: objectField(model, ACTIONS)
           }),
           element(DIV_TAG, Object.assign({ key: STRETCH_PART }, spacerProps), null)
         ]
           .concat(TabletChooser({ replay: replay, actions: objectField(model, ACTIONS) }))
-          .concat([element(ReplayFigures, { key: REPLAY_FIGURES_PART, replay: replay })])
+          .concat([
+            element(ReplayFigures, { key: REPLAY_FIGURES_PART, replay: replay }),
+            element(ReplayRefusal, { key: REPLAY_REFUSAL_PART, replay: replay })
+          ])
       ),
       element(Splitter, {
         key: LAYER_SPLITTER + splitterKey(model, LAYER_SPLITTER),
@@ -2260,8 +2282,8 @@
     return field(REPLAY_LAYER);
   }
 
-  function flipButton() {
-    return bag(FLIP_BUTTON);
+  function layerButtons() {
+    return list(LAYER_BUTTONS);
   }
 
   function replay() {
@@ -2519,7 +2541,8 @@
     VwapWindow: VwapWindow,
     PlaybackWindow: PlaybackWindow,
     TabletChooser: TabletChooser,
-    FlipButton: FlipButton,
+    LayerButtons: LayerButtons,
+    ReplayRefusal: ReplayRefusal,
     ExchangeTabButton: ExchangeTabButton,
     ExchangePane: ExchangePane,
     field: field,
@@ -2536,7 +2559,7 @@
     logView: logView,
     pauseBuffer: pauseBuffer,
     replayLayer: replayLayer,
-    flipButton: flipButton,
+    layerButtons: layerButtons,
     replay: replay,
     actions: actions,
     action: action,

@@ -1020,6 +1020,7 @@ def run_window(
     line: Callable[[str], None],
     stop: Callable[[], bool],
     progress: Callable[[float, int], None],
+    on_bots: Optional[Callable[[list], None]] = None,
 ) -> list:
     """Tick each seat's copy bot over its own ``rows`` whose market ``fill_record`` leaves readable, until the newest close or ``stop``; ``line`` takes each unread market's line."""
     from src.simulator.market_rules_reader import fill_record
@@ -1071,5 +1072,7 @@ def run_window(
             run = SeatRun(seat, account, market, handle, copy_bot(seat, handle))
             handle.target_of = run.target_usd
             runs.append(run)
+        if on_bots is not None:
+            on_bots([one.bot for one in runs])
         tick_window(runs, clock, end_ms, stop, progress)
     return [one.bot for one in runs]

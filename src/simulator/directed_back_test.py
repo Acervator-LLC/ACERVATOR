@@ -501,6 +501,7 @@ def run(
         stop,
         shipper,
         bot_workers.SideProgress(tell, 1, COPY_PROGRESS_EVERY_S),
+        send,
     )
     outcome = found.get(bot_id, UNLAUNCHED_TEXT)
     unrun = ""
