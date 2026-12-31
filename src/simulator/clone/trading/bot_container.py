@@ -291,6 +291,8 @@ class BotContainer:
         self._resting_orders: list[dict] = []
         # Each sent order's placement facts by venue id, which _store_piece writes.
         self._order_facts: dict[str, dict] = {}
+        # Settings A, B and C, newest first, which FleetChanges sets and save_all_state saves.
+        self.settings_history: list[dict] = []
         # The queued tranches each held order settles, by order id, never saved.
         self._resting_sources: dict[str, list] = {}
         # The newest order body read for a booking, which _write_fill_figures reads.
@@ -755,13 +757,13 @@ class BotContainer:
             SETTINGS_KEY,
             SOURCE_KEY,
         )
-        from .container.config import saved_config
+        from .container.fleet_changes import flat_settings
 
         facts = {
             SOURCE_KEY: PLACEMENT_SOURCE,
             READ_AT_KEY: time.time(),
             BUILD_KEY: __version__,
-            SETTINGS_KEY: saved_config(self.config),
+            SETTINGS_KEY: flat_settings(self.settings_record()),
         }
         facts.update(self._tick_facts())
         return facts
@@ -1677,6 +1679,7 @@ class BotContainer:
                         settlement_days=settlement,
                     )
                 self._market_rules_cache[symbol] = rules
+                self._keep_market_rules(symbol, rules)
                 return rules
         logger.warning(
             "Bot %s: %s is absent from the venue's market list, so its order "
@@ -1685,6 +1688,26 @@ class BotContainer:
             symbol,
         )
         return unread
+
+    def _keep_market_rules(self, symbol: str, rules: "MarketRules") -> None:
+        """Write ``rules``, which ``_market_rules_cache`` now holds for ``symbol``, as a rules line."""
+        from dataclasses import asdict
+
+        from ..core.trading_variables import RULES_LINE, keep_variable
+
+        try:
+            held = asdict(rules)
+        except (TypeError, ValueError, RecursionError) as exc:
+            logger.warning(
+                "Bot %s: the %s rules were not kept: %s", self.bot_id, symbol, exc
+            )
+            return
+        keep_variable(
+            RULES_LINE,
+            {"symbol": symbol, "rules": held},
+            exchange=self.config.exchange_id,
+            bot_id=self.bot_id,
+        )
 
     def _warn_order(self, message: str) -> None:
         """Put ``message`` on the Console through ``bot.log`` and in the log,
@@ -2828,19 +2851,11 @@ class BotContainer:
             ),
         }
 
-    def get_full_state(self) -> dict:
-        """Export config, stats and per-mode runtime state for persistence."""
-        from dataclasses import asdict
-
+    def settings_record(self) -> dict:
+        """This bot's saved settings: ``config`` with its mode, and the phantom values no ``BotConfig`` field carries."""
         from .container.config import saved_config
 
-        state = {
-            "bot_id": self.bot_id,
-            "state_when_saved": self.state.value,
-            "config": saved_config(self.config),
-            "stats": asdict(self.stats),
-            "saved_at": time.time(),
-        }
+        state: dict = {"config": saved_config(self.config)}
         state["config"]["mode"] = self.config.mode.value
 
         # Persist the phantom flag so an explicit OFF survives restart.
@@ -2867,6 +2882,21 @@ class BotContainer:
         _lock_candles = getattr(_coordinator, "lock_candle_count", None)
         if _lock_candles is not None:
             state["lock_candle_count"] = int(_lock_candles)
+        return state
+
+    def get_full_state(self) -> dict:
+        """Export config, stats and per-mode runtime state for persistence."""
+        from dataclasses import asdict
+
+        settings = self.settings_record()
+        state = {
+            "bot_id": self.bot_id,
+            "state_when_saved": self.state.value,
+            "config": settings.pop("config"),
+            "stats": asdict(self.stats),
+            "saved_at": time.time(),
+        }
+        state.update(settings)
 
         # Fetched by name: this parent does not define the exporter.
         _export_scrumming = getattr(self, "export_scrumming_state", None)
@@ -2923,6 +2953,9 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         self._restore_ledger: dict[str, str] = {}  # bot_id -> reason
         self._boot_state_records: dict = {}  # bot_id -> record
         self._restore_completed: bool = False
+        from .container.fleet_changes import FleetChanges
+
+        self._fleet_changes = FleetChanges()
         self._bus = bus if bus is not None else get_event_bus()
         self._state_manager = None
         self._ta_weights: Optional[dict] = None  # set from the settings store
@@ -3056,10 +3089,16 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         figures the Settings dialog stored. None leaves each bot on
         ``ta_engine.DEFAULT_WEIGHTS``.
         """
+        from ..core.trading_variables import TA_WEIGHTS_LINE, keep_variable
+        from .ta_engine import DEFAULT_WEIGHTS
+
         self._ta_weights = dict(weights) if weights else None
         logger.info(
             "TA weights attached to BotManager (%d names)",
             0 if not self._ta_weights else len(self._ta_weights),
+        )
+        keep_variable(
+            TA_WEIGHTS_LINE, {"weights": self._ta_weights or dict(DEFAULT_WEIGHTS)}
         )
 
     def set_venue_class_reader(self, reader: Callable[[Any], str]) -> None:
