@@ -266,7 +266,7 @@ Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._bu
 
 Under the Asset Charts Tab, you will find our active bot (position) chart display. This chart display will be upgraded to display only one chart at a time. It will be able to display all indicators found in the Indicator Voting Panel.
 
-Now: the bar labels this tab Charts, and it draws one chart at a time. Two arrows and a ticker menu pick the asset, and the list wraps at both ends. A readout says which asset of how many is on screen. The chart carries fourteen overlays: the twelve Indicator Voting Panel indicators, the Z-Score algo point and BB Bullseye. Each overlay has a box under the chart that turns it on and off.
+Now: the bar labels this tab Charts, and it draws one chart at a time. Two arrows and a ticker menu pick the asset, and the list wraps at both ends. A readout says which asset of how many is on screen. The chart carries fifteen overlays: the twelve Indicator Voting Panel indicators, the Z-Score algo point, BB Bullseye and the Cycle Map. Each overlay has a box under the chart that turns it on and off.
 
 Code: `src/gui/widgets/trade_charts_tab.py, in POSITION_FORMAT`; `src/gui/native_chart.py, in CHART_OVERLAYS`
 

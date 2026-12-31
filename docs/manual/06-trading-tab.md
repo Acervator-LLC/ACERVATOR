@@ -966,9 +966,9 @@ Code: `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_stri
 | TRADE NOW | Running Scrumming bots whose order to re-zero the Target Delta the exchange answered on their newest read, a late turn and a Manual Fire press among them. Their Fire buttons glow solid. Their Timing row reads trade now, or late turn for an order a late turn sent. | `src/trading/zone_phase.py, in next_zone_count`; `src/gui/main_tabs/indicator_panel_surface.py, in counted_state` |
 | WAITING | Running Scrumming bots whose count stands in Zone Travel with no order answered on their newest read: the vote reads deeper, or a gate, a later check or the large-candle hold holds the order. | `src/trading/zone_phase.py, in next_zone_count` |
 | OUTSIDE | Running Scrumming bots whose MOTD + BBEx is unmet, whose price is in Zone Approach, or whose newest read has no phase or is not read yet. It also counts a bot on the reads after its order to re-zero went out, until a read stands in Zone Travel. A bot that is not running, and every Extractor bot, holds no count. | `src/trading/zone_phase.py, in running_count` |
-| CYCLES TODAY | Cycles that ended since 00:00 on this computer's own clock and time zone, over every bot. A cycle is three points of a bot's zigzag of 5-minute candles that touch its Bollinger Bands. It ends as the first candle of its third point closes. | `src/trading/market_cycles.py, in cycle_figures` |
+| CYCLES TODAY | Cycles that ended since 00:00 on this computer's own clock and time zone, over every bot. A cycle is three points of a bot's zigzag of candles of its TA Timeframe that touch its Bollinger Bands. It ends as the first candle of its third point closes, and that point begins the next cycle. | `src/trading/market_cycles.py, in cycle_figures` |
 | TOTAL CYCLES | Cycles since each bot was created, added over every bot. A bot whose save holds no creation time counts from the first candle its Stone Tablet holds. | `src/trading/market_cycles.py, in count_start_ms` |
-| CYCLE TIME | Hours, minutes and seconds of the selected bot's mean cycle length. The selected bot is the one the bot list highlights and the TA-IVP's Bot selector shows. With no bot selected, it is the mean over every cycle of the bots in the active class. It changes when a cycle completes, at each change of selection and at each press of a class. It shows a dash while those bots hold no cycle, and with Sim or Paper in front. | `src/gui/main_tabs/header_strip_surface.py, in cycle_time_s` |
+| CYCLE TIME | Hours, minutes and seconds of the selected bot's mean cycle length. The selected bot is the one the bot list highlights and the TA-IVP's Bot selector shows. With no bot selected, it is the mean over every cycle of the bots in the active class. It changes when a cycle completes, at each change of selection and at each press of a class. It shows a dash while those bots hold no cycle, and with Sim or Paper in front. | `src/gui/main_tabs/header_strip_surface.py, in cycle_amount`; `src/gui/main_tabs/header_strip_surface.py, in cycle_bots` |
 | TRADES / FILLS PER DAY | Orders filled since 00:00 on this computer's own clock and time zone, one per order. Each market a bot trades counts once, from the stored trade record. Where the orders hold more fills, the fills follow a slash. A + follows while a market has had no whole read since launch, and the mouse-over names it, with the trades no bot made. A refused order moves none of the Trades segment's three figures. | `src/trading/container/aggregation.py, in local_day_start_s` |
 | TOTAL TRADES / FILLS | Orders filled since 00:00 on the [History start date](08-tabs/history.md#the-history-start-date), the day the platform first launched on this computer, one per order. It counts them as TRADES / FILLS PER DAY counts them, and its mouse-over names that day. | `src/exchange/history_store.py, in line_counts` |
 | TRADING TIMER | Hours, minutes and seconds since the platform booked the newest fill of any live bot, on any exchange and in any sector. It counts up each second and starts again at each new fill. It shows a dash while no fill is on record, and while Sim or Paper is in front. For one second after a new fill, the figure takes the colour of that fill's Market Sector, on the tint the sector's own button wears when pressed. | `src/gui/main_tabs/header_strip_surface.py, in timer_cell`; `src/gui/main_window.py, in MainWindow._trading_timer_fill` |
@@ -1117,9 +1117,13 @@ With Paper or Sim in front, the ZONE figures count that mode's running Scrumming
 
 Code: `src/trading/zone_phase.py, in counted_symbols`
 
-A cycle is counted from the market, never from trades. Each bot reads the 5-minute candles of its market's Stone Tablet. Only a pair quoted in US dollars or a dollar stablecoin has a tablet, so a bot on any other pair counts no cycles. A candle touches the upper band when its high is within the bot's BB Tolerance of that band. It touches the lower band when its low is within that reach of it. The band is the one the Voting panel draws: 20 closes and 2 deviations. A candle within reach of both bands touches neither, and so does a candle whose last 20 closes are all one price.
+A cycle is counted from the market, never from trades. Each bot reads the candles of its TA Timeframe from its market's Stone Tablet. Only a pair quoted in US dollars or a dollar stablecoin has a tablet, so a bot on any other pair counts no cycles. A candle touches the upper band when its high reaches the band, or comes within the bot's BB Tolerance of it. It touches the lower band when its low reaches that band, or comes within that reach of it. The band is the one the Voting panel draws, 20 closes and 2 deviations, over candles of the bot's timeframe. A candle within reach of both bands touches neither, and so does a candle whose last 20 closes are all one price.
 
-Code: `src/trading/market_cycles.py, in tablet_market`; `src/trading/indicators/bb_proximity.py, in candle_band`; `src/trading/market_cycles.py, in advance`
+Code: `src/trading/market_cycles.py, in tablet_market`; `src/trading/indicators/bb_proximity.py, in candle_band`; `src/trading/market_cycles.py, in contact`
+
+The tablet holds 5-minute candles. For a larger timeframe, the reader joins them into candles of that size, with the join the tablet registry uses for each larger size. It reads a joined candle once the tablet holds that candle's last 5-minute candle. The 1-minute and 1-week sizes read tablets of their own size. A bot whose timeframe has no tablet counts no cycles.
+
+Code: `src/trading/market_cycles.py, in timeframe_rows`; `src/trading/stone_tablets/registry.py, in stored_timeframe`
 
 An interval with no candle takes a candle at the last close, as the vote fills one. All the candles of one swing that touch the same band count as one point, at the first of them. That holds even with candles inside the bands between them. A new point counts only once price touches the other band. With Sim or Paper in front, the CYCLES figures draw a dash.
 
@@ -1133,13 +1137,17 @@ for at_ms, band in touches:
 return tuple(points)
 ```
 
-From the first point, every third point completes a cycle, and the count starts again at the next point. A cycle runs from the open of its first point's candle to the close of the candle that completes it. A point left over waits for the next two.
+Three points make one cycle: lower, upper, lower, or upper, lower, upper. The third point ends the cycle and begins the next one, so each cycle after the first needs two more points. A cycle runs from the open of its first point's candle to the close of its third point's candle. The points after the last complete cycle wait for the next.
 
-Code: `src/trading/market_cycles.py, in cycle_spans`
+Code: `src/trading/market_cycles.py, in cycle_ends`; `src/trading/market_cycles.py, in cycle_spans`
 
-A bot counts from the first candle that opens at or after it was created. A bot whose save holds no creation time counts from the first candle its tablet holds. Once a minute, the program reads each bot's new candles in the background. It counts a tablet again from its start when an older candle arrives, and when the bot's BB Tolerance or creation time changes.
+A bot counts from the first candle that opens at or after it was created. A bot whose save holds no creation time counts from the first candle its tablet holds. Once a minute, the program reads each bot's new candles in the background. It counts a tablet again from its start when an older candle arrives, and when the bot's BB Tolerance, TA Timeframe or creation time changes.
 
 Code: `src/trading/market_cycles.py, in CycleReader.read_bot`; `src/trading/market_cycles.py, in count_start_ms`
+
+Each read that reads a new candle writes one line for the bot in the system log. The line reads CYCLE COUNT, then the bot's pair and timeframe, its points and its cycles. Then come the History store's trades and fills over the same span, and the span's start and end in local time. The span runs from the start of the count to the close of the newest candle read. A bot whose timeframe has no tablet writes one line at its first read after launch, and that line says no cycle is counted.
+
+Code: `src/trading/market_cycles.py, in count_line`; `src/trading/market_cycles.py, in span_trades`
 
 Each cycle that completes while the program runs, and holds none of the bot's fills, writes one line on the Trading Gate Activity. The line reads MISSED CYCLE, then the bot's pair, then the cycle's start and end in local time. A bot's cycles are judged once the bot has read its fills. Each cycle writes its line once, because the bot saves the end of the last cycle it judged. The first judgement after launch writes one line for the bot instead. That line reads MISSED CYCLES, then the pair, how many cycles held no trade, and the first start and the last end. The diagnostics log keeps the MISSED CYCLE line of each of those cycles.
 
@@ -1186,6 +1194,20 @@ venue_figures = [
     figure_sums(held + others, tree.starts, tree.year_totals)
     for _venue, held, others in groups
 ]
+```
+
+The three cycle lines of the panel and the three cycle cells of each row read one more function, in both builds. It gives CYCLES TODAY and TOTAL CYCLES as the sum above holds them. It gives CYCLE TIME as the mean of the cycles of the bots it is given: the selected bot or the active class on the panel, and the bots under a row in the window. At each header refresh, the window redraws from the same figures the panel just drew. So the panel and a bot's row cannot show two cycle times for that bot.
+
+Code: `src/gui/main_tabs/header_strip_surface.py, in cycle_amount`; `src/gui/main_tabs/venue_tree.py, in VenueTreeMixin._feed_venue_tree`
+
+```python
+def cycle_amount(figures: Any, source_key: str, bot_ids: Any = None) -> Any:
+    held = aggregate_amount(figures, source_key)
+    if source_key not in PER_BOT_SOURCES:
+        return held
+    lengths = held if isinstance(held, dict) else {}
+    named = list(lengths) if bot_ids is None else [str(one) for one in bot_ids]
+    return mean_cycle_s(lengths[name] for name in named if name in lengths)
 ```
 
 Each dollar figure draws whole cents. A row first takes the whole cents of its own figure. The cents still missing from the total above go one at a time to the rows with the most of a cent left. Where the whole cents already pass the total, a cent comes off the rows with the least of a cent left. The rows then add up to their total to the cent. So a row can differ by one cent from its own figure.

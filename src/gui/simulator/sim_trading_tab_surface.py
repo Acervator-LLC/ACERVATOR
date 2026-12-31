@@ -151,6 +151,7 @@ ACTIONS = {
     "layer_button.clicked": "show_layer",
     "tablet_chooser.changed": "choose_tablet",
     "retrieve_button.clicked": "retrieve_tablet",
+    "cycle_map_box.toggled": "toggle_cycle_map",
 }
 
 #: The replay layer's chooser change asks ``tablet`` with the chosen key; its
@@ -159,6 +160,8 @@ ACTIONS = {
 TABLET_PARAM = "tablet"
 RETRIEVE_PARAM = "retrieve_tablet"
 REPLAY_PARAM = "replay"
+#: The Cycle Map box's press asks ``cycle_map`` with the box's new state.
+CYCLE_MAP_PARAM = "cycle_map"
 
 TABLET_LABEL_NAME = "sim-tablet-label"
 TABLET_CHOOSER_NAME = "sim-tablet-chooser"
@@ -1867,8 +1870,8 @@ def ytd_trades(fleet: Any, bot_id: str) -> list:
     return list(bot_trades(YtdTradeSource(), [record]).get(str(bot_id), []))
 
 
-def chart_payload(feed: dict, booked: Any) -> dict:
-    """The Replay chart over ``feed``'s ``chart_rows`` in epoch seconds, with ``booked`` YTD orders and the run's fills as marks."""
+def chart_payload(feed: dict, booked: Any, cycle_map: bool = False) -> dict:
+    """The Replay chart over ``feed``'s ``chart_rows``, its YTD and run marks, its zone, and ``cycle_map``."""
     from ...simulator.back_test import SCRUM
 
     rows = [list(row) for row in feed.get("chart_rows") or []]
@@ -1900,6 +1903,8 @@ def chart_payload(feed: dict, booked: Any) -> dict:
             }
             for one in feed.get("shown") or ()
         ],
+        "zone_pct": feed.get("zone_pct"),
+        "cycle_map": bool(cycle_map),
         "refusal": str(feed.get("refusal") or ""),
     }
 

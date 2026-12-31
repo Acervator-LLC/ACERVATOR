@@ -1089,7 +1089,8 @@ def replay_feed(
     the playback marking ``fills_for`` the ``shown_bot`` at the entry's
     timeframe and ``figures`` reading ``replay_figures`` over the same fills
     with ``improvement_for`` the bot's run in ``outcome``. With ``clocks``
-    naming the shown bot, the window ends at that bot's run candle."""
+    naming the shown bot, the window ends at that bot's run candle.
+    ``zone_pct`` is the shown bot's BB Tolerance, None with no bot."""
     entry = source.entry_for(key) if key else None
     bot = (
         shown_bot(bots, entry.asset, entry.exchange_id, last_bot_id, selected_bot_id)
@@ -1128,6 +1129,7 @@ def replay_feed(
         "playback": playback_payload(drawable, shown),
         "figures": replay_figures(bot, shown, improvement, clock_ms),
         "bot_id": str(bot.bot_id) if bot is not None else "",
+        "zone_pct": float(bot.bb_tolerance_pct) if bot is not None else None,
         "shown": list(shown),
         "chart_rows": [] if refusal else [list(row) for row in reached[-CHART_ROWS:]],
         "colours": replay_colours(),

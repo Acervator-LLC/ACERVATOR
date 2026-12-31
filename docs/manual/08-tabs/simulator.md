@@ -225,6 +225,7 @@ Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.show_layer`; `src/
 | Refusal line | Under the figures line, names why the two windows draw nothing: no tablet on disk, or too few candles. During a run, too few candles means too few up to the time the run reached. The line hides while the windows draw, in both builds. | `src/gui/main_tabs/simulator_tab_surface.py, in replay_feed`; `src/gui/main_tabs/simulator_tab_surface.py, in RUN_SHORT_FORMAT` |
 | VWAP window | Draws the close and the VWAP, the average price weighted by volume. Once a run has reached the bot shown, it draws the 100 candles up to the time that run reached. Otherwise it draws the tablet's last 100 candles. | `src/gui/main_tabs/simulator_tab_surface.py, in vwap_payload`; `src/gui/main_tabs/simulator_tab_surface.py, in rows_until` |
 | Replay chart | Draws the tablet's 300 candles up to the time the run reached, or its last 300, with the indicators the Charts tab draws. The Simulator's own copy of the Charts tab's painter draws it. It marks two sets of trades for the bot shown. That bot is the one with the run's last fill, else the selected bot, else the bot with the lowest id on that market. The bot's YTD trades from the History data take the Charts tab's Scrum and Fold marks. The run's fills take the buy and sell mark colours, one mark below their price. A fill is marked when its timeframe matches the tablet's. A fill of a Validation run or a Validation Directed Back Test is marked on the 5-minute candle it filled in. A chart taller than its window scrolls, in both builds. | `src/gui/simulator/sim_trading_tab_surface.py, in chart_payload`; `src/gui/simulator/sim_replay_chart.py, in paint_run_marks`; `src/gui/simulator/sim_replay_chart.py, in chart_image` |
+| Cycle Map box (clear) | Sits in a row under the Replay chart, with the name and the description of the Charts tab's Cycle Map box, in both builds. A tick draws the Cycle Trace over the chart's candles, as the Charts tab draws it: the zig-zag through each band contact in the zone, a solid line for each cycle of three points, and the count check. The zone is the BB Tolerance of the bot shown, else the default. The count check gives the cycles and the points, and the chart's own marks show the YTD's trades. The trace reads the candles on show, so a bot on 1h over a 5-minute tablet shows 5-minute cycles. The trace and a Validation run's misses read one cycle rule. | `src/gui/simulator/sim_replay_chart.py, in apply_chart`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._build_chart_pane`; `src/gui/web/sim_trading_tab.js, in ReplayLayer`; `src/gui/main_tabs/simulator_tab_surface.py, in replay_feed`; `src/simulator/clone/gui/native_chart.py, in ChartPainter._read_cycles` |
 
 ### The two log panes
 
@@ -273,7 +274,7 @@ A recorded trade is one order that the History data books to the bot, from the p
 
 Code: `src/simulator/validation.py, in trade_plan`; `src/simulator/run_process.py, in worker_jobs`; `src/simulator/clone/venue.py, in SeatRun.fund`
 
-A Validation run's first line states how many of the History data's fills name a bot, and the first and last of those fills in UTC. A fill that names no bot is not in the run. Live names the bot behind older fills once, at launch, as [Where the trade record is kept](history.md#where-the-trade-record-is-kept) says.
+A Validation run's first line states how many of the History data's fills in this year name a bot, out of all its fills in this year, and the first and last of those named fills in UTC. Both counts come from the store's one fill count, as [How many fills the record holds](history.md#how-many-fills-the-record-holds) says. A fill that names no bot is not in the run. Live names the bot behind older fills once, at launch, as [Where the trade record is kept](history.md#where-the-trade-record-is-kept) says.
 
 Code: `src/simulator/run_process.py, in run_validation`; `src/simulator/ytd_trade_source.py, in YtdTradeSource.named_span`; `src/simulator/ytd_trade_source.py, in span_line`
 
@@ -384,15 +385,15 @@ After the baseline, a Validation run looks for potential re-zero misses. It read
 
 Code: `src/simulator/rezero_misses.py, in seat_misses`; `src/simulator/rezero_misses.py, in not_held_reason`
 
-The run reads cycles as the header's cycle counts read them, through the Simulator's own copy of that code. [The Trading page](../06-trading-tab.md) says what a cycle is. The count starts at the candle where the copy's bot starts, at the bot's BB Tolerance. A cycle that holds none of the copy's fills is a missed cycle.
+The run reads cycles by the rule that the Charts tab's Cycle Map draws, through the Simulator's own copy of that code. It reads them at the bot's TA Timeframe, so it joins the tablet's 5-minute candles into candles of that size. [The Trading page](../06-trading-tab.md) says what a cycle is. The count starts at the candle where the copy's bot starts, at the bot's BB Tolerance. A cycle that holds none of the copy's fills is a missed cycle. The copy reads 1m and 1w candles from tablets of their own, and the run holds only 5-minute rows. So a bot on 1m or 1w, or on a size the copy does not read, gets one line that says its misses are not read.
 
-Code: `src/simulator/rezero_misses.py, in read_cycles`; `src/simulator/clone/trading/market_cycles.py, in missed_spans`
+Code: `src/simulator/rezero_misses.py, in bot_misses`; `src/simulator/rezero_misses.py, in read_cycles`; `src/simulator/clone/trading/market_cycles.py, in timeframe_rows`; `src/simulator/clone/trading/market_cycles.py, in window_points`; `src/simulator/clone/trading/market_cycles.py, in missed_spans`
 
-Each cycle has a Lower Extent and an Upper Extent. The Lower Extent is the lowest low of the cycle's candles in the tablet. The Upper Extent is the highest high. Each extent names its price and the candle that set it.
+Each cycle has three points, and its Lower Extent and Upper Extent come from those points. The Lower Extent is the low of the candle at the cycle's lowest lower-band point. The Upper Extent is the high of the candle at its highest upper-band point. These are the prices where the Cycle Map draws those points. Each extent names its price and the candle that set it.
 
-Code: `src/simulator/rezero_misses.py, in cycle_of`
+Code: `src/simulator/rezero_misses.py, in cycle_of`; `src/simulator/clone/gui/native_chart.py, in ChartPainter._draw_cycle_map`
 
-A missed cycle has band points, the candles where its zig-zag turned. A point at the upper band is a possible Scrum, and a point at the lower band is a possible Fold. The run reads the copy's gate row in force when the point's candle closed. The point is a potential re-zero miss when two things hold. First, that row holds a Target Delta on the point's side: above zero for a Scrum, below zero for a Fold. Second, the candle's high or low is at least the Minimum Opposing Trade Distance from the copy's last fill on the other side. For a Scrum before the copy's first buy, that fill is the opening.
+A missed cycle has band points, the candles where its zig-zag turned. A point that ends one missed cycle and begins the next is read once. A point at the upper band is a possible Scrum, and a point at the lower band is a possible Fold. The run reads the copy's gate row in force when the point's candle closed. The point is a potential re-zero miss when two things hold. First, that row holds a Target Delta on the point's side: above zero for a Scrum, below zero for a Fold. Second, the candle's high or low is at least the Minimum Opposing Trade Distance from the copy's last fill on the other side. For a Scrum before the copy's first buy, that fill is the opening.
 
 Code: `src/simulator/rezero_misses.py, in read_point`; `src/simulator/rezero_misses.py, in outside_distance`
 
@@ -429,11 +430,11 @@ Each proposed figure names its record: the time of the copy's gate row, and the 
 
 Code: `src/simulator/rezero_misses.py, in RECORD_FORMAT`
 
-The Trading Gate Activity shows one line for each bot, and each line names the run. It counts the bot's market cycles, the cycles with no fill, their band points, the potential misses and the misses with a proposal. A second line names the bot's first miss. It gives the trade, the candle, and the cycle's start and end. It gives the Lower Extent and the Upper Extent, each with its candle. Then it gives the gate and the proposal. The next line says that each miss's row is in the Simulator's own log. The last line names the report file.
+The Trading Gate Activity shows one line for each bot, and each line names the run. It names the bot's market and TA Timeframe. It counts the bot's market cycles, the cycles with no fill, their band points, the potential misses and the misses with a proposal. A second line names the bot's first miss. It gives the trade, the candle and its size, and the cycle's start and end. It gives the Lower Extent and the Upper Extent, each with its candle. Then it gives the gate and the proposal. The next line says that each miss's row is in the Simulator's own log. The last line names the report file.
 
 Code: `src/simulator/rezero_misses.py, in BotMisses.lines`; `src/simulator/rezero_misses.py, in run_lines`; `src/simulator/rezero_misses.py, in REPORT_LINE_FORMAT`
 
-The run writes one row for each bot and one row for each miss to the Simulator's own log, after the baseline's rows. Each row names the run, the bot and the kind of row, and holds its figures as JSON. A miss's row holds the candle, the cycle and the cycle's extents. It holds the candle's price, the Target Delta and the last fill on the other side. It also holds the gate row's blockers and each proposed change with its record, or why no change is proposed. Last, it holds Live's build at that candle, as [Live's build at each difference](#lives-build-at-each-difference) says.
+The run writes one row for each bot and one row for each miss to the Simulator's own log, after the baseline's rows. Each row names the run, the bot and the kind of row, and holds its figures as JSON. Each row holds the bot's TA Timeframe. A miss's row holds the candle, the cycle, the cycle's three points and its extents. It holds the candle's price, the Target Delta and the last fill on the other side. It also holds the gate row's blockers and each proposed change with its record, or why no change is proposed. Last, it holds Live's build at that candle, as [Live's build at each difference](#lives-build-at-each-difference) says.
 
 Code: `src/simulator/rezero_misses.py, in log_rows`; `src/simulator/rezero_misses.py, in Miss.row`; `src/simulator/rezero_misses.py, in code_row`
 
@@ -447,7 +448,7 @@ At the end of each Validation run, after Stop as well, the run's process writes 
 
 Code: `src/simulator/run_process.py, in write_miss_report`; `src/simulator/rezero_misses.py, in report_place`
 
-The report names the run and the moment that it was written. A table gives each bot's cycles, its cycles with no fill, its band points, its misses and its misses with a proposal. For a bot whose misses are not read, the table gives the reason. Then each miss has a part of its own. The part gives the candle, the trade, its side and its price, and the cycle's start and end. It gives the Lower Extent and the Upper Extent, each with its candle. It gives the gate that held the trade, the Target Delta and the last fill on the other side. It gives the Minimum Opposing Trade Distance and the time of the copy's gate row. Last, it gives each proposed change with its record, or why none is proposed, and Live's build at that candle.
+The report names the run and the moment that it was written. It says what a cycle is and how its extents are read. A table gives each bot's TA Timeframe, its cycles, its cycles with no fill, its band points, its misses and its misses with a proposal. For a bot whose misses are not read, the table gives the reason. Then each miss has a part of its own. The part gives the candle and its size, the trade, its side and its price, and the cycle's start and end. It gives the cycle's three points, each with its band and its candle. It gives the Lower Extent and the Upper Extent, each with its candle. It gives the gate that held the trade, the Target Delta and the last fill on the other side. It gives the Minimum Opposing Trade Distance and the time of the copy's gate row. Last, it gives each proposed change with its record, or why none is proposed, and Live's build at that candle.
 
 Code: `src/simulator/rezero_misses.py, in report_text`; `src/simulator/rezero_misses.py, in bot_table`; `src/simulator/rezero_misses.py, in miss_section`
 
@@ -769,6 +770,39 @@ In a downloaded build, the process and each worker are the same program, each st
 
 Code: `src/simulator/frozen_run_hook.py`; `tools/spec_common.py, in runtime_hooks_for`
 
+### Live paused during a run
+
+With Pause Live During Simulations ticked on the Options page, each run that starts pauses each Live bot that is running. Start Run, Run Portfolio, Run Every Portfolio and Push to Back Test all do this, in both builds. With the box clear, a run changes no Live bot.
+
+Code: `src/simulator/run_process.py, in RunProcess.start`; `src/simulator/live_pause.py, in LivePause.began`; `src/simulator/sim_options.py, in pause_live`
+
+The run uses Live's own pause, the one a press of Pause on a bot row uses. A paused bot places no order and makes no Scrum or Fold. Its orders that rest at the venue stay there, and its fills and its cycles are still read.
+
+Code: `src/trading/bot_container.py, in BotContainer.pause`; `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._pause_live_bot`
+
+When the run ends, the bots it paused resume. This is so for the run's own end, a Stop, a failure and a lost process. When two runs that paused Live go at once, the bots resume when the last of them ends. Only a bot that is still paused resumes. A bot that was paused before the run was not running, so the run never resumes it.
+
+Code: `src/simulator/run_process.py, in RunProcess._read`; `src/simulator/live_pause.py, in LivePause._resume`
+
+If you pause or start one of those bots yourself during the run, the run lets it go and does not resume it at the end.
+
+Code: `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._release_live_bot`; `src/simulator/live_pause.py, in LivePause.release`
+
+A bot paused this way shows as paused wherever a bot's state shows, the same as after a press of Pause. That is the bot list, the header's BOTS count, the Swarm and the bot's status window. One line in Live's Activity log and in the system log names the run and each bot it paused. One more line names each bot it resumed.
+
+```python
+PAUSED_FORMAT = "Pause Live During Simulations: the {run} run paused Live bots {bots}."
+RESUMED_FORMAT = (
+    "Pause Live During Simulations: the {run} run ended, and Live bots {bots} resumed."
+)
+```
+
+Code: `src/simulator/live_pause.py, in LivePause._report`; `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._tell_live_pause`
+
+If the program closes or fails during a run, no bot stays paused. At the next launch, Live restores every bot as idle and starts the bots as it starts every bot.
+
+Code: `src/trading/container/restore.py, in StateRestoreMixin.restore_bots_from_state`; `src/gui/main_window.py, in MainWindow.run_fleet_sequence`
+
 ### The panel and the replay layer during a run
 
 While a run goes, the Indicators layer and the Replay layer draw that run, in both builds and in every mode.
@@ -787,7 +821,7 @@ The panel draws the selected bot's votes from its run. The band above them names
 
 Code: `src/gui/simulator/sim_trading_tab_surface.py, in run_panel_feed`; `src/gui/simulator/sim_trading_tab_surface.py, in merged_reading`
 
-While the Replay layer is on show, its two windows redraw at most once every two seconds while the run's votes and fills arrive. They end at the time the shown bot's run reached, so each new fill's mark shows at the right edge.
+While the Replay layer is on show, its two windows redraw at most once every two seconds while the run's votes and fills arrive. They end at the time the shown bot's run reached, so each new fill's mark shows at the right edge. With the Cycle Map box ticked, each redraw reads the Cycle Trace again over the candles on show.
 
 Code: `src/gui/main_tabs/simulator_tab_surface.py, in replay_feed`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._arm_replay_redraw`
 
@@ -847,7 +881,7 @@ The Trading Gate Activity shows the lines of the copy's run:
 
 | Line | When it shows | Code |
 | --- | --- | --- |
-| How many of the History data's fills name a bot, and the first and last of them | First, before every other line of the run | `src/simulator/ytd_trade_source.py, in span_line` |
+| How many of the History data's fills in this year name a bot, out of all its fills in this year, and the first and last of the named fills | First, before every other line of the run | `src/simulator/ytd_trade_source.py, in span_line` |
 | The YTD snapshot's report | After the tablet check, before the copy's run starts | `src/simulator/ytd_snapshot.py, in report_lines` |
 | The bots, the tablet folder and the span | At the start of the copy's run | `src/simulator/run_process.py, in COPY_START_FORMAT` |
 | A market that does not open, and why | For each market whose rules the exchange does not answer. That bot does not run. | `src/simulator/market_rules_reader.py, in fill_record` |

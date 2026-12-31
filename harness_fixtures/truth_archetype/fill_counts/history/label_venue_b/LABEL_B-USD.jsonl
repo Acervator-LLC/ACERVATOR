@@ -1,0 +1,4 @@
+{"amount":1.0,"exchange":"label_venue_b","fee":0.02,"fee_currency":"USD","id":"label-fill-b1","kind":"fill","order_id":"label-order-b1","price":20.0,"side":"BUY","symbol":"LABEL_B/USD","timestamp":1741017600}
+{"amount":1.0,"bot_id":"label-bot-1","exchange":"label_venue_b","fee_usd":0.02,"filled":1.0,"kind":"piece","order_id":"label-order-b1","price":20.0,"side":"BUY","symbol":"LABEL_B/USD","timestamp":1741017600}
+{"amount":2.0,"bot_id":"label-bot-1","exchange":"label_venue_b","fee_usd":0.04,"filled":2.0,"kind":"piece","order_id":"label-order-b9","price":21.0,"side":"BUY","symbol":"LABEL_B/USD","timestamp":1757419200}
+{"amount":1.0,"exchange":"label_venue_b","fee":0.02,"fee_currency":"USD","id":"label-fill-b2","kind":"fill","order_id":"label-order-b2","price":24.0,"side":"SELL","symbol":"LABEL_B/USD","timestamp":1767222000}

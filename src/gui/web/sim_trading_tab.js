@@ -1421,6 +1421,52 @@
     ];
   }
 
+  var CYCLE_MAP_BOX = "cycle_map_box";
+  var CYCLE_MAP_ACTION = "cycle_map_box.toggled";
+  var CYCLE_MAP_PARAM = "cycle_map";
+  var CYCLE_MAP_BOX_PART = "sim-cycle-map-box";
+  var CYCLE_MAP_ROW_PART = "sim-cycle-map-row";
+  var COLOUR = "colour";
+  var FONT_PX = "font_px";
+  var LABEL_TAG = "label";
+  var INPUT_TAG = "input";
+  var CHECKBOX_TYPE = "checkbox";
+
+  // The Cycle Map box moved; the host draws the Replay chart's Cycle Trace on or off.
+  function cycleMapToggled(on) {
+    var params = {};
+    params[CYCLE_MAP_PARAM] = on === true;
+    return askTrading(params);
+  }
+
+  // The Cycle Map box in its row under the Replay chart, as the Charts tab's box sits under its chart.
+  function CycleMapBox(props) {
+    var box = props.box;
+    var name = text(box[NAME]);
+    var rowProps = { style: { display: FLEX, alignItems: CENTER, flex: FLEX_NONE }, hidden: !name };
+    rowProps[PART_ATTR] = CYCLE_MAP_ROW_PART;
+    rowProps[SLOT_ATTR] = CYCLE_MAP_ROW_PART;
+    var inputProps = {
+      type: CHECKBOX_TYPE,
+      checked: box[CHECKED] === true,
+      onChange: function (event) {
+        cycleMapToggled(Boolean(event && event.target && event.target.checked));
+      }
+    };
+    inputProps.title = text(box[TOOLTIP]);
+    inputProps[PART_ATTR] = CYCLE_MAP_BOX_PART;
+    inputProps[SLOT_ATTR] = CYCLE_MAP_BOX_PART;
+    inputProps[ARIA_LABEL] = name;
+    inputProps[ACTION_ATTR] = text(props.actions[CYCLE_MAP_ACTION]);
+    var labelProps = { style: { color: colour(box[COLOUR]), fontSize: fontSize(box[FONT_PX]) } };
+    labelProps.title = text(box[TOOLTIP]);
+    return element(
+      DIV_TAG,
+      rowProps,
+      element(LABEL_TAG, labelProps, element(INPUT_TAG, inputProps), text(box[TEXT]))
+    );
+  }
+
   // The replay layer behind the panel: its header row holding the layer
   // buttons first, over the VWAP window and the Replay chart in one vertical
   // splitter, as the Qt fork lays them out. The header wraps when the pane is
@@ -1484,6 +1530,10 @@
             node: element(PlaybackWindow, { model: objectField(replay, PLAYBACK), colours: colours })
           }
         ]
+      }),
+      element(CycleMapBox, {
+        box: objectField(replay, CYCLE_MAP_BOX),
+        actions: objectField(model, ACTIONS)
       })
     );
   }

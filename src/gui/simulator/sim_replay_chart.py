@@ -11,6 +11,10 @@ from PySide6.QtGui import QImageWriter, QPainter
 from PySide6.QtWidgets import QWidget
 
 from ...simulator.clone.gui import native_chart as copy_chart
+from ...simulator.clone.gui.main_tabs.native_chart_surface import (
+    CAPTION_PX,
+    TOGGLE_BOX_PX,
+)
 
 #: The widget's and its scroll area's names, and the PNG ``chart_image`` paints: its width, least height and pixel ratio.
 REPLAY_CHART_NAME = "sim-replay-chart"
@@ -19,6 +23,48 @@ IMAGE_WIDTH_PX = 600
 IMAGE_HEIGHT_PX = 320
 IMAGE_PIXEL_RATIO = 2.0
 PNG_DATA_URI_PREFIX = "data:image/png;base64,"
+
+#: The copy's Cycle Map overlay, whose label, tooltip and colour the Replay layer's box carries.
+CYCLE_MAP = next(
+    one for one in copy_chart.CHART_OVERLAYS if one.key == copy_chart.CYCLE_MAP_KEY
+)
+#: The Cycle Map box's name in both builds, and the ``chart_payload`` keys ``apply_chart`` reads.
+CYCLE_MAP_BOX_NAME = "sim-cycle-map-box"
+CYCLE_MAP_FIELD = "cycle_map"
+ZONE_FIELD = "zone_pct"
+
+
+def cycle_map_colour(chart: Any) -> str:
+    """The colour ``chart`` gives ``CYCLE_MAP``'s label, as the Charts tab colours its box."""
+    return chart.overlay_colour(CYCLE_MAP).name()
+
+
+def cycle_map_style(chart: Any) -> str:
+    """The Charts tab's ``TOGGLE_STYLE_FORMAT`` for the Cycle Map box, in ``chart``'s colours."""
+    return copy_chart.TOGGLE_STYLE_FORMAT.format(
+        color=cycle_map_colour(chart),
+        font_px=CAPTION_PX,
+        gap=copy_chart.ChartPanel.TOGGLE_LABEL_GAP_PX,
+        box=TOGGLE_BOX_PX,
+    )
+
+
+def cycle_map_box(checked: bool) -> dict:
+    """The Cycle Map box as the page draws it: ``CYCLE_MAP``'s label, tooltip and colour, and ``checked``."""
+    return {
+        "text": CYCLE_MAP.label,
+        "name": CYCLE_MAP_BOX_NAME,
+        "tooltip": CYCLE_MAP.tooltip,
+        "colour": cycle_map_colour(copy_chart.ChartPainter()),
+        "font_px": CAPTION_PX,
+        "checked": bool(checked),
+    }
+
+
+def show_cycle_map(chart: Any, on: bool) -> None:
+    """Switch ``chart``'s ``CYCLE_MAP`` to ``on`` through ``set_overlay``, only where it differs."""
+    if chart.overlays_shown().get(CYCLE_MAP.key) != bool(on):
+        chart.set_overlay(CYCLE_MAP.key, bool(on))
 
 
 def paint_run_marks(chart: Any, p: QPainter, marks: list) -> int:
@@ -58,9 +104,11 @@ def paint_run_marks(chart: Any, p: QPainter, marks: list) -> int:
 
 
 def apply_chart(chart: Any, payload: dict) -> None:
-    """Hand ``chart`` one ``chart_payload``: its symbol, timeframe, candles, YTD marks and the refusal that names an empty chart."""
+    """Hand ``chart`` one ``chart_payload``: market, zone, Cycle Map, candles, YTD marks, and the refusal naming an empty chart."""
     chart.symbol = str(payload.get("symbol") or "")
     chart.set_timeframe(str(payload.get("timeframe") or ""))
+    chart.set_cycle_market(None, payload.get(ZONE_FIELD))
+    show_cycle_map(chart, bool(payload.get(CYCLE_MAP_FIELD)))
     chart.set_candles([copy_chart.Candle(*row) for row in payload.get("candles") or []])
     chart.set_trade_history_markers(list(payload.get("ytd_marks") or []))
     if not payload.get("candles"):
@@ -68,11 +116,16 @@ def apply_chart(chart: Any, payload: dict) -> None:
 
 
 class ReplayPainter(copy_chart.ChartPainter):
-    """The copy's ``ChartPainter`` with ``run_marks`` painted after ``paint_to``, for ``chart_image``."""
+    """The copy's ``ChartPainter`` showing ``CYCLE_MAP`` where ``cycle_map``, with ``run_marks`` painted after ``paint_to``."""
 
-    def __init__(self, symbol: str = "") -> None:
+    def __init__(self, cycle_map: bool = False, symbol: str = "") -> None:
         super().__init__(symbol)
         self.run_marks: list = []
+        self.show_only(
+            one.key
+            for one in copy_chart.CHART_OVERLAYS
+            if one.starts_on or (cycle_map and one is CYCLE_MAP)
+        )
 
     def paint_to(self, p: QPainter, w: int, h: int) -> None:
         """Paint the chart, then ``paint_run_marks`` over it."""
@@ -108,7 +161,7 @@ class ReplayChart(copy_chart.CandlestickChart):
 
 def chart_image(payload: dict) -> dict:
     """One ``chart_payload`` painted by ``ReplayPainter`` as a PNG data URI, at least its panes' natural height."""
-    painter = ReplayPainter()
+    painter = ReplayPainter(bool(payload.get(CYCLE_MAP_FIELD)))
     painter.run_marks = list(payload.get("run_marks") or [])
     apply_chart(painter, payload)
     height_px = max(

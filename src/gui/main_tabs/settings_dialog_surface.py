@@ -62,6 +62,7 @@ from ...core.sms_engine import (
     gateway_address,
 )
 from ...simulator.sim_options import (
+    DEFAULT_PAUSE_LIVE,
     DEFAULT_SIMULTANEOUS_BOTS,
     LEAST_SIMULTANEOUS_BOTS,
     most_simultaneous_bots,
@@ -76,6 +77,9 @@ SIM_BOTS_RANGE = (LEAST_SIMULTANEOUS_BOTS, most_simultaneous_bots())
 
 #: The Simulator bots box's opening figure, before ``sim_options.simultaneous_bots`` is read.
 SIM_BOTS_DEFAULT = DEFAULT_SIMULTANEOUS_BOTS
+
+#: The Pause Live During Simulations box's opening tick, before ``sim_options.pause_live`` is read.
+PAUSE_LIVE_DEFAULT = DEFAULT_PAUSE_LIVE
 
 #: The SMS Delivery box's choices: each message at once, or one batch per ``BATCH_INTERVALS`` length.
 SMS_DELIVERY_ITEMS = (("Immediate", IMMEDIATE),) + tuple(
@@ -231,7 +235,9 @@ TAB_TOOLTIPS = {
         "password."
     ),
     SIMULATOR_SECTION: "The Simulator's own settings, kept apart from Live's.",
-    SIM_OPTIONS_TAB: "How many Simulator bots run at once.",
+    SIM_OPTIONS_TAB: (
+        "How many Simulator bots run at once, and whether a run pauses Live's bots."
+    ),
     PAPER_SECTION: (
         "The Paper Trader's settings. Its Exchanges page is the one Live shows, "
         "with the same venue keys. Its TA Weights and Phantom Bots are Paper's own."
@@ -1088,6 +1094,7 @@ TA_WEIGHT_GROUP_KEY = "ta_indicator_weights"
 #: The refusal-key prefix of each value Save writes to the Simulator's own options file.
 SIM_OPTIONS_GROUP = "sim_options"
 SIM_BOTS_NAME = "sim_bots"
+PAUSE_LIVE_NAME = "pause_live"
 
 SAVE_CALLED_PRINT = "[SETTINGS] _save called"
 NO_MANAGER_PRINT = "[SETTINGS] No settings manager, closing"
@@ -1364,6 +1371,20 @@ CONTROL_SPECS: tuple[dict, ...] = (
         "kind": SPIN,
         "range": SIM_BOTS_RANGE,
         "value": SIM_BOTS_DEFAULT,
+    },
+    {
+        "tab": SIM_OPTIONS_TAB,
+        "group": None,
+        "label": None,
+        "name": PAUSE_LIVE_NAME,
+        "tooltip": (
+            "Tick to pause each running Live bot while a Simulator run goes. "
+            "When the run ends or stops, exactly those bots resume. Save writes "
+            "it to the Simulator's own options."
+        ),
+        "kind": CHECK,
+        "text": "Pause Live During Simulations",
+        "checked": PAUSE_LIVE_DEFAULT,
     },
     {
         "tab": EXCHANGE_TAB,
@@ -2214,7 +2235,7 @@ LAYOUT = {
             FLEET_LOCK_LAYOUT,
         ),
     ),
-    SIM_OPTIONS_TAB: (FORM, ((CONTROL, SIM_BOTS_NAME),)),
+    SIM_OPTIONS_TAB: (FORM, ((CONTROL, SIM_BOTS_NAME), (CONTROL, PAUSE_LIVE_NAME))),
     EXCHANGE_TAB: (
         COLUMN,
         (

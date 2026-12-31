@@ -64,11 +64,8 @@ from src.core.io_utils import atomic_write_json
 from src.core.retry import exponential_delay, retry_sync
 from src.core.safe_url import SafeRequest, safe_urlopen
 from src.exchange.history_store import (
-    READS_SUFFIX,
     RECORDS_SUFFIX,
-    covering,
     finite,
-    merged_spans,
     read_lines,
 )
 from src.trading import trade_grader
@@ -3184,8 +3181,6 @@ RATIO_MIN_SIDE_FILLS = 4
 WORKED_BUYS = ((10.0, 1.0), (20.0, 3.0))
 STORE_MARKETS = "*/*" + RECORDS_SUFFIX
 MARKET_NOTE = re.compile(r" on (?P<market>\S+) at ")
-EXPORT_MARKET = "a market the store does not hold"
-EXPORT_SPAN = "a span the store does not hold"
 EMU_PER_INCH = Inches(1)
 EMU_PER_PIXEL = EMU_PER_INCH // FIGURE_DPI
 SLIDE_CHART_TOP = Inches(1.76)
@@ -3310,6 +3305,33 @@ PORTFOLIO_RISE_SHARE = 0.05
 PORTFOLIO_LINE_PT = 1.8
 PORTFOLIO_NAMED = ("A01", "A03", "A14", "A15")
 PORTFOLIO_NAMED_FIGURE = "portfolio_named.png"
+PERSPECTIVE_FIGURE = "portfolio_perspective.png"
+PERSPECTIVE_TITLE = "Portfolio perspective"
+PERSPECTIVE_LINE_PT = 0.8
+PERSPECTIVE_LABEL_SIZES = (6.0, 5.0, 4.0)
+PERSPECTIVE_LABEL_PAD_PX = 2.0
+PERSPECTIVE_OUTLINE_PT = 1.2
+PERSPECTIVE_PEN_LEVELS = 16
+PORTFOLIO_LINE_RGB = (1.0, 1.0, 1.0)
+TARGET_ASSET_KEY = "target_asset"
+SRGB_KNEE = 0.04045
+SRGB_SLOPE = 12.92
+SRGB_OFFSET = 0.055
+SRGB_GAMMA = 2.4
+OKLAB_LMS = np.array(
+    (
+        (0.4122214708, 0.5363325363, 0.0514459929),
+        (0.2119034982, 0.6806995451, 0.1073969566),
+        (0.0883024619, 0.2817188376, 0.6299787005),
+    )
+)
+OKLAB_LAB = np.array(
+    (
+        (0.2104542553, 0.7936177850, -0.0040720468),
+        (1.9779984951, -2.4285922050, 0.4505937099),
+        (0.0259040371, 0.7827717662, -0.8086757660),
+    )
+)
 PRECISION_FOLDER = "precision"
 PRECISION_INDEX = "index.csv"
 PRECISION_EXAMPLES_DIR = DEFAULT_DECK.parent / "precision-examples"
@@ -3338,9 +3360,25 @@ class PortfolioChart:
 
 
 @dataclass(frozen=True)
+class Perspective:
+    """Each active target asset Live loaded after its ``launch`` line, with its daily
+    ``closes`` on the ``PortfolioChart`` days."""
+
+    launch: datetime
+    closes: tuple[tuple[str, tuple[tuple[datetime, float], ...]], ...]
+
+    def drawn(self) -> list[tuple[str, tuple[tuple[datetime, float], ...]]]:
+        """Return each asset holding a close, with its closes."""
+        return [(asset, held) for asset, held in self.closes if held]
+
+    def missing(self) -> list[str]:
+        """Return each asset holding no close."""
+        return [asset for asset, held in self.closes if not held]
+
+
+@dataclass(frozen=True)
 class RecordEntry:
-    """One record ``fill``, the ``market`` it traded on, and its venue ``order_id``,
-    empty for an export fill."""
+    """One record ``fill``, the ``market`` it traded on, and its venue ``order_id``."""
 
     fill: Fill
     market: str
@@ -3558,46 +3596,24 @@ class RecordWindow:
 
 @dataclass(frozen=True)
 class StoreMarket:
-    """One History store market file's ``market`` name, ``base``, fills, whole ``reads``,
-    venue, and each fill's order id."""
+    """One History store market file's ``market`` name, ``base``, ``market_rows`` and
+    venue."""
 
     market: str
     base: str
-    fills: tuple[Fill, ...]
-    reads: tuple[tuple[float, float], ...]
+    rows: tuple[dict[str, Any], ...]
     exchange: str = ""
-    order_ids: tuple[str, ...] = ()
-
-    def __post_init__(self) -> None:
-        """Refuse ``order_ids`` that do not name one order per fill."""
-        if self.order_ids and len(self.order_ids) != len(self.fills):
-            message = (
-                f"{self.market} names {len(self.order_ids)} orders for"
-                f" {len(self.fills)} fills"
-            )
-            raise ValueError(message)
 
 
 @dataclass(frozen=True)
 class StoreReading:
-    """The market ``files`` ``read_store`` read, the dollar ``markets`` among them, and
-    the ``unread`` lines."""
+    """The market ``files`` ``read_store`` read, the dollar ``markets`` among them, the
+    ``unread`` lines, and every file's ``rows``."""
 
     files: int
     markets: tuple[StoreMarket, ...]
     unread: int
-
-
-@dataclass(frozen=True)
-class BackupStretch:
-    """The newest export's ``fills`` of one ``asset`` that the record takes for
-    ``cause``."""
-
-    asset: str
-    cause: str
-    fills: int
-    opened: datetime
-    closed: datetime
+    rows: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -3606,11 +3622,10 @@ class RecordReading:
     once."""
 
     store_files: int
-    store_fills: int
     unread_lines: int
+    year: int
+    year_fills: int
     earlier_fills: int
-    export_fills: int
-    export_drops: Counter[str]
     fills: int
     bases: int
     opened: datetime
@@ -3620,9 +3635,8 @@ class RecordReading:
 
 @dataclass(frozen=True)
 class Evidence:
-    """The record's labels, fills, reading, export stretches, candle rows and
-    ``HodlComparison``, read once for ``write_evidence_figures`` and
-    ``write_evidence_deck``."""
+    """The record's labels, fills, reading, candle rows, ``HodlComparison`` and base fill
+    counts, read once for ``write_evidence_figures`` and ``write_evidence_deck``."""
 
     exports: int
     labels: dict[str, str]
@@ -3633,10 +3647,10 @@ class Evidence:
     pairs: tuple[tuple[str, BasePairs], ...] = ()
     market_cycles: tuple[tuple[str, int], ...] = ()
     live_evidence_fills: tuple[Fill, ...] = ()
-    backup: tuple[BackupStretch, ...] = ()
     hodl: HodlComparison = HodlComparison((), (), 0.0, 0.0, 0.0)
     falls: tuple[HeldFall, ...] = ()
     causes: tuple[FewerCause, ...] = ()
+    base_fills: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -3693,13 +3707,14 @@ class PrecisionCapture:
 @dataclass(frozen=True)
 class DeckSource:
     """The ``Evidence``, its ``pictures``, its fills grouped by label, one ``BaseRow``
-    per label, and any ``PortfolioChart``."""
+    per label, and any ``PortfolioChart`` and ``Perspective``."""
 
     evidence: Evidence
     pictures: dict[str, bytes]
     groups: dict[str, list[Fill]]
     rows: dict[str, BaseRow]
     portfolio: PortfolioChart | None = None
+    perspective: Perspective | None = None
 
 
 def parse_money(text: str) -> float:
@@ -4046,6 +4061,72 @@ def read_portfolio(evidence_dir: Path) -> PortfolioChart | None:
         month_names=month_centres(pixels, bottom),
         first_rise=first_rise(cells, top, bottom),
     )
+
+
+def variables_files(trade_dir: Path) -> list[Path]:
+    """Return ``VARIABLES_LOG_NAME`` under ``trade_dir`` after each rotated file, oldest
+    first."""
+    from src.core.log_paths import VARIABLES_LOG_NAME
+    from src.core.logging_engine import numbered_backups
+
+    log = trade_dir / VARIABLES_LOG_NAME
+    older = [log.with_name(f"{log.name}.{number}") for number in numbered_backups(log)]
+    return [*older, log] if log.is_file() else older
+
+
+def loaded_target(data: Mapping[str, Any]) -> str:
+    """Return the upper-case ``TARGET_ASSET_KEY`` of a loaded line's first settings
+    entry, or an empty string."""
+    from src.trading.container.fleet_changes import SETTINGS_HISTORY_KEY, SETTINGS_KEY
+
+    history = data.get(SETTINGS_HISTORY_KEY)
+    first = history[0] if isinstance(history, list) and history else None
+    settings = first.get(SETTINGS_KEY) if isinstance(first, dict) else None
+    target = settings.get(TARGET_ASSET_KEY) if isinstance(settings, dict) else None
+    return str(target).upper() if target else ""
+
+
+def active_targets(trade_dir: Path) -> tuple[datetime, tuple[str, ...]] | None:
+    """Return the newest launch line's time and each target asset loaded after it in
+    ``variables_files``, or None."""
+    from src.core.trading_variables import KIND_KEY, LAUNCH_LINE, LOADED_LINE
+
+    launch: datetime | None = None
+    targets: list[str] = []
+    for path in variables_files(trade_dir):
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                try:
+                    row = json.loads(line)
+                    data = row["data"]
+                    kind = data[KIND_KEY]
+                    if kind == LAUNCH_LINE:
+                        launch, targets = parse_stamp(str(row["timestamp"])), []
+                    elif kind == LOADED_LINE and launch is not None:
+                        targets.append(loaded_target(data))
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+    if launch is None:
+        return None
+    return launch, tuple(dict.fromkeys(target for target in targets if target))
+
+
+def read_perspective(
+    chart: PortfolioChart, evidence: Evidence, trade_dir: Path, cache_dir: Path
+) -> Perspective | None:
+    """Return each ``active_targets`` asset's ``portfolio_closes`` on ``chart``, from
+    ``evidence`` or its tablet and ``cache_dir``, or None."""
+    active = active_targets(trade_dir)
+    if active is None:
+        return None
+    launch, targets = active
+    closes = []
+    for asset in sorted(targets):
+        rows = evidence.filled_candles.get(asset)
+        if rows is None:
+            rows = fill_slots(tablet_candles(asset), cache_candles(asset, cache_dir))
+        closes.append((asset, tuple(portfolio_closes(chart, rows))))
+    return Perspective(launch, tuple(closes))
 
 
 def read_precision(
@@ -5470,6 +5551,7 @@ def _draw_vwap(
     label: str,
     fills: Sequence[Fill],
     rows: Sequence[Sequence[float]],
+    fill_total: int,
     pairs: Sequence[CyclePair] = (),
     ratio: float | None = None,
     cycles: int = 0,
@@ -5488,7 +5570,7 @@ def _draw_vwap(
     note = _draw_band(price, candle_band(candles))
     _draw_candles(price, drawn)
     pens = _draw_orders(price, venue_orders(fills))
-    marker = "o" if len(fills) <= STEP_DOT_MAX_FILLS else "None"
+    marker = "o" if fill_total <= STEP_DOT_MAX_FILLS else "None"
     for side, line in (("buy", buy_v), ("sell", sell_v)):
         price.plot(
             stamps,
@@ -5505,7 +5587,7 @@ def _draw_vwap(
     _draw_uncovered(price, uncovered_spans(rows, fills))
     _label_price_axis(price, [fill.price for fill in fills])
     price.set_ylabel(f"{label} price, USD")
-    price.set_title(f"{label} — {len(fills)} fills, {note}")
+    price.set_title(f"{label} — {fill_total} fills, {note}")
     _place_legend(figure, *price.get_legend_handles_labels(), layout.legend)
     pair_handles, pair_names = changes.get_legend_handles_labels()
     if pair_handles:
@@ -5597,9 +5679,9 @@ def chart_pictures(
     ``combined``, each with its note."""
     groups = label_groups(evidence.labels, evidence.fills)
     rows = label_candles(evidence.labels, evidence.filled_candles)
-    ratios = {
-        row.label: sell_over_buy(row)
-        for row in base_rows(evidence.fills, evidence.labels)
+    counted = {
+        row.label: row
+        for row in base_rows(evidence.fills, evidence.labels, dict(evidence.base_fills))
     }
     pairs = {label: one.pairs for label, one in evidence.pairs}
     cycles = dict(evidence.market_cycles)
@@ -5616,9 +5698,10 @@ def chart_pictures(
             label,
             held,
             rows[label],
-            pairs.get(label, ()),
-            ratios.get(label),
-            cycles.get(label, 0),
+            fill_total=counted[label].fills,
+            pairs=pairs.get(label, ()),
+            ratio=sell_over_buy(counted[label]),
+            cycles=cycles.get(label, 0),
         )
         gaps = uncovered_text(uncovered_spans(rows[label], held))
         out.append((name, chart_png(chart, base.frame), gaps))
@@ -5634,12 +5717,15 @@ def slide_pictures(evidence: Evidence | None) -> dict[str, bytes]:
     return {name: png for name, png, _ in drawn if png}
 
 
+def hex_ink(channels: Sequence[float] | np.ndarray) -> str:
+    """Return 0-to-1 ``channels`` as a ``#rrggbb`` string."""
+    return "#" + "".join(f"{round(255 * float(value)):02x}" for value in channels)
+
+
 def portfolio_pens(chart: PortfolioChart) -> list[str]:
     """Return the ``series`` entries clearing the large-text floor on ``chart``'s corner
     pixel, highest contrast first."""
-    corner = "#" + "".join(
-        f"{round(255 * float(value)):02x}" for value in chart.pixels[0, 0]
-    )
+    corner = hex_ink(chart.pixels[0, 0])
     readings = {
         colour: validate_contrast(colour, corner, large_text=True)
         for colour in series()
@@ -5653,32 +5739,252 @@ def _draw_portfolio(
 ) -> Figure:
     """Return ``chart``'s picture on ``SLIDE_CHART`` with each named line of daily
     closes spread over its line's height."""
-    figure = _chart_figure(SLIDE_CHART)
-    axis = figure.add_axes((0.0, 0.0, 1.0, 1.0))
-    height, width = chart.pixels.shape[:2]
-    axis.imshow(chart.pixels, extent=(0.0, float(width), float(height), 0.0))
+    figure, axis = _portfolio_axis(chart)
     pens = portfolio_pens(chart) or series()
-    reach = chart.bottom - chart.top
     for place, (name, closes) in enumerate(lines):
         if not closes:
             continue
-        prices = [price for _, price in closes]
-        low, high = min(prices), max(prices)
-        spread = high - low
-        lifts = [(price - low) / spread if spread > 0 else 0.5 for price in prices]
         axis.plot(
-            [portfolio_column(chart, when) + 0.5 for when, _ in closes],
-            [chart.bottom + 0.5 - lift * reach for lift in lifts],
+            *trace_path(chart, closes),
             color=pens[place % len(pens)],
             lw=PORTFOLIO_LINE_PT,
             label=name,
         )
-    axis.set_xlim(0.0, float(width))
-    axis.set_ylim(float(height), 0.0)
-    axis.set_axis_off()
     if axis.get_legend_handles_labels()[0]:
         axis.legend(loc="upper left", labelcolor="linecolor", frameon=False)
     return figure
+
+
+def trace_path(
+    chart: PortfolioChart, closes: Sequence[tuple[datetime, float]]
+) -> tuple[list[float], list[float]]:
+    """Return the ``trace_points`` columns and rows, with a NaN break where a day with
+    no close lies between two closes."""
+    columns: list[float] = []
+    rows: list[float] = []
+    for at, (column, row) in enumerate(trace_points(chart, closes)):
+        if at and (closes[at][0].date() - closes[at - 1][0].date()).days > 1:
+            columns.append(math.nan)
+            rows.append(math.nan)
+        columns.append(column)
+        rows.append(row)
+    return columns, rows
+
+
+def _portfolio_axis(chart: PortfolioChart) -> tuple[Figure, Axes]:
+    """Return a ``SLIDE_CHART`` figure and its one axis drawing ``chart``'s picture in
+    pixel units."""
+    figure = _chart_figure(SLIDE_CHART)
+    axis = figure.add_axes((0.0, 0.0, 1.0, 1.0))
+    height, width = chart.pixels.shape[:2]
+    axis.imshow(chart.pixels, extent=(0.0, float(width), float(height), 0.0))
+    axis.set_xlim(0.0, float(width))
+    axis.set_ylim(float(height), 0.0)
+    axis.set_axis_off()
+    return figure, axis
+
+
+def trace_points(
+    chart: PortfolioChart, closes: Sequence[tuple[datetime, float]]
+) -> list[tuple[float, float]]:
+    """Return each close as a pixel point: its ``portfolio_column``, and its price
+    spread over ``chart.bottom`` to ``chart.top``."""
+    prices = [price for _, price in closes]
+    low, high = min(prices), max(prices)
+    spread = high - low
+    reach = chart.bottom - chart.top
+    return [
+        (
+            portfolio_column(chart, when) + 0.5,
+            chart.bottom
+            + 0.5
+            - ((price - low) / spread if spread > 0 else 0.5) * reach,
+        )
+        for when, price in closes
+    ]
+
+
+def oklab(channels: np.ndarray) -> np.ndarray:
+    """Return the OKLab coordinates of each row of 0-to-1 sRGB ``channels``."""
+    linear = np.where(
+        channels <= SRGB_KNEE,
+        channels / SRGB_SLOPE,
+        ((channels + SRGB_OFFSET) / (1.0 + SRGB_OFFSET)) ** SRGB_GAMMA,
+    )
+    lab: np.ndarray = np.cbrt(linear @ OKLAB_LMS.T) @ OKLAB_LAB.T
+    return lab
+
+
+def trace_pens(ground: Sequence[float], count: int) -> list[tuple[float, float, float]]:
+    """Return ``count`` grid colours clearing the large-text floor on ``ground``, each
+    farthest in ``oklab`` from those before."""
+    levels = np.linspace(0.0, 1.0, PERSPECTIVE_PEN_LEVELS)
+    grid = np.stack(np.meshgrid(levels, levels, levels, indexing="ij"), axis=-1)
+    grid = grid.reshape(-1, 3)
+    corner = hex_ink(ground)
+    keep = [validate_contrast(hex_ink(one), corner, large_text=True)[0] for one in grid]
+    grid = grid[np.array(keep, dtype=bool)]
+    if len(grid) < count:
+        message = f"{count} lines need {count} colours and {len(grid)} clear {corner}"
+        raise ValueError(message)
+    lab = oklab(grid)
+    seeds = oklab(np.array((tuple(ground), PORTFOLIO_LINE_RGB), dtype=float))
+    nearest = np.linalg.norm(lab[:, None, :] - seeds[None, :, :], axis=2).min(axis=1)
+    pens: list[tuple[float, float, float]] = []
+    for _ in range(count):
+        at = int(np.argmax(nearest))
+        red, green, blue = (float(value) for value in grid[at])
+        pens.append((red, green, blue))
+        nearest = np.minimum(nearest, np.linalg.norm(lab - lab[at], axis=1))
+    return pens
+
+
+def pen_gap(pens: Sequence[Sequence[float]]) -> float:
+    """Return the smallest ``oklab`` distance between two of ``pens``, or infinity for
+    fewer than two."""
+    if len(pens) < 2:
+        return math.inf
+    lab = oklab(np.array(pens, dtype=float))
+    gaps = np.linalg.norm(lab[:, None, :] - lab[None, :, :], axis=2)
+    np.fill_diagonal(gaps, math.inf)
+    return float(gaps.min())
+
+
+def staggered(length: int, rank: int, count: int) -> list[int]:
+    """Return each index below ``length``, from ``rank``'s share of ``count`` along,
+    then outward on both sides."""
+    start = min(length - 1, (2 * rank + 1) * length // (2 * count))
+    order = [start]
+    for step in range(1, length):
+        order.extend(at for at in (start + step, start - step) if 0 <= at < length)
+    return order
+
+
+def boxes_meet(one: Sequence[float], other: Sequence[float]) -> bool:
+    """Return True when boxes ``one`` and ``other``, as left, bottom, right and top,
+    share a point."""
+    return (
+        one[0] <= other[2]
+        and other[0] <= one[2]
+        and one[1] <= other[3]
+        and other[1] <= one[3]
+    )
+
+
+class LabelRoom:
+    """The pixel ``edge`` every label box stays inside, and each placed label's
+    ``taken`` box."""
+
+    def __init__(self, edge: tuple[float, float, float, float]) -> None:
+        """Hold ``edge`` as left, bottom, right and top, with no box taken."""
+        self.edge = edge
+        self.taken: list[tuple[float, float, float, float]] = []
+
+    def free(self, box: tuple[float, float, float, float]) -> bool:
+        """Return True when ``box`` sits inside ``edge`` and meets no ``taken`` box."""
+        left, bottom, right, top = self.edge
+        inside = (
+            left <= box[0] and box[2] <= right and bottom <= box[1] and box[3] <= top
+        )
+        return inside and not any(boxes_meet(box, other) for other in self.taken)
+
+
+def place_label(
+    axis: Axes,
+    name: str,
+    style: Mapping[str, Any],
+    points: Sequence[tuple[float, float]],
+    spot: tuple[int, int],
+    room: LabelRoom,
+) -> float:
+    """Draw ``name`` at the first ``staggered`` point whose padded box ``room`` holds
+    free, returning its size or 0.0."""
+    renderer = cast("FigureCanvasAgg", axis.figure.canvas).get_renderer()
+    for size_pt in PERSPECTIVE_LABEL_SIZES:
+        label = axis.text(*points[0], name, fontsize=size_pt, **style)
+        measured = label.get_window_extent(renderer).padded(PERSPECTIVE_LABEL_PAD_PX)
+        anchor = axis.transData.transform(points[0])
+        for at in staggered(len(points), *spot):
+            step_x, step_y = axis.transData.transform(points[at]) - anchor
+            box = (
+                float(measured.x0 + step_x),
+                float(measured.y0 + step_y),
+                float(measured.x1 + step_x),
+                float(measured.y1 + step_y),
+            )
+            if room.free(box):
+                label.set_position(points[at])
+                room.taken.append(box)
+                return size_pt
+        label.remove()
+    return 0.0
+
+
+@dataclass(frozen=True)
+class PerspectiveDrawing:
+    """The ``_draw_perspective`` figure, its pens, each label's size, and its meeting
+    and stray label counts."""
+
+    figure: Figure
+    pens: list[tuple[float, float, float]]
+    sizes: list[float]
+    meetings: int
+    strays: int
+
+
+def label_faults(axis: Axes) -> tuple[int, int]:
+    """Return the pairs of ``axis`` texts whose drawn boxes meet, and the texts whose
+    box misses their anchor."""
+    renderer = cast("FigureCanvasAgg", axis.figure.canvas).get_renderer()
+    boxes = [text.get_window_extent(renderer) for text in axis.texts]
+    anchors = [axis.transData.transform(text.get_position()) for text in axis.texts]
+    meetings = sum(
+        boxes[one].overlaps(boxes[other])
+        for one in range(len(boxes))
+        for other in range(one + 1, len(boxes))
+    )
+    strays = sum(
+        not box.contains(float(x), float(y))
+        for box, (x, y) in zip(boxes, anchors, strict=True)
+    )
+    return meetings, strays
+
+
+def _draw_perspective(
+    chart: PortfolioChart, perspective: Perspective
+) -> PerspectiveDrawing:
+    """Return ``chart``'s picture with each drawn asset's thin ``trace_pens`` line and
+    its ``place_label`` name."""
+    from matplotlib.patheffects import withStroke
+
+    figure, axis = _portfolio_axis(chart)
+    axis.apply_aspect()
+    drawn = perspective.drawn()
+    ground = tuple(float(value) for value in chart.pixels[0, 0])
+    pens = trace_pens(ground, len(drawn))
+    corners = axis.transData.transform(
+        ((chart.left, chart.top), (chart.right + 1.0, chart.bottom + 1.0))
+    )
+    left, right = sorted(float(x) for x in corners[:, 0])
+    low, high = sorted(float(y) for y in corners[:, 1])
+    room = LabelRoom((left, low, right, high))
+    outline = withStroke(linewidth=PERSPECTIVE_OUTLINE_PT, foreground=hex_ink(ground))
+    sizes: list[float] = []
+    for rank, ((asset, closes), pen) in enumerate(zip(drawn, pens, strict=True)):
+        points = trace_points(chart, closes)
+        axis.plot(*trace_path(chart, closes), color=pen, lw=PERSPECTIVE_LINE_PT)
+        style = {
+            "color": pen,
+            "fontweight": "bold",
+            "ha": "center",
+            "va": "center",
+            "zorder": 3,
+            "path_effects": [outline],
+        }
+        sizes.append(place_label(axis, asset, style, points, (rank, len(drawn)), room))
+    figure.canvas.draw()
+    meetings, strays = label_faults(axis)
+    return PerspectiveDrawing(figure, pens, sizes, meetings, strays)
 
 
 def portfolio_pictures(evidence: Evidence, chart: PortfolioChart) -> dict[str, bytes]:
@@ -5705,6 +6011,78 @@ def portfolio_pictures(evidence: Evidence, chart: PortfolioChart) -> dict[str, b
             _draw_portfolio(chart, named), SLIDE_CHART
         )
     return out
+
+
+def perspective_picture(
+    chart: PortfolioChart, perspective: Perspective
+) -> tuple[bytes, str]:
+    """Return the ``_draw_perspective`` PNG and its reading, raising ``DeckFrameError``
+    on any label unplaced, meeting another or off its point."""
+    drawing = _draw_perspective(chart, perspective)
+    names = [asset for asset, _ in perspective.drawn()]
+    unplaced = [
+        name for name, size_pt in zip(names, drawing.sizes, strict=True) if not size_pt
+    ]
+    if unplaced or drawing.meetings or drawing.strays:
+        drawing.figure.clear()
+        fault = (
+            f"{PERSPECTIVE_FIGURE}: {len(unplaced)} labels with no free place on their"
+            f" own line ({', '.join(unplaced) or 'none'}), {drawing.meetings} label"
+            f" pairs meeting, {drawing.strays} labels off their point"
+        )
+        raise DeckFrameError([fault])
+    png = chart_png(drawing.figure, SLIDE_CHART)
+    corner = hex_ink(chart.pixels[0, 0])
+    lowest = min(
+        validate_contrast(hex_ink(pen), corner, large_text=True)[1]
+        for pen in drawing.pens
+    )
+    counted = Counter(drawing.sizes)
+    sizes = ", ".join(
+        f"{count} at {size_pt:g} points"
+        for size_pt, count in sorted(counted.items(), reverse=True)
+    )
+    gap = pen_gap(drawing.pens)
+    reading = (
+        f"{len(names)} of {len(perspective.closes)} active target assets drawn, loaded"
+        f" after the launch at {perspective.launch:%Y-%m-%d %H:%M} UTC; no close for"
+        f" {', '.join(perspective.missing()) or 'none'}; the nearest two colours"
+        f" {gap:.3f} apart in OKLab, the lowest contrast {lowest:g} to 1 on {corner};"
+        f" labels {sizes}, 0 label pairs meeting, 0 labels off their point"
+    )
+    return png, reading
+
+
+def operator_pictures(
+    args: argparse.Namespace,
+    evidence: Evidence | None,
+    chart: PortfolioChart | None,
+    pictures: Mapping[str, bytes],
+) -> tuple[dict[str, bytes], Perspective | None]:
+    """Return ``pictures`` with the ``portfolio_pictures`` and ``perspective_picture``
+    of the operator deck, and its ``Perspective``, printing the reading."""
+    drawn = dict(pictures)
+    if chart is None or evidence is None:
+        return drawn, None
+    drawn.update(portfolio_pictures(evidence, chart))
+    if args.history_dir is None:
+        print("portfolio perspective: absent - no --history-dir, so no variables log")
+        return drawn, None
+    trade_dir = args.history_dir.parent
+    cache_dir = args.evidence_dir / CANDLE_CACHE_FOLDER
+    perspective = read_perspective(chart, evidence, trade_dir, cache_dir)
+    if perspective is None or not perspective.drawn():
+        print(
+            console_safe(
+                f"portfolio perspective: absent - no launch line with a loaded target"
+                f" asset holding a close in the trading variables log under {trade_dir}"
+            )
+        )
+        return drawn, perspective
+    png, reading = perspective_picture(chart, perspective)
+    drawn[PERSPECTIVE_FIGURE] = png
+    print(console_safe(f"portfolio perspective: {reading}"))
+    return drawn, perspective
 
 
 def _write_asset_vwap(figures_dir: Path, evidence: Evidence) -> list[tuple[str, str]]:
@@ -5845,27 +6223,8 @@ def store_market_name(raw: bytes) -> tuple[str, str]:
     return "", ""
 
 
-def whole_reads(records: Path) -> tuple[tuple[float, float], ...]:
-    """Return the merged spans the ``READS_SUFFIX`` file beside ``records`` holds, or
-    none where it is absent or unreadable."""
-    path = records.with_name(records.name.removesuffix(RECORDS_SUFFIX) + READS_SUFFIX)
-    try:
-        held = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return ()
-    spans = held.get("reads") if isinstance(held, dict) else None
-    if not isinstance(spans, list):
-        return ()
-    pairs = [
-        (finite(one[0]), finite(one[1]))
-        for one in spans
-        if isinstance(one, list) and len(one) == 2
-    ]
-    return tuple(merged_spans(pair for pair in pairs if None not in pair))
-
-
 def store_fill(row: Mapping[str, Any], base: str) -> Fill:
-    """Return a ``read_lines`` fill row as a ``Fill`` of ``base``, its stamp cut to the
+    """Return a ``market_rows`` row as a ``Fill`` of ``base``, its stamp cut to the
     whole second."""
     dollars = str(row["fee_currency"]).upper() in QUOTE_ASSETS
     return Fill(
@@ -5879,31 +6238,28 @@ def store_fill(row: Mapping[str, Any], base: str) -> Fill:
 
 
 def read_store(history_dir: Path) -> StoreReading:
-    """Return each dollar market file under ``history_dir`` as ``read_lines`` reads it,
-    and write nothing there."""
+    """Return every market file's ``market_rows`` under ``history_dir``, the dollar
+    markets apart, and write nothing there."""
+    from src.exchange.history_store import market_rows
+
     paths = sorted(history_dir.glob(STORE_MARKETS))
     markets: list[StoreMarket] = []
+    every: list[dict[str, Any]] = []
     unread = 0
     for path in paths:
         raw = path.read_bytes()
         exchange, symbol = store_market_name(raw)
         record, _, damaged = read_lines(raw, exchange, symbol)
         unread += len(damaged)
+        rows = tuple(market_rows(record, 0.0))
+        every.extend(rows)
         base, _, quote = symbol.upper().partition("/")
         if not base or quote not in QUOTE_ASSETS or base in QUOTE_ASSETS:
             continue
-        rows = tuple(record.fills.values())
         markets.append(
-            StoreMarket(
-                f"{base}-{quote}",
-                base,
-                tuple(store_fill(row, base) for row in rows),
-                whole_reads(path),
-                exchange=exchange,
-                order_ids=tuple(str(row["order_id"]) for row in rows),
-            )
+            StoreMarket(f"{base}-{quote}", base, exchange=exchange, rows=rows)
         )
-    return StoreReading(len(paths), tuple(markets), unread)
+    return StoreReading(len(paths), tuple(markets), unread, tuple(every))
 
 
 def record_window(now: datetime) -> RecordWindow:
@@ -5915,45 +6271,15 @@ def record_window(now: datetime) -> RecordWindow:
     return RecordWindow(opens, ends)
 
 
-def record_fills(
-    store: StoreReading,
-    exported: Sequence[tuple[Fill, str]],
-    window: RecordWindow,
-) -> tuple[list[RecordEntry], list[BackupStretch]]:
-    """Return the ``window`` fills as ``RecordEntry`` values, each taken once from
-    ``store`` or ``exported``, and the export stretches taken."""
-    held = {market.market: market for market in store.markets}
-    export_end = max((fill.when for fill, _ in exported), default=None)
-    entries: list[RecordEntry] = []
-    for market in store.markets:
-        orders = market.order_ids or ("",) * len(market.fills)
-        for fill, order_id in zip(market.fills, orders, strict=True):
-            whole = covering(market.reads, fill.when.timestamp()) is not None
-            after_export = export_end is None or fill.when > export_end
-            if window.opens <= fill.when < window.ends and (whole or after_export):
-                entries.append(RecordEntry(fill, market.market, order_id))
-    taken: dict[tuple[str, str], list[Fill]] = {}
-    for fill, market_name in exported:
-        if not window.opens <= fill.when < window.ends:
-            continue
-        owner = held.get(market_name)
-        if owner is None:
-            cause = EXPORT_MARKET
-        elif covering(owner.reads, fill.when.timestamp()) is None:
-            cause = EXPORT_SPAN
-        else:
-            continue
-        entries.append(RecordEntry(fill, market_name, ""))
-        taken.setdefault((fill.asset, cause), []).append(fill)
-    stretches = [
-        BackupStretch(
-            asset,
-            cause,
-            len(group),
-            min(one.when for one in group),
-            max(one.when for one in group),
-        )
-        for (asset, cause), group in sorted(taken.items())
+def record_fills(store: StoreReading, window: RecordWindow) -> list[RecordEntry]:
+    """Return each dollar market row of ``store`` inside ``window`` as a ``RecordEntry``,
+    oldest first."""
+    opens, ends = window.opens.timestamp(), window.ends.timestamp()
+    entries = [
+        RecordEntry(store_fill(row, market.base), market.market, str(row["order_id"]))
+        for market in store.markets
+        for row in market.rows
+        if opens <= row["timestamp"] < ends
     ]
     entries.sort(
         key=lambda one: (
@@ -5964,37 +6290,47 @@ def record_fills(
             one.fill.qty,
         )
     )
-    return entries, stretches
+    return entries
 
 
 def record_reading(
     store: StoreReading,
     fills: Sequence[Fill],
-    stretches: Sequence[BackupStretch],
-    drops: Counter[str],
     window: RecordWindow,
+    now: datetime,
 ) -> RecordReading:
-    """Return the ``RecordReading`` of the record ``fills`` and ``stretches`` drew from
-    ``store`` and the newest export."""
-    export_fills = sum(one.fills for one in stretches)
-    earlier = sum(
-        1
-        for market in store.markets
-        for fill in market.fills
-        if fill.when < window.opens
-    )
+    """Return the ``RecordReading`` of ``store`` and the record ``fills``, each count of
+    fills from ``fill_count``."""
+    from src.exchange.history_store import fill_count, year_start_s
+
+    opens, ends = window.opens.timestamp(), window.ends.timestamp()
+    charted = [row for market in store.markets for row in market.rows]
     return RecordReading(
         store_files=store.files,
-        store_fills=len(fills) - export_fills,
         unread_lines=store.unread,
-        earlier_fills=earlier,
-        export_fills=export_fills,
-        export_drops=drops,
-        fills=len(fills),
+        earlier_fills=fill_count(store.rows, 0.0, opens),
+        fills=fill_count(charted, opens, ends),
         bases=len({fill.asset for fill in fills}),
         opened=min(fill.when for fill in fills),
         closed=max(fill.when for fill in fills),
         window=window,
+        year=now.astimezone(timezone.utc).year,
+        year_fills=fill_count(store.rows, year_start_s(now.timestamp())),
+    )
+
+
+def base_fill_counts(
+    store: StoreReading, window: RecordWindow
+) -> tuple[tuple[str, int], ...]:
+    """Return each charted base with the ``fill_count`` of its rows inside ``window``."""
+    from src.exchange.history_store import fill_count
+
+    by_base: dict[str, list[dict[str, Any]]] = {}
+    for market in store.markets:
+        by_base.setdefault(market.base, []).extend(market.rows)
+    opens, ends = window.opens.timestamp(), window.ends.timestamp()
+    return tuple(
+        sorted((base, fill_count(rows, opens, ends)) for base, rows in by_base.items())
     )
 
 
@@ -6004,18 +6340,15 @@ def read_evidence(
     history_dir: Path | None = None,
     now: datetime | None = None,
 ) -> Evidence | None:
-    """Return the record's ``Evidence`` from ``history_dir`` and the newest export, its
-    pairs at ``motd_pct``, or None."""
+    """Return the record's ``Evidence`` from ``history_dir``, its labels from the
+    exports, its pairs at ``motd_pct``, or None."""
     indexed, labels = labelled_exports(evidence_dir)
     store = (
         read_store(history_dir) if history_dir is not None else StoreReading(0, (), 0)
     )
-    exported: list[tuple[Fill, str]] = []
-    drops: Counter[str] = Counter()
-    if indexed:
-        exported, drops = market_fills(newest_export(indexed))
-    window = record_window(now or datetime.now(timezone.utc))
-    entries, stretches = record_fills(store, exported, window)
+    moment = now or datetime.now(timezone.utc)
+    window = record_window(moment)
+    entries = record_fills(store, window)
     fills = [entry.fill for entry in entries]
     if not fills:
         return None
@@ -6052,7 +6385,7 @@ def read_evidence(
         exports=len(indexed),
         labels=labels,
         fills=fills,
-        reading=record_reading(store, fills, stretches, drops, window),
+        reading=record_reading(store, fills, window, moment),
         candles=candles,
         filled_candles=filled,
         pairs=tuple(
@@ -6064,10 +6397,10 @@ def read_evidence(
             for asset, held in ranked
         ),
         live_evidence_fills=tuple(indexed[newest_export(dated)]) if dated else (),
-        backup=tuple(stretches),
         hodl=hodl,
         falls=held_falls(orders, hodl, filled, window.ends),
         causes=fewer_causes(hodl, orders),
+        base_fills=base_fill_counts(store, window),
     )
 
 
@@ -6185,7 +6518,7 @@ def write_evidence_figures(
     if evidence is None:
         missing = evidence_dir / TRANSACTIONS_FOLDER
         return [
-            (name, f"absent - no fill in the History store or under {missing}")
+            (name, f"absent - no History store fill in the record; {missing} adds none")
             for name in names
         ]
     out = _write_asset_vwap(figures_dir, evidence)
@@ -6224,7 +6557,11 @@ def day_label(when: datetime) -> str:
     return f"{when:%d %b}".lstrip("0")
 
 
-def base_rows(fills: Sequence[Fill], labels: Mapping[str, str]) -> list[BaseRow]:
+def base_rows(
+    fills: Sequence[Fill],
+    labels: Mapping[str, str],
+    totals: Mapping[str, int],
+) -> list[BaseRow]:
     """Return one ``BaseRow`` per labelled base, most fills first.
 
     ``trajectory`` supplies both running averages, so a row and a chart line read the
@@ -6241,7 +6578,7 @@ def base_rows(fills: Sequence[Fill], labels: Mapping[str, str]) -> list[BaseRow]
         out.append(
             BaseRow(
                 label=labels[asset],
-                fills=len(held),
+                fills=totals[asset],
                 buys=sum(1 for f in held if f.side == "buy"),
                 sells=sum(1 for f in held if f.side == "sell"),
                 first_buy_vwap=drawn_buys[0] if drawn_buys else 0.0,
@@ -6258,53 +6595,39 @@ def base_rows(fills: Sequence[Fill], labels: Mapping[str, str]) -> list[BaseRow]
 def _reading_lines(reading: RecordReading) -> list[str]:
     """Return the ``RecordReading`` rows as the measurement table and the record slide
     write them."""
-    causes = "; ".join(
-        f"{cause} {count}" for cause, count in sorted(reading.export_drops.items())
-    )
     return [
         f"History store market files | {reading.store_files}",
-        f"Fills from the History store | {reading.store_fills:,}",
-        f"Fills from the newest export | {reading.export_fills:,}",
-        f"Fills on a charted base | {reading.fills:,}",
+        f"History store fills in {reading.year} to date | {reading.year_fills:,}",
+        f"Fills in the record | {reading.fills:,}",
         f"Charted bases | {reading.bases}",
         f"First fill | {day_label(reading.opened)}",
         f"Last fill | {day_label(reading.closed)}",
         f"The record ends before | {day_label(reading.window.ends)}",
         f"Store fills before {reading.window.opens.year} | {reading.earlier_fills:,}",
         f"Store lines no reading reads | {reading.unread_lines}",
-        f"Export rows carrying no fill | {sum(reading.export_drops.values())}",
-        f"Drops by cause | {causes or 'none'}",
     ]
 
 
-def backup_lines(evidence: Evidence) -> list[str]:
-    """Return one line per ``BackupStretch`` of ``evidence``: its label, fills, dates
-    and cause."""
-    return [
-        f"{evidence.labels[one.asset]}: {one.fills} fills,"
-        f" {day_label(one.opened)} to {day_label(one.closed)}, {one.cause}"
-        for one in evidence.backup
-    ]
+def store_line(evidence: Evidence | None, history_dir: Path | None) -> str:
+    """Return the line stating the History store's fill counts ``read_evidence`` read
+    through ``fill_count``."""
+    if history_dir is None:
+        return "history store: no folder named, so the record holds no fill"
+    if evidence is None:
+        return "history store: no fill in the record's window"
+    reading = evidence.reading
+    return (
+        f"history store: {reading.store_files} market files,"
+        f" {reading.year_fills:,} fills in {reading.year} to date,"
+        f" {reading.earlier_fills:,} before {reading.window.opens.year},"
+        f" {reading.unread_lines} lines unread; the record holds {reading.fills:,}"
+        f" fills and ends before {day_label(reading.window.ends)}"
+    )
 
 
 def record_lines(evidence: Evidence | None, history_dir: Path | None) -> list[str]:
-    """Return the line naming what ``read_evidence`` read from the History store, each
-    ``backup_lines`` entry, and the HODL tally."""
-    if history_dir is None:
-        head = (
-            "history store: no folder named, so the newest export is the whole record"
-        )
-    elif evidence is None:
-        head = "history store: no fill in the record's window"
-    else:
-        reading = evidence.reading
-        head = (
-            f"history store: {reading.store_files} market files,"
-            f" {reading.store_fills:,} fills in the record,"
-            f" {reading.earlier_fills:,} before {reading.window.opens.year},"
-            f" {reading.unread_lines} lines unread; the record ends before"
-            f" {day_label(reading.window.ends)}"
-        )
+    """Return ``store_line`` and the HODL, fall and cause tallies of ``evidence``."""
+    head = store_line(evidence, history_dir)
     if evidence is None:
         return [head]
     hodl = evidence.hodl
@@ -6321,7 +6644,6 @@ def record_lines(evidence: Evidence | None, history_dir: Path | None) -> list[st
     )
     return [
         head,
-        *(f"export fills {line}" for line in backup_lines(evidence)),
         tally,
         fall_tally(evidence.falls),
         cause_tally(evidence.causes),
@@ -6551,11 +6873,10 @@ def measurement_lines(evidence: Evidence | None, evidence_dir: Path) -> list[str
     base named by its label."""
     if evidence is None:
         missing = evidence_dir / TRANSACTIONS_FOLDER
-        return [f"absent - no fill in the History store or under {missing}"]
-    rows = base_rows(evidence.fills, evidence.labels)
+        return [f"absent - no History store fill in the record; {missing} adds none"]
+    rows = base_rows(evidence.fills, evidence.labels, dict(evidence.base_fills))
     out = [f"exports read: {evidence.exports}", ""]
     out += _reading_lines(evidence.reading)
-    out += [f"export fills {line}" for line in backup_lines(evidence)]
     out += [
         "",
         "| Asset | Fills | Buy | Sell | First buy VWAP | Final buy VWAP "
@@ -7015,6 +7336,26 @@ def _deck_portfolio_named(
     source_note(slide, "tools/build_product_manual.py, in portfolio_pictures")
 
 
+def _deck_perspective(prs: Presentation, source: DeckSource, ledger: Ledger) -> None:
+    """Add the ``PERSPECTIVE_TITLE`` slide laying each active target asset over the
+    ``PortfolioChart``, or none without both."""
+    chart, perspective = source.portfolio, source.perspective
+    if chart is None or perspective is None:
+        return
+    reading = (
+        f"{portfolio_days(chart)}. Each thin line is one active target asset's daily"
+        " close, spread over the height of the portfolio's line, so the lines show"
+        " direction, not dollars."
+    )
+    missing = perspective.missing()
+    if missing:
+        reading += f" The record holds no close of {', '.join(missing)} on these days."
+    slide = blank(prs)
+    heading(slide, PERSPECTIVE_TITLE, reading)
+    _deck_picture(slide, source, PERSPECTIVE_FIGURE, ledger)
+    source_note(slide, "tools/build_product_manual.py, in perspective_picture")
+
+
 def _share(tally: BandTally) -> str:
     """Return the share of ``tally``'s bands with no width, as a percentage."""
     return f"{tally.flat / tally.bands:.1%}" if tally.bands else "none"
@@ -7027,7 +7368,7 @@ def _deck_band_bars(prs: Presentation, source: DeckSource) -> None:
         (band_tally(held, rows[label]) for label, held in source.groups.items()),
         EMPTY_TALLY,
     )
-    fills = sum(len(held) for held in source.groups.values())
+    fills = source.evidence.reading.fills
     slide = blank(prs)
     heading(
         slide,
@@ -7802,17 +8143,22 @@ def write_evidence_deck(
     ta_page: Path | None = None,
     portfolio: PortfolioChart | None = None,
     captures: Sequence[PrecisionCapture] = (),
+    perspective: Perspective | None = None,
 ) -> str:
     """Write the evidence slides, ``captures`` and the TA report from ``ta_page`` to
     ``deck`` once ``deck_frame_faults`` reads none."""
     if evidence is None:
-        return "absent - no fill in the History store or the newest export"
+        return "absent - no History store fill in the record"
     if account_dollars and inside_repository(deck):
         return f"refused - {deck} is inside the repository, so it takes no dollars"
     groups = label_groups(evidence.labels, evidence.fills)
-    rows = {row.label: row for row in base_rows(evidence.fills, evidence.labels)}
+    rows = {
+        row.label: row
+        for row in base_rows(evidence.fills, evidence.labels, dict(evidence.base_fills))
+    }
     chart = portfolio if account_dollars else None
-    source = DeckSource(evidence, dict(pictures), groups, rows, chart)
+    held = perspective if account_dollars else None
+    source = DeckSource(evidence, dict(pictures), groups, rows, chart, held)
     placed, unplaced = capture_slides(captures, evidence.labels, groups)
     prs = pptx.Presentation()
     prs.slide_width = SLIDE_W
@@ -7836,6 +8182,7 @@ def write_evidence_deck(
             _deck_portfolio(prs, source, label, ledger)
     _deck_hodl(prs, source, account_dollars)
     _deck_portfolio_named(prs, source, ledger)
+    _deck_perspective(prs, source, ledger)
     if account_dollars:
         _deck_fall_dollars(prs, source)
         _deck_cause_dollars(prs, source)
@@ -8110,7 +8457,7 @@ def fill_candle_cache(
     evidence = read_evidence(evidence_dir, history_dir=history_dir)
     if evidence is None:
         missing = evidence_dir / TRANSACTIONS_FOLDER
-        yield f"absent - no fill in the History store or under {missing}"
+        yield f"absent - no History store fill in the record; {missing} adds none"
         return
     cache_dir = evidence_dir / CANDLE_CACHE_FOLDER
     closed_ms = bar_start_ms(datetime.now(timezone.utc)) - BAND_BAR_MS
@@ -8163,10 +8510,16 @@ def write_evidence(args: argparse.Namespace) -> list[tuple[str, str]] | None:
     for line in portfolio_lines(chart, evidence, args.evidence_dir):
         print(console_safe(line))
     decks = [(args.deck, False, pictures)]
+    perspective = None
     if args.operator_deck is not None:
-        drawn = dict(pictures)
-        if chart is not None and evidence is not None:
-            drawn.update(portfolio_pictures(evidence, chart))
+        try:
+            drawn, perspective = operator_pictures(args, evidence, chart, pictures)
+        except DeckFrameError as refusal:
+            for fault in refusal.faults:
+                print(
+                    console_safe(f"deck {args.operator_deck.name}: refused - {fault}")
+                )
+            return None
         decks.append((args.operator_deck, True, drawn))
     ta_page = args.docs_dir / TA_REPORT_FILE
     for deck, dollars, held in decks:
@@ -8179,6 +8532,7 @@ def write_evidence(args: argparse.Namespace) -> list[tuple[str, str]] | None:
                 ta_page=ta_page,
                 portfolio=chart,
                 captures=captures,
+                perspective=perspective,
             )
         except DeckFrameError as refusal:
             for fault in refusal.faults:
@@ -8249,6 +8603,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.measure:
         evidence = read_evidence(args.evidence_dir, args.motd, args.history_dir)
+        print(console_safe(store_line(evidence, args.history_dir)))
         for line in measurement_lines(evidence, args.evidence_dir):
             print(console_safe(line))
         chart = read_portfolio(args.evidence_dir)

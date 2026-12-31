@@ -10,13 +10,11 @@ from typing import Any, Optional, Sequence
 from ...core.privacy_mask_registry import mask_or
 from ...trading.container.aggregation import (
     CASH_BY_EXCHANGE_KEY,
-    CYCLE_LENGTHS_KEY,
     VENUE_TREE_KEY,
     VenueTree,
     figure_sums,
 )
 from ...trading.container.config import UNREADABLE_TOTALS_KEY
-from ...trading.market_cycles import mean_cycle_s
 from .. import design_system as ds
 from . import header_strip_surface as header
 from .fold_tranches_tab_surface import (
@@ -185,11 +183,11 @@ def money_values(parent: Any, children: Sequence[Any]) -> list:
 
 
 def cell_text(card: dict, figures: dict, now_s: Any, money: Any = None) -> str:
-    """``card``'s text for one row's ``figures`` by ``header.card_text``, through ``mask_or``; ``money`` stands for a money card's drawn dollars."""
+    """``card``'s text for one row's ``figures`` by ``header.card_text``, through ``mask_or``; a cycle card reads ``header.cycle_amount``."""
     key = card["source_key"]
     raw = readable(figures, key)
-    if key == CYCLE_LENGTHS_KEY:
-        raw = mean_cycle_s((raw or {}).values())
+    if key in header.CYCLE_SOURCES:
+        raw = header.cycle_amount(figures, key)
     elif card["format"] == header.MONEY_FORMAT and money is not None:
         raw = money
     return mask_or(header.card_text(card, raw, now_s), card["field_id"])
@@ -231,7 +229,9 @@ def bot_name(label: str) -> str:
 
 
 def order_cells(line: Any) -> list:
-    """One ``OrderLine``'s cells: its last fill's UTC time, side, units, average price, fees by currency and fills, each through ``mask_or``."""
+    """One ``OrderLine``'s cells: its last fill's UTC time, side, units, average price, fees by currency and ``fill_count``, each through ``mask_or``."""
+    from ...exchange.history_store import fill_count
+
     stamp = datetime.fromtimestamp(line.stamps[-1], tz=timezone.utc)
     fees = [
         f"{amount:{FEE_FORMAT}} {currency}".strip()
@@ -244,7 +244,7 @@ def order_cells(line: Any) -> list:
         format(line.units, UNITS_FORMAT),
         header.MONEY_PREFIX + format(line.price, UNITS_FORMAT),
         "; ".join(fees) or header.EMPTY_TEXT,
-        str(len(line.stamps)),
+        str(fill_count(line.rows, 0.0)),
     ]
     return [mask_or(text, ORDERS_FIELD_ID) for text in cells]
 
