@@ -1,0 +1,33 @@
+# Truth Archetype T012 — known good
+
+Ground truth: run with `--item 1911` and with `--history` naming the history
+folder beside this page, `TruthArchetype` reports no T012 on this page, and the
+CLI returns 0. Each count below is the count the store beside this page holds,
+over the span its sentence names. The store and its rows are made up for the
+check.
+
+The History store holds 7 fills in 2025.
+
+It holds 2 fills before 2025.
+
+The History store holds 0 venue fills.
+
+It holds 2 fills on 3 March 2025.
+
+It holds 1 fill on 31 December 2025.
+
+It holds 3 fills in March 2025.
+
+It holds 4 fills from 1 January to 31 March 2025.
+
+It holds 3 fills since 1 July 2025.
+
+It holds 9 fills from 2024.
+
+The store holds 0 fills this year.
+
+From 1 January to 31 December 2025, the History store holds 4 of 7 recorded fills.
+
+| Year | Fills |
+|---|---|
+| 2024 | 2 fills |
