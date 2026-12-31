@@ -10,13 +10,11 @@ from typing import Any, Optional, Sequence
 from ...core.privacy_mask_registry import mask_or
 from ...trading.container.aggregation import (
     CASH_BY_EXCHANGE_KEY,
-    CYCLE_LENGTHS_KEY,
     VENUE_TREE_KEY,
     VenueTree,
     figure_sums,
 )
 from ...trading.container.config import UNREADABLE_TOTALS_KEY
-from ...trading.market_cycles import mean_cycle_s
 from .. import design_system as ds
 from . import header_strip_surface as header
 from .fold_tranches_tab_surface import (
@@ -185,11 +183,11 @@ def money_values(parent: Any, children: Sequence[Any]) -> list:
 
 
 def cell_text(card: dict, figures: dict, now_s: Any, money: Any = None) -> str:
-    """``card``'s text for one row's ``figures`` by ``header.card_text``, through ``mask_or``; ``money`` stands for a money card's drawn dollars."""
+    """``card``'s text for one row's ``figures`` by ``header.card_text``, through ``mask_or``; a cycle card reads ``header.cycle_amount``."""
     key = card["source_key"]
     raw = readable(figures, key)
-    if key == CYCLE_LENGTHS_KEY:
-        raw = mean_cycle_s((raw or {}).values())
+    if key in header.CYCLE_SOURCES:
+        raw = header.cycle_amount(figures, key)
     elif card["format"] == header.MONEY_FORMAT and money is not None:
         raw = money
     return mask_or(header.card_text(card, raw, now_s), card["field_id"])

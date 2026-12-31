@@ -438,6 +438,7 @@ if _HAS_QT:
             chart.symbol = symbol
             chart.set_candles([])
             chart.set_trade_history_markers([])
+            chart.set_cycle_market(None)
             self._panel.set_source("")
             call = entry.get("call") if self._showing_ata() else None
             if call is not None:
@@ -511,6 +512,7 @@ if _HAS_QT:
             chart.set_fire_armed_state(False, False, [], [])
             chart.set_landing_strip(None)
             chart.set_positions([])
+            chart.set_cycle_market(None)
 
         def update_charts(
             self,
@@ -689,6 +691,13 @@ if _HAS_QT:
             if not bot:
                 return
             chart = self._panel.chart
+
+            with contextlib.suppress(Exception):
+                from src.exchange.history_helpers import market_of
+
+                chart.set_cycle_market(
+                    market_of(bot), float(bot.config.bb_tolerance_pct)
+                )
 
             with contextlib.suppress(Exception):
                 chart.set_landing_strip(

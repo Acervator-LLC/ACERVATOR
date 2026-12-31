@@ -1,4 +1,4 @@
-"""``CycleReader`` counts each bot's cycles from its Stone Tablet candles touching ``BAND``, and writes each missed cycle."""
+"""``CycleReader`` counts each bot's cycles from tablet candles of its TA Timeframe in ``BAND``'s zone, and writes missed cycles."""
 
 from __future__ import annotations
 
@@ -15,14 +15,22 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..core.event_bus import get_event_bus
+from ..exchange.history_store import TradeCounts, get_store, trade_counts
 from .candle_feed import no_trade_candle
 from .indicators.bb_proximity import candle_band
 from .indicators.bollinger import BollingerBands
 from .indicators.helpers import _window_has_no_range
 from .indicators.types import Candle
 from .stone_tablets.catch_up import TABLET_QUOTES
-from .stone_tablets.fetcher import STEP_5M_MS, YTD_START_MS
-from .stone_tablets.registry import NATIVE_TIMEFRAME, root_lock
+from .stone_tablets.fetcher import YTD_START_MS
+from .stone_tablets.registry import (
+    NATIVE_TIMEFRAME,
+    READ_TIMEFRAMES,
+    _rollup,
+    root_lock,
+    step_ms,
+    stored_timeframe,
+)
 from .stone_tablets.storage import (
     STONE_TABLETS_DIR,
     read_tablet_file,
@@ -37,6 +45,9 @@ BAND = BollingerBands()
 
 #: The zig-zag points one cycle spans: Fold, Scrum, Fold or Scrum, Fold, Scrum.
 POINTS_PER_CYCLE = 3
+
+#: Points from one cycle's first point to the next cycle's first, which is its own third point.
+CYCLE_STEP = POINTS_PER_CYCLE - 1
 
 #: Milliseconds in one second, the unit a cycle's ends count in.
 MS_PER_S = 1000
@@ -56,6 +67,52 @@ MISSED_TIME_FORMAT = "%Y-%m-%d %H:%M"
 #: The ``bot.log`` key whose False keeps a line out of the Trading Gate Activity, not ``diagnostics.log``.
 GATE_ACTIVITY_KEY = "gate_activity"
 
+#: The system log line ``count_line`` writes after each read of a new candle.
+COUNT_LINE = (
+    "CYCLE COUNT {symbol} {timeframe}: {points} points, {cycles} cycles, "
+    "{trades} trades, {fills} fills, {start} to {end}"
+)
+
+#: The system log line ``CycleReader.read_bot`` writes once a run for a bot no tablet serves.
+UNREAD_LINE = (
+    "CYCLE COUNT {symbol} {timeframe}: no Stone Tablet holds candles of this "
+    "timeframe, so no cycle is counted"
+)
+
+
+def default_zone_pct() -> float:
+    """``BotConfig.bb_tolerance_pct``'s default, the zone a market read without a bot takes."""
+    from .container.config import BotConfig
+
+    return float(BotConfig.bb_tolerance_pct)
+
+
+def contact(
+    candle: Any,
+    band: Optional[Sequence[float]],
+    closes: Sequence[float],
+    tolerance_pct: float,
+) -> str:
+    """``candle_band`` of ``candle`` against ``band``; empty for no band, a crossed band, or ``closes`` with no range."""
+    if band is None or band[0] <= band[2] or _window_has_no_range(list(closes)):
+        return ""
+    return candle_band(band[0], band[2], candle.high, candle.low, tolerance_pct)
+
+
+def zone_contacts(
+    candles: Sequence[Any], tolerance_pct: float, first: int = 0
+) -> list[tuple[int, str]]:
+    """Each index of ``candles`` from ``first`` whose candle ``contact`` places at a ``BAND`` band, with that band."""
+    bands = BAND.bands(list(candles))
+    closes = [one.close for one in candles]
+    found: list[tuple[int, str]] = []
+    for index in range(max(first, 0), len(candles)):
+        window = closes[max(0, index + 1 - BAND.period) : index + 1]
+        side = contact(candles[index], bands[index], window, tolerance_pct)
+        if side:
+            found.append((index, side))
+    return found
+
 
 def zigzag_points(touches: Iterable[tuple[int, str]]) -> tuple[tuple[int, str], ...]:
     """Each zig-zag point of ``touches``, consecutive touches of one band making one point at the first."""
@@ -66,12 +123,28 @@ def zigzag_points(touches: Iterable[tuple[int, str]]) -> tuple[tuple[int, str], 
     return tuple(points)
 
 
-def cycle_spans(points: Sequence[tuple[int, str]]) -> tuple[tuple[int, int], ...]:
-    """Each cycle of ``points`` as (start ms, end ms): every third point completes one as its candle closes."""
-    counted = len(points) - len(points) % POINTS_PER_CYCLE
+def window_points(
+    candles: Sequence[Any], tolerance_pct: float, first: int
+) -> tuple[tuple[int, str], ...]:
+    """``zigzag_points`` of ``zone_contacts`` from index ``first`` of ``candles``, each index counted from ``first``."""
+    return zigzag_points(
+        (index - first, side)
+        for index, side in zone_contacts(candles, tolerance_pct, first)
+    )
+
+
+def cycle_ends(points: Sequence[Sequence]) -> tuple[tuple[Any, Any], ...]:
+    """Each cycle of ``points`` as its first and third point; each third point is the next cycle's first."""
     return tuple(
-        (points[last + 1 - POINTS_PER_CYCLE][0], points[last][0] + STEP_5M_MS)
-        for last in range(POINTS_PER_CYCLE - 1, counted, POINTS_PER_CYCLE)
+        (points[last - CYCLE_STEP], points[last])
+        for last in range(CYCLE_STEP, len(points), CYCLE_STEP)
+    )
+
+
+def cycle_spans(points: Sequence[Sequence], step: int) -> tuple[tuple[int, int], ...]:
+    """Each of ``cycle_ends`` as (start ms, end ms), ending as its third point's ``step`` millisecond candle closes."""
+    return tuple(
+        (int(first[0]), int(last[0]) + step) for first, last in cycle_ends(points)
     )
 
 
@@ -119,13 +192,21 @@ def missed_spans(
     return missed
 
 
-def count_start_ms(created_s: float) -> int:
-    """The open of the first ``STEP_5M_MS`` candle at or after ``created_s``, 0 with no creation time."""
+def span_trades(
+    exchange_id: str, symbol: str, start_s: float, end_s: float
+) -> TradeCounts:
+    """``trade_counts`` of the History store's rows of one market from ``start_s`` up to ``end_s``."""
+    rows = get_store().market_history(exchange_id, symbol, start_s)
+    return trade_counts(row for row in rows if row["timestamp"] < end_s)
+
+
+def count_start_ms(created_s: float, step: int) -> int:
+    """The open of the first ``step`` millisecond candle at or after ``created_s``, 0 with no creation time."""
     stamped = float(created_s or 0.0)
     if not (math.isfinite(stamped) and stamped > 0.0):
         return 0
     created_ms = math.ceil(stamped * MS_PER_S)
-    return -(-created_ms // STEP_5M_MS) * STEP_5M_MS
+    return -(-created_ms // step) * step
 
 
 def tablet_market(bot: Any) -> Optional[tuple[str, str]]:
@@ -138,9 +219,15 @@ def tablet_market(bot: Any) -> Optional[tuple[str, str]]:
     return exchange_id, base.upper()
 
 
+def cycle_timeframe(config: Any) -> str:
+    """``config.ta_timeframe`` where it is one of ``READ_TIMEFRAMES``, else empty."""
+    timeframe = str(getattr(config, "ta_timeframe", "") or "")
+    return timeframe if timeframe in READ_TIMEFRAMES else ""
+
+
 @dataclass(frozen=True)
 class MarketCycles:
-    """One market's ``points`` and ``spans`` from ``count_from_ms`` through ``last_ms``, read at ``tolerance_pct``."""
+    """One market's ``points`` and ``spans`` of ``timeframe`` candles from ``count_from_ms`` through ``last_ms``."""
 
     count_from_ms: int = 0
     tolerance_pct: float = 0.0
@@ -150,10 +237,12 @@ class MarketCycles:
     file_marks: tuple = ()
     points: tuple[tuple[int, str], ...] = ()
     spans: tuple[tuple[int, int], ...] = ()
+    timeframe: str = NATIVE_TIMEFRAME
 
 
 def advance(state: MarketCycles, rows: Sequence[Sequence[float]]) -> MarketCycles:
-    """``state`` with each row of ``rows`` after ``last_ms`` read, each empty interval taking ``no_trade_candle``."""
+    """``state`` with each row of ``rows`` after ``last_ms`` read, each empty ``timeframe`` interval taking ``no_trade_candle``."""
+    step = step_ms(state.timeframe)
     window = [Candle(0.0, close, close, close, close, 0.0) for close in state.closes]
     fresh: list[Candle] = []
     last_ms = state.last_ms
@@ -164,8 +253,8 @@ def advance(state: MarketCycles, rows: Sequence[Sequence[float]]) -> MarketCycle
             continue
         if prior is not None and last_ms:
             fresh.extend(
-                no_trade_candle(prior, float(step_ms))
-                for step_ms in range(last_ms + STEP_5M_MS, opened_ms, STEP_5M_MS)
+                no_trade_candle(prior, float(empty_ms))
+                for empty_ms in range(last_ms + step, opened_ms, step)
             )
         prior = Candle(
             timestamp=float(opened_ms),
@@ -180,39 +269,33 @@ def advance(state: MarketCycles, rows: Sequence[Sequence[float]]) -> MarketCycle
     if not fresh:
         return state
     series = window + fresh
-    bands = BAND.bands(series)
-    touches: list[tuple[int, str]] = []
-    for index in range(len(window), len(series)):
-        candle = series[index]
-        band = bands[index]
-        opened_ms = int(candle.timestamp)
-        if band is None or opened_ms < state.count_from_ms:
-            continue
-        closes = [one.close for one in series[index + 1 - BAND.period : index + 1]]
-        if _window_has_no_range(closes) or band[0] <= band[2]:
-            continue
-        side = candle_band(
-            band[0], band[2], candle.high, candle.low, state.tolerance_pct
-        )
-        if side:
-            touches.append((opened_ms, side))
+    touches = [
+        (int(series[index].timestamp), side)
+        for index, side in zone_contacts(series, state.tolerance_pct, len(window))
+        if int(series[index].timestamp) >= state.count_from_ms
+    ]
     points = zigzag_points((*state.points, *touches))
     return replace(
         state,
         last_ms=last_ms,
         closes=tuple(one.close for one in series[1 - BAND.period :]),
         points=points,
-        spans=cycle_spans(points),
+        spans=cycle_spans(points, step),
     )
 
 
-def tablet_paths(root: Path, market: tuple[str, str], now_s: float) -> list[Path]:
-    """Each ``NATIVE_TIMEFRAME`` tablet file of ``market`` under ``root``, from the year of ``YTD_START_MS`` to ``now_s``."""
+def tablet_paths(
+    root: Path, market: tuple[str, str], now_s: float, timeframe: str
+) -> list[Path]:
+    """Each ``stored_timeframe`` tablet file of ``market`` for ``timeframe`` under ``root``, from ``YTD_START_MS``'s year to ``now_s``."""
+    stored = stored_timeframe(timeframe)
+    if not stored:
+        return []
     exchange_id, asset = market
     first_year = datetime.fromtimestamp(YTD_START_MS // MS_PER_S, tz=timezone.utc).year
     last_year = datetime.fromtimestamp(now_s, tz=timezone.utc).year
     return [
-        tablet_path(asset, NATIVE_TIMEFRAME, year, root=root, exchange_id=exchange_id)
+        tablet_path(asset, stored, year, root=root, exchange_id=exchange_id)
         for year in range(first_year, last_year + 1)
     ]
 
@@ -229,11 +312,26 @@ def tablet_marks(paths: Iterable[Path]) -> tuple:
     return tuple(marks)
 
 
+def timeframe_rows(rows: list, timeframe: str) -> list:
+    """``rows`` joined into ``timeframe`` candles by ``_rollup``, keeping the newest once its last stored row is held."""
+    stored = stored_timeframe(timeframe)
+    if not rows or stored == timeframe:
+        return rows
+    size_ms = step_ms(timeframe)
+    stored_ms = step_ms(stored)
+    factor = size_ms // stored_ms
+    joined = _rollup(rows, factor, size_ms)
+    if int(rows[-1][0]) + stored_ms < int(joined[-1][0]) + size_ms:
+        joined.pop()
+    return joined
+
+
 def read_market(
     root: Path, market: tuple[str, str], state: MarketCycles, now_s: float
 ) -> MarketCycles:
-    """``state`` advanced over ``market``'s new tablet rows, counted again from its start when an older row arrived."""
-    paths = tablet_paths(root, market, now_s)
+    """``state`` advanced over ``market``'s new ``timeframe`` candles, counted again from its start when an older row arrived."""
+    step = step_ms(state.timeframe)
+    paths = tablet_paths(root, market, now_s, state.timeframe)
     marks_now = tablet_marks(paths)
     if marks_now == state.file_marks:
         return state
@@ -243,21 +341,23 @@ def read_market(
     opens_ms = [row_stamp(row) for row in stored]
     if (
         state.last_ms
-        and bisect.bisect_right(opens_ms, state.last_ms) != state.rows_read
+        and bisect.bisect_left(opens_ms, state.last_ms + step) != state.rows_read
     ):
         state = MarketCycles(
-            count_from_ms=state.count_from_ms, tolerance_pct=state.tolerance_pct
+            count_from_ms=state.count_from_ms,
+            tolerance_pct=state.tolerance_pct,
+            timeframe=state.timeframe,
         )
     if state.last_ms:
-        start = bisect.bisect_right(opens_ms, state.last_ms)
+        start = bisect.bisect_left(opens_ms, state.last_ms + step)
     else:
-        warm_ms = state.count_from_ms - (BAND.period - 1) * STEP_5M_MS
+        warm_ms = state.count_from_ms - (BAND.period - 1) * step
         start = bisect.bisect_left(opens_ms, warm_ms)
     rows = json.loads(b"[" + b",".join(stored[start:]) + b"]")
-    advanced = advance(state, rows)
+    advanced = advance(state, timeframe_rows(rows, state.timeframe))
     return replace(
         advanced,
-        rows_read=bisect.bisect_right(opens_ms, advanced.last_ms),
+        rows_read=bisect.bisect_left(opens_ms, advanced.last_ms + step),
         file_marks=marks_now,
     )
 
@@ -265,6 +365,23 @@ def read_market(
 def local_minute(at_ms: float) -> str:
     """``at_ms`` as local time in ``MISSED_TIME_FORMAT``."""
     return datetime.fromtimestamp(int(at_ms) // MS_PER_S).strftime(MISSED_TIME_FORMAT)
+
+
+def count_line(exchange_id: str, symbol: str, state: MarketCycles) -> str:
+    """``COUNT_LINE`` of ``state``'s points and cycles, with ``span_trades`` from its count start to its newest close."""
+    start_ms = max(state.count_from_ms, YTD_START_MS)
+    end_ms = state.last_ms + step_ms(state.timeframe)
+    counts = span_trades(exchange_id, symbol, start_ms / MS_PER_S, end_ms / MS_PER_S)
+    return COUNT_LINE.format(
+        symbol=symbol,
+        timeframe=state.timeframe,
+        points=len(state.points),
+        cycles=len(state.spans),
+        trades=counts.orders,
+        fills=counts.fills,
+        start=local_minute(start_ms),
+        end=local_minute(end_ms),
+    )
 
 
 def missed_line(symbol: str, span: Sequence[int]) -> str:
@@ -322,33 +439,66 @@ class CycleReader:
         self._root = Path(root) if root is not None else STONE_TABLETS_DIR
         self._stopping = False
         self._judged_ids: set[str] = set()
+        self._unread_ids: set[str] = set()
 
     def stop(self) -> None:
         """End ``run`` before its next read."""
         self._stopping = True
 
+    def _note_unread(self, bot: Any) -> None:
+        """Log ``UNREAD_LINE`` for ``bot`` once a run."""
+        if bot.bot_id in self._unread_ids:
+            return
+        self._unread_ids.add(bot.bot_id)
+        logger.info(
+            UNREAD_LINE.format(
+                symbol=bot.config.symbol, timeframe=bot.config.ta_timeframe
+            )
+        )
+
     async def read_bot(self, bot: Any) -> list[tuple[int, int]]:
-        """Advance ``bot.market_cycles`` through ``read_market`` on a worker thread, then answer ``write_missed``.
+        """Advance ``bot.market_cycles`` at ``cycle_timeframe`` through ``read_market``, log ``count_line``, then answer ``write_missed``.
 
         A bot's first judgement in this run sends its missed cycles as a backlog.
         """
         market = tablet_market(bot)
         if market is None:
             return []
-        count_from_ms = count_start_ms(getattr(bot.stats, "created_s", 0.0))
+        timeframe = cycle_timeframe(bot.config)
+        if not timeframe:
+            bot.market_cycles = MarketCycles()
+            self._note_unread(bot)
+            return []
+        count_from_ms = count_start_ms(
+            getattr(bot.stats, "created_s", 0.0), step_ms(timeframe)
+        )
         tolerance_pct = float(bot.config.bb_tolerance_pct)
         state = bot.market_cycles
-        if state.count_from_ms != count_from_ms or state.tolerance_pct != tolerance_pct:
+        if (state.count_from_ms, state.tolerance_pct, state.timeframe) != (
+            count_from_ms,
+            tolerance_pct,
+            timeframe,
+        ):
             state = MarketCycles(
-                count_from_ms=count_from_ms, tolerance_pct=tolerance_pct
+                count_from_ms=count_from_ms,
+                tolerance_pct=tolerance_pct,
+                timeframe=timeframe,
             )
-        bot.market_cycles = await asyncio.to_thread(
+        read = await asyncio.to_thread(
             read_market,
             self._root,
             market,
             state,
             datetime.now(timezone.utc).timestamp(),
         )
+        bot.market_cycles = read
+        if not read.file_marks:
+            self._note_unread(bot)
+        elif read.last_ms != state.last_ms:
+            line = await asyncio.to_thread(
+                count_line, market[0], str(bot.config.symbol), read
+            )
+            logger.info(line)
         missed = write_missed(bot, backlog=bot.bot_id not in self._judged_ids)
         if missed is None:
             return []

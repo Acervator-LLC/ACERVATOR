@@ -86,6 +86,7 @@ ACTIONS = {
     "rsi_check.toggled": "toggle_indicator",
     "zscore_point_check.toggled": "toggle_indicator",
     "bbullseye_check.toggled": "toggle_indicator",
+    "cycles_check.toggled": "toggle_indicator",
 }
 SIGNALS = ("timeframe_changed",)
 TIMERS: dict[str, int] = {}
@@ -459,7 +460,7 @@ PANEL_SOURCE_FIELD = "text_muted"
 INDICATOR_STYLE_FORMAT = "color: {color}; font-size: %dpx;" % CAPTION_PX
 
 #: The twelve Voting Panel indicators in ``INDICATOR_COLS`` order, then the
-#: two overlays that draw no voter: the Z-Score algo point and BB Bullseye.
+#: Z-Score algo point, BB Bullseye and the Cycle Map.
 #: The third entry is the ``ThemeTokens`` field the toggle's colour resolves from.
 INDICATOR_TOGGLES = (
     ("bb", "BB", "chart_band"),
@@ -476,6 +477,7 @@ INDICATOR_TOGGLES = (
     ("rsi", "RSI", "chart_down_edge"),
     ("zscore_point", "ZPt", "chart_zone_scrum"),
     ("bbullseye", "BBull", "chart_zone_fold"),
+    ("cycles", "Cycle Map", "chart_band_mid"),
 )
 
 #: The description each ``INDICATOR_TOGGLES`` box carries, keyed by its overlay key.
@@ -494,6 +496,7 @@ INDICATOR_TOOLTIPS = {
     "rsi": "Wilder RSI (14), 0..100, 30 and 70 ruled, sub-pane",
     "zscore_point": "Z-Score algo point — the resistance and support prices the reversals project. It starts off.",
     "bbullseye": "BB Bullseye zones — shaded ±0.5% and ±0.2% envelopes on the Bollinger bands. It starts off.",
+    "cycles": "Cycle Map — the zig-zag through each band contact in the zone, a solid line per cycle of three points, and the count check. It starts off.",
 }
 
 #: The two hermetic characters a fill is marked with, one definition the Charts
@@ -531,6 +534,7 @@ INDICATOR_OCCLUDES = {
     "rsi": False,
     "zscore_point": True,
     "bbullseye": True,
+    "cycles": True,
 }
 INDICATOR_DEFAULTS = {key: not occludes for key, occludes in INDICATOR_OCCLUDES.items()}
 

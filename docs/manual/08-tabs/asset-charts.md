@@ -122,7 +122,7 @@ The candle size menu offers seven sizes: 1m, 5m, 15m, 1h, 4h, 1d and 1w. A size 
 
 Code: `src/gui/native_chart.py, in ChartPanel.TIMEFRAMES`; `src/gui/main_tabs/native_chart_surface.py, in TIMEFRAMES`
 
-The chart fills the tab's width, between the control row and the toggle row. The toggle row is one line of fourteen boxes, in overlay order, from the left. Each box is 12 pixels square, shorter than the caption line. Its label is in its overlay's colour, at the caption size.
+The chart fills the tab's width, between the control row and the toggle row. The toggle row is one line of fifteen boxes, in overlay order, from the left. Each box is 12 pixels square, shorter than the caption line. Its label is in its overlay's colour, at the caption size.
 
 Code: `src/gui/native_chart.py, in TOGGLE_STYLE_FORMAT`
 
@@ -323,7 +323,7 @@ A bot's chart gives the Z-Score the turns that chart remembers, which is the mem
 
 Code: `src/gui/widgets/trade_charts_tab.py, in TradeChartsTab.fetch_chart_data`; `src/gui/native_chart.py, in ChartPainter.set_turns`
 
-The overlay list holds fourteen overlays. The first twelve are the twelve Voting Panel indicators, in the panel's own order. The Z-Score algo point and BB Bullseye come last. Three more tables list the same fourteen overlays: the box labels and colours, the box descriptions, and which overlays start off.
+The overlay list holds fifteen overlays. The first twelve are the twelve Voting Panel indicators, in the panel's own order. The Z-Score algo point, BB Bullseye and the Cycle Map come last. Three more tables list the same fifteen overlays: the box labels and colours, the box descriptions, and which overlays start off.
 
 Code: `src/gui/native_chart.py, in CHART_OVERLAYS`; `src/gui/main_tabs/native_chart_surface.py, in INDICATOR_TOGGLES`
 
@@ -347,6 +347,7 @@ Code: `src/gui/native_chart.py, in CHART_OVERLAYS`
 | RSI | Sub-pane | Wilder's RSI (14) from 0 to 100, with lines at 30 and 70 | `src/gui/native_chart.py, in ChartPainter._draw_rsi` |
 | ZPt | Price area | The resistance and support prices the reversals project | `src/gui/native_chart.py, in ChartPainter._draw_zscore_point` |
 | BBull | Price area | Bands 0.5% and 0.2% each side of the upper and lower Bollinger bands | `src/gui/native_chart.py, in ChartPainter._draw_bullseye` |
+| Cycle Map | Price area | The zig-zag through the band contacts in the zone, each complete cycle solid, and the count check | `src/gui/native_chart.py, in ChartPainter._draw_cycle_map` |
 
 The sub-panes sit in this order: Vortex, MACD, Stoch RSI, ADX, Z-Score, KER and RSI. A sub-pane shows only while its box is on and its indicator has values.
 
@@ -374,11 +375,11 @@ A Nuclear Mode chart draws from the first candle where every sub-pane with value
 
 Code: `src/gui/native_chart.py, in first_full`; `src/gui/native_chart.py, in full_reading`
 
-Three overlays start off, because each one paints a mark or a shaded area over the price: Sling, ZPt and BBull. The other eleven start on.
+Four overlays start off, because each one paints a mark, a line or a shaded area over the price: Sling, ZPt, BBull and Cycle Map. The other eleven start on.
 
 Code: `src/gui/main_tabs/native_chart_surface.py, in INDICATOR_OCCLUDES`
 
-Each box has a description of what its overlay draws, and no description names a colour. The three boxes that start off say so in their description.
+Each box has a description of what its overlay draws, and no description names a colour. The four boxes that start off say so in their description.
 
 Code: `src/gui/main_tabs/native_chart_surface.py, in INDICATOR_TOOLTIPS`
 
@@ -406,6 +407,7 @@ INDICATOR_TOGGLES = (
     ("rsi", "RSI", "chart_down_edge"),
     ("zscore_point", "ZPt", "chart_zone_scrum"),
     ("bbullseye", "BBull", "chart_zone_fold"),
+    ("cycles", "Cycle Map", "chart_band_mid"),
 )
 ```
 
@@ -587,6 +589,33 @@ Code: `src/gui/native_chart.py, in ChartPainter._draw_scale_tags`
 The crosshair's readout names every fill on the candle under the pointer. Each fill row starts with the fill's mark, at the readout's text size. Then come its role and its price, in the mark's colour. The React page draws the same rows from the picture's layout. It draws each mark from the small picture the painter made of it.
 
 Code: `src/gui/main_tabs/native_chart_surface.py, in fill_row`; `src/gui/native_chart.py, in mark_image_uri`
+
+## The Cycle Map
+
+The Cycle Map box draws the market's cycles over the candles on screen, in both builds. It starts off. The chart reads its cycles by the rule each bot counts by, which [the Trading page](../06-trading-tab.md) describes. The chart reads them from the candles of the timeframe on screen, so each timeframe draws its own map.
+
+Code: `src/gui/native_chart.py, in ChartPainter._draw_cycle_map`; `src/trading/market_cycles.py, in window_points`
+
+A candle touches the upper band when its high reaches the band or comes within the zone of it. It touches the lower band when its low reaches the lower band or comes within the zone of it. The zone is the bot's BB Tolerance, 1% of price by default. The bands are the BB box's own bands, 20 candles and 2 deviations, worked out over the candles on screen. A run of touches on one band makes one point, at the first candle of the run.
+
+Code: `src/trading/market_cycles.py, in zone_contacts`; `src/trading/market_cycles.py, in zigzag_points`
+
+The map draws a line through the points. An upper point sits at its candle's high, and a lower point at its candle's low. Three points make one cycle, and the third point begins the next cycle. Each complete cycle draws as a solid line, and the points after the last complete cycle draw as a dashed line. A larger dot marks each point where one cycle ends and the next begins.
+
+Code: `src/trading/market_cycles.py, in cycle_ends`
+
+```python
+def cycle_ends(points: Sequence[Sequence]) -> tuple[tuple[Any, Any], ...]:
+    """Each cycle of ``points`` as its first and third point; each third point is the next cycle's first."""
+    return tuple(
+        (points[last - CYCLE_STEP], points[last])
+        for last in range(CYCLE_STEP, len(points), CYCLE_STEP)
+    )
+```
+
+While the box is on, the count check sits at the top left of the price area. It gives the cycles and the points over the candles on screen, then the market's trades over the same time. The trades come from the History store, as trades, then fills where the two differ. A called market on the ATA-SMP list has no bot, so its count check gives no trades.
+
+Code: `src/gui/native_chart.py, in ChartPainter.set_cycle_market`; `src/trading/market_cycles.py, in span_trades`
 
 ## How far back the chart reaches
 
