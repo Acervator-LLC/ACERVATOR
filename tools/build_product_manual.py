@@ -245,6 +245,7 @@ CAP_SHARE = 0.72
 BOX_PAD_X = 4.0
 BOX_PAD_Y = 2.5
 ROW_GAP = 3.5
+SPINE_GAP = 2 * ROW_GAP
 HUB_SHARE = 0.25
 STUB_LENGTH = 12.0
 RUN_LENGTH = 14.0
@@ -1500,7 +1501,7 @@ class Spoke:
 
 @dataclass(frozen=True)
 class Columns:
-    """The widths of a butterfly's left column, left gap, hub, right gap and right column."""
+    """The widths of one left column, left gap, hub, right gap and one right column, and each side's column count."""
 
     left: float
     left_gap: float
@@ -1508,11 +1509,17 @@ class Columns:
     right_gap: float
     right: float
     left_stub: float
+    left_count: int = 1
+    right_count: int = 1
 
     @property
     def width(self) -> float:
         """Return the butterfly's whole width."""
-        return self.left + self.left_gap + self.hub + self.right_gap + self.right
+        return (
+            (self.left + self.left_gap) * self.left_count
+            + self.hub
+            + (self.right_gap + self.right) * self.right_count
+        )
 
 
 def _stack_height(spokes: Sequence[Spoke]) -> float:
@@ -1522,24 +1529,85 @@ def _stack_height(spokes: Sequence[Spoke]) -> float:
     return sum(spoke.box.height for spoke in spokes) + ROW_GAP * (len(spokes) - 1)
 
 
-def _fitting(spokes: Sequence[Spoke], room: float) -> int:
-    """Return how many leading ``spokes`` stack within ``room``."""
+def _halves(
+    spokes: Sequence[Spoke], count: int
+) -> list[tuple[Sequence[Spoke], Sequence[Spoke]]]:
+    """Return ``spokes`` cut into at most ``count`` columns in reading order, each split above and below the spine."""
+    if not spokes:
+        return []
+    rows = math.ceil(len(spokes) / count)
+    columns: list[tuple[Sequence[Spoke], Sequence[Spoke]]] = []
+    for start in range(0, len(spokes), rows):
+        column = spokes[start : start + rows]
+        above = _cut(column)
+        columns.append((column[:above], column[above:]))
+    return columns
+
+
+def _cut(column: Sequence[Spoke]) -> int:
+    """Return how many boxes of ``column`` stand above the spine so both stacks come nearest equal height."""
+    count = len(column)
+    whole = sum(spoke.box.height for spoke in column)
+    best = (math.inf, 0)
+    held = 0.0
+    for cut in range(count + 1):
+        top = held + ROW_GAP * (cut - 1) if cut else 0.0
+        bottom = whole - held + ROW_GAP * (count - cut - 1) if cut < count else 0.0
+        best = min(best, (max(top, bottom), -cut))
+        if cut < count:
+            held += column[cut].box.height
+    return -best[1]
+
+
+def _side_height(spokes: Sequence[Spoke], count: int) -> float:
+    """Return the height ``spokes`` take in ``count`` columns, each column split round ``SPINE_GAP`` past one column."""
+    if count <= 1:
+        return _stack_height(spokes)
+    return max(
+        (
+            2 * max(_stack_height(above), _stack_height(below)) + SPINE_GAP
+            for above, below in _halves(spokes, count)
+        ),
+        default=0.0,
+    )
+
+
+def _fitting(spokes: Sequence[Spoke], room: float, count: int = 1) -> int:
+    """Return how many leading ``spokes`` fit within ``room`` when they stand in ``count`` columns."""
+    if count > 1:
+        for fitted in range(len(spokes), 0, -1):
+            if _side_height(spokes[:fitted], count) <= room:
+                return fitted
+        return 0
     used = -ROW_GAP
-    for count, spoke in enumerate(spokes):
+    for fitted, spoke in enumerate(spokes):
         used += spoke.box.height + ROW_GAP
         if used > room:
-            return count
+            return fitted
     return len(spokes)
 
 
-def _centres(spokes: Sequence[Spoke], area: float) -> list[float]:
-    """Return each spoke's box centre, top first, with the column centred in ``area``."""
-    top = area - (area - _stack_height(spokes)) / 2
-    centres: list[float] = []
+def _stacked(spokes: Sequence[Spoke], top: float) -> list[tuple[Spoke, float]]:
+    """Return each of ``spokes`` with its box centre, stacked down from ``top``."""
+    placed: list[tuple[Spoke, float]] = []
     for spoke in spokes:
-        centres.append(top - spoke.box.height / 2)
+        placed.append((spoke, top - spoke.box.height / 2))
         top -= spoke.box.height + ROW_GAP
-    return centres
+    return placed
+
+
+def _placed_columns(
+    spokes: Sequence[Spoke], count: int, area: float
+) -> list[list[tuple[Spoke, float]]]:
+    """Return each column of ``spokes`` with every box centre, the spine at half ``area`` past one column."""
+    if count <= 1:
+        return [_stacked(spokes, area - (area - _stack_height(spokes)) / 2)]
+    spine = area / 2
+    return [
+        _stacked(above, spine + SPINE_GAP / 2 + _stack_height(above))
+        + _stacked(below, spine - SPINE_GAP / 2)
+        for above, below in _halves(spokes, count)
+    ]
 
 
 def _bus(canv: Canvas, x: float, rows: Sequence[float]) -> None:
@@ -1575,7 +1643,11 @@ class ButterflyDrawing(Flowable):
 
     def _area(self) -> float:
         """Return the height of this part's boxes and arrows."""
-        return max(_stack_height(self.left), _stack_height(self.right), self.hub.height)
+        return max(
+            _side_height(self.left, self.columns.left_count),
+            _side_height(self.right, self.columns.right_count),
+            self.hub.height,
+        )
 
     def _markers(self, *, continues: bool) -> float:
         """Return the height the continuation lines take."""
@@ -1592,8 +1664,8 @@ class ButterflyDrawing(Flowable):
         """Return the rows that fit ``aH`` as one part and the rest as the next, else no part."""
         del aW
         room = aH - self._markers(continues=True)
-        left_rows = _fitting(self.left, room)
-        right_rows = _fitting(self.right, room)
+        left_rows = _fitting(self.left, room, self.columns.left_count)
+        right_rows = _fitting(self.right, room, self.columns.right_count)
         whole = left_rows == len(self.left) and right_rows == len(self.right)
         if whole or self.hub.height > room or left_rows + right_rows == 0:
             return []
@@ -1635,28 +1707,46 @@ class ButterflyDrawing(Flowable):
     def _draw_area(self, canv: Canvas, area: float) -> None:
         """Draw the hub, each left box with its arrow in, and each right box with its arrow out."""
         columns = self.columns
-        hub_x = columns.left + columns.left_gap
+        hub_x = (columns.left + columns.left_gap) * columns.left_count
         hub_y = area / 2
         draw_box(canv, self.hub, (hub_x, hub_y - self.hub.height / 2), hub=True)
         if self.left:
-            bus = columns.left + columns.left_stub
-            rows = _centres(self.left, area)
-            for spoke, row in zip(self.left, rows, strict=True):
-                corner = (columns.left - spoke.box.width, row - spoke.box.height / 2)
-                draw_box(canv, spoke.box, corner)
-                stub = ((columns.left, row), (bus, row))
-                draw_arrow(canv, stub, dotted=spoke.dotted, head=False)
-                self._note(canv, spoke, (columns.left + bus) / 2, row)
-            _bus(canv, bus, [*rows, hub_y])
-            draw_arrow(canv, ((bus, hub_y), (hub_x, hub_y)))
+            self._draw_left(canv, area, hub_x)
         if self.right:
-            start = hub_x + columns.hub
-            bus = start + STUB_LENGTH
-            ends = start + columns.right_gap
-            rows = _centres(self.right, area)
-            draw_arrow(canv, ((start, hub_y), (bus, hub_y)), head=False)
-            _bus(canv, bus, [*rows, hub_y])
-            for spoke, row in zip(self.right, rows, strict=True):
+            self._draw_right(canv, area, hub_x + columns.hub)
+
+    def _draw_left(self, canv: Canvas, area: float, hub_x: float) -> None:
+        """Draw each left column's boxes and stubs, its upright line, and the spine into the hub at ``hub_x``."""
+        columns = self.columns
+        hub_y = area / 2
+        placed = _placed_columns(self.left, columns.left_count, area)
+        buses: list[float] = []
+        for slot, column in enumerate(placed, start=columns.left_count - len(placed)):
+            edge = slot * (columns.left + columns.left_gap) + columns.left
+            bus = edge + columns.left_stub
+            for spoke, row in column:
+                corner = (edge - spoke.box.width, row - spoke.box.height / 2)
+                draw_box(canv, spoke.box, corner)
+                stub = ((edge, row), (bus, row))
+                draw_arrow(canv, stub, dotted=spoke.dotted, head=False)
+                self._note(canv, spoke, (edge + bus) / 2, row)
+            _bus(canv, bus, [*(row for _spoke, row in column), hub_y])
+            buses.append(bus)
+        draw_arrow(canv, ((buses[0], hub_y), (hub_x, hub_y)))
+
+    def _draw_right(self, canv: Canvas, area: float, start: float) -> None:
+        """Draw the spine out of the hub at ``start``, then each right column's upright line, arrows and boxes."""
+        columns = self.columns
+        hub_y = area / 2
+        placed = _placed_columns(self.right, columns.right_count, area)
+        pitch = columns.right_gap + columns.right
+        last_bus = start + (len(placed) - 1) * pitch + STUB_LENGTH
+        draw_arrow(canv, ((start, hub_y), (last_bus, hub_y)), head=False)
+        for slot, column in enumerate(placed):
+            bus = start + slot * pitch + STUB_LENGTH
+            ends = start + slot * pitch + columns.right_gap
+            _bus(canv, bus, [*(row for _spoke, row in column), hub_y])
+            for spoke, row in column:
                 draw_box(canv, spoke.box, (ends, row - spoke.box.height / 2))
                 draw_arrow(canv, ((bus, row), (ends, row)), dotted=spoke.dotted)
                 self._note(canv, spoke, (bus + ends) / 2, row)
@@ -1738,7 +1828,74 @@ def butterfly(
         right=max((spoke.box.width for spoke in right), default=0.0),
         left_stub=left_stub,
     )
-    return ButterflyDrawing(form, hub_box, (left, right), columns)
+    standing = ButterflyDrawing(form, hub_box, (left, right), columns)
+    tall = max(_stack_height(left), _stack_height(right), hub_box.height)
+    if tall <= columns.width:
+        return standing
+    shortest = _shortest_sides(
+        sides, (left_gap, right_gap), room - hub_box.width, decisions
+    )
+    if shortest is None or max(shortest.height, hub_box.height) >= tall:
+        return standing
+    wrapped = Columns(
+        left=max((spoke.box.width for spoke in shortest.left), default=0.0),
+        left_gap=left_gap,
+        hub=hub_box.width,
+        right_gap=right_gap,
+        right=max((spoke.box.width for spoke in shortest.right), default=0.0),
+        left_stub=left_stub,
+        left_count=shortest.counts[0],
+        right_count=shortest.counts[1],
+    )
+    return ButterflyDrawing(form, hub_box, (shortest.left, shortest.right), wrapped)
+
+
+@dataclass(frozen=True)
+class _Sides:
+    """Both butterfly sides' spokes, each side's column count, and the height they take."""
+
+    left: tuple[Spoke, ...]
+    right: tuple[Spoke, ...]
+    counts: tuple[int, int]
+    height: float
+
+
+def _shortest_sides(
+    sides: tuple[Sequence[tuple[str, str, bool]], Sequence[tuple[str, str, bool]]],
+    gaps: tuple[float, float],
+    room: float,
+    decisions: frozenset[str],
+) -> _Sides | None:
+    """Return the column counts that make both ``sides`` shortest within ``room``, the fewest columns breaking a tie."""
+    inward, outward = sides
+    naturals = (_natural(inward, decisions), _natural(outward, decisions))
+    best: _Sides | None = None
+    for left_count in range(1, max(len(inward), 1) + 1):
+        for right_count in range(1, max(len(outward), 1) + 1):
+            spare = room - left_count * gaps[0] - right_count * gaps[1]
+            left_room, right_room = _side_rooms(
+                spare, left_count * naturals[0], right_count * naturals[1]
+            )
+            wraps = (left_room / left_count, right_room / right_count)
+            narrow = [
+                bool(links) and wrap < min(natural, BOX_WRAPS[-1])
+                for links, wrap, natural in zip(sides, wraps, naturals, strict=True)
+            ]
+            if narrow[0] and right_count == 1:
+                return best
+            if any(narrow):
+                break
+            left = _spokes(inward, wraps[0], decisions)
+            right = _spokes(outward, wraps[1], decisions)
+            height = max(
+                _side_height(left, left_count), _side_height(right, right_count)
+            )
+            if best is None or (height, left_count + right_count) < (
+                best.height,
+                sum(best.counts),
+            ):
+                best = _Sides(left, right, (left_count, right_count), height)
+    return best
 
 
 @dataclass(frozen=True)
