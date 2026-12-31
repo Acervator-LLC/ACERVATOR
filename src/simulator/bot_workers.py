@@ -61,8 +61,8 @@ class WorkerJob:
     live_rows: tuple
     start_s: Optional[float]
     budget_usd: float
-    #: False for a Directed Back Test, whose seat ``run_worker`` runs with no recorded fill laid over it.
-    overlaid: bool = True
+    #: True for a Directed Back Test, whose seat's venue fills an order in a candle the record holds no fill in.
+    fills_beyond_record: bool = False
 
 
 @dataclass(frozen=True)
@@ -75,8 +75,14 @@ class SeatResult:
     fills: int
     baseline: Any
     misses: Any = None
-    #: Each ``rezero_misses.Fill`` of a run that is not ``overlaid``.
+    #: Each ``rezero_misses.Fill`` of the account, booked recorded fills among them, where ``fills_beyond_record``.
     made: tuple = ()
+    #: Each ``rezero_misses.Fill`` of ``TabletVenue.beyond``, filled in a candle the record holds no fill in.
+    beyond: tuple = ()
+    #: The units ``TabletVenue.units_held`` reads: held before the account's first fill.
+    units_opened: float = 0.0
+    #: The units ``TabletVenue.units_held`` reads: held at the run's end.
+    units_held: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -619,7 +625,7 @@ def run_worker(
                 replace(
                     seat,
                     budget_usd=job.budget_usd,
-                    record=seat.record if job.overlaid else (),
+                    fills_beyond_record=job.fills_beyond_record,
                 )
                 for seat in held_seats
             ]
@@ -654,7 +660,9 @@ def run_worker(
             gate_rows = rows.gates.get(bot_id, [])
             baseline = None
             made: tuple = ()
-            if job.overlaid:
+            beyond: tuple = ()
+            units_opened = units_held = 0.0
+            if not job.fills_beyond_record:
                 seated = copy_seated([job.record], trades, seats, bots, unseated)[0]
                 baseline = validation.bot_baseline(
                     seated, rows, job.live_rows, reached_ms
@@ -663,11 +671,19 @@ def run_worker(
                     baseline, seats, bots, gate_rows, reached_ms
                 )
             else:
+                handles = [bot.exchange for bot in bots]
                 made = tuple(
                     rezero_misses.venue_fills(
-                        [fill for bot in bots for fill in bot.exchange.fills]
+                        [fill for one in handles for fill in one.account_trades()]
                     )
                 )
+                beyond = tuple(
+                    rezero_misses.venue_fills(
+                        [fill for one in handles for fill in one.beyond]
+                    )
+                )
+                if handles:
+                    units_opened, units_held = handles[0].units_held()
                 misses = rezero_misses.free_misses(
                     bot_id,
                     symbol,
@@ -688,6 +704,9 @@ def run_worker(
         baseline,
         misses,
         made,
+        beyond,
+        units_opened,
+        units_held,
     )
 
 
