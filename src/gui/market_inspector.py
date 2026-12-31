@@ -969,6 +969,8 @@ if _HAS_QT:
             self._activity_log = None
             #: The first refusal each symbol's reads met on the running scan.
             self._scan_refusals: dict = {}
+            #: Each class's last list read: each row's source by symbol.
+            self._row_sources: dict = {}
             #: The hits of the running scan the chime has already sounded for.
             self._chimed_hits = NO_HITS_CHIMED
             self._chime = Chime()
@@ -2194,7 +2196,10 @@ if _HAS_QT:
                 return
             self._ata_board.progress = progress
             if progress.line:
-                self._say(str(progress.line))
+                from .main_tabs.market_inspector_surface import sourced_line
+
+                held = self._row_sources.get(str(progress.asset_class)) or {}
+                self._say(sourced_line(progress.line, held.get(str(progress.symbol))))
             hits = int(progress.hits)
             if hits > self._chimed_hits:
                 self._chime_for(
@@ -2627,11 +2632,14 @@ if _HAS_QT:
             ``VOLUME_ORDER_PIN`` naming the source, the order and the rows
             with no figure.
             """
+            from .main_tabs.market_inspector_surface import order_sources
+
             try:
                 order = class_markets(asset_class, self._venue_reads_now(), pace)
             except Exception as exc:  # noqa: BLE001 - the source is off-process
                 logger.debug("class market read failed on %s: %s", asset_class, exc)
                 order = ata_spm.MarketOrder()
+            self._row_sources[str(asset_class)] = order_sources(order)
             symbols = order.symbols
             self._say(
                 ORDER_LOG_FORMAT.format(
