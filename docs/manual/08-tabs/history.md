@@ -510,7 +510,7 @@ SAVED_STATE_FACT_KEYS = (
 )
 ```
 
-The saved settings in the facts are the bot's A, as [A bot's settings A, B and C](#a-bots-settings-a-b-and-c) says: every field of its configuration and the phantom values beside them.
+The saved settings in the facts are the bot's A, as [A bot's settings A, B and C](#a-bots-settings-a-b-and-c) says. They hold every field of its configuration and its phantom values.
 
 Code: `src/trading/bot_container.py, in BotContainer._placement_facts`; `src/trading/container/fleet_changes.py, in flat_settings`
 
@@ -571,7 +571,7 @@ The fleet saves every 60 seconds and at each press that saves it. So a settings,
 
 Code: `main.py, in main`; `src/trading/container/restore.py, in StateRestoreMixin.save_all_state`
 
-A bot's ledger is the part of its saved state that a fill, a press, a wire credit, a despawn or an audit moves. It holds the grown Target Balance and its anchor, the cycle cap used, the units held, the Fold and Stack Tranches, the wire credits and the hedge reserve. It also holds the Manual Fire target, the breaker latches and the resting orders. A resting order's line leaves out its placement facts, which the fill's piece line keeps. An Extractor's ledger holds its positions without their live prices, its free chunk and its watch list.
+A bot's ledger is the part of its saved state that a fill, a press, a wire credit, a despawn or an audit moves. It holds the grown Target Balance, its anchor, the cycle cap used and the units held. It holds the Fold and Stack Tranches, the wire credits and the hedge reserve. It also holds the Manual Fire target, the breaker latches and the resting orders. A resting order's line leaves out its placement facts, which the fill's piece line keeps. An Extractor's ledger holds its positions without their live prices, its free chunk and its watch list.
 
 Code: `src/trading/container/fleet_changes.py, in LEDGER_KEYS`; `src/trading/container/fleet_changes.py, in extractor_ledger`
 
@@ -585,7 +585,7 @@ Code: `src/core/trading_variables.py, in VariablesLog.keep`
 
 If we maintain an A, B, C setting paradigm with A being current and C being two changes old, this will give you fall backs and reference points.
 
-Each bot's saved record keeps its settings as A, the current set, B, the set before the last change, and C, the set two changes old. Each set holds the second it took effect. The settings are every field of the bot's configuration and the phantom values beside them.
+Each bot's saved record keeps three sets of its settings. A is the current set, B the set before the last change, and C the set two changes old. Each set holds the second it took effect. The settings are every field of the bot's configuration and the phantom values beside them.
 
 Code: `src/trading/container/fleet_changes.py, in SETTINGS_HISTORY_KEY`; `src/trading/bot_container.py, in BotContainer.settings_record`
 
@@ -593,7 +593,7 @@ At each fleet save, the program compares the bot's settings with its A. Where th
 
 Code: `src/trading/container/fleet_changes.py, in FleetChanges.keep_bot`; `src/trading/container/fleet_changes.py, in shifted_history`
 
-A saved bot with no settings history loads with A as its present settings, its date unknown, and no B or C until its first change. A bot made on the wizard starts with A dated at its creation.
+A saved bot with no settings history loads with its present settings as A, dated unknown. It has no B or C until its first change. A bot made on the wizard starts with A dated at its creation.
 
 Code: `src/trading/container/fleet_changes.py, in loaded_history`; `src/trading/container/fleet_changes.py, in FleetChanges.keep_loaded`
 
