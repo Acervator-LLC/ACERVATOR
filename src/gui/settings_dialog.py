@@ -298,21 +298,42 @@ if _HAS_QT:
 
         def _setup_ui(self) -> None:
             layout = QVBoxLayout(self)
+            builders = {
+                sds.USER_TAB: self._create_user_tab,
+                sds.SIM_OPTIONS_TAB: self._create_sim_options_tab,
+                sds.EXCHANGE_TAB: self._create_exchange_tab,
+                sds.TRADING_TAB: self._create_trading_tab,
+                sds.TA_TAB: self._create_ta_tab,
+                sds.PHANTOM_TAB: self._create_phantom_tab,
+                sds.THEME_TAB: self._create_theme_tab,
+                sds.SOUND_TAB: self._create_sound_tab,
+                sds.SMS_TAB: self._create_sms_tab,
+                sds.AI_TAB: self._create_ai_monitor_tab,
+            }
+            self._pages = {title: builders[title]() for title in sds.TAB_TITLES}
+            self._section_books: dict = {}
+            self._section_seats: dict = {}
             tabs = QTabWidget()
-            tabs.addTab(self._create_user_tab(), "User")
-            tabs.addTab(self._create_exchange_tab(), "Exchanges")
-            tabs.addTab(self._create_trading_tab(), "Trading")
-            tabs.addTab(self._create_ta_tab(), "TA Indicators")
-            tabs.addTab(self._create_phantom_tab(), "Phantom Bots")
-            tabs.addTab(self._create_theme_tab(), "Theme")
-            tabs.addTab(self._create_sound_tab(), "Sound")
-            tabs.addTab(self._create_sms_tab(), "SMS")
-            tabs.addTab(self._create_ai_monitor_tab(), "AI Monitor")
+            for title in sds.TOP_TABS:
+                held = sds.SECTION_PAGES.get(title)
+                if held is None:
+                    tabs.addTab(self._pages[title], title)
+                    continue
+                book = QTabWidget()
+                book.setAccessibleName(title)
+                for page in held:
+                    seat = QWidget()
+                    QVBoxLayout(seat).setContentsMargins(0, 0, 0, 0)
+                    self._section_seats[(title, page)] = seat
+                    book.addTab(seat, page)
+                self._describe_tabs(book)
+                self._section_books[title] = book
+                tabs.addTab(book, title)
             self._tabs = tabs
-            for at in range(tabs.count()):
-                said = sds.TAB_TOOLTIPS.get(tabs.tabText(at))
-                if said:
-                    set_description(tabs, said, at)
+            self._describe_tabs(tabs)
+            for page in self._pages:
+                self._seat_page(sds.home_section(page), page)
+            tabs.currentChanged.connect(lambda _at: self._seat_section_pages())
             layout.addWidget(tabs)
 
             btn_row = QHBoxLayout()
@@ -338,12 +359,55 @@ if _HAS_QT:
                 if said and held is not None:
                     set_description(held, said)
 
+        @staticmethod
+        def _describe_tabs(book: QTabWidget) -> None:
+            """Hang each ``sds.TAB_TOOLTIPS`` description on its tab of ``book``."""
+            for at in range(book.count()):
+                said = sds.TAB_TOOLTIPS.get(book.tabText(at))
+                if said:
+                    set_description(book, said, at)
+
+        @staticmethod
+        def _tab_at(book: QTabWidget, title: str) -> int:
+            """The position of the tab ``title`` in ``book``, or -1."""
+            for at in range(book.count()):
+                if book.tabText(at) == title:
+                    return at
+            return -1
+
+        def _seat_page(self, section: str, page: str) -> None:
+            """Put the built ``page`` into ``section``'s own seat for it, where ``section`` holds one."""
+            seat = self._section_seats.get((section, page))
+            built = self._pages.get(page)
+            if seat is None or built is None or built.parentWidget() is seat:
+                return
+            seat.layout().addWidget(built)
+            built.show()
+
+        def _seat_section_pages(self) -> None:
+            """Put every page the shown section holds into that section's seats."""
+            shown = self.section
+            for page in sds.SECTION_PAGES.get(shown, ()):
+                self._seat_page(shown, page)
+
         @property
-        def tab(self) -> str:
-            """The title of the tab the dialog is showing."""
+        def section(self) -> str:
+            """The ``sds.SECTION_PAGES`` section on show, empty while a top-row page shows."""
             book = getattr(self, "_tabs", None)
             if book is None:
                 return ""
+            shown = book.tabText(book.currentIndex())
+            return shown if shown in sds.SECTION_PAGES else ""
+
+        @property
+        def tab(self) -> str:
+            """The title of the page on show, inside the section on show where one is."""
+            book = getattr(self, "_tabs", None)
+            if book is None:
+                return ""
+            inner = getattr(self, "_section_books", {}).get(self.section)
+            if inner is not None:
+                return inner.tabText(inner.currentIndex())
             return book.tabText(book.currentIndex())
 
         @property
@@ -351,19 +415,20 @@ if _HAS_QT:
             """The venue id ``_bound_venue`` answers, empty while no Exchange Status button is pressed."""
             return self._bound_venue()
 
-        def show_tab(self, title: str) -> None:
-            """Show the tab whose title is ``title``, and ignore an unknown one.
-
-            The match is on the title each tab carries, so a tab added before
-            another does not move which one a caller gets.
-            """
+        def show_tab(self, title: str, section: str = "") -> None:
+            """Show where ``sds.page_place`` places ``title`` and ``section``, and ignore an unknown title."""
             book = getattr(self, "_tabs", None)
             if book is None:
                 return
-            for at in range(book.count()):
-                if book.tabText(at) == title:
-                    book.setCurrentIndex(at)
-                    return
+            shown, page = sds.page_place(title, section)
+            top = self._tab_at(book, shown or page)
+            if top < 0:
+                return
+            book.setCurrentIndex(top)
+            inner = self._section_books.get(shown)
+            if inner is not None and page:
+                inner.setCurrentIndex(self._tab_at(inner, page))
+            self._seat_section_pages()
 
         def _create_user_tab(self) -> QWidget:
             w = QWidget()
@@ -379,6 +444,18 @@ if _HAS_QT:
             self._sec_contact.setPlaceholderText(contact["placeholder"])
             form.addRow(contact["label"], self._sec_contact)
             form.addRow(self._create_fleet_lock_group(w))
+            return w
+
+        def _create_sim_options_tab(self) -> QWidget:
+            """The Simulator section's Options page, holding ``_sim_bots`` from ``sds.SIM_BOTS_NAME``'s spec."""
+            w = QWidget()
+            form = QFormLayout(w)
+            spec = sds.spec_for(sds.SIM_BOTS_NAME)
+            self._sim_bots = QSpinBox()
+            self._sim_bots.setAccessibleName(spec["label"].rstrip(":"))
+            self._sim_bots.setRange(*spec["range"])
+            self._sim_bots.setValue(spec["value"])
+            form.addRow(spec["label"], self._sim_bots)
             return w
 
         def _create_fleet_lock_group(self, parent: QWidget) -> QGroupBox:
@@ -2081,6 +2158,24 @@ if _HAS_QT:
                 (MESSAGE_CHANNELS_GROUP_KEY, self._sms_rows()),
             )
 
+        def _sim_option_rows(self) -> tuple:
+            """Each value kept in the Simulator's own options file: key, control read, control write, stored read, store write."""
+            from src.simulator.sim_options import (
+                SIMULTANEOUS_BOTS_KEY,
+                simultaneous_bots,
+                store_simultaneous_bots,
+            )
+
+            return (
+                (
+                    SIMULTANEOUS_BOTS_KEY,
+                    self._sim_bots.value,
+                    self._put_stored(self._sim_bots),
+                    simultaneous_bots,
+                    store_simultaneous_bots,
+                ),
+            )
+
         def _fill_gateway_email(self) -> None:
             """Build the Gateway Email row from the carrier and the typed number.
 
@@ -2344,6 +2439,8 @@ if _HAS_QT:
                     self._show_stored(
                         f"{group}.{key}", show, stored.get(key, fallback), read
                     )
+            for key, read, show, held, _write in self._sim_option_rows():
+                self._show_stored(f"{sds.SIM_OPTIONS_GROUP}.{key}", show, held(), read)
             for exch in self._sm.list_exchanges():
                 _eid = (exch.get("exchange_id", "") or "").lower()
                 if not acs.serves(_eid, self._wing):
@@ -2682,6 +2779,17 @@ if _HAS_QT:
                 except Exception as e:
                     failed.append(f"{group} ({e})")
                     print(f"[SETTINGS ERROR] {group}: {e}", file=sys.stderr, flush=True)
+
+            for key, read, _show, _held, write in self._sim_option_rows():
+                named = f"{sds.SIM_OPTIONS_GROUP}.{key}"
+                if self._untouched_since_refusal(named, read):
+                    continue
+                try:
+                    write(read())
+                    saved += 1
+                except (OSError, TypeError, ValueError) as e:
+                    failed.append(f"{named} ({e})")
+                    print(f"[SETTINGS ERROR] {named}: {e}", file=sys.stderr, flush=True)
 
             try:
                 self.settings_changed.emit()
