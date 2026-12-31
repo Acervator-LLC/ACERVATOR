@@ -8,6 +8,7 @@ import math
 import os
 import re
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,7 +20,13 @@ from .clone.core.log_paths import (
     UNNAMED_SEGMENT,
     gate_log_files,
 )
-from .clone.exchange.history_store import RECORDS_SUFFIX, MarketRecord, read_lines
+from .clone.exchange.history_store import (
+    BOT_KEY,
+    RECORDS_SUFFIX,
+    MarketRecord,
+    market_rows,
+    read_lines,
+)
 
 logger = logging.getLogger("acervator.simulator.ytd")
 
@@ -65,6 +72,19 @@ INTERVAL_FIELD = "gate.tick_exit"
 
 #: Milliseconds in one second, for ``HistoryFill.ts_ms``.
 MS_PER_S = 1000.0
+
+#: The line ``span_line`` writes where fills name a bot, and where none does, and its moment format.
+NAMED_SPAN_FORMAT = (
+    "History data: {named} of {fills} fill(s) name a bot, from {first} to {last} "
+    "UTC; a fill that names no bot is not in the run"
+)
+NO_NAMED_SPAN_FORMAT = (
+    "History data: none of its {fills} fill(s) names a bot, so the run holds no fill"
+)
+SPAN_MOMENT_FORMAT = "%Y-%m-%d %H:%M"
+
+#: The trade folders ``held_trade_dir`` holds, the newest last.
+_HELD_TRADE_DIRS: list[Path] = []
 
 BOT_MARK = b'"bot_id":"'
 EXCHANGE_MARK = b'"exchange":"'
@@ -133,11 +153,49 @@ class RecordedFleet:
     unbooked: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class NamedSpan:
+    """The History rows ``YtdTradeSource.named_span`` read: those naming a bot, all, and the first and last named moment."""
+
+    named: int = 0
+    fills: int = 0
+    first_s: Optional[float] = None
+    last_s: Optional[float] = None
+
+
 def live_trade_dir() -> Path:
-    """``TRADE_DIR_NAME`` under ``LOG_ROOT_ENV`` when set, else under ``LIVE_LOG_DIR_NAME`` in the home folder."""
+    """The folder ``held_trade_dir`` holds, else ``TRADE_DIR_NAME`` under ``LOG_ROOT_ENV`` or ``LIVE_LOG_DIR_NAME`` in the home folder."""
+    if _HELD_TRADE_DIRS:
+        return _HELD_TRADE_DIRS[-1]
     override = os.environ.get(LOG_ROOT_ENV)
     root = Path(override) if override else Path.home() / LIVE_LOG_DIR_NAME
     return root / TRADE_DIR_NAME
+
+
+@contextmanager
+def held_trade_dir(trade_dir: Path) -> Iterator[Path]:
+    """Inside the block ``live_trade_dir`` answers ``trade_dir``, whatever ``LOG_ROOT_ENV`` then names."""
+    _HELD_TRADE_DIRS.append(Path(trade_dir))
+    try:
+        yield _HELD_TRADE_DIRS[-1]
+    finally:
+        _HELD_TRADE_DIRS.pop()
+
+
+def span_line(span: NamedSpan) -> str:
+    """``NAMED_SPAN_FORMAT`` of ``span`` in UTC, or ``NO_NAMED_SPAN_FORMAT`` where no row names a bot."""
+    if not span.named or span.first_s is None or span.last_s is None:
+        return NO_NAMED_SPAN_FORMAT.format(fills=span.fills)
+    return NAMED_SPAN_FORMAT.format(
+        named=span.named,
+        fills=span.fills,
+        first=datetime.fromtimestamp(span.first_s, tz=timezone.utc).strftime(
+            SPAN_MOMENT_FORMAT
+        ),
+        last=datetime.fromtimestamp(span.last_s, tz=timezone.utc).strftime(
+            SPAN_MOMENT_FORMAT
+        ),
+    )
 
 
 def moment_ms(stamp: Any) -> int:
@@ -352,6 +410,23 @@ class YtdTradeSource:
         record, _kept, _damaged = read_lines(raw, entry.exchange_id, entry.symbol)
         return record
 
+    def named_span(self) -> NamedSpan:
+        """The ``NamedSpan`` of every market file's ``market_rows``, each row naming a bot through ``BOT_KEY``."""
+        named = rows = 0
+        first: Optional[float] = None
+        last: Optional[float] = None
+        for entry in self.entries():
+            record = self._record(entry)
+            for row in market_rows(record, 0.0) if record is not None else ():
+                rows += 1
+                if not row[BOT_KEY]:
+                    continue
+                named += 1
+                stamp = float(row["timestamp"])
+                first = stamp if first is None else min(first, stamp)
+                last = stamp if last is None else max(last, stamp)
+        return NamedSpan(named, rows, first, last)
+
     def trades(self, entry: HistoryMarket) -> list[HistoryFill]:
         """``entry``'s venue fills, oldest first; an unreadable file answers none."""
         record = self._record(entry)
@@ -415,6 +490,8 @@ __all__ = [
     "INTERVAL_FIELD",
     "INTERVAL_SETTING",
     "LIVE_LOG_DIR_NAME",
+    "NAMED_SPAN_FORMAT",
+    "NO_NAMED_SPAN_FORMAT",
     "ROOT_EMPTY",
     "ROOT_MISSING",
     "ROOT_READY",
@@ -424,15 +501,18 @@ __all__ = [
     "TRADE_DIR_NAME",
     "HistoryFill",
     "HistoryMarket",
+    "NamedSpan",
     "RecordedBot",
     "RecordedFleet",
     "YtdTradeSource",
     "block_field",
     "figure_of",
+    "held_trade_dir",
     "interval_of",
     "live_trade_dir",
     "moment_ms",
     "newest_rows",
     "quoted_after",
     "row_settings",
+    "span_line",
 ]
