@@ -246,6 +246,10 @@ if _HAS_QT:
             form = QFormLayout(self)
             self._form = form
 
+            self._sub_sector: Optional[QComboBox] = None
+            self._sub_sector_wait = None
+            self._build_sub_sector_row(form)
+
             self._exchange = QComboBox()
             for exch in exchanges:
                 eid = _market_text(exch.get("exchange_id"))
@@ -314,6 +318,62 @@ if _HAS_QT:
             if exchanges:
                 self._on_exchange_changed()
 
+        def _build_sub_sector_row(self, form) -> None:
+            """Open ``form`` on the Sub-sector row while ``sub_sector_items`` holds any, then start ``read_sub_sectors``."""
+            from .main_tabs.bot_wizard_surface import (
+                ROW_LABELS,
+                SUB_SECTOR_COMBO,
+                TOOL_TIPS,
+                sub_sector_items,
+            )
+            from .main_tabs.class_filter_surface import groups_unread
+
+            items = sub_sector_items(self._sector)
+            if not items:
+                return
+            box = QComboBox()
+            for label, value in items:
+                box.addItem(label, value)
+            box.currentIndexChanged.connect(self._filter_assets)
+            set_description(box, TOOL_TIPS[SUB_SECTOR_COMBO])
+            form.addRow(ROW_LABELS[SUB_SECTOR_COMBO], box)
+            self._sub_sector = box
+            if groups_unread(self._sector):
+                self._read_sub_sectors()
+
+        def _read_sub_sectors(self) -> None:
+            """Run ``read_sub_sectors`` off the window's thread; ``_filter_assets`` draws again when it lands."""
+            from .main_tabs.bot_wizard_surface import read_sub_sectors
+            from .main_tabs.class_filter_surface import (
+                GROUP_READ_DOING,
+                GROUP_READ_FAILED_FORMAT,
+                GROUP_READ_SOURCE,
+            )
+            from .venue_wait import VenueWait
+
+            def failed(exc: BaseException) -> None:
+                self._status.setText(
+                    GROUP_READ_FAILED_FORMAT.format(kind=type(exc).__name__, reason=exc)
+                )
+
+            wait = VenueWait(
+                self,
+                GROUP_READ_SOURCE,
+                GROUP_READ_DOING,
+                lambda: read_sub_sectors(self._sector),
+                lambda _filed: self._filter_assets(),
+                failed,
+                logger.debug,
+            )
+            self._sub_sector_wait = wait
+            wait.start()
+
+        def _picked_sub_sector(self) -> str:
+            """The group the Sub-sector row shows, empty for All sub-sectors or no row."""
+            if self._sub_sector is None:
+                return ""
+            return str(self._sub_sector.currentData() or "")
+
         def _on_exchange_changed(self):
             eid = self._exchange.currentData()
             if not eid:
@@ -343,6 +403,8 @@ if _HAS_QT:
             """End every market load on its way, so a late answer draws nothing."""
             for wait in self._market_waits.values():
                 wait.end()
+            if self._sub_sector_wait is not None:
+                self._sub_sector_wait.end()
 
         def _refill_base(self, exchange_id):
             """Refill the Base Currency drop-down from the venue's market rows,
@@ -383,6 +445,7 @@ if _HAS_QT:
                 market_name,
                 market_reason,
                 market_unit_rule,
+                markets_in_sub_sector,
                 no_pairs_reason,
                 recorded_market_rules,
                 recorded_venue_rows,
@@ -391,6 +454,7 @@ if _HAS_QT:
             eid = self._exchange.currentData()
             base = self._base.currentText().strip().upper()
             markets = self._markets_cache.get(eid, [])
+            picked = self._picked_sub_sector()
             self._target.clear()
             self._target_symbols = []
             self._target_reasons = []
@@ -401,11 +465,15 @@ if _HAS_QT:
             self._target_rows = []
             self._target_labels = []
             excess = self._bot_excess()
-            filtered = [
-                m
-                for m in markets
-                if m.get("quote") == base and _market_text(m.get("base"))
-            ]
+            filtered = markets_in_sub_sector(
+                [
+                    m
+                    for m in markets
+                    if m.get("quote") == base and _market_text(m.get("base"))
+                ],
+                self._sector,
+                picked,
+            )
             # Cached volume only, since a network fetch here blocks the GUI thread.
             filtered.sort(
                 key=lambda m: as_finite_float(m.get("volume")) or VOLUME_REFUSED_USD,
@@ -453,7 +521,7 @@ if _HAS_QT:
                 else:
                     self._target.addItem(label, named)
             if not filtered:
-                absence = no_pairs_reason(markets, base, self._sector, eid)
+                absence = no_pairs_reason(markets, base, self._sector, eid, picked)
                 self._target_labels.append(absence)
                 self._target_rows.append({})
                 self._target_symbols.append("")

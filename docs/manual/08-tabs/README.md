@@ -40,6 +40,10 @@ The Live tab has its own part, [the Trading tab](../06-trading-tab.md). The Indi
 
 Code: `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab`; `src/gui/indicator_panel.py, in IndicatorVotingPanel`
 
+The asset class square sits in the header above the bar, against its right edge. Its sector sets which bots, venues and trades every tab but Status and Console shows. A press on Stock opens a layer of 11 groups in the same square. A press on a group narrows those tabs to its stocks. [The asset class group](../06-trading-tab.md#the-asset-class-group) tells what each press does.
+
+Code: `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_class_group`; `src/gui/main_tabs/class_filter_tab.py, in ClassFilterTabMixin._apply_asset_class`
+
 ## The screens the window does not build
 
 The window does not build five screens: Analytics, Risk, Journal, Alerts and the audio suite. It marks each one as not built. The dashboard refresh asks for the Risk and Alerts screens, finds neither, and skips them. Nothing asks for the other three.

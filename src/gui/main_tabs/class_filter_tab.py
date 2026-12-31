@@ -72,6 +72,8 @@ class ClassFilterTabMixin:
     _trading_stack: Any
     _push_live_tab: Callable[..., Any]
     _hold_live_venue: Callable[..., Any]
+    _status_log: Any
+    statusBar: Callable[..., Any]
 
     def select_asset_class(self, name: Any) -> None:
         """Make one asset class active, then refilter every tab that follows it.
@@ -81,6 +83,55 @@ class ClassFilterTabMixin:
         """
         super().select_asset_class(name)  # type: ignore[misc]
         self._apply_asset_class()
+        self._read_class_groups()
+
+    def select_class_group(self, group: Any) -> None:
+        """Make one group active through ``HeaderStripMixin.select_class_group``, then run ``_apply_asset_class``."""
+        getattr(super(), "select_class_group")(group)
+        self._apply_asset_class()
+
+    def close_class_layer(self) -> None:
+        """Clear the group through ``HeaderStripMixin.close_class_layer``, then run ``_apply_asset_class``."""
+        getattr(super(), "close_class_layer")()
+        self._apply_asset_class()
+
+    def _read_class_groups(self) -> bool:
+        """Start ``read_groups`` off the window's thread while ``groups_unread`` holds, answering whether it started."""
+        from typing import cast
+
+        from PySide6.QtCore import QObject
+
+        from ..venue_wait import VenueWait
+
+        key = cfs.active()
+        symbols = [
+            str(one.get("symbol") or "")
+            for one in cfs.bots_of_class(self._live_fleet(), key, "")
+        ]
+        held = getattr(self, "_group_read", None)
+        if held is not None and held.on_way:
+            return False
+        if not cfs.groups_unread(key, symbols):
+            return False
+        wait = VenueWait(
+            cast(QObject, self),
+            cfs.GROUP_READ_SOURCE,
+            cfs.GROUP_READ_DOING,
+            lambda: cfs.read_groups(key, symbols),
+            lambda _filed: self._apply_asset_class(),
+            self._group_read_failed,
+            self.statusBar().showMessage,
+        )
+        self._group_read = wait
+        wait.start()
+        return True
+
+    def _group_read_failed(self, exc: BaseException) -> None:
+        """Write why ``read_groups`` failed to the status log, as ``GROUP_READ_FAILED_FORMAT`` words it."""
+        self._status_log.log(
+            cfs.GROUP_READ_FAILED_FORMAT.format(kind=type(exc).__name__, reason=exc),
+            "warning",
+        )
 
     def _live_fleet(self) -> list:
         """Every live bot status, or an empty list while no fleet is held."""
