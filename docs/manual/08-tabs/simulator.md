@@ -1214,9 +1214,13 @@ Code: `src/gui/simulator/sim_bot_wizard.py, in SimBotCreationWizard`; `src/gui/s
 
 ### What a run reads from the wizard's rows
 
-Each row below gives its range and opening value, which match Live's, and links to Live's rows. Four rows open on the default you stored in Settings: Order Visibility, Target Balance, Enable Phantom Bots and Candles to lock.
+Each row below gives its range and opening value, which match Live's, and links to Live's rows. Two rows open on the default you stored in Settings: Order Visibility and Target Balance.
 
-Code: `src/gui/simulator/sim_bot_wizard.py, in SimTradingParamsPage`; `src/gui/simulator/sim_bot_wizard.py, in SimPhantomConfigPage`; `src/gui/main_tabs/bot_wizard_surface.py, in NUMBER_FIELDS`
+Code: `src/gui/simulator/sim_bot_wizard.py, in SimTradingParamsPage`; `src/gui/main_tabs/bot_wizard_surface.py, in NUMBER_FIELDS`
+
+Enable Phantom Bots, the ticked phantom timeframe and Candles to lock open on the Simulator's own Phantom Bots set. The Phantom Bots page under the Simulator section of the Settings window sets it, as [Settings > Simulator, Paper and Live > Phantom Bots](settings.md#settings--simulator-paper-and-live--phantom-bots) says. Neither Live's set nor Paper's reaches this wizard.
+
+Code: `src/gui/simulator/sim_bot_wizard.py, in SimPhantomConfigPage`; `src/gui/simulator/sim_bot_wizard_surface.py, in stored_defaults`
 
 A walk reads a bot's record through a shorter list of settings than a live bot reads. So most rows store a value that no walk reads.
 
