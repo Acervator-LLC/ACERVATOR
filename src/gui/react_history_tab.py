@@ -348,12 +348,9 @@ if _HAS_QT and _HAS_WEBENGINE:
             self._painted = True
             super()._render_page()
 
-        def _paint_chrome(self, total: int, max_page: int) -> None:
-            """Drop the status line so the summary the model carries shows.
-
-            The page counter and the two pager buttons ride in that model.
-            """
-            del total, max_page
+        def _paint_chrome(self, max_page: int) -> None:
+            """Drop the status line so the model's summary, page counter and pager buttons show."""
+            del max_page
             if self._status is not None:
                 self._status = None
                 self._queue_push()

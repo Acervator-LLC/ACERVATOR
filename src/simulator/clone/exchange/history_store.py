@@ -2,7 +2,7 @@
 
 ``HistoryStore`` appends each record to its market's file under ``get_history_store_dir`` and keeps the
 spans a venue answered whole in a ``READS_SUFFIX`` file beside it. ``market_rows`` joins a market's venue
-fills with the units each piece adds past them, and ``trade_counts`` counts those rows one way.
+fills with the units each piece adds past them, and ``fill_count`` is the one count of those rows as fills.
 """
 
 from __future__ import annotations
@@ -185,6 +185,21 @@ def finite(value: Any) -> Optional[float]:
     return number if math.isfinite(number) else None
 
 
+def year_start_s(at_s: float) -> float:
+    """Unix seconds at 00:00 UTC on 1 January of the year holding ``at_s``."""
+    year = datetime.fromtimestamp(at_s, tz=timezone.utc).year
+    return datetime(year, 1, 1, tzinfo=timezone.utc).timestamp()
+
+
+def fill_count(
+    rows: Iterable[dict], start_s: Optional[float] = None, end_s: float = math.inf
+) -> int:
+    """How many ``market_rows`` rows of ``rows`` fall from ``start_s``, else ``year_start_s`` of now, to before ``end_s``."""
+    begin = year_start_s(time.time()) if start_s is None else float(start_s)
+    stamps = (finite(row.get("timestamp")) for row in rows)
+    return sum(1 for at in stamps if at is not None and begin <= at < end_s)
+
+
 def order_key(row: dict) -> tuple:
     """The order ``row`` belongs to: its exchange and venue order id, else the row itself where it names none."""
     exchange = str(row.get("exchange") or "")
@@ -218,17 +233,16 @@ class TradeCounts:
 
 
 def trade_counts(rows: Iterable[dict]) -> TradeCounts:
-    """``rows`` counted one way: one trade per ``order_key``, one fill per row, and each order a row marks ``NO_BOT_KEY``."""
+    """``rows`` as one trade per ``order_key``, every row's ``fill_count``, and each order a row marks ``NO_BOT_KEY``."""
+    held = list(rows)
     orders: set = set()
     no_bot: set = set()
-    fills = 0
-    for row in rows:
+    for row in held:
         key = order_key(row)
         orders.add(key)
-        fills += 1
         if row.get(NO_BOT_KEY):
             no_bot.add(key)
-    return TradeCounts(len(orders), fills, len(no_bot))
+    return TradeCounts(len(orders), fill_count(held, 0.0), len(no_bot))
 
 
 def figure_text(counts: TradeCounts, complete: bool = True) -> str:
@@ -535,7 +549,7 @@ OTHER_HOLDER = ""
 
 @dataclass(frozen=True)
 class OrderLine:
-    """One order of ``market_rows``: its side, units, average price, fees by currency, fill times and ``row_holder``."""
+    """One order of ``market_rows``: its side, units, average price, fees by currency, fill times, ``row_holder`` and rows."""
 
     key: tuple
     side: str
@@ -545,6 +559,7 @@ class OrderLine:
     stamps: tuple
     no_bot: bool
     holder: str
+    rows: tuple = field(default=(), compare=False, repr=False)
 
 
 def row_holder(row: dict, bots: tuple) -> str:
@@ -580,6 +595,7 @@ def order_lines(rows: Iterable[dict], bots: tuple) -> tuple:
                 stamps=tuple(one["timestamp"] for one in held),
                 no_bot=bool(held[0].get(NO_BOT_KEY)),
                 holder=row_holder(held[0], bots),
+                rows=tuple(held),
             )
         )
     lines.sort(key=lambda line: line.stamps[-1], reverse=True)
@@ -587,10 +603,10 @@ def order_lines(rows: Iterable[dict], bots: tuple) -> tuple:
 
 
 def line_counts(lines: Iterable[OrderLine], start_s: float) -> TradeCounts:
-    """The ``TradeCounts`` of ``lines`` from ``start_s``: one trade per line with a fill since, its fills, and ``no_bot`` lines."""
+    """The ``TradeCounts`` of ``lines`` from ``start_s``: one trade per line with a fill since, each ``fill_count``, and ``no_bot`` lines."""
     orders = fills = no_bot = 0
     for line in lines:
-        held = sum(1 for at in line.stamps if at >= start_s)
+        held = fill_count(line.rows, start_s)
         if held:
             orders += 1
             fills += held
@@ -611,8 +627,6 @@ class HistoryStore:
         self._lock = threading.RLock()
         self._markets: dict = {}
         self._listed = False
-        self._counted: dict = {}
-        self._counted_version = 0
         self._ordered: dict = {}
 
     def market_path(self, exchange: str, symbol: str) -> Path:
@@ -961,19 +975,9 @@ class HistoryStore:
             return market_rows(self._market(exchange, symbol), start_s)
 
     def counts(self, exchange: str, symbol: str, start_s: float) -> TradeCounts:
-        """``trade_counts`` of one fleet market's ``market_rows`` from ``start_s``, held until ``rows_version`` moves."""
-        key = (str(exchange), str(symbol), float(start_s))
+        """``trade_counts`` of one fleet market's ``market_rows`` from ``start_s``, read at each call."""
         with self._lock:
-            if self._counted_version != self.rows_version:
-                self._counted = {}
-                self._counted_version = self.rows_version
-            held = self._counted.get(key)
-            if held is None:
-                held = trade_counts(
-                    market_rows(self._market(exchange, symbol), start_s)
-                )
-                self._counted[key] = held
-            return held
+            return trade_counts(market_rows(self._market(exchange, symbol), start_s))
 
     def holds_whole(self, markets: Iterable[tuple], start_s: float) -> bool:
         """True when a whole read of each of ``markets`` reaches back to ``start_s``."""
@@ -1075,6 +1079,7 @@ __all__ = [
     "VOTING_PANEL_KEY",
     "VOTING_READING_KEY",
     "figure_text",
+    "fill_count",
     "get_store",
     "history_readings",
     "keep_readings",
@@ -1093,4 +1098,5 @@ __all__ = [
     "stats_figure",
     "trade_counts",
     "unread_units",
+    "year_start_s",
 ]

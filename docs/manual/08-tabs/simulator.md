@@ -273,7 +273,7 @@ A recorded trade is one order that the History data books to the bot, from the p
 
 Code: `src/simulator/validation.py, in trade_plan`; `src/simulator/run_process.py, in worker_jobs`; `src/simulator/clone/venue.py, in SeatRun.fund`
 
-A Validation run's first line states how many of the History data's fills name a bot, and the first and last of those fills in UTC. A fill that names no bot is not in the run. Live names the bot behind older fills once, at launch, as [Where the trade record is kept](history.md#where-the-trade-record-is-kept) says.
+A Validation run's first line states how many of the History data's fills in this year name a bot, out of all its fills in this year, and the first and last of those named fills in UTC. Both counts come from the store's one fill count, as [How many fills the record holds](history.md#how-many-fills-the-record-holds) says. A fill that names no bot is not in the run. Live names the bot behind older fills once, at launch, as [Where the trade record is kept](history.md#where-the-trade-record-is-kept) says.
 
 Code: `src/simulator/run_process.py, in run_validation`; `src/simulator/ytd_trade_source.py, in YtdTradeSource.named_span`; `src/simulator/ytd_trade_source.py, in span_line`
 
@@ -847,7 +847,7 @@ The Trading Gate Activity shows the lines of the copy's run:
 
 | Line | When it shows | Code |
 | --- | --- | --- |
-| How many of the History data's fills name a bot, and the first and last of them | First, before every other line of the run | `src/simulator/ytd_trade_source.py, in span_line` |
+| How many of the History data's fills in this year name a bot, out of all its fills in this year, and the first and last of the named fills | First, before every other line of the run | `src/simulator/ytd_trade_source.py, in span_line` |
 | The YTD snapshot's report | After the tablet check, before the copy's run starts | `src/simulator/ytd_snapshot.py, in report_lines` |
 | The bots, the tablet folder and the span | At the start of the copy's run | `src/simulator/run_process.py, in COPY_START_FORMAT` |
 | A market that does not open, and why | For each market whose rules the exchange does not answer. That bot does not run. | `src/simulator/market_rules_reader.py, in fill_record` |
