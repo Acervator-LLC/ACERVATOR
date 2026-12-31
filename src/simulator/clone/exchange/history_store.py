@@ -125,6 +125,16 @@ SAVED_STATE_FACT_KEYS = (
     "pending_wire_ledger",
 )
 
+#: The ``FACTS_KEY`` key holding the voting panel ``voting.log`` keeps at a fire, read when the order is sent.
+VOTING_PANEL_KEY = "voting_panel"
+
+#: The ``GATE_ROW_FACT_FIELDS`` a History row's Gates cell reads.
+GATE_READING_FIELDS = ("scrum_armed", "fold_armed", "scrum_blockers", "fold_blockers")
+
+#: The row keys ``market_rows`` adds: the gate and voting ``history_readings`` of the order's record, else "".
+GATE_READING_KEY = "gate_reading"
+VOTING_READING_KEY = "voting_reading"
+
 
 def plain_facts(facts: Any) -> Optional[dict]:
     """``facts`` as plain JSON values, None where it is no map or JSON cannot hold it."""
@@ -135,6 +145,28 @@ def plain_facts(facts: Any) -> Optional[dict]:
     except (TypeError, ValueError, RecursionError):
         return None
     return held if isinstance(held, dict) else None
+
+
+def reading_text(fields: dict, read_at: Optional[float]) -> str:
+    """``fields`` with ``read_at`` under ``READ_AT_KEY``, as compact sorted JSON text."""
+    held = {**fields, READ_AT_KEY: read_at}
+    return json.dumps(held, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def history_readings(facts: Any) -> tuple[str, str]:
+    """The ``GATE_READING_FIELDS`` and the ``VOTING_PANEL_KEY`` panel ``facts`` holds, as ``reading_text``; "" for one absent."""
+    held = facts if isinstance(facts, dict) else {}
+    read_at = finite(held.get(READ_AT_KEY))
+    gate = ""
+    if all(name in held for name in GATE_READING_FIELDS):
+        gate = reading_text({name: held[name] for name in GATE_READING_FIELDS}, read_at)
+    panel = held.get(VOTING_PANEL_KEY)
+    voting = (
+        reading_text({VOTING_PANEL_KEY: panel}, read_at)
+        if isinstance(panel, dict)
+        else ""
+    )
+    return gate, voting
 
 
 def unread_units(units: float, filled: float, held: float) -> float:
@@ -372,12 +404,20 @@ def line_with_facts(line: bytes, market: tuple, facts: dict) -> Optional[bytes]:
 
 @dataclass
 class MarketRecord:
-    """One market's stored fills by id, its pieces in file order, its whole-read spans, and its unreadable lines."""
+    """One market's fills by id, pieces in file order, ``history_readings`` by ``piece_key``, whole-read spans and unreadable lines."""
 
     fills: dict = field(default_factory=dict)
     pieces: list = field(default_factory=list)
     reads: list = field(default_factory=list)
     damaged: int = 0
+    readings: dict = field(default_factory=dict)
+
+
+def keep_readings(record: MarketRecord, piece: dict, facts: Any) -> None:
+    """Hold ``history_readings`` of ``facts`` in ``record.readings`` under ``piece``'s ``piece_key``, where it holds either."""
+    readings = history_readings(facts)
+    if any(readings):
+        record.readings[piece_key(piece)] = readings
 
 
 def read_lines(
@@ -414,21 +454,29 @@ def read_lines(
             record.fills.setdefault(row["id"], row)
         elif kind == PIECE_KIND:
             record.pieces.append(row)
+            keep_readings(record, row, held.get(FACTS_KEY))
     record.damaged = len(damaged)
     return record, kept, damaged
 
 
 def market_rows(record: MarketRecord, start_s: float, in_fleet: bool = True) -> list:
-    """``record``'s History rows from ``start_s``: its fills, then each piece's ``unread_units``, each carrying ``BOT_KEY`` and ``NO_BOT_KEY``."""
+    """``record``'s History rows from ``start_s``: fills, then each piece's ``unread_units``, carrying ``BOT_KEY``, ``NO_BOT_KEY`` and its order's readings."""
     rows = list(record.fills.values())
     held: dict = {}
     for row in rows:
         key = order_key(row)
         held[key] = held.get(key, 0.0) + row["amount"]
     bots: dict = {}
+    gates: dict = {}
+    votes: dict = {}
     for piece in sorted(record.pieces, key=lambda one: one["timestamp"]):
         key = order_key(piece)
         bots.setdefault(key, piece["bot_id"])
+        gate, vote = record.readings.get(piece_key(piece), ("", ""))
+        if gate:
+            gates.setdefault(key, gate)
+        if vote:
+            votes.setdefault(key, vote)
         units = unread_units(piece["amount"], piece["filled"], held.get(key, 0.0))
         if units <= DUST_UNITS:
             continue
@@ -454,6 +502,8 @@ def market_rows(record: MarketRecord, start_s: float, in_fleet: bool = True) -> 
                 **row,
                 BOT_KEY: bot,
                 NO_BOT_KEY: not bot and (not in_fleet or after_pieces),
+                GATE_READING_KEY: gates.get(key, ""),
+                VOTING_READING_KEY: votes.get(key, ""),
             }
         )
     return shown
@@ -775,6 +825,7 @@ class HistoryStore:
             ):
                 return False
             record.pieces.append(held)
+            keep_readings(record, held, plain)
             self.rows_version += 1
             return True
 
@@ -833,13 +884,13 @@ class HistoryStore:
                     exc,
                 )
                 return 0
-            changed = 0
+            added_lines = []
             for at, line in enumerate(lines):
                 added = line_with_facts(line, (exchange, symbol), facts)
                 if added is not None:
                     lines[at] = added
-                    changed += 1
-            if not changed:
+                    added_lines.append(added)
+            if not added_lines:
                 return 0
             try:
                 atomic_write_bytes(path, b"\n".join(lines))
@@ -850,7 +901,20 @@ class HistoryStore:
                     exc,
                 )
                 return 0
-            return changed
+            self._keep_added_readings(exchange, symbol, added_lines)
+            return len(added_lines)
+
+    def _keep_added_readings(self, exchange: str, symbol: str, lines: list) -> None:
+        """``keep_readings`` of each piece line of ``lines`` in its market's record where loaded, moving ``rows_version``."""
+        record = self._markets.get((str(exchange), str(symbol)))
+        if record is None:
+            return
+        for line in lines:
+            held = json.loads(line)
+            piece = piece_row(held)
+            if piece is not None:
+                keep_readings(record, piece, held.get(FACTS_KEY))
+        self.rows_version += 1
 
     def _list_markets(self) -> None:
         """Load every market a records file under ``root`` holds, once per process."""
@@ -989,6 +1053,8 @@ __all__ = [
     "DUST_UNITS",
     "FACTS_KEY",
     "FILLS_KEY",
+    "GATE_READING_FIELDS",
+    "GATE_READING_KEY",
     "GATE_ROW_FACT_FIELDS",
     "GATE_ROW_SOURCE",
     "HistoryStore",
@@ -1006,8 +1072,12 @@ __all__ = [
     "SETTLE_LAG_S",
     "SOURCE_KEY",
     "TradeCounts",
+    "VOTING_PANEL_KEY",
+    "VOTING_READING_KEY",
     "figure_text",
     "get_store",
+    "history_readings",
+    "keep_readings",
     "line_counts",
     "line_with_facts",
     "market_rows",
@@ -1018,6 +1088,7 @@ __all__ = [
     "published_counts",
     "published_figure",
     "published_text",
+    "reading_text",
     "row_holder",
     "stats_figure",
     "trade_counts",

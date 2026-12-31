@@ -491,6 +491,10 @@ The facts hold the gate row's fields under the gate row's own names. These are t
 
 Code: `src/exchange/history_store.py, in GATE_ROW_FACT_FIELDS`; `src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin._tick_facts`
 
+The facts also hold the voting panel of the tick that placed the order, in the form the voting log keeps at a fill. It holds the counts, the net score and the confidence of the bot's last indicator vote, and each indicator's own vote. One method reads the panel for both, so the two hold the same form. A bot with no vote yet holds an empty panel.
+
+Code: `src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin._voting_panel`; `src/exchange/history_store.py, in VOTING_PANEL_KEY`
+
 ```python
 FACTS_KEY = "facts"
 
@@ -508,15 +512,17 @@ SAVED_STATE_FACT_KEYS = (
     "pending_wire_credits",
     "pending_wire_ledger",
 )
+
+VOTING_PANEL_KEY = "voting_panel"
 ```
 
 The saved settings in the facts are the bot's A, as [A bot's settings A, B and C](#a-bots-settings-a-b-and-c) says. They hold every field of its configuration and its phantom values.
 
 Code: `src/trading/bot_container.py, in BotContainer._placement_facts`; `src/trading/container/fleet_changes.py, in flat_settings`
 
-An Extractor bot runs no gate chain, so its piece line holds its settings, the build and the moment. A piece of an order sent before this build holds no facts. Every reader of the trade record reads a line with the facts as it reads one without, because it reads each piece from its named fields alone.
+An Extractor bot runs no gate chain, so its piece line holds its settings, the build and the moment. A piece of an order sent before this build holds no facts. A reader that builds each piece from its named fields reads a line with the facts as it reads one without. Two readers read the facts themselves: the History tab, for the Gates and Voting cells of each row, and the Simulator's YTD snapshot.
 
-Code: `src/trading/bot_container.py, in BotContainer._placement_facts`; `src/exchange/history_store.py, in piece_row`
+Code: `src/trading/bot_container.py, in BotContainer._placement_facts`; `src/exchange/history_store.py, in piece_row`; `src/exchange/history_store.py, in history_readings`; `src/simulator/ytd_snapshot.py, in fill_values`
 
 The first launch of a build that writes the facts copies, once, the facts of each gate row written at a fill onto the stored piece of that fill. It runs before any bot starts. A file in the history folder then marks it done, so it never runs again.
 
@@ -973,6 +979,10 @@ Each trade joins to its bot's nearest gate entry. The join reads the bot that bo
 
 Code: `src/exchange/history_helpers.py, in lookup_gate_entry`; `src/exchange/history_helpers.py, in resolve_bot_id_for_row`
 
+A trade whose own fill record holds the gate fields takes them from the record, and the join reads no gate log for it. The record's fields come from the tick that placed the order. The trade record joins them to each row of that order.
+
+Code: `src/exchange/history_read_contract.py, in record_gate_entry`; `src/exchange/history_read_contract.py, in build_row`; `src/exchange/history_store.py, in market_rows`
+
 The tab reads the gate log once and files its entries by bot and minute, as [When the logs are read](#when-the-logs-are-read) says. Three helpers do the rest.
 
 Code: `src/gui/history_tab.py, in read_join_indexes`
@@ -994,6 +1004,10 @@ Code: `src/exchange/history_helpers.py, in gate_cell_text`
 The Voting cell does the same for the indicator vote at each trade. It prefers a vote taken on the trade's own side.
 
 Code: `src/exchange/history_helpers.py, in lookup_voting_entry`; `src/exchange/history_helpers.py, in voting_cell_text`
+
+A trade whose own fill record holds the voting panel takes it from the record, and the join reads no voting log for it.
+
+Code: `src/exchange/history_read_contract.py, in record_voting_entry`; `src/exchange/history_read_contract.py, in build_row`
 
 ### The lights
 
@@ -1022,7 +1036,7 @@ In both builds the Gates cell draws the lights on the left and its text on the r
 
 Code: `src/gui/history_qt_table.py, in HistoryQtTable._draw_gates`; `src/gui/web/history_panel.js, in GateZones`
 
-A row whose gate log holds no entry keeps that space empty, and its text reads "no record".
+A row whose fill record holds no gate fields and whose gate log holds no entry keeps that space empty, and its text reads "no record".
 
 Code: `src/gui/history_qt_table.py, in GateLightsCell`; `src/exchange/history_helpers.py, in gate_cell_text`
 
@@ -1043,6 +1057,22 @@ Code: `src/gui/history_tab.py, in HistoryTab._start_join_index_build`
 The read keeps only the minutes a cell can ask for. A lookup reads a trade's own minute and the two beside it. So an entry in any other minute can never reach a cell, and is not kept.
 
 Code: `src/gui/history_tab.py, in join_bucket_keys`
+
+A row whose fill record holds the gate fields reads no gate log, so the gate logs are read only for the other rows. The voting log is read the same way, for the rows whose record holds no voting panel.
+
+Code: `src/gui/history_tab.py, in JoinWants`; `src/gui/history_tab.py, in read_join_indexes`
+
+Each log is read only over the times of those rows, from 60 seconds before each to 60 seconds after it. The read passes over a file that holds no line in those times. That is a closed file written last before the first time, or a file whose first line is after the last time. In a file it opens, the read stops at the first line more than 60 seconds after the last time.
+
+Code: `src/exchange/history_helpers.py, in join_spans`; `src/trading/live_log_reader.py, in gate_decisions_in`; `src/trading/live_log_reader.py, in voting_snapshots_in`; `src/trading/live_log_reader.py, in _file_reaches`; `src/trading/live_log_reader.py, in _span_lines`
+
+Each fill a bot places from now on holds both readings. So the read stops at the last fill that holds none, and it does not grow as Live keeps every gate log.
+
+Code: `src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin._tick_facts`; `src/exchange/history_store.py, in history_readings`
+
+Each read writes one line to the program's log, starting "History read". It names the rows, the rows read from fill records and from each log, the times read, the files opened and the seconds the read took.
+
+Code: `src/gui/history_tab.py, in join_line`; `src/gui/history_tab.py, in HistoryTab._on_join_indexes_ready`
 
 ## The renderer
 

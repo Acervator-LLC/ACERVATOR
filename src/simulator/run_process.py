@@ -694,9 +694,11 @@ def run_on_copy(
     history: Any,
     writer: Any,
     shipper: Any,
+    collated: Optional[dict] = None,
 ) -> Any:
-    """Seat ``job.records`` over the tablets under ``root``, fill their market rules once, run each opened bot in a worker of its own through ``bot_workers.run_side_by_side`` with ``writer`` the one writer of the log set, and write their ``ValidationRun`` named by ``new_run_id`` through ``validation.log_list`` and ``rezero_misses.log_rows``."""
-    from . import bot_workers, rezero_misses, validation
+    """Run each seated bot of ``job.records`` in a worker, mark each difference, and write its rows, miss report and proposals."""
+    from . import bot_workers, directed_back_test, rezero_misses, validation
+    from .live_code import LiveCode
     from .market_rules_reader import fill_record
     from .sim_bus import SYSTEM_LOGGER, VALIDATION, new_run_id
     from .tablet_check import iso_minute
@@ -757,20 +759,43 @@ def run_on_copy(
                 )
             elif outcome.end_line:
                 tell(outcome.end_line)
-    baselines = copy_baselines(job.records, trades, spans, unseated, outcomes)
+    code = LiveCode.read(Path(history.trade_dir()).parent, collated or {})
+    baselines = [
+        validation.marked(one, code.mark)
+        for one in copy_baselines(job.records, trades, spans, unseated, outcomes)
+    ]
     misses = rezero_misses.run_misses(baselines, outcomes)
     proposals = rezero_misses.run_proposals(misses)
+    tapes = run_tapes(job, root, opened, outcomes, misses, proposals)
+    report = write_miss_report(writer, run_id, misses, code.mark, stop.is_set())
+    tell(*directed_back_test.keep(run_id, proposals, tapes))
     run = validation.ValidationRun(
         bots=tuple(baselines),
         run_id=run_id,
         stopped=stop.is_set(),
-        miss_lines=tuple(rezero_misses.run_lines(run_id, misses)),
-        proposals=proposals,
-        tapes=run_tapes(job, root, opened, outcomes, misses, proposals),
+        miss_lines=(*rezero_misses.run_lines(run_id, misses), report),
     )
     validation.log_list(run)
-    rezero_misses.log_rows(run_id, misses)
+    rezero_misses.log_rows(run_id, misses, code.mark)
     return run
+
+
+def write_miss_report(
+    writer: Any, run_id: str, misses: Sequence[Any], mark: Any, stopped: bool
+) -> str:
+    """Write ``rezero_misses.report_text`` whole through ``writer``; answer the line naming its file, or that it was not written."""
+    from . import bot_workers, rezero_misses
+    from .validation import MS_PER_S
+
+    place = rezero_misses.report_place(run_id)
+    path = Path(writer.root) / place
+    data = rezero_misses.report_text(
+        run_id, misses, mark, stopped, int(time.time() * MS_PER_S)
+    ).encode("utf-8")
+    writer.write(bot_workers.WHOLE, place, data)
+    if path.is_file() and path.read_bytes() == data:
+        return rezero_misses.REPORT_LINE_FORMAT.format(run_id=run_id, path=path)
+    return rezero_misses.UNWRITTEN_FORMAT.format(run_id=run_id, path=path)
 
 
 def spans_budget_usd(spans: Sequence[SeatSpan]) -> float:
@@ -818,7 +843,7 @@ def validate(
     writer: Any,
     shipper: Any,
 ) -> Any:
-    """Validation: ``bring_current`` over ``job``'s bots, ``ytd_snapshot.collate`` of their records, then ``run_on_copy``."""
+    """Validation: ``bring_current`` over ``job``'s bots, ``ytd_snapshot.collate`` of their records, then ``run_on_copy`` with the collated records."""
     from . import ytd_snapshot
     from .tablet_check import bring_current
     from .ytd_trade_source import YtdTradeSource
@@ -832,7 +857,7 @@ def validate(
         stop.is_set,
     )
     shipper.ship()
-    ytd_snapshot.collate(
+    collated = ytd_snapshot.collate(
         history,
         list(job.records),
         ytd_snapshot.snapshot_path(),
@@ -840,7 +865,9 @@ def validate(
         stop.is_set,
     )
     shipper.ship()
-    return run_on_copy(job, checked.root, send, stop, history, writer, shipper)
+    return run_on_copy(
+        job, checked.root, send, stop, history, writer, shipper, collated
+    )
 
 
 def _outcome(

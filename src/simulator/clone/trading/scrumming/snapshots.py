@@ -503,6 +503,16 @@ class SnapshotEmitterMixin(_Host):
                     _sup,
                 )
 
+    def _voting_panel(self) -> dict:
+        """``asdict`` of ``_last_summary``, the panel voting.log keeps; an empty dict while it is None or unreadable."""
+        summary = getattr(self, "_last_summary", None)
+        if summary is None:
+            return {}
+        try:
+            return asdict(summary)
+        except (TypeError, ValueError):
+            return {}
+
     def _emit_voting_panel_snapshot_at_fire(
         self,
         side: str,
@@ -516,13 +526,6 @@ class SnapshotEmitterMixin(_Host):
         it emits ``panel={}`` rather than skipping.
         """
         try:
-            panel: dict = {}
-            try:
-                _summary = getattr(self, "_last_summary", None)
-                if _summary is not None:
-                    panel = asdict(_summary)
-            except Exception:
-                panel = {}
             self._bus.emit(
                 "bot.voting_panel_snapshot",
                 bot_id=self.bot_id,
@@ -530,7 +533,7 @@ class SnapshotEmitterMixin(_Host):
                 symbol=getattr(self.config, "symbol", "") or "",
                 side=str(side or "").upper(),
                 trade_action=str(trade_action or "") or "",
-                panel=panel,
+                panel=self._voting_panel(),
             )
         except Exception as _sup:
             logger.debug(
@@ -598,10 +601,11 @@ class SnapshotEmitterMixin(_Host):
             logger.debug("Bot %s gate_decision emit failed: %s", self.bot_id, _gate_exc)
 
     def _tick_facts(self) -> dict:
-        """This tick's ``GATE_ROW_FACT_FIELDS`` as the gate row names them, with ``SAVED_STATE_FACT_KEYS`` of the saved state."""
+        """This tick's ``GATE_ROW_FACT_FIELDS``, ``SAVED_STATE_FACT_KEYS`` of the saved state, and ``_voting_panel`` under ``VOTING_PANEL_KEY``."""
         from ...exchange.history_store import (
             GATE_ROW_FACT_FIELDS,
             SAVED_STATE_FACT_KEYS,
+            VOTING_PANEL_KEY,
         )
 
         state = self._last_gate_state or {}
@@ -623,6 +627,7 @@ class SnapshotEmitterMixin(_Host):
         saved = self.export_scrumming_state()
         facts = {name: values[name] for name in GATE_ROW_FACT_FIELDS}
         facts.update({name: saved.get(name) for name in SAVED_STATE_FACT_KEYS})
+        facts[VOTING_PANEL_KEY] = self._voting_panel()
         return facts
 
     def _note_press_refusal_row(self, side: str, cause: str) -> None:
