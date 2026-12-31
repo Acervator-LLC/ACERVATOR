@@ -393,7 +393,7 @@ if _HAS_WEBENGINE:
             asked.setdefault("markets", self._markets)
             asked.setdefault("timeframes", self._timeframes)
             asked.setdefault("sector", self._sector)
-            return surface.view_model(asked, variant_row=True)
+            return surface.view_model(asked, variant_row=True, sub_sector_row=True)
 
         def payload(self) -> dict:
             """The payload the page was last drawn from."""

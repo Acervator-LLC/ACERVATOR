@@ -612,10 +612,10 @@ def read_sub_sectors(sector: Any) -> int:
     return read_groups(asked) if groups_unread(asked) else 0
 
 
-def page_rows(page: Any, sector: Any) -> tuple:
-    """``PAGE_ROWS`` of ``page``, the asset page opening on ``SUB_SECTOR_COMBO`` where ``sub_sector_items`` holds any."""
+def page_rows(page: Any, offered: Any) -> tuple:
+    """``PAGE_ROWS`` of ``page``, the asset page opening on ``SUB_SECTOR_COMBO`` where ``offered`` holds any entry."""
     rows = tuple(PAGE_ROWS.get(page, ()))
-    if page == ASSET and sub_sector_items(sector):
+    if page == ASSET and offered:
         return (SUB_SECTOR_COMBO,) + rows
     return rows
 
@@ -2211,6 +2211,7 @@ class BotWizardModel:
         sector: Any = "",
         details_options: Any = DETAILS_OPTION_NAMES,
         variant_row: Any = False,
+        sub_sector_row: Any = False,
     ) -> None:
         """Lay out the five pages from ``exchanges`` and ``defaults``, the targets
         kept to ``sector``'s products, the layer New Bot was pressed on.
@@ -2218,6 +2219,7 @@ class BotWizardModel:
         ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page offers.
         """
         self.variant_row = bool(variant_row)
+        self.sub_sector_row = bool(sub_sector_row)
         self.variant_text = EMPTY_TEXT
         self.calls: list[list] = []
         named = readable_list(details_options) or []
@@ -2272,7 +2274,9 @@ class BotWizardModel:
         self.ta_notice = EMPTY_TEXT
         self.read_timeframe_items = list(COMBO_FIELDS[READ_COMBO_NAME])
         self.base_items = list(COMBO_FIELDS["base"])
-        self.sub_sector_items = sub_sector_items(self.sector)
+        self.sub_sector_items = (
+            sub_sector_items(self.sector) if self.sub_sector_row else []
+        )
         self.exchange_index = 0 if self.exchanges else -1
         self.pool_exchange_index = 0 if self.exchanges else -1
         self.target_symbols: list[str] = []
@@ -3603,7 +3607,9 @@ def page_state(model: BotWizardModel) -> dict:
         "titles": dict(PAGE_TITLES),
         "subtitles": dict(PAGE_SUBTITLES),
         "groups": {name: list(found) for name, found in PAGE_GROUPS.items()},
-        "rows": {name: list(page_rows(name, model.sector)) for name in PAGE_ROWS},
+        "rows": {
+            name: list(page_rows(name, model.sub_sector_items)) for name in PAGE_ROWS
+        },
         "current": model.current_page,
         "current_id": model.current_page_id(),
         "history": list(model.history),
@@ -3737,6 +3743,7 @@ def build_view_model(
     sector: Any = "",
     details_options: Any = DETAILS_OPTION_NAMES,
     variant_row: Any = False,
+    sub_sector_row: Any = False,
 ) -> dict:
     """Give back the whole wizard state as one serialisable dict, ``sector``
     deciding both the target list and the unit rule the pages state.
@@ -3752,6 +3759,7 @@ def build_view_model(
             sector,
             details_options,
             variant_row,
+            sub_sector_row,
         ),
         dict(steps or {}),
     )
@@ -3872,6 +3880,7 @@ def view_model(
     params: dict,
     details_options: Any = DETAILS_OPTION_NAMES,
     variant_row: Any = False,
+    sub_sector_row: Any = False,
 ) -> dict:
     """Answer the ``bot_wizard.state`` request through ``build_view_model``,
     which lays out fresh pages from ``params`` on every call.
@@ -3888,6 +3897,7 @@ def view_model(
         params.get("sector"),
         details_options,
         variant_row,
+        sub_sector_row,
     )
 
 
@@ -3901,7 +3911,7 @@ def live_view_model(params: dict, live: Any) -> dict:
     manager = getattr(live, "settings_manager", None)
     if asked.get("defaults") is None and hasattr(manager, "get_all"):
         asked["defaults"] = manager.get_all()
-    return view_model(asked)
+    return view_model(asked, sub_sector_row=True)
 
 
 def bind_live(live: Any) -> Any:
