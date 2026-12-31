@@ -813,12 +813,8 @@ if _HAS_QT and _HAS_WEBENGINE:
                     name,
                     exc,
                 )
-                if name in surface.SHOWS_TYPED_REFUSAL and type(typed) in (int, float):
-                    self._show_typed_refusal(name, typed)
                 self.redraw()
                 return
-            if name in surface.SHOWS_TYPED_REFUSAL:
-                self._show_description(name)
             if name == "pp_check":
                 self._sync_passphrase_row()
             if name == "sound_volume":

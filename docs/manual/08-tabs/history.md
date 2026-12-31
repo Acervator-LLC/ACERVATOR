@@ -292,9 +292,9 @@ A throttled answer doubles the time between two reads, from 5 seconds to 10 and 
 
 Code: `src/exchange/data_pool.py, in SharedReads.note_failed`; `src/exchange/data_pool.py, in SharedReads.note_good`
 
-The 20 is the age limit of a price, and a smaller stored limit ends the doubling there. The Price Age Limit row of [Settings > Trading](settings.md#settings--trading) sets that limit.
+The 20 is the age limit of a price, and no setting moves it.
 
-Code: `src/exchange/data_pool.py, in longest_period_s`
+Code: `src/exchange/data_pool.py, in longest_period_s`; `src/core/price_age.py, in DEFAULT_PRICE_AGE_LIMIT_S`
 
 Where a throttled answer names a wait, the loop keeps that wait, up to 300 seconds. After a read with no answer, the loop rests 20 seconds at most.
 
