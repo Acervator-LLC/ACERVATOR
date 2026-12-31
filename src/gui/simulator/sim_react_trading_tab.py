@@ -1025,7 +1025,7 @@ if _HAS_WEBENGINE:
             self._battery: dict = {}
             self._run_process: Optional[run_process.RunProcess] = None
             self._run: dict = {}
-            self._validation_run: Any = None
+            self._kept_proposals: Any = None
             self._fleet_source = (
                 fleet_source if fleet_source is not None else FleetSource()
             )
@@ -1112,6 +1112,7 @@ if _HAS_WEBENGINE:
             self._trade_push_timer.setSingleShot(True)
             self._trade_push_timer.setInterval(TRADE_PUSH_INTERVAL_MS)
             self._trade_push_timer.timeout.connect(self._push_pending_log)
+            self._read_kept_proposals()
 
         @property
         def page_ready(self) -> bool:
@@ -1616,12 +1617,20 @@ if _HAS_WEBENGINE:
             self.log(tab_surface.imported_line(len(imported), chosen), "success")
             self.fleet_changed.emit()
 
+        def _read_kept_proposals(self, ended_run: Optional[str] = None) -> None:
+            """Hold the set ``read_kept`` reads for Push to Back Test, and show its line."""
+            from ...simulator import directed_back_test
+
+            read = directed_back_test.read_kept(ended_run)
+            self._kept_proposals = read.kept
+            self.log(read.line, read.level)
+
         def _push_proposal_pressed(self) -> None:
-            """Push to Back Test: ``SimProposalChoiceDialog`` over the held Validation run's proposals, then ``push_to_back_test`` on the pick."""
+            """Push to Back Test: ``SimProposalChoiceDialog`` over the kept proposals, then ``push_to_back_test`` on the pick."""
             from ...simulator import directed_back_test
             from .sim_proposal_choice import SimProposalChoiceDialog
 
-            proposals = tuple(getattr(self._validation_run, "proposals", ()) or ())
+            proposals = tuple(getattr(self._kept_proposals, "proposals", ()) or ())
             if not proposals:
                 self.log(directed_back_test.NO_PROPOSAL_TEXT, "warning")
                 return
@@ -1644,7 +1653,7 @@ if _HAS_WEBENGINE:
             else:
                 try:
                     configuration = directed_back_test.configuration_of(
-                        self._validation_run, proposal
+                        self._kept_proposals, proposal
                     )
                 except directed_back_test.PushRefused as exc:
                     refusal = str(exc)
@@ -1970,10 +1979,10 @@ if _HAS_WEBENGINE:
                 return
             from ...simulator.validation import ValidationRun
 
-            if isinstance(outcome, ValidationRun):
-                self._validation_run = outcome
             for line in outcome.lines:
                 self.log(line, "info")
+            if isinstance(outcome, ValidationRun):
+                self._read_kept_proposals(outcome.run_id)
             if outcome.report is not None:
                 self.log_report(outcome.report)
             self._refresh_replay(follow_run=True)

@@ -12,7 +12,7 @@ written. `.claude/rules/tests.md` already states the preference: a shared method
 makes drift structurally impossible, and that is stronger than any assertion
 about the source.
 
-This page holds eight rules. Each one says which archetype run reports on it.
+This page holds nine rules. Each one says which archetype run reports on it.
 Where no run reports, the page says so, and the rule then rests on judgement
 alone.
 
@@ -69,9 +69,10 @@ reproduced from a value instead of from a running platform.
 Where a type can carry only right values, a wrong one does not compile.
 
 Measured in this tree, the cost of the opposite: `amount_precision` was named
-for a count of decimal places and received a step size, and
-`variable-naming-precision` records 886 of 929 markets sized wrong for a year
-because nothing forced the name and the value to agree.
+for a count of decimal places and received a step size. Nothing forced the name
+and the value to agree. `variable-naming-precision`, in the tree since 6 September
+2026, records that in the market record 886 of 929 markets were sized wrong for a
+year.
 
 **The coding archetype reports part of this.** `mypy` and `pyright` report a
 wrong type. `ruff` reports an unnamed number used in a comparison under rule
@@ -135,7 +136,50 @@ rules already in force. `widest-true-reading` sets the bar at the widest reading
 of the directive. `unit-decomposition` sizes the redesign into units that each
 finish in one pass, so a redesign never lands half done.
 
-## What reports on these eight rules
+## One feature agrees on every surface it reaches
+
+Operator, 2026-11-30, #1866 comment 7290047070:
+
+> These are the sort of continuity errors I want addressed and to be used by you
+> to verify all of the wiring is correct.
+
+Operator, 2026-12-31, #55 directive comment 8261578424:
+
+> if we have a feature that touches multiple areas of the platform, its
+> functions, data outputs, and timing must all stay consistent.
+
+A figure that two surfaces show is computed once. Every surface reads that one
+computation at the same read. Two paths to one figure disagree as soon as one of
+them changes.
+
+Measured in this tree:
+
+- 2026-11-30: the header counted Trade Now from `vote_boost.zone_state`, and the
+  Fire button glowed from the bot status's auto-fire flags. The header count rose
+  while no Fire button glowed.
+- 2026-12-31: the header's cycle lines read `mean_cycle_s` through
+  `src/gui/main_tabs/header_strip_surface.py`, and the venue tree window those
+  lines open reads it through `src/gui/main_tabs/venue_tree_surface.py` on its
+  own.
+
+For each figure a unit changes:
+
+```
+1  list every surface that shows it: the header, the bot list, each window,
+   the Sim tab, the logs, the manual, in both builds
+2  name the function each surface reads today, as path, in symbol
+3  make every surface read one function, at one read
+4  read every surface at the same read after the build ships, in his logs
+```
+
+The list goes in the unit's step-zero comment, and the brief's falsification
+names each surface. A unit drives no screen of its own to take step 4.
+
+**No archetype run reports this.** #1911 row 43, unbuilt, is the proposed GUI
+Archetype rule that reports a state two surfaces draw from two sources. Until it
+runs, this rule is judgement.
+
+## What reports on these nine rules
 
 | rule | the run that reports | what `passed` covers |
 |---|---|---|
@@ -147,8 +191,9 @@ finish in one pass, so a redesign never lands half done.
 | one writer | none | nothing; judgement |
 | subtract before adding | coding archetype, `vulture` and `ruff` | `dead-code` and `C901`, both low |
 | redesign rather than bolt on | none | nothing; judgement |
+| one feature, every surface | none; #1911 row 43 is unbuilt | nothing; judgement |
 
-Five of the eight rest on judgement. Three route through runs that already
+Six of the nine rest on judgement. Three route through runs that already
 report, and in all three the findings are `low`, so the verdict does not move on
 them. **A reader quoting `passed` has not cleared any rule on this page.** Quote
 the rule id and the finding.
@@ -159,7 +204,7 @@ operator's, and a missing report is a proposal for him.
 ## The open proposal
 
 No program in this harness reports one value written in several places. The
-reading above is two-sided and the gap is real.
+reading above shows both a pass and a fail, and the gap is real.
 
 `pylint` reports repeated blocks under rule `duplicate-code`. `jscpd` reports
 the same across languages and covers markdown as well as Python. Neither is
@@ -236,8 +281,11 @@ This page is wrong if:
   here.
 - A unit holding this page produces a repair that a rule here forbids. Then the
   rule is wrong and it comes to the operator, not to the code.
-- The five judgement rules change nothing across ten units. Then they are
-  ceremony and they are cut.
+- The six judgement rules change nothing across ten units. Then they are
+  ceremony, and they are cut.
+- Two surfaces that read one function still show different values at one read.
+  Then the timing of the reads, not the function, is the source, and the rule
+  needs a clause on when each surface reads.
 
 Related: `harness-law`, `canonized-code-testing`, `reachability-first`,
 `variable-naming-precision`, `widest-true-reading`.

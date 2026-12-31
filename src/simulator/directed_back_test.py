@@ -21,6 +21,31 @@ REGISTER_FILE = "experimental_configurations.json"
 LAST_NUMBER_KEY = "last_number"
 REGISTER_SCRATCH_SUFFIX = ".tmp"
 
+#: The file in the Simulator's own folder that keeps the last finished Validation run's proposals.
+KEPT_FILE = "validation_proposals.json"
+RUN_ID_KEY = "run_id"
+PROPOSALS_KEY = "proposals"
+TAPES_KEY = "tapes"
+KEPT_FORMAT = (
+    "Validation run {run_id}: {count} proposal(s) kept in {path} for " + PUSH_TEXT + "."
+)
+UNKEPT_FORMAT = (
+    "Validation run {run_id}: its proposals were not kept in {path} ({error}); "
+    + PUSH_TEXT
+    + " reads no proposal until a Validation run's proposals are kept."
+)
+STALE_FORMAT = " An earlier set stays in that file ({error})."
+READ_FORMAT = (
+    PUSH_TEXT + " reads {count} proposal(s) of Validation run {run_id} from {path}."
+)
+ABSENT_FORMAT = PUSH_TEXT + ": {path} keeps no Validation run's proposals."
+UNREAD_FORMAT = PUSH_TEXT + " reads no proposal: {path} could not be read ({error})."
+OTHER_RUN_FORMAT = (
+    PUSH_TEXT + " reads no proposal: {path} keeps Validation run {held}, not {ended}."
+)
+UNLOGGED_FORMAT = "{line} The Simulator's own log took no line ({error})."
+FIELD_FAULT_FORMAT = "its {name} is missing or of the wrong kind"
+
 #: The two values of a change row's ``kind``.
 WEIGHT_CHANGE = "weight"
 SETTING_CHANGE = "setting"
@@ -189,6 +214,24 @@ class DirectedRun:
     report: Any = None
 
 
+@dataclass(frozen=True)
+class KeptProposals:
+    """A finished Validation run's ``run_id``, its ``proposals`` and their ``tapes``, as ``kept_path`` holds them."""
+
+    run_id: str
+    proposals: tuple
+    tapes: Optional[RunTapes]
+
+
+@dataclass(frozen=True)
+class KeptRead:
+    """What ``read_kept`` found: the ``KeptProposals`` or None, and the tab's ``line`` at its ``level``."""
+
+    kept: Optional[KeptProposals]
+    line: str
+    level: str
+
+
 def register_path() -> Path:
     """``REGISTER_FILE`` in the Simulator's own folder, resolved on each call."""
     from .clone.bubble import simulator_folder
@@ -225,6 +268,194 @@ def next_number(path: Optional[Path] = None) -> int:
             REGISTER_UNWRITTEN_FORMAT.format(path=where, error=exc)
         ) from exc
     return number
+
+
+def kept_path() -> Path:
+    """``KEPT_FILE`` in the Simulator's own folder, resolved on each call."""
+    from .clone.bubble import simulator_folder
+
+    return simulator_folder() / KEPT_FILE
+
+
+def kept_bytes(
+    run_id: str, proposals: Sequence[Proposal], tapes: Optional[RunTapes]
+) -> bytes:
+    """The JSON object of ``run_id``, each of ``proposals`` and ``tapes``, as ``keep`` writes it."""
+    from dataclasses import asdict
+
+    data = {
+        RUN_ID_KEY: str(run_id),
+        PROPOSALS_KEY: [asdict(one) for one in proposals],
+        TAPES_KEY: None if tapes is None else asdict(tapes),
+    }
+    return (json.dumps(data, indent=1) + "\n").encode("utf-8")
+
+
+def dropped(path: Path) -> str:
+    """Remove ``path`` where it stands; answer why it still stands, else an empty text."""
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:
+        return str(exc)
+    return ""
+
+
+def keep(
+    run_id: str,
+    proposals: Sequence[Proposal],
+    tapes: Optional[RunTapes],
+    path: Optional[Path] = None,
+) -> tuple[str, str]:
+    """Write ``kept_bytes`` over ``path``, else ``kept_path``, answering its line and level; a failed write removes the older set."""
+    from .run_process import LINE_LEVEL, WARNING_LEVEL
+
+    where = Path(path) if path is not None else kept_path()
+    scratch = where.with_name(where.name + REGISTER_SCRATCH_SUFFIX)
+    try:
+        data = kept_bytes(run_id, proposals, tapes)
+        where.parent.mkdir(parents=True, exist_ok=True)
+        scratch.write_bytes(data)
+        os.replace(scratch, where)
+    except (OSError, TypeError, ValueError) as exc:
+        dropped(scratch)
+        line = UNKEPT_FORMAT.format(run_id=run_id, path=where, error=exc)
+        stale = dropped(where)
+        if stale:
+            line += STALE_FORMAT.format(error=stale)
+        return line, WARNING_LEVEL
+    count = len(proposals)
+    return KEPT_FORMAT.format(run_id=run_id, count=count, path=where), LINE_LEVEL
+
+
+def field_of(row: Any, name: str, kinds: tuple) -> Any:
+    """``row[name]`` where ``row`` is a dict holding it as exactly one of ``kinds``, else ``ValueError`` naming ``name``."""
+    if not isinstance(row, dict) or name not in row or type(row[name]) not in kinds:
+        raise ValueError(FIELD_FAULT_FORMAT.format(name=name))
+    return row[name]
+
+
+def change_of(row: Any) -> dict:
+    """``row`` as a change row ``changed_settings`` reads: a known ``kind``, a text ``name``, ``held`` and ``proposed``."""
+    kind = field_of(row, "kind", (str,))
+    field_of(row, "name", (str,))
+    if kind == WEIGHT_CHANGE:
+        field_of(row, "proposed", (float, int))
+    elif kind != SETTING_CHANGE:
+        raise ValueError(FIELD_FAULT_FORMAT.format(name="kind"))
+    for name in ("held", "proposed"):
+        if name not in row:
+            raise ValueError(FIELD_FAULT_FORMAT.format(name=name))
+    return dict(row)
+
+
+def proposal_of(row: Any) -> Proposal:
+    """One row of ``PROPOSALS_KEY`` as a ``Proposal``, each field of its own kind, else ``ValueError``."""
+    return Proposal(
+        bot_id=field_of(row, "bot_id", (str,)),
+        symbol=field_of(row, "symbol", (str,)),
+        trade=field_of(row, "trade", (str,)),
+        side=field_of(row, "side", (str,)),
+        candle_ms=field_of(row, "candle_ms", (int,)),
+        cycle_start_ms=field_of(row, "cycle_start_ms", (int,)),
+        cycle_end_ms=field_of(row, "cycle_end_ms", (int,)),
+        changes=tuple(change_of(one) for one in field_of(row, "changes", (list,))),
+    )
+
+
+def span_of(row: Any) -> tuple:
+    """One span of ``RunTapes.spans``: two whole numbers of milliseconds, else ``ValueError``."""
+    if (
+        type(row) is not list
+        or len(row) != 2
+        or any(type(one) is not int for one in row)
+    ):
+        raise ValueError(FIELD_FAULT_FORMAT.format(name="spans"))
+    return (row[0], row[1])
+
+
+def dicts_of(row: Any, name: str) -> dict:
+    """``row[name]``: a dict holding one dict for each bot id, else ``ValueError``."""
+    held = field_of(row, name, (dict,))
+    if any(type(one) is not dict for one in held.values()):
+        raise ValueError(FIELD_FAULT_FORMAT.format(name=name))
+    return held
+
+
+def tapes_of(row: Any) -> Optional[RunTapes]:
+    """The value of ``TAPES_KEY`` as ``RunTapes``, None where it is null, else ``ValueError``."""
+    if row is None:
+        return None
+    start_s = field_of(row, "start_s", (float, int, type(None)))
+    spans = field_of(row, "spans", (dict,))
+    return RunTapes(
+        tablet_root=field_of(row, "tablet_root", (str,)),
+        start_s=None if start_s is None else float(start_s),
+        budget_usd=float(field_of(row, "budget_usd", (float, int))),
+        records=dicts_of(row, "records"),
+        spans={bot_id: span_of(one) for bot_id, one in spans.items()},
+        read=dicts_of(row, "read"),
+    )
+
+
+def kept_of(data: Any) -> KeptProposals:
+    """The JSON object ``keep`` wrote, as ``KeptProposals``, else ``ValueError`` naming the first field out of kind."""
+    rows = field_of(data, PROPOSALS_KEY, (list,))
+    return KeptProposals(
+        run_id=field_of(data, RUN_ID_KEY, (str,)),
+        proposals=tuple(proposal_of(one) for one in rows),
+        tapes=tapes_of(field_of(data, TAPES_KEY, (dict, type(None)))),
+    )
+
+
+def run_log_path() -> Path:
+    """The Simulator's ``RUN_LOG_FILE`` in its log set, where each run's process writes it."""
+    from .clone.bubble import LOG_ROOT_NAME, simulator_home
+    from .sim_bus import RUN_LOG_FILE, SIMULATOR_DIR
+
+    return simulator_home() / LOG_ROOT_NAME / SIMULATOR_DIR / RUN_LOG_FILE
+
+
+def logged_line(line: str, level: str, path: Optional[Path] = None) -> str:
+    """Append ``line`` at ``level`` to ``path``, else ``run_log_path``, as runs write it; answer ``line`` and any refusal."""
+    from .run_process import LINE_LEVELS
+    from .sim_bus import RUN_LINE_FORMAT
+
+    where = Path(path) if path is not None else run_log_path()
+    name = logging.getLevelName(LINE_LEVELS.get(level, logging.INFO))
+    record = logging.makeLogRecord({"msg": line, "levelname": name})
+    text = logging.Formatter(RUN_LINE_FORMAT).format(record)
+    try:
+        where.parent.mkdir(parents=True, exist_ok=True)
+        with open(where, "a", encoding="utf-8", errors="replace", newline=None) as log:
+            log.write(text + "\n")
+    except OSError as exc:
+        return UNLOGGED_FORMAT.format(line=line, error=exc)
+    return line
+
+
+def read_kept(ended_run: Optional[str] = None, path: Optional[Path] = None) -> KeptRead:
+    """The set ``path``, else ``kept_path``, keeps, refused where ``ended_run`` names another run; ``logged_line`` writes its line."""
+    from .run_process import LINE_LEVEL, WARNING_LEVEL
+
+    where = Path(path) if path is not None else kept_path()
+    kept: Optional[KeptProposals] = None
+    level = WARNING_LEVEL
+    try:
+        held = kept_of(json.loads(where.read_text(encoding="utf-8")))
+    except FileNotFoundError:
+        line, level = ABSENT_FORMAT.format(path=where), LINE_LEVEL
+    except (OSError, ValueError) as exc:
+        line = UNREAD_FORMAT.format(path=where, error=exc)
+    else:
+        if ended_run is not None and held.run_id != ended_run:
+            line = OTHER_RUN_FORMAT.format(
+                path=where, held=held.run_id, ended=ended_run
+            )
+        else:
+            kept, level = held, LINE_LEVEL
+            count = len(held.proposals)
+            line = READ_FORMAT.format(count=count, run_id=held.run_id, path=where)
+    return KeptRead(kept, logged_line(line, level), level)
 
 
 def changed_settings(settings: dict, changes: Sequence[dict]) -> dict:
