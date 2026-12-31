@@ -317,11 +317,11 @@ The tablet holds 5-minute candles. While a candle forms, the copy reads a price 
 
 Code: `src/simulator/clone/venue.py, in TabletMarket.price`
 
-The Trading Gate Activity shows one line for each bot, and each line names the run. It counts the recorded trade candles, the candles that agree and differ, and the other candles where the copy sent an order that the record holds no fill for. A second line names the first candle that differs, the recorded trade and the first difference. The last line says that each candle's row is in the Simulator's own log.
+The Trading Gate Activity shows one line for each bot, and each line names the run. It counts the recorded trade candles, the candles that agree and differ, and the other candles where the copy sent an order that the record holds no fill for. A second line names the first candle that differs, the recorded trade, the first difference and Live's build there. [Live's build at each difference](#lives-build-at-each-difference) says how the run reads that build. A third line counts the bot's differences by what the run reads of Live's code at each one. The last line says that each candle's row is in the Simulator's own log.
 
-Code: `src/simulator/validation.py, in BotBaseline.lines`; `src/simulator/validation.py, in ValidationRun.lines`
+Code: `src/simulator/validation.py, in BotBaseline.lines`; `src/simulator/validation.py, in BotBaseline.code_line`; `src/simulator/validation.py, in ValidationRun.lines`
 
-The run writes those lines and the list to the Simulator's own log, one row on each line. Each row names the run, the bot and the kind of row. A bot has one row of its own, one row for each recorded trade's candle, and one row for each other candle where the copy sent an order that the record holds no fill for. A row holds its figures as JSON. A candle's row holds the copy's answer, the venue's answer and the difference. The bot's row holds the counts and the first difference.
+The run writes those lines and the list to the Simulator's own log, one row on each line. Each row names the run, the bot and the kind of row. A bot has one row of its own, one row for each recorded trade's candle, and one row for each other candle where the copy sent an order that the record holds no fill for. A row holds its figures as JSON. A candle's row holds the copy's answer, the venue's answer, the difference and Live's build there. The row of an unmatched candle also holds Live's build there. The bot's row holds the counts, the first difference and the count of each reading of Live's code.
 
 Code: `src/simulator/validation.py, in log_list`; `src/simulator/validation.py, in unmatched_candles`
 
@@ -330,7 +330,53 @@ ROW_LOG_FORMAT = "Validation baseline (run %s): %s %s %s"
 BOT_ROW = "bot"
 CANDLE_ROW = "candle"
 UNMATCHED_ROW = "unmatched"
+CODE_FIELD = "live_code"
 ```
+
+### Live's build at each difference
+
+The run names the build that Live ran at each candle that differs. It does the same at each candle where the copy sent an order that the record holds no fill for. Then it says whether that build's gate and indicator code differs from the copy's, is the copy's, or is not known.
+
+Code: `src/simulator/validation.py, in marked`; `src/simulator/live_code.py, in LiveCode.mark`
+
+The run reads three records of the builds that Live ran. The facts of a recorded fill name the build that placed its order. The launch line of Live's trading variables log names the build at each launch. Live's console launch logs are one file for each launch, in Live's log folder. The first line of each names the launch moment, in the computer's own time, and the program file, whose name carries the build. The newest record at or before the candle names the build that Live ran there.
+
+Code: `src/simulator/live_code.py, in console_launches`; `src/simulator/live_code.py, in snapshot_launches`; `src/simulator/live_code.py, in LiveCode.launch_at`
+
+The program carries a record of code changes, so the run needs no git. Each build writes the record. For each commit that the building clone holds, on every branch, the record keeps a digest of the gate and indicator code at that commit. It also keeps the digest of the code that the build itself holds. The run compares the digest of Live's build with the build's own digest.
+
+Code: `tools/spec_common.py, in code_record`; `tools/spec_common.py, in bake_code_record_datas`; `src/simulator/live_code.py, in CodeRecord.digest_of`
+
+The gate and indicator code is the gate chain, the vote, the indicators and the tick that feeds them:
+
+```python
+GATE_CODE_PATHS: tuple[str, ...] = (
+    "src/trading/indicators",
+    "src/trading/gate_chain.py",
+    "src/trading/ta_engine.py",
+    "src/trading/ta_signal_provider.py",
+    "src/trading/vote_floor.py",
+    "src/trading/vote_boost.py",
+    "src/trading/band_touch.py",
+    "src/trading/candle_feed.py",
+    "src/trading/otd_math.py",
+    "src/trading/target_bands.py",
+    "src/trading/zone_phase.py",
+    "src/trading/scrumming_bot.py",
+    "src/trading/scrumming/tick_phases.py",
+    "src/trading/scrumming/sizing.py",
+    "src/trading/scrumming/reentry.py",
+    "src/trading/scrumming/target_ramp.py",
+)
+```
+
+The build keeps no digest of its own code when its files held changes to that code that no commit holds. It also keeps none when the Simulator's copy was not rewritten from the build's code. Then every candle reads not known, with that reason.
+
+Code: `tools/spec_common.py, in own_unknown`; `tools/spec_common.py, in stale_copy`
+
+The run never says that Live ran the copy's code where the record cannot show it. A candle reads not known when no launch record before it names a build, or when that launch names no build. It also reads not known when the build was made from changes that no commit holds. It reads not known as well when the record does not hold the build, or when the program carries no record. A run started from the source files carries no record.
+
+Code: `src/simulator/live_code.py, in UNKNOWN_FORMAT`; `src/simulator/live_code.py, in record_path`
 
 ### The re-zero misses
 
@@ -383,18 +429,30 @@ Each proposed figure names its record: the time of the copy's gate row, and the 
 
 Code: `src/simulator/rezero_misses.py, in RECORD_FORMAT`
 
-The Trading Gate Activity shows one line for each bot, and each line names the run. It counts the bot's market cycles, the cycles with no fill, their band points, the potential misses and the misses with a proposal. A second line names the bot's first miss. It gives the trade, the candle, and the cycle's start and end. It gives the Lower Extent and the Upper Extent, each with its candle. Then it gives the gate and the proposal. The last line says that each miss's row is in the Simulator's own log.
+The Trading Gate Activity shows one line for each bot, and each line names the run. It counts the bot's market cycles, the cycles with no fill, their band points, the potential misses and the misses with a proposal. A second line names the bot's first miss. It gives the trade, the candle, and the cycle's start and end. It gives the Lower Extent and the Upper Extent, each with its candle. Then it gives the gate and the proposal. The next line says that each miss's row is in the Simulator's own log. The last line names the report file.
 
-Code: `src/simulator/rezero_misses.py, in BotMisses.lines`; `src/simulator/rezero_misses.py, in run_lines`
+Code: `src/simulator/rezero_misses.py, in BotMisses.lines`; `src/simulator/rezero_misses.py, in run_lines`; `src/simulator/rezero_misses.py, in REPORT_LINE_FORMAT`
 
-The run writes one row for each bot and one row for each miss to the Simulator's own log, after the baseline's rows. Each row names the run, the bot and the kind of row, and holds its figures as JSON. A miss's row holds the candle, the cycle and the cycle's extents. It holds the candle's price, the Target Delta and the last fill on the other side. It also holds the gate row's blockers and each proposed change with its record, or why no change is proposed.
+The run writes one row for each bot and one row for each miss to the Simulator's own log, after the baseline's rows. Each row names the run, the bot and the kind of row, and holds its figures as JSON. A miss's row holds the candle, the cycle and the cycle's extents. It holds the candle's price, the Target Delta and the last fill on the other side. It also holds the gate row's blockers and each proposed change with its record, or why no change is proposed. Last, it holds Live's build at that candle, as [Live's build at each difference](#lives-build-at-each-difference) says.
 
-Code: `src/simulator/rezero_misses.py, in log_rows`; `src/simulator/rezero_misses.py, in Miss.row`
+Code: `src/simulator/rezero_misses.py, in log_rows`; `src/simulator/rezero_misses.py, in Miss.row`; `src/simulator/rezero_misses.py, in code_row`
 
 ```python
 ROW_LOG_FORMAT = "Re-zero misses (run %s): %s %s %s"
 BOT_ROW = "bot"
 MISS_ROW = "miss"
+```
+
+At the end of each Validation run, after Stop as well, the run's process writes one report of the run's re-zero misses. The report is a Markdown file in the `simulator` folder of the Simulator's logs, and its name carries the run's name. The process writes the file whole, as the one writer of the set. The Trading Gate Activity names the file, or says that it was not written.
+
+Code: `src/simulator/run_process.py, in write_miss_report`; `src/simulator/rezero_misses.py, in report_place`
+
+The report names the run and the moment that it was written. A table gives each bot's cycles, its cycles with no fill, its band points, its misses and its misses with a proposal. For a bot whose misses are not read, the table gives the reason. Then each miss has a part of its own. The part gives the candle, the trade, its side and its price, and the cycle's start and end. It gives the Lower Extent and the Upper Extent, each with its candle. It gives the gate that held the trade, the Target Delta and the last fill on the other side. It gives the Minimum Opposing Trade Distance and the time of the copy's gate row. Last, it gives each proposed change with its record, or why none is proposed, and Live's build at that candle.
+
+Code: `src/simulator/rezero_misses.py, in report_text`; `src/simulator/rezero_misses.py, in bot_table`; `src/simulator/rezero_misses.py, in miss_section`
+
+```python
+REPORT_NAME_FORMAT = "rezero_misses-{run_id}.md"
 ```
 
 ### The Validation Directed Back Test
@@ -551,7 +609,8 @@ Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`
 | --- | --- | --- |
 | Trading Gate Activity | One line for each fill that a walk makes, and the run's start and end lines. A walk adds progress lines. A Validation adds the lines of the copy's run, as [The copy's run in Validation](#the-copys-run-in-validation) says, and its end adds the baseline's lines for each bot, as [The Validation baseline](#the-validation-baseline) says, then the lines of [The re-zero misses](#the-re-zero-misses). A Validation Directed Back Test adds its own lines, as [The Validation Directed Back Test](#the-validation-directed-back-test) says. | `src/gui/simulator/sim_trading_tab_surface.py, in trade_line`; `src/simulator/run_process.py, in run_on_copy`; `src/simulator/validation.py, in ValidationRun.lines`; `src/simulator/directed_back_test.py, in result_lines` |
 | The bot rows | A walk writes each bot's figures into its record, and the screen redraws them once every two seconds. Validation and Back Test leave their bots stopped. Under Portfolio Battery, a walk's end stops its bot, and a bot that walked nothing keeps its state. Run Every Portfolio clears each fleet. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._take_bot_stats`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._battery_portfolio_finished` |
-| Trade parity report | One Markdown file and one JSON file in the `simulator` folder of the Simulator's logs. Their names give the mode, the subject, the period and the time. The Trading Gate Activity names the report. Run Every Portfolio writes one pair for each portfolio and one summary pair. A run that fails part way writes a partial report where it can. Then the Trading Gate Activity shows the failed line in place of the report's name. A Validation run writes its baseline list to the Simulator's own log in place of a report. | `src/simulator/parity_report.py, in reports_dir`; `src/simulator/parity_report.py, in write_partial`; `src/simulator/validation.py, in log_list` |
+| Trade parity report | One Markdown file and one JSON file in the `simulator` folder of the Simulator's logs. Their names give the mode, the subject, the period and the time. The Trading Gate Activity names the report. Run Every Portfolio writes one pair for each portfolio and one summary pair. A run that fails part way writes a partial report where it can. Then the Trading Gate Activity shows the failed line in place of the report's name. A Validation run writes no trade parity report. It writes its baseline list to the Simulator's own log, and its re-zero misses to a report of their own. | `src/simulator/parity_report.py, in reports_dir`; `src/simulator/parity_report.py, in write_partial`; `src/simulator/validation.py, in log_list` |
+| Re-zero miss report | One Markdown file in the `simulator` folder of the Simulator's logs for each Validation run, named for the run, as [The re-zero misses](#the-re-zero-misses) says. The Trading Gate Activity names the file. | `src/simulator/run_process.py, in write_miss_report`; `src/simulator/rezero_misses.py, in report_text` |
 | The Simulator's logs | One set of logs for every run, laid out as Live lays out its logs. Each run adds its lines to the same files, and each line names the run. The Trading Gate Activity names the folder and the run at the run's start. In a Validation run, the run's process is the one writer of the set. | `src/simulator/sim_bus.py, in held_run`; `src/simulator/sim_bus.py, in LOGS_LINE_FORMAT`; `src/simulator/bot_workers.py, in SetWriter` |
 | The signal file | `signals/session.jsonl` in the Simulator's logs. Each run sends its signals here. | `src/simulator/sim_bus.py, in held_run`; `src/simulator/run_process.py, in run_job` |
 | The Simulator's own log | `simulator/run.log` in the Simulator's logs. It holds each line a run sends to the Trading Gate Activity, each exchange call of a Portfolio Battery fetch, the Simulator's own log lines, a Validation run's baseline rows and re-zero miss rows, and a Validation Directed Back Test's rows, each naming the run. | `src/simulator/run_process.py, in logged`; `src/simulator/sim_bus.py, in RUN_LOG_FILE`; `src/simulator/validation.py, in log_list`; `src/simulator/rezero_misses.py, in log_rows`; `src/simulator/directed_back_test.py, in log_row` |
@@ -579,6 +638,7 @@ trade/history/<exchange>/<market>.jsonl   the fills the copy's bots book
 signals/session.jsonl                     the runs' signals
 simulator/run.log                         the runs' own lines, Validation's baseline rows and its re-zero miss rows, a Directed Back Test's rows
 simulator/<report>.md and <report>.json   the trade parity report of one run
+simulator/rezero_misses-<run>.md          the re-zero miss report of one Validation run
 ```
 
 Code: `src/simulator/sim_bus.py, in held_run`; `tools/simulator_clone.py, in home_edits`
@@ -758,9 +818,10 @@ The Trading Gate Activity shows the lines of the copy's run:
 | How many bots run side by side | At the start, after the lines above | `src/simulator/run_process.py, in COPY_WORKERS_FORMAT` |
 | The bots done and running, their clocks and the fills so far | Once a minute, by the computer's clock | `src/simulator/bot_workers.py, in SideProgress` |
 | Each bot's span, sales, buys and refused orders | At the end, one line for each bot. A bot whose tablet starts after the run ended says so. A bot whose worker did not start, or ended before its run did, says why. | `src/simulator/run_process.py, in copy_end_lines`; `src/simulator/run_process.py, in COPY_UNFINISHED_FORMAT` |
-| Each bot's baseline | At the end: the counts and the first candle that differs, then the line that says where the list's rows are, each line naming the run | `src/simulator/validation.py, in ValidationRun.lines` |
+| Each bot's baseline | At the end: the counts and the first candle that differs, with Live's build there, the count of each reading of Live's code, then the line that says where the list's rows are, each line naming the run | `src/simulator/validation.py, in ValidationRun.lines` |
 | Each bot's seat | At the end, after the bot's baseline lines: the stretches of each value with a record and without one, and the first stretch with none, each line naming the run | `src/simulator/validation.py, in BotBaseline.seat_lines` |
 | Each bot's re-zero misses | At the end, after the baseline's lines: the counts and the first miss, or why the bot's misses are not read, each line naming the run | `src/simulator/rezero_misses.py, in run_lines` |
+| The re-zero miss report | Last: the file that the report went to, or that it was not written | `src/simulator/run_process.py, in write_miss_report` |
 
 The copy's rows sit in the Simulator's logs in Live's layout, and each row names the run.
 
@@ -790,7 +851,7 @@ Code: `src/simulator/clone/core/trading_variables.py, in VariablesLog`; `src/sim
 | The rest of the ledger | Each other field of a ledger line: the units held, the entry price, the first buy mark, the surplus past the cap, the hedge balance, the ramp mode and side, the breaker marks, the detonation signal, the opposing anchor and fill price, and the resting orders. | `src/simulator/ytd_snapshot.py, in ledger_values` |
 | The run state | Each run_state line: running, paused, stopped, idle or removed. | `src/simulator/ytd_snapshot.py, in bot_line_values` |
 | The venue rules | Each rules line of the bot's own market. | `src/simulator/ytd_snapshot.py, in bot_line_values` |
-| The build | The build that placed the order, in the facts of a fill, and the build on each launch line of the log. The snapshot carries it, and no seat takes it. | `src/simulator/ytd_snapshot.py, in build_of`; `src/simulator/ytd_snapshot.py, in fleet_line_values` |
+| The build | The build that placed the order, in the facts of a fill, and the build on each launch line of the log. The snapshot carries it, and no seat takes it. The run reads it to name the build that Live ran at each difference. | `src/simulator/ytd_snapshot.py, in build_of`; `src/simulator/ytd_snapshot.py, in fleet_line_values` |
 | The slippage guard | The book spread that the slippage guard read, on each gate row written at a fill and in the facts of each fill. The snapshot carries it, and no seat takes it. | `src/simulator/ytd_snapshot.py, in slippage_of`; `src/simulator/ytd_snapshot.py, in FILL_ONLY_VALUES` |
 | The balances | Each balance line of the bot's two currencies on its exchange: the free, used and total figures. The snapshot carries them, and no seat takes them. | `src/simulator/ytd_snapshot.py, in fleet_line_values` |
 | The Smart Wires and wire ledgers | Each wires line, on the snapshot's fleet line. The snapshot carries them, and no seat takes them. | `src/simulator/ytd_snapshot.py, in FLEET_VALUES` |
@@ -866,6 +927,8 @@ Code: `src/simulator/bot_workers.py, in run_worker`; `src/simulator/directed_bac
 | The History data | Live's trade record, one file for each market, and Live's gate logs, read only. Generate From YTD seats Validation's bots from them. A Validation run lays each bot's recorded fills over its run, and reads the gate row that Live wrote at each fill. Each Validation run first collates them into the YTD snapshot, and seats each bot from it at each candle. | `src/simulator/ytd_trade_source.py, in YtdTradeSource`; `src/simulator/validation.py, in bot_trades`; `src/simulator/validation.py, in live_fire_rows`; `src/simulator/ytd_snapshot.py, in collate` |
 | The recorded gate log | Live's gate rows, read only. The command line replay reads them. | `src/simulator/gate_log_source.py, in GateLogSource` |
 | Live's trading variables log | Live's line for each change to a value its bots trade by: settings A, B and C, TA Weights, balances, ledgers, Smart Wires, run states and market rules, as [the History tab](history.md#the-trading-variables-log) says. Each Validation run reads it, with each file it keeps, into the YTD snapshot. | `src/core/trading_variables.py, in VariablesLog`; `src/trading/container/fleet_changes.py, in FleetChanges`; `src/simulator/ytd_snapshot.py, in read_variables` |
+| Live's console launch logs | One file for each launch of Live, in Live's log folder, read only. The first line of each names the launch moment and the program file, whose name carries the build. Each Validation run reads those first lines to name the build that Live ran at each difference. | `src/simulator/live_code.py, in console_launches` |
+| The record of code changes | The digest of the gate and indicator code at each commit, which each build writes and carries beside the Simulator's code. Each Validation run reads it to tell whether Live's build ran the copy's code. | `tools/spec_common.py, in bake_code_record_datas`; `src/simulator/live_code.py, in read_record` |
 | The recorded trade log | Live's trade log, read only. The command line replay takes each bot's recorded trades from it. | `src/simulator/holding_replay.py, in recorded_trades` |
 | Saved live fleet | The live fleet file, read only, for Import Live Fleet. | `src/simulator/fleet_source.py, in FleetSource.stored_records` |
 | Public product data | Each market's size step, price step and minimum order value, read from the exchange's public page for that product with no key. A run of the copy reads it into the Simulator's own record of market rules before its first candle. | `src/simulator/market_rules_reader.py, in fill_record` |
