@@ -848,24 +848,32 @@ def step_live_has_no_venue(app, state: dict) -> dict:
 
 
 def step_venue_form(app, state: dict) -> dict:
-    """The venue page of the Settings dialog, and the button that stores one."""
-    from PySide6.QtWidgets import QTabWidget
-
+    """The Exchanges page under the Settings dialog's Live section, and the button that stores one."""
     window = state["window"]
+    from src.gui.main_tabs.settings_dialog_surface import LIVE_SECTION
     from src.gui.settings_dialog import SettingsDialog
 
     dialog = SettingsDialog(window._settings, window._status_log, window)
     dialog.resize(DIALOG_WIDTH, DIALOG_HEIGHT)
     dialog.show()
     settle(app, 40)
-    pages = dialog.findChildren(QTabWidget)[0]
-    opened = pages.tabText(pages.currentIndex())
+    top = dialog._tabs
+    opened = top.tabText(top.currentIndex())
+    top.setCurrentIndex(tab_names(top).index(LIVE_SECTION))
+    settle(app, 40)
+    pages = dialog._section_books[LIVE_SECTION]
     pages.setCurrentIndex(tab_names(pages).index(EXCHANGES_PAGE))
     settle(app, 40)
     add = dialog._add_btn
     label = control_label(add)
-    print(f"driven      settings dialog opened on {opened!r}, then {EXCHANGES_PAGE!r}")
-    print(f"observed    pages {tab_names(pages)}, store button {label!r}")
+    print(
+        f"driven      settings dialog opened on {opened!r}, then {LIVE_SECTION!r}, "
+        f"then {EXCHANGES_PAGE!r}"
+    )
+    print(
+        f"observed    top row {tab_names(top)}, {LIVE_SECTION} row {tab_names(pages)}, "
+        f"store button {label!r}"
+    )
     print("not driven  the button is never pressed; it calls a venue")
     return {
         "name": "step-8-enter-the-venue-keys.png",

@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from ..core.price_age import DEFAULT_PRICE_AGE_LIMIT_S, ReadMoment, price_age_limit_s
+from ..core.price_age import DEFAULT_PRICE_AGE_LIMIT_S, ReadMoment
 from ..core.tick_driver import PUMP_INTERVAL_MS
 from ..trading.ta_engine import MIN_CANDLES_FOR_TA
 from .api_load_monitor import DEFAULT_WINDOW_SECONDS
@@ -183,8 +183,8 @@ def _row_ticker(symbol: str, row: Any, read_at: ReadMoment) -> Optional[Ticker]:
 
 
 def longest_period_s() -> float:
-    """Longest lengthened period: ``price_age_limit_s``, its default at most."""
-    return min(price_age_limit_s(), DEFAULT_PRICE_AGE_LIMIT_S)
+    """Longest lengthened period: ``DEFAULT_PRICE_AGE_LIMIT_S``, past which a price stops an order."""
+    return DEFAULT_PRICE_AGE_LIMIT_S
 
 
 def _row_timestamp(row) -> Optional[float]:
