@@ -604,9 +604,16 @@ def run_worker(
     )
     from .sim_bus import held_run, new_sim_bus
     from .tablet_check import iso_minute
+    from .ytd_snapshot import (
+        bot_records,
+        snapshot_path,
+        value_stretches,
+        window_points,
+    )
 
     bot_id, _exchange_id, symbol = validation.record_market(job.record)
     trades = {bot_id: list(job.trades)}
+    recorded = () if job.fills_beyond_record else bot_records(snapshot_path(), bot_id)
     shipper = LogShipper(get_log_root(), send)
     try:
         with held_run(job.run_name, new_sim_bus(), lambda _bot_id: symbol, job.start_s):
@@ -626,6 +633,7 @@ def run_worker(
                     seat,
                     budget_usd=job.budget_usd,
                     fills_beyond_record=job.fills_beyond_record,
+                    points=window_points(recorded, seat.start_ms, seat.end_ms),
                 )
                 for seat in held_seats
             ]
@@ -664,6 +672,16 @@ def run_worker(
             units_opened = units_held = 0.0
             if not job.fills_beyond_record:
                 seated = copy_seated([job.record], trades, seats, bots, unseated)[0]
+                if seats and bots:
+                    seated = replace(
+                        seated,
+                        points=seats[0].points,
+                        stretches=value_stretches(
+                            seats[0].points,
+                            seats[0].start_ms,
+                            min(seats[0].end_ms, reached_ms),
+                        ),
+                    )
                 baseline = validation.bot_baseline(
                     seated, rows, job.live_rows, reached_ms
                 )
