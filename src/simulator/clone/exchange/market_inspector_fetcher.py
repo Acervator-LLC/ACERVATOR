@@ -56,6 +56,8 @@ VENUE_UNREACHABLE_FORMAT = "{venue} unreachable: {error}"
 VENUE_REFUSED_FORMAT = "{venue} refused: {error}"
 #: What ``fetch_htf_universe`` and the readers answer where the press named no venue.
 NO_VENUE_TEXT = "no venue named"
+#: What ``_read_pairs`` answers where ``history_span`` knows no candle length for the read.
+UNTIMED_HISTORY_FORMAT = "{venue} has no candle length for {timeframe} history"
 NO_VENUE_META_SOURCE = "no-venue"
 #: The ``meta`` source a venue's own read answers, beside ``"cache"``.
 VENUE_META_SOURCE = "exchange"
@@ -582,17 +584,18 @@ async def fetch_symbol_timeframe_read(
     symbol: str,
     timeframe: str,
     bars: int = DAILY_BARS,
+    before_s: Optional[float] = None,
 ) -> tuple[list, str]:
     """``bars`` candles for one base on ``timeframe`` from the first
     ``DEFAULT_QUOTES`` pair the venue in ``reads`` lists, through ``_read_pairs``.
 
-    No base answers no candle and no refusal.
+    No base answers no candle and no refusal, and ``before_s`` reads the ``bars`` candles opening before that second.
     """
     base = str(symbol).strip().upper()
     if not base:
         return [], ""
     return await _read_pairs(
-        reads, lambda source: _listed_pairs(source, base), timeframe, bars
+        reads, lambda source: _listed_pairs(source, base), timeframe, bars, before_s
     )
 
 
@@ -601,19 +604,42 @@ async def fetch_market_timeframe_read(
     market: str,
     timeframe: str,
     bars: int = DAILY_BARS,
+    before_s: Optional[float] = None,
 ) -> tuple[list, str]:
     """``bars`` candles of the one ``market`` symbol on ``timeframe`` from the venue in ``reads``, through ``_read_pairs``."""
     named = str(market or "").strip()
     if not named:
         return [], ""
-    return await _read_pairs(reads, lambda _source: [named], timeframe, bars)
+    return await _read_pairs(reads, lambda _source: [named], timeframe, bars, before_s)
+
+
+def history_span(
+    timeframe: str, venue_timeframe: str, bars: int, before_s: float
+) -> Optional[tuple[int, int]]:
+    """The ``venue_timeframe`` candle count and start millisecond covering ``bars`` ``timeframe`` candles before ``before_s``."""
+    from ..trading.band_touch import MS_PER_S
+    from .data_pool import TF_SECONDS
+
+    asked_s = int(TF_SECONDS.get(str(timeframe), 0))
+    venue_s = int(TF_SECONDS.get(str(venue_timeframe), 0))
+    if asked_s <= 0 or venue_s <= 0:
+        return None
+    venue_bars = -(-int(bars) * asked_s // venue_s)
+    return venue_bars, int((float(before_s) - venue_bars * venue_s) * MS_PER_S)
 
 
 async def _read_pairs(
-    reads: dict, pairs_of: Any, timeframe: str, bars: int
+    reads: dict,
+    pairs_of: Any,
+    timeframe: str,
+    bars: int,
+    before_s: Optional[float] = None,
 ) -> tuple[list, str]:
     """The first candles a ``pairs_of`` pair answers on the venue in ``reads``,
-    else the ``venue_refusal`` its last failed call left."""
+    else the ``venue_refusal`` its last failed call left.
+
+    With ``before_s`` the read starts at ``history_span`` and answers that pair's newest ``bars`` candles opening before ``before_s``.
+    """
     asked = str(timeframe)
     if not reads:
         return [], NO_VENUE_TEXT
@@ -626,6 +652,14 @@ async def _read_pairs(
         if unserved:
             refusal = unserved
             continue
+        span = (
+            (int(bars), None)
+            if before_s is None
+            else history_span(asked, venue_timeframe, bars, before_s)
+        )
+        if span is None:
+            refusal = UNTIMED_HISTORY_FORMAT.format(venue=venue, timeframe=asked)
+            continue
         try:
             pairs = pairs_of(source)
         except Exception as _mexc:
@@ -635,7 +669,7 @@ async def _read_pairs(
             continue
         for pair in pairs:
             try:
-                rows = await source.get_ohlcv(pair, venue_timeframe, int(bars))
+                rows = await source.get_ohlcv(pair, venue_timeframe, *span)
             except Exception as _exc:  # noqa: BLE001 - per-pair best-effort
                 logger.debug("OHLCV fetch failed on %s %s: %s", venue, pair, _exc)
                 refusal = venue_refusal(str(venue), _exc)
@@ -643,8 +677,12 @@ async def _read_pairs(
                     return [], refusal
                 continue
             candles = _ohlcv_to_candles(rows)
-            if candles:
-                return (weekly_from_daily(candles) if weekly else candles), ""
+            if not candles:
+                continue
+            held = weekly_from_daily(candles) if weekly else candles
+            if before_s is None:
+                return held, ""
+            return [one for one in held if one.timestamp < before_s][-int(bars) :], ""
     return [], refusal
 
 

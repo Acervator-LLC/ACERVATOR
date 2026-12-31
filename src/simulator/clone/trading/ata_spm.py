@@ -363,6 +363,7 @@ OPPOSITE_DIRECTION = {
 }
 
 CANDLE_READ_FAILED_LOG = "ATA-SPM candle read failed on %s %s: %s"
+HISTORY_READ_FAILED_LOG = "ATA-SPM earlier candle read failed on %s %s: %s"
 MARKET_READ_FAILED_LOG = "ATA-SPM market read failed on %s: %s"
 CLASS_READ_FAILED_LOG = "ATA-SPM market list read failed on %s: %s"
 CANDLE_SHAPE_LOG = "ATA-SPM candle row is not OHLCV: %s"
@@ -1043,7 +1044,8 @@ class ChartPull:
     captions, ``venue_posts`` holds what each push target's folder took,
     ``candles`` are the ``chart_candles`` rows those images drew and
     ``overlays`` the keys ``overlays_for_voters`` gave them. A call ``gates``
-    refused carries the default empty ``ChartImage``.
+    refused carries the default empty ``ChartImage``. ``window`` is the
+    call's own candle count, the newest of ``candles`` the images draw.
     """
 
     symbol: str
@@ -1068,6 +1070,7 @@ class ChartPull:
     venue_posts: dict = field(default_factory=dict)
     candles: list = field(default_factory=list)
     overlays: tuple = ()
+    window: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -1076,7 +1079,8 @@ class ChartCall:
 
     ``overlays`` are the keys the images switched on, ``readings`` the
     ``(voter, message)`` pairs ``set_call`` takes, ``caption`` the root
-    image's ``post_caption`` and ``candles`` the ``chart_candles`` rows.
+    image's ``post_caption``, ``candles`` the ``chart_candles`` rows and
+    ``window`` the newest of them the images draw.
     """
 
     symbol: str
@@ -1087,6 +1091,7 @@ class ChartCall:
     readings: tuple = ()
     caption: str = ""
     candles: tuple = ()
+    window: Optional[int] = None
 
 
 def chart_call(vote: "AssetVote", pull: ChartPull) -> ChartCall:
@@ -1100,6 +1105,7 @@ def chart_call(vote: "AssetVote", pull: ChartPull) -> ChartCall:
         readings=tuple((one.indicator, one.message) for one in pull.messages or ()),
         caption=post_caption(vote),
         candles=tuple(pull.candles),
+        window=pull.window,
     )
 
 
@@ -1207,6 +1213,21 @@ def candles_for(candle_source: Any, symbol: str, timeframe: str) -> list:
     except Exception as exc:  # noqa: BLE001 - the source is host-supplied
         logger.debug(CANDLE_READ_FAILED_LOG, symbol, timeframe, exc)
         return []
+
+
+def earlier_candles(
+    history_source: Any, symbol: str, timeframe: str, candles: list
+) -> list:
+    """The candles ``history_source`` answers opening before ``candles``' first, oldest first; a refused read answers none."""
+    if history_source is None or not candles:
+        return []
+    first_s = float(getattr(candles[0], "timestamp", NO_TIMESTAMP))
+    try:
+        held = list(history_source(symbol, timeframe, first_s) or [])
+    except Exception as exc:
+        logger.debug(HISTORY_READ_FAILED_LOG, symbol, timeframe, exc)
+        return []
+    return [one for one in held if float(getattr(one, "timestamp", first_s)) < first_s]
 
 
 class MarketMemo:
@@ -1404,6 +1425,7 @@ def evaluate(
     message_format: Optional[str] = None,
     max_supporting_indicators: Any = NO_INDICATOR_CAP,
     progress: Optional[Callable] = None,
+    history_source: Optional[Callable] = None,
 ) -> list:
     """Phase one: scan every ``Sector`` on the timeframes ticked on it.
 
@@ -1411,8 +1433,9 @@ def evaluate(
     timeframes, measured from the ``RoundCost`` the rounds so far took. A
     sector ``walks_order`` answers True for and a ``Sector.ticker`` market
     are walked by ``_scan_until_hits``, which judges each vote through
-    ``pull`` as it goes and hands ``progress`` its ``ScanProgress``; a market
-    and a ``walk_all`` sector have no target, so every vote is judged.
+    ``pull`` and ``history_source`` as it goes and hands ``progress`` its
+    ``ScanProgress``; a market and a ``walk_all`` sector have no target, so
+    every vote is judged.
     """
     voter = engine if engine is not None else VotingEngine()
     ticker = clock if clock is not None else time.perf_counter
@@ -1460,7 +1483,9 @@ def evaluate(
                 cost,
                 ticker,
                 scan,
-                _gate_judge(memo, message_format, max_supporting_indicators),
+                _gate_judge(
+                    memo, message_format, max_supporting_indicators, history_source
+                ),
                 progress,
             )
             scan.assets = assets[: scan.markets_read]
@@ -1558,6 +1583,7 @@ def _gate_judge(
     candle_source: Any,
     message_format: Optional[str],
     max_supporting_indicators: Any,
+    history_source: Optional[Callable] = None,
 ) -> Callable:
     """The callable ``_scan_until_hits`` judges one vote with: ``pull`` over
     the vote's own scan, so the gates read that market's other timeframes."""
@@ -1570,6 +1596,7 @@ def _gate_judge(
             agreement_for([scan], vote),
             panel_rows_for([scan], vote.symbol),
             max_supporting_indicators,
+            history_source,
         )
 
     return judge
@@ -1914,12 +1941,14 @@ def render_pull_image(
     candles: Any,
     max_supporting_indicators: Any = NO_INDICATOR_CAP,
     messages: Any = (),
+    window: Optional[int] = None,
 ) -> ChartImage:
     """The call's own chart drawn to a PNG under ``ata_post_paths``.
 
     The overlays are the voters ``confirming_signals`` answered capped by
     ``max_supporting_indicators``, ``direction`` and ``messages`` are the
-    markup, and ``prune_post_images`` bounds the store once the PNG is written.
+    markup, ``window`` is the newest candles drawn, and ``prune_post_images``
+    bounds the store once the PNG is written.
     """
     held = chart_candles(candles)
     stamp = int(held[-1].time) if held else NO_TIMESTAMP
@@ -1934,6 +1963,7 @@ def render_pull_image(
         direction=vote.direction_text,
         readings=[(one.indicator, one.message) for one in messages or ()],
         caption=post_caption(vote),
+        window=window,
     )
     ata_post_paths.prune_post_images(path)
     return image
@@ -1946,6 +1976,7 @@ def pull(
     agreement: Optional[TimeframeAgreement] = None,
     rows: Optional[dict] = None,
     max_supporting_indicators: Any = NO_INDICATOR_CAP,
+    history_source: Optional[Callable] = None,
 ) -> ChartPull:
     """Phase three: the chart the call was made on, with its messages.
 
@@ -1954,7 +1985,9 @@ def pull(
     ``render_pull_image`` draw the PNG the post carries and
     ``ata_venue_folders.write_venue_posts`` fill each push target's folder
     from the same candles. A refused market leaves ``image`` and
-    ``venue_posts`` empty and writes no file.
+    ``venue_posts`` empty and writes no file. With a ``history_source`` the
+    images also read the ``earlier_candles`` before the call's, which feed
+    only the formulas, and draw every candle of the call as their ``window``.
     """
     candles = candles_for(candle_source, vote.symbol, vote.timeframe)
     band = band_signal(vote)
@@ -2010,16 +2043,21 @@ def pull(
     if gates.would_fire:
         from .ata_venue_folders import write_venue_posts
 
-        held.candles = chart_candles(candles)
+        charted = (
+            earlier_candles(history_source, vote.symbol, vote.timeframe, candles)
+            + candles
+        )
+        held.window = len(candles) if history_source is not None else None
+        held.candles = chart_candles(charted)
         held.overlays, _undrawn = overlays_for_voters(
             [one.indicator for one in confirming_signals(vote)],
             int(max_supporting_indicators or NO_INDICATOR_CAP),
         )
         held.image = render_pull_image(
-            vote, candles, max_supporting_indicators, messages
+            vote, charted, max_supporting_indicators, messages, held.window
         )
         held.venue_posts = write_venue_posts(
-            vote, held, candles, max_supporting_indicators
+            vote, held, charted, max_supporting_indicators
         )
     return held
 
@@ -2033,6 +2071,7 @@ def run(
     clock: Optional[Callable] = None,
     max_supporting_indicators: Any = NO_INDICATOR_CAP,
     progress: Optional[Callable] = None,
+    history_source: Optional[Callable] = None,
 ) -> AtaSpmRun:
     """Phases one, two, three and eight in order, as one ``AtaSpmRun``.
 
@@ -2041,7 +2080,8 @@ def run(
     bucket, and every other vote leaves its scan in ``refused``. A
     ``SectorScan.judged`` scan, by volume or one market, judged its own
     votes inside ``evaluate`` and hands over ``hits`` and ``pulls``; every
-    other scan's votes are judged here. ``progress`` reaches ``evaluate``.
+    other scan's votes are judged here. ``progress`` reaches ``evaluate``,
+    and ``history_source`` reaches every ``pull``.
     """
     scans = evaluate(
         sectors,
@@ -2052,6 +2092,7 @@ def run(
         message_format,
         max_supporting_indicators,
         progress,
+        history_source,
     )
     found = AtaSpmRun(scans=scans)
     for scan in scans:
@@ -2071,6 +2112,7 @@ def run(
             agreement_for(scans, vote),
             panel_rows_for(scans, vote.symbol),
             max_supporting_indicators,
+            history_source,
         )
         if held.gates.would_fire:
             found.calls.append(vote)
@@ -2214,6 +2256,7 @@ class SectorBoard:
         hit_target: Any = DEFAULT_HITS_PER_SCAN,
         at: Any = 0,
         progress: Optional[Callable] = None,
+        history_source: Optional[Callable] = None,
     ) -> tuple:
         """The scans this press holds, the index to show, the ``run`` and a note.
 
@@ -2225,8 +2268,8 @@ class SectorBoard:
         scans what ``class_source`` lists for ``asset_class`` until
         ``hit_target`` hits; nothing on the board is written until ``take``.
         Each press with text writes ``TICKER_RESOLVED_PIN`` once, and
-        ``progress`` reaches ``run``. The sectors a Scan All left are not
-        walked again: this press holds the others and its own.
+        ``progress`` and ``history_source`` reach ``run``. The sectors a Scan
+        All left are not walked again: this press holds the others and its own.
         """
         sectors = [one for one in self.sectors if not one.walk_all]
         added = NO_NEW_SECTOR
@@ -2257,6 +2300,7 @@ class SectorBoard:
                 message_format=message_format,
                 max_supporting_indicators=max_supporting_indicators,
                 progress=progress,
+                history_source=history_source,
             )
             if sectors
             else None
@@ -2388,15 +2432,16 @@ class SectorBoard:
         max_supporting_indicators: Any = NO_INDICATOR_CAP,
         class_source: Optional[Callable] = None,
         progress: Optional[Callable] = None,
+        history_source: Optional[Callable] = None,
     ) -> tuple:
         """The scans a Scan All press holds, the index to show, the ``run`` and a note.
 
         One ``walk_all`` sector per class in ``ASSET_CLASSES``, on every
         timeframe ``timeframes_for`` lists for it and every market
         ``class_source`` lists, replaces what the board held; ``run`` walks
-        every one of them with no hit target. ``progress`` reads each sector's place
-        in the walk and the hits of every sector so far. Nothing on the board
-        is written until ``take``.
+        every one of them with no hit target and ``history_source``.
+        ``progress`` reads each sector's place in the walk and the hits of
+        every sector so far. Nothing on the board is written until ``take``.
         """
         walk = WalkProgress(progress, ASSET_CLASSES)
         sectors: list = []
@@ -2420,6 +2465,7 @@ class SectorBoard:
             message_format=message_format,
             max_supporting_indicators=max_supporting_indicators,
             progress=walk.take,
+            history_source=history_source,
         )
         return (sectors, 0, found, "")
 
@@ -2434,6 +2480,7 @@ class SectorBoard:
         hit_target: Any = DEFAULT_HITS_PER_SCAN,
         at: Any = 0,
         progress: Optional[Callable] = None,
+        history_source: Optional[Callable] = None,
     ) -> int:
         """``compute`` and ``take`` on one thread, answering the index to show.
 
@@ -2449,6 +2496,7 @@ class SectorBoard:
             hit_target,
             at,
             progress,
+            history_source,
         )
         return self.take(sectors, added, found, note)
 

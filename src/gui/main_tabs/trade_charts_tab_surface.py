@@ -1195,7 +1195,7 @@ class TradeChartsTabModel:
         self.calls.append([SELECT_FOLLOWED, symbol])
 
     def _draw_call(self, record: dict, call: Any) -> None:
-        """Put ``call`` on the panel: its candles at its timeframe, its overlays,
+        """Put ``call`` on the panel: its candles at its timeframe with its ``window``, its overlays,
         its badge and its caption, with no bot annotation.
 
         The overlay set the Live list showed is held in ``live_overlays``
@@ -1209,7 +1209,7 @@ class TradeChartsTabModel:
         self.panel.set_timeframe(str(call.timeframe))
         self.panel.set_chart_timeframe(str(call.timeframe))
         self.panel.set_overlays(list(call.overlays))
-        self.panel.set_candles(candle_rows(call.candles))
+        self.panel.set_candles(candle_rows(call.candles), window=call.window)
         self.panel.set_call(call.direction, call.readings)
         self.panel.set_caption(call.caption)
         record[LAST_FETCH_KEY] = self._now()
