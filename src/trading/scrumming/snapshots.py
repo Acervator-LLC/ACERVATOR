@@ -597,6 +597,34 @@ class SnapshotEmitterMixin(_Host):
                 )
             logger.debug("Bot %s gate_decision emit failed: %s", self.bot_id, _gate_exc)
 
+    def _tick_facts(self) -> dict:
+        """This tick's ``GATE_ROW_FACT_FIELDS`` as the gate row names them, with ``SAVED_STATE_FACT_KEYS`` of the saved state."""
+        from ...exchange.history_store import (
+            GATE_ROW_FACT_FIELDS,
+            SAVED_STATE_FACT_KEYS,
+        )
+
+        state = self._last_gate_state or {}
+        symbol = getattr(self.config, "symbol", "") or ""
+        values = {
+            "asset_class": self._asset_class(symbol),
+            "scrum_armed": bool(state.get("scrum_armed", False)),
+            "fold_armed": bool(state.get("fold_armed", False)),
+            "scrum_blockers": list(state.get("scrum_blockers") or []),
+            "fold_blockers": list(state.get("fold_blockers") or []),
+            "scrum_fixture": state.get(_SCRUM_FIXTURE_KEY),
+            "fold_fixture": state.get(_FOLD_FIXTURE_KEY),
+            "indicators": self._indicator_values(),
+            "tranche_snapshot": self._tranche_snapshot(),
+            "compounding_snapshot": self._compounding_snapshot(),
+            "slippage_guard": self._slippage_guard_snapshot(),
+            "evaluated_at_tick": state.get("evaluated_at_tick"),
+        }
+        saved = self.export_scrumming_state()
+        facts = {name: values[name] for name in GATE_ROW_FACT_FIELDS}
+        facts.update({name: saved.get(name) for name in SAVED_STATE_FACT_KEYS})
+        return facts
+
     def _note_press_refusal_row(self, side: str, cause: str) -> None:
         """Emit the REFUSED trade line and ``bot.gate_decision`` under ``PRESS_REFUSED_EXIT``
         naming ``cause`` for a refused Manual Fire press on ``side``."""

@@ -528,7 +528,7 @@ class TabletAccount:
 
 
 class TabletVenue(ExchangeInterface):
-    """One bot's handle on ``account`` at ``fee_pct``, keeping its fills and refusals; with a ``record``, ``_place_on_record`` answers each order and ``_book_closed_record`` books each recorded fill no order took."""
+    """One bot's handle on ``account``: its fills, refusals, and ``record`` answered through ``_place_on_record`` and ``_book_closed_record``."""
 
     def __init__(
         self,
@@ -537,6 +537,7 @@ class TabletVenue(ExchangeInterface):
         fee_pct: float,
         record: Sequence[RecordFill] = (),
         record_symbol: str = "",
+        fills_beyond_record: bool = False,
     ) -> None:
         """``fee_pct`` is the percentage of each fill's cost ``estimated_fee_usd`` charges; ``record`` holds ``record_symbol``'s recorded fills."""
         self._account = account
@@ -545,10 +546,13 @@ class TabletVenue(ExchangeInterface):
         self.refusals: dict[str, int] = {}
         self.record = tuple(record)
         self.record_symbol = str(record_symbol)
+        self.fills_beyond_record = bool(fills_beyond_record)
         self.asks: list[OrderAsk] = []
         self.booked: list[RecordFill] = []
+        self.beyond: list[Trade] = []
         self.target_of: Optional[Callable[[], float]] = None
         self._taken: set[int] = set()
+        self._beyond_ids: set[str] = set()
 
     def _settled(self) -> None:
         """``settle`` the account, then ``_book_closed_record``."""
@@ -578,6 +582,30 @@ class TabletVenue(ExchangeInterface):
             if fill.candle_ms <= ask.at_ms < fill.candle_ms + step_ms:
                 return index
         return None
+
+    def _answers_from_record(self, market: TabletMarket) -> bool:
+        """True where ``record`` holds fills and, with ``fills_beyond_record``, one whose candle holds ``market``'s clock."""
+        if not self.fills_beyond_record:
+            return bool(self.record)
+        now_ms = market.now_ms()
+        return any(
+            fill.candle_ms <= now_ms < fill.candle_ms + market.step_ms
+            for fill in self.record
+        )
+
+    def account_trades(self) -> list[Trade]:
+        """``record_symbol``'s fills on the account, in time order, each recorded fill ``book_record`` booked among them."""
+        return self._account.trades(self.record_symbol)
+
+    def units_held(self) -> tuple[float, float]:
+        """The units of ``record_symbol``'s base the account held before ``account_trades``, and holds now."""
+        market = self._account.market_of(self.record_symbol)
+        now = self._account.balance(market.base).total
+        moved = sum(
+            one.amount if one.side == OrderSide.BUY else -one.amount
+            for one in self.account_trades()
+        )
+        return now - moved, now
 
     @property
     def exchange_id(self) -> str:
@@ -609,8 +637,11 @@ class TabletVenue(ExchangeInterface):
         return estimated_fee_usd(units * price, self._fee_pct)
 
     def take_fill(self, trade: Trade) -> None:
-        """Keep ``trade``, a fill of this handle's order."""
+        """Keep ``trade``, a fill of this handle's order, in ``beyond`` too where ``_beyond_ids`` holds its ``order_id``."""
         self.fills.append(trade)
+        order_id = str(trade.id)
+        if order_id in self._beyond_ids:
+            self.beyond.append(trade)
 
     def _market(self, symbol: str) -> TabletMarket:
         """The market of ``symbol``, after ``_settled`` fills each resting order a price of ``moves`` reached."""
@@ -747,11 +778,11 @@ class TabletVenue(ExchangeInterface):
         hold_reason: Callable[[], str] = no_order_hold,
         margin: Optional[ContractMargin] = None,
     ) -> Order:
-        """Fill ``amount`` at the market's ``price``, rest a limit that price does not meet, or refuse with ``OrderRefused``; an overlaid handle answers through ``_place_on_record``."""
+        """Fill ``amount`` at ``market.price()``, rest an unmet limit, refuse, or answer through ``_place_on_record`` where ``_answers_from_record``."""
         del hold_reason, margin
         account = self._account
         market = self._market(symbol)
-        if self.record:
+        if self._answers_from_record(market):
             return self._place_on_record(
                 market, side, order_type, amount, price, client_order_id
             )
@@ -781,6 +812,8 @@ class TabletVenue(ExchangeInterface):
             self._refuse(SHORT_OF_CASH)
         if side == OrderSide.SELL and units > account.free(market.base):
             self._refuse(SHORT_OF_UNITS)
+        if self.fills_beyond_record:
+            self._beyond_ids.add(order.id)
         if order_type == OrderType.IOC_LIMIT and not meets:
             order = replace(order, status=OrderStatus.CANCELLED)
         elif rests:
@@ -919,6 +952,8 @@ class Seat:
     close_ms: int = 0
     open_price: float = 0.0
     budget_usd: float = 0.0
+    #: True where the seat's ``TabletVenue`` fills an order in a candle ``record`` holds no fill in.
+    fills_beyond_record: bool = False
 
     @property
     def start_ms(self) -> int:
@@ -1068,6 +1103,7 @@ def run_window(
                 fee_pct=trading_fee_pct_from_config(seat.config),
                 record=seat.record,
                 record_symbol=str(seat.config.symbol),
+                fills_beyond_record=seat.fills_beyond_record,
             )
             run = SeatRun(seat, account, market, handle, copy_bot(seat, handle))
             handle.target_of = run.target_usd

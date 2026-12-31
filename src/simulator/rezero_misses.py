@@ -783,7 +783,7 @@ def free_misses(
     end_ms: int,
     unseated: str = "",
 ) -> BotMisses:
-    """``bot_misses`` of the one seat a worker ran with no overlay, else why it is ``unseated``."""
+    """``bot_misses`` of the one seat a worker ran with ``fills_beyond_record``, else why it is ``unseated``."""
     if not seats:
         return BotMisses(bot_id, symbol, reason=unseated or NOT_READ_TEXT)
     seat = seats[0]

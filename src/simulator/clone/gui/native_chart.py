@@ -93,6 +93,7 @@ from ..trading.ta_engine import (
     ZScoreIndicator,
 )
 from ..trading.ta_engine import Candle as IndicatorCandle
+from ..trading.indicators.zscore import ZScoreBar
 
 logger = logging.getLogger("acervator.gui")
 
@@ -108,6 +109,32 @@ def zscore_bars(candles: list[Candle], turns: Optional[ChartTurns]) -> list:
         for one in candles
     ]
     return ZScoreIndicator().lines(stamped, turns)
+
+
+def full_reading(entry) -> bool:
+    """True when ``entry`` holds every value its pane draws, a ``ZScoreBar`` once its score is volume-weighted."""
+    if isinstance(entry, ZScoreBar):
+        return entry.z_volume_weighted
+    if isinstance(entry, tuple):
+        return all(one is not None for one in entry)
+    return entry is not None
+
+
+def first_full(values: list) -> Optional[int]:
+    """Index of the first entry of ``values`` that ``full_reading`` accepts, else None."""
+    return next((at for at, one in enumerate(values) if full_reading(one)), None)
+
+
+def history_count(series: dict, count: int, window: Optional[int]) -> int:
+    """Candles of ``count`` before the drawn ones: those older than the newest ``window``, else before every sub-pane's ``first_full``."""
+    if window is not None:
+        return max(0, count - int(window))
+    firsts = [
+        first_full(series.get(one.key, []))
+        for one in CHART_OVERLAYS
+        if one.pane == SUB_PANE
+    ]
+    return max((at for at in firsts if at is not None), default=0)
 
 
 # Fraction of one grid step the last price tick may overshoot by and still draw.
@@ -143,6 +170,8 @@ CROSSHAIR_SOURCE_PAGE = "page"
 HEADER_FONT_PX = ds.TYPE_H4
 OHLC_FONT_PX = ds.TYPE_SMALL
 CAPTION_FONT_PX = ds.TYPE_CAPTION
+#: A sub-pane mark's ink height, the readout's mark size.
+SUB_MARK_PX = CAPTION_FONT_PX
 
 #: A wick's width as a share of one candle column; never under one device pixel.
 WICK_FRACTION = 0.14
@@ -741,6 +770,12 @@ if _HAS_QT:
         paint_oscillator: object = None
         strip_folded: bool = False
         scale_tags: Optional[list] = None
+        line_rgbs: Optional[set] = None
+
+        def note_colours(self, *colours) -> None:
+            """Add each of ``colours`` to ``line_rgbs``, the RGB values the sub-pane being drawn paints."""
+            if self.line_rgbs is not None:
+                self.line_rgbs.update(one.rgb() for one in colours)
 
     from ..exchange.timeframes import CHART_TIMEFRAMES
 
@@ -818,6 +853,8 @@ if _HAS_QT:
         MARKER_DIST: QColor
         MARKER_BUY: QColor
         MARKER_SELL: QColor
+        SUB_MARK_SCRUM: QColor
+        SUB_MARK_FOLD: QColor
         TB_ANCHOR: QColor
         TB_CEILING: QColor
         GLOW_SCRUM: QColor
@@ -903,6 +940,8 @@ if _HAS_QT:
             "MARKER_DIST": ("chart_event_mark", 255),
             "MARKER_BUY": ("chart_bull", 255),
             "MARKER_SELL": ("chart_bear", 255),
+            "SUB_MARK_SCRUM": ("chart_zone_scrum", 255),
+            "SUB_MARK_FOLD": ("chart_zone_fold", 255),
             "TB_ANCHOR": ("chart_trend_slow", 200),
             "TB_CEILING": ("chart_zone_scrum", 220),
             "GLOW_SCRUM": ("chart_bull", 220),
@@ -1050,6 +1089,9 @@ if _HAS_QT:
             self._fills_before_window = 0
             self._fills_after_window = 0
             self._fills_off_price = 0
+            # The RGB values each sub-pane's lines and bars drew last paint, by overlay key.
+            self._sub_pane_rgbs: dict[str, set] = {}
+            self._sub_marks_drawn = 0
 
         @property
         def symbol(self) -> str:
@@ -1064,22 +1106,24 @@ if _HAS_QT:
             """Hold ``turns``, the chart's remembered Z-Score turns, for the next ``set_candles`` alone."""
             self._turns = turns
 
-        def set_candles(self, candles: list[Candle], refused: int = 0) -> None:
-            """Take the candles `admit_candles` keeps and recompute their series.
-
-            The recompute writes ``DRAWN_PIN``; a set that keeps no candle writes none.
-            ``refused`` is what a caller already dropped before calling, which
-            `candle_count_text` adds to the candles `admit_candles` refuses here.
-            """
+        def set_candles(
+            self, candles: list[Candle], refused: int = 0, window: Optional[int] = None
+        ) -> None:
+            """Work out every series over the kept candles, then keep the drawn ones ``history_count`` leaves of ``window``."""
             turns, self._turns = self._turns, None
-            self._candles, dropped_here = admit_candles(candles)
+            kept, dropped_here = admit_candles(candles)
             self._refused_candles = int(refused) + dropped_here
             self._error_text = ""
-            if self._candles:
+            self._candles = kept
+            if kept:
+                series = self._indicator_series(kept, turns)
+                earlier = history_count(series, len(kept), window)
+                for key, values in series.items():
+                    setattr(self, f"_{key}_data", values[earlier:])
+                self._candles = kept[earlier:]
                 self._status_text = candle_count_text(
                     len(self._candles), self._refused_candles
                 )
-                self._compute_indicators(turns)
                 shown = [one for one in self.legend_entries() if one["on"]]
                 _pin_emit(
                     DRAWN_PIN,
@@ -1089,6 +1133,7 @@ if _HAS_QT:
                         "symbol": self._symbol,
                         "timeframe": self._current_tf,
                         "candles": len(candles),
+                        "history": earlier,
                         "keys": [one["key"] for one in shown],
                         "values": {one["key"]: one["text"] for one in shown},
                     },
@@ -1222,42 +1267,40 @@ if _HAS_QT:
                     return self.overlay_colour(one)
             return self.TEXT_DIM
 
-        def _compute_indicators(self, turns: Optional[ChartTurns] = None):
-            """Fill every ``_<key>_data`` series from the engine classes' own
-            ``bands`` and ``lines``, one entry per candle, the Z-Score's beside ``turns``.
-
-            A ``None`` entry marks a candle with no value, and every draw
-            method skips it.
-            """
-            candles = self._candles
-            self._bb_data = BollingerBands(20, 2.0).bands(candles)
+        @staticmethod
+        def _indicator_series(
+            candles: list, turns: Optional[ChartTurns] = None
+        ) -> dict:
+            """Each overlay's series over ``candles`` from the engine classes, keyed as ``_<key>_data``, ``None`` where no value."""
             vi_plus, vi_minus = VortexIndicator(14).lines(candles)
-            self._vortex_data = [
-                None if (p is None or m is None) else (p, m)
-                for p, m in zip(vi_plus, vi_minus)
-            ]
             macd_line, signal_line, histogram = MACD(12, 26, 9).lines(candles)
-            self._macd_data = [
-                None if (ln is None or sg is None or hi is None) else (ln, sg, hi)
-                for ln, sg, hi in zip(macd_line, signal_line, histogram)
-            ]
-            self._stochrsi_data = StochasticRSI().lines(candles)
-            # IchimokuCloud returns unshifted series; paintEvent shifts them 26 bars.
-            self._ichimoku_data = IchimokuCloud(9, 26, 52).lines(candles)
-            self._slingshot_data = SlingshotIndicator().lines(candles)
             di_plus, di_minus, adx = ADXIndicator().lines(candles)
-            self._adx_data = [
-                None if (p is None or m is None) else (p, m, a)
-                for p, m, a in zip(di_plus, di_minus, adx)
-            ]
             st_line, st_side, st_atr = SupertrendIndicator().lines(candles)
-            self._supertrend_data = [
-                None if (ln is None or bull is None) else (ln, bull, a)
-                for ln, bull, a in zip(st_line, st_side, st_atr)
-            ]
-            self._zscore_data = zscore_bars(candles, turns)
-            self._ker_data = KaufmanERIndicator().lines(candles)
-            self._rsi_data = RSIIndicator().lines(candles)
+            return {
+                "bb": BollingerBands(20, 2.0).bands(candles),
+                "vortex": [
+                    None if (p is None or m is None) else (p, m)
+                    for p, m in zip(vi_plus, vi_minus)
+                ],
+                "macd": [
+                    None if (ln is None or sg is None or hi is None) else (ln, sg, hi)
+                    for ln, sg, hi in zip(macd_line, signal_line, histogram)
+                ],
+                "stochrsi": StochasticRSI().lines(candles),
+                "ichimoku": IchimokuCloud(9, 26, 52).lines(candles),
+                "slingshot": SlingshotIndicator().lines(candles),
+                "adx": [
+                    None if (p is None or m is None) else (p, m, a)
+                    for p, m, a in zip(di_plus, di_minus, adx)
+                ],
+                "supertrend": [
+                    None if (ln is None or bull is None) else (ln, bull, a)
+                    for ln, bull, a in zip(st_line, st_side, st_atr)
+                ],
+                "zscore": zscore_bars(candles, turns),
+                "ker": KaufmanERIndicator().lines(candles),
+                "rsi": RSIIndicator().lines(candles),
+            }
 
         def _fmt_ratio(self, value) -> str:
             """A sub-pane value as ``_sub_axis_label`` prints it."""
@@ -1627,7 +1670,7 @@ if _HAS_QT:
         def _sub_overlays_with_data(self) -> tuple:
             """Every sub-pane overlay that is switched on and holds values.
 
-            The values come from ``_<key>_data``, which ``_compute_indicators``
+            The values come from ``_<key>_data``, which ``set_candles``
             fills.
             """
             return tuple(
@@ -2290,6 +2333,7 @@ if _HAS_QT:
                     rng = (sp_hi - sp_lo) or 1e-9
                     pen = QPen(color, pen_w(width))
                     p.setPen(pen)
+                    ctx.note_colours(color)
                     prev = None
                     last_val = None
                     for i, d in enumerate(data):
@@ -2312,8 +2356,11 @@ if _HAS_QT:
                 ctx.rule_line = _rule_line
                 ctx.sub_axis_label = _sub_axis_label
                 ctx.paint_oscillator = _paint_oscillator
+                self._sub_pane_rgbs = {}
                 for overlay, sp_top, sp_bot in sub_layout:
+                    ctx.line_rgbs = self._sub_pane_rgbs.setdefault(overlay.key, set())
                     getattr(self, overlay.draw)(ctx, sp_top, sp_bot)
+                ctx.line_rgbs = None
 
                 self._draw_call(ctx, h)
 
@@ -2341,6 +2388,7 @@ if _HAS_QT:
             mark_h = price_h * MARK_HEIGHT_FRACTION
             mark_bounds = QRectF(ML, price_top, chart_w, price_h)
             fills_in_window = 0
+            price_marks: list = []
             self._fills_on_candle.clear()
             for m in self._markers:
                 if m.time < t_first:
@@ -2357,16 +2405,24 @@ if _HAS_QT:
                     continue
                 fills_in_window += 1
                 is_buy = m.side == "buy"
+                mark_side = FOLD_SIDE if is_buy else SCRUM_SIDE
+                mark_colour = type_colors.get(
+                    m.label, default_buy if is_buy else default_sell
+                )
                 paint_mark(
                     p,
                     i2x(idx) + cw / 2,
                     my,
-                    FOLD_SIDE if is_buy else SCRUM_SIDE,
-                    type_colors.get(m.label, default_buy if is_buy else default_sell),
+                    mark_side,
+                    mark_colour,
                     mark_h,
                     mark_bounds,
                 )
+                price_marks.append((i2x(idx) + cw / 2, mark_side, mark_colour))
                 drawn_counts["fills"] += 1
+            self._sub_marks_drawn = self._paint_sub_pane_marks(
+                p, sub_layout, price_marks, min(SUB_MARK_PX, mark_h), ML, chart_w
+            )
             self._draw_scale_tags(p, w, scale_tags, font_sm, price_top, price_bot)
 
             if show_volume and max_vol > 0:
@@ -2580,8 +2636,53 @@ if _HAS_QT:
                     "fills_older_than_window": self._fills_before_window,
                     "fills_newer_than_window": self._fills_after_window,
                     "fills_off_price_scale": self._fills_off_price,
+                    "sub_pane_marks": self._sub_marks_drawn,
                 },
             )
+
+        def _pane_mark_colour(
+            self, colour: QColor, side: str, drawn_rgbs: set
+        ) -> QColor:
+            """The first of ``colour``, ``side``'s zone colour and ``TEXT_LIGHT`` whose RGB the sub-pane draws nothing in."""
+            zone = self.SUB_MARK_SCRUM if side == SCRUM_SIDE else self.SUB_MARK_FOLD
+            choices = (colour, zone, self.TEXT_LIGHT)
+            return next(
+                (one for one in choices if one.rgb() not in drawn_rgbs), choices[-1]
+            )
+
+        def _paint_sub_pane_marks(
+            self,
+            p: QPainter,
+            sub_layout: list,
+            price_marks: list,
+            height_px: float,
+            left: float,
+            width: float,
+        ) -> int:
+            """Paint ``price_marks`` on each ``sub_layout`` plot, sales along its top and buys along its foot; answer the count inked."""
+            inked = 0
+            for overlay, top, bot in sub_layout:
+                plot_top = min(top + SUB_PANE_LABEL_PX, bot)
+                plot = QRectF(left, plot_top, width, bot - plot_top)
+                rgbs = self._sub_pane_rgbs.get(overlay.key, set())
+                for centre_x, side, colour in price_marks:
+                    centre_y = (
+                        plot_top + height_px / 2
+                        if side == SCRUM_SIDE
+                        else bot - height_px / 2
+                    )
+                    box = paint_mark(
+                        p,
+                        centre_x,
+                        centre_y,
+                        side,
+                        self._pane_mark_colour(colour, side, rgbs),
+                        height_px,
+                        plot,
+                    )
+                    if box.width() > 0:
+                        inked += 1
+            return inked
 
         def _emit_annotations(self, drawn: dict, expected: dict, context: dict) -> None:
             """Write ``ANNOTATIONS_PIN`` when the drawn, expected or fed annotation counts changed since the last pass."""
@@ -3140,6 +3241,9 @@ if _HAS_QT:
                 ctx.rule_line(bot - ((0 - v_lo) / span) * (bot - top))
             # Every histogram bar sits on whole device pixels, aliased, one device pixel of edge.
             px = ctx.px
+            ctx.note_colours(
+                self.HIST_UP, self.HIST_UP_EDGE, self.HIST_DOWN, self.HIST_DOWN_EDGE
+            )
             p.setRenderHint(QPainter.Antialiasing, False)
             for index, one in enumerate(visible):
                 if one is None or one[2] is None:
@@ -3541,13 +3645,15 @@ if _HAS_QT:
             """Schedule the widget's own repaint."""
             self.update()
 
-        def set_candles(self, candles: list[Candle], refused: int = 0) -> None:
+        def set_candles(
+            self, candles: list[Candle], refused: int = 0, window: Optional[int] = None
+        ) -> None:
             """Take the candles, then give the sub-panes they filled their height.
 
             The first candles decide which sub-panes hold a series, so the
             height the chart needs is only known once they have arrived.
             """
-            super().set_candles(candles, refused)
+            super().set_candles(candles, refused, window)
             try:
                 self._apply_height_for_panes()
             except Exception as exc:

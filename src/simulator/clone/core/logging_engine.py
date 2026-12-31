@@ -25,6 +25,7 @@ from typing import Any, Callable, Optional
 
 from ..core.emit_contracts import FILL_TOPIC, read_settled_fill
 from ..core.log_paths import (
+    GATE_LOG_NAME,
     gate_archive_dir,
     gate_log_path,
     gate_root,
@@ -82,19 +83,63 @@ class LogEntry:
         return json.dumps(run_stamped(asdict(self)), separators=(",", ":"))
 
 
-class NDJSONWriter:
-    """Append-only NDJSON writer with size-based rotation.
+#: The backups an ``NDJSONWriter`` keeps unless ``backups_kept`` names its log.
+DEFAULT_BACKUPS = 5
 
-    ``write`` rotates once the file reaches ``max_bytes`` and keeps
-    ``backup_count`` numbered backups, so ``trade.log`` plus ``trade.log.1``
-    through ``trade.log.5`` is the whole set.
-    """
+#: The file names of the trade and voting logs under ``get_trade_dir``.
+TRADE_LOG_FILE = "trade.log"
+VOTING_LOG_FILE = "voting.log"
+
+#: The logs the Simulator reads beside the History data, whose writers keep every rotated file.
+KEPT_LOGS = frozenset({GATE_LOG_NAME, TRADE_LOG_FILE, VOTING_LOG_FILE})
+
+
+def backups_kept(name: str) -> Optional[int]:
+    """The ``backup_count`` of log ``name``'s writer: None, every backup, for ``KEPT_LOGS``, else ``DEFAULT_BACKUPS``."""
+    return None if name in KEPT_LOGS else DEFAULT_BACKUPS
+
+
+def numbered_backups(path: Path) -> list[int]:
+    """The numbers of ``path``'s rotated files beside it, the highest first."""
+    numbers = []
+    for one in path.parent.glob(path.name + ".*"):
+        suffix = one.name[len(path.name) + 1 :]
+        if suffix.isascii() and suffix.isdigit():
+            numbers.append(int(suffix))
+    return sorted(numbers, reverse=True)
+
+
+def rotate_log(path: Path, max_bytes: int, backup_count: Optional[int]) -> bool:
+    """Move ``path`` to ``.1`` at ``max_bytes``, each backup up one, removing those past ``backup_count``; None removes none."""
+    if not path.exists() or path.stat().st_size < max_bytes:
+        return False
+    if backup_count is None:
+        for number in numbered_backups(path):
+            older = path.parent / f"{path.name}.{number + 1}"
+            if older.exists():
+                return False
+            (path.parent / f"{path.name}.{number}").replace(older)
+    else:
+        # Path.rename raises WinError 183 on Windows when the destination exists.
+        for i in range(backup_count - 1, 0, -1):
+            src = path.parent / f"{path.name}.{i}"
+            if src.exists():
+                src.replace(path.parent / f"{path.name}.{i + 1}")
+    backup = path.parent / f"{path.name}.1"
+    if backup_count is None and backup.exists():
+        return False
+    path.replace(backup)
+    return True
+
+
+class NDJSONWriter:
+    """Append-only NDJSON writer whose ``write`` calls ``rotate_log`` with ``max_bytes`` and ``backup_count`` before each line."""
 
     def __init__(
         self,
         path: Path,
         max_bytes: int = 50 * 1024 * 1024,
-        backup_count: int = 5,
+        backup_count: Optional[int] = DEFAULT_BACKUPS,
     ) -> None:
         self._path = path
         self._max_bytes = max_bytes
@@ -126,18 +171,7 @@ class NDJSONWriter:
         return entries
 
     def _rotate_if_needed(self) -> None:
-        if not self._path.exists():
-            return
-        if self._path.stat().st_size < self._max_bytes:
-            return
-        # Path.rename raises WinError 183 on Windows when the destination exists.
-        for i in range(self._backup_count - 1, 0, -1):
-            src = self._path.parent / f"{self._path.name}.{i}"
-            dst = self._path.parent / f"{self._path.name}.{i + 1}"
-            if src.exists():
-                src.replace(dst)
-        backup = self._path.parent / f"{self._path.name}.1"
-        self._path.replace(backup)
+        rotate_log(self._path, self._max_bytes, self._backup_count)
 
 
 GATE_CONSUMED_PREFIX = ".consumed-"
@@ -383,7 +417,10 @@ class LogManager:
 
         from ..core.log_paths import ORDER_LOG_NAME
 
-        self._trade_writer = NDJSONWriter(self._trade_dir / "trade.log")
+        self._trade_writer = NDJSONWriter(
+            self._trade_dir / TRADE_LOG_FILE,
+            backup_count=backups_kept(TRADE_LOG_FILE),
+        )
         self._order_writer = NDJSONWriter(self._trade_dir / ORDER_LOG_NAME)
         # Runs before the first gate writer opens, so no handle is held on it.
         self._gate_carry = migrate_legacy_gate_logs(self._trade_dir)
@@ -392,7 +429,10 @@ class LogManager:
         # _on_bot_log_bus routes the bot.log topic here unfiltered.
         self._diag_writer = NDJSONWriter(self._trade_dir / "diagnostics.log")
         # One entry per fired trade, not per tick.
-        self._voting_writer = NDJSONWriter(self._trade_dir / "voting.log")
+        self._voting_writer = NDJSONWriter(
+            self._trade_dir / VOTING_LOG_FILE,
+            backup_count=backups_kept(VOTING_LOG_FILE),
+        )
         self._pnl_cascade = PnLCascade(self._pnl_root)
 
         # Maps bot_id to symbol for the bus handlers below.
@@ -455,7 +495,8 @@ class LogManager:
             held = self._gate_writers.get(key)
             if held is None:
                 held = NDJSONWriter(
-                    gate_log_path(exchange, asset_class, self._trade_dir)
+                    gate_log_path(exchange, asset_class, self._trade_dir),
+                    backup_count=backups_kept(GATE_LOG_NAME),
                 )
                 self._gate_writers[key] = held
             return held

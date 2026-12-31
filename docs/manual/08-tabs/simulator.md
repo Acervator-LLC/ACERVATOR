@@ -409,9 +409,24 @@ The run reads what the Validation run read. It reads the same Stone Tablets in t
 
 Code: `src/simulator/run_process.py, in run_tapes`; `src/simulator/directed_back_test.py, in run`
 
-No History fill is laid over the run after the opening. The copy's bot ticks and decides on its own, and the Simulator's venue fills each order from the tablet under the market's rules, as [The Simulator's venue and the run's clock](#the-simulators-venue-and-the-runs-clock) says. So the bot's holding comes from its own trades, and no result is forced.
+After the opening, the fills that the History data books to the bot are laid over the run as its baseline, as in Validation. The copy's bot ticks and decides on its own, with the configuration's settings. In a candle that holds a recorded fill, the venue answers from the record, as [The Validation baseline](#the-validation-baseline) says. An order on the recorded side fills at the recorded price, and the venue refuses each other order in that candle. When that candle closes with no matching order, the venue re-zeroes the holding to the bot's Target Balance at the recorded price. In a candle that holds no recorded fill, the venue fills the bot's order from the tablet under the market's rules. [The Simulator's venue and the run's clock](#the-simulators-venue-and-the-runs-clock) says how. So the configuration can take a re-zero that the YTD missed, and no result is forced.
 
-Code: `src/simulator/bot_workers.py, in run_worker`; `src/simulator/clone/venue.py, in TabletVenue.place_order`
+Code: `src/simulator/bot_workers.py, in run_worker`; `src/simulator/clone/venue.py, in TabletVenue.place_order`; `src/simulator/clone/venue.py, in TabletVenue._answers_from_record`
+
+```python
+def _answers_from_record(self, market: TabletMarket) -> bool:
+    if not self.fills_beyond_record:
+        return bool(self.record)
+    now_ms = market.now_ms()
+    return any(
+        fill.candle_ms <= now_ms < fill.candle_ms + market.step_ms
+        for fill in self.record
+    )
+```
+
+Only the Directed Back Test turns on the worker's switch for this. A Validation run leaves it off, so its venue answers every order from the record and refuses each order that the record does not hold.
+
+Code: `src/simulator/directed_back_test.py, in run`; `src/simulator/run_process.py, in worker_jobs`; `src/simulator/bot_workers.py, in WorkerJob`
 
 The run has a process of its own, and its bot runs in a worker process below normal priority, as [Each run in its own process](#each-run-in-its-own-process) says. The run's process is the one writer of the Simulator's logs. Each line names the run, and the run's name starts with the Back Test's mode.
 
@@ -429,27 +444,33 @@ The Trading Gate Activity shows the run's lines. Each line of the run names the 
 | The Validation run and the proposal, then the tablet folder, the span and the budget | At the start | `src/simulator/directed_back_test.py, in START_FORMAT`; `src/simulator/directed_back_test.py, in TAPES_FORMAT` |
 | The bot's clock and the fills so far | Once a minute, by the computer's clock | `src/simulator/bot_workers.py, in SideProgress` |
 | The copy's span, sales, buys and refused orders | At the end | `src/simulator/run_process.py, in copy_end_lines` |
-| The copy's sales, buys and the units they moved, beside the History data's sales, buys and units moved for that bot over the same span | At the end | `src/simulator/directed_back_test.py, in result_row`; `src/simulator/directed_back_test.py, in TRADES_FORMAT` |
+| The copy's sales and buys, how many of them fell where the record holds none, and the units that it holds at its end, beside the History data's sales and buys for that bot over the same span and the units that the YTD holds with them | At the end | `src/simulator/directed_back_test.py, in result_row`; `src/simulator/directed_back_test.py, in TRADES_FORMAT` |
+| Each re-zero that the copy took where the record holds none, with its side, units, price and time | At the end | `src/simulator/directed_back_test.py, in taken_line`; `src/simulator/directed_back_test.py, in TAKEN_FORMAT` |
 | The fills that the copy made in the proposal's missed cycle, with the first one | At the end | `src/simulator/directed_back_test.py, in cycle_line` |
 | The market cycles, the cycles with no fill and the potential re-zero misses, beside the same counts of the Validation run | At the end | `src/simulator/directed_back_test.py, in misses_line` |
 | Where the rows are | At the end | `src/simulator/directed_back_test.py, in ROWS_LINE_FORMAT` |
 | Why the bot did not run to its end | In place of the end lines | `src/simulator/directed_back_test.py, in UNFINISHED_FORMAT` |
 
-The potential re-zero misses of the run are read as [The re-zero misses](#the-re-zero-misses) says, from the copy's own fills and gate rows. The run has no baseline, because no recorded trade is laid over it.
+The sales and buys line counts each fill of the bot's account: the bot's own fills and the recorded fills that the venue booked. The copy's span line counts only the bot's own fills. The units that the YTD holds are the bot's units at its opening, moved by the recorded fills over the span.
+
+Code: `src/simulator/clone/venue.py, in TabletVenue.units_held`; `src/simulator/directed_back_test.py, in result_row`
+
+The run reads its potential re-zero misses from the fills of the bot's account and the copy's gate rows. [The re-zero misses](#the-re-zero-misses) says how. The run lists no baseline of candles.
 
 Code: `src/simulator/rezero_misses.py, in free_misses`
 
-The run writes its rows to the Simulator's own log. A configuration row holds the number, the Validation run, the proposal's changes and each setting of the configuration. A result row holds the figures of the sales and buys line. Then one row for the bot and one row for each potential re-zero miss follow, in the form of the re-zero miss rows. Each row names the run.
+The run writes its rows to the Simulator's own log. A configuration row holds the number, the Validation run, the proposal's changes and each setting of the configuration. A result row holds the figures of the sales and buys line. A taken row follows for each re-zero that the copy took where the record holds none. Then one row for the bot and one row for each potential re-zero miss follow, in the form of the re-zero miss rows. Each row names the run.
 
-Code: `src/simulator/directed_back_test.py, in log_row`; `src/simulator/directed_back_test.py, in configuration_row`
+Code: `src/simulator/directed_back_test.py, in log_row`; `src/simulator/directed_back_test.py, in configuration_row`; `src/simulator/directed_back_test.py, in taken_row`
 
 ```python
 ROW_LOG_FORMAT = "Validation Directed Back Test (run %s): %s %s %s"
 CONFIGURATION_ROW = "configuration"
 RESULT_ROW = "result"
+TAKEN_ROW = "taken"
 ```
 
-The sales and buys line sets the copy beside Live. The History data's trades are Live's, and the run's trades are the copy's. So the two sides differ by the configuration, and also by each difference between the copy and Live. A run that sets two configurations side by side on the copy is in development.
+The sales and buys line sets the copy beside Live. The trades of the History data are Live's. The run's trades take the record's prices in each candle that holds a recorded fill, and the tablet's prices elsewhere. So the two sides differ by the configuration, and also by each difference between the copy and Live. A run that sets two configurations side by side on the copy is in development.
 
 The tab keeps a Validation run's proposals in the program's memory. After the program closes, run Validation again before you push a proposal.
 
@@ -573,12 +594,13 @@ Code: `src/simulator/sim_bus.py, in RunEmitter`; `src/simulator/run_process.py, 
 Each log in the set rotates at the size and the backup count of Live's same file, because the copy's writers are Live's. The Simulator's own log rotates as Live's system log does.
 
 ```
-console/system.log, trade/*.log, each gate.log, signals/session.jsonl   50 MiB, 5 backups
+each gate.log, trade/trade.log, trade/voting.log                       50 MiB, every backup kept
+console/system.log, the other trade/*.log, signals/session.jsonl       50 MiB, 5 backups
 signals/session.digest.jsonl                                           16 MiB, 5 backups
 simulator/run.log                                                      50 MiB, 5 backups
 ```
 
-Code: `src/simulator/clone/core/logging_engine.py, in NDJSONWriter`; `src/simulator/clone/core/signal_contract.py, in SignalSink`
+Code: `src/simulator/clone/core/logging_engine.py, in backups_kept`; `src/simulator/clone/core/logging_engine.py, in rotate_log`; `src/simulator/clone/core/signal_contract.py, in SignalSink`
 
 The signal files also remove a backup older than 14 days, as Live's do. The copy reads those days on the run's clock, so a run over older candles removes none. The trade record, the daily profit and loss files and the reports do not rotate, as Live's do not, and nothing removes them. A Back Test of one bot over the 288 candles of 15 November 2026 added about 2.3 MB to the set. Its report pair took about 32 KB.
 
@@ -820,9 +842,9 @@ Each bot's market opens with the candles of its own tablet. A bot starts when th
 
 Code: `src/simulator/clone/venue.py, in Seat`; `src/simulator/clone/venue.py, in SeatRun.fund`; `src/simulator/clone/venue.py, in tick_window`
 
-Each bot's venue keeps each order that the bot sends, before it answers. It answers each order from the bot's recorded fills, and it re-zeroes the holding at each recorded fill that no order took. [The Validation baseline](#the-validation-baseline) says how.
+Each bot's venue answers each order from the bot's recorded fills, and it keeps each such order before it answers. It re-zeroes the holding at each recorded fill that no order took. [The Validation baseline](#the-validation-baseline) says how. In a Validation Directed Back Test, the venue answers this way only in a candle that holds a recorded fill. [The Validation Directed Back Test](#the-validation-directed-back-test) says how.
 
-Code: `src/simulator/clone/venue.py, in TabletVenue._place_on_record`; `src/simulator/clone/venue.py, in TabletVenue._book_closed_record`
+Code: `src/simulator/clone/venue.py, in TabletVenue._place_on_record`; `src/simulator/clone/venue.py, in TabletVenue._book_closed_record`; `src/simulator/clone/venue.py, in TabletVenue._answers_from_record`
 
 The copy's bot carries the id that its seat names. A Scrumming bot takes the phantom settings of its seat, as Live's restore passes them from a saved bot.
 
@@ -962,6 +984,10 @@ Each setting below takes its value from the newest gate row that carries it.
 | Target Balance, the growth cap, Profit Folding | The gate row's compounding snapshot: its anchor target, its growth cap and its Profit Folding flag. | `src/simulator/ytd_trade_source.py, in ROW_FIGURES`; `src/simulator/ytd_trade_source.py, in ROW_FLAGS` |
 | The five TA flags of the scrum and fold chains | The gate row's scrum and fold records. | `src/simulator/ytd_trade_source.py, in ROW_FLAGS` |
 | Scrumming Interval | The interval in a quiet tick's below-interval exit. | `src/simulator/ytd_trade_source.py, in INTERVAL_TEXT` |
+
+A piece line also holds the facts of the tick that placed its order, as [Where the trade record is kept](history.md#where-the-trade-record-is-kept) says. A run does not read them yet. So each setting above still comes from the newest gate row that carries it.
+
+Code: `src/exchange/history_store.py, in FACTS_KEY`; `src/simulator/ytd_trade_source.py, in row_settings`
 
 Every other setting takes the value that the same bot holds in the live fleet file. The press reads that file once, with the read that Import Live Fleet uses, and writes nothing to it. The Simulator's own copy of Live's restore reads each saved bot.
 

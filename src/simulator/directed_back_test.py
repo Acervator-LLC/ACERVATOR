@@ -65,14 +65,20 @@ START_FORMAT = "{head}: from Validation run {validation_run}: {proposal}."
 TAPES_FORMAT = (
     "{head}: {bot_id} runs on the Simulator's copy over its Stone Tablets in "
     "{root}, from {start} to {end} UTC, with the Validation run's budget of "
-    "${budget:,.2f}; no History fill is laid over the run."
+    "${budget:,.2f}; the History data's fills are laid over the run as its "
+    "baseline, and the bot trades in each candle where the record holds none."
 )
 UNFINISHED_FORMAT = "{head}: {bot_id} did not run to its end: {reason}."
 TRADES_FORMAT = (
-    "{head}: the copy made {sales} sale(s) and {buys} buy(s), and its units "
-    "moved by {moved:+.8g}; the History data holds {live_sales} sale(s) and "
-    "{live_buys} buy(s) for {bot_id} over the same span, which moved its units "
-    "by {live_moved:+.8g}."
+    "{head}: the copy made {sales} sale(s) and {buys} buy(s), {beyond} of them "
+    "where the record holds none, and it holds {held:.8g} units at its end; the "
+    "History data holds {live_sales} sale(s) and {live_buys} buy(s) for "
+    "{bot_id} over the same span, and with them the YTD holds {live_held:.8g} "
+    "units; the copy holds {difference:+.8g} units against the YTD."
+)
+TAKEN_FORMAT = (
+    "{head}: a re-zero the record does not hold: a {side} of {units:.8g} at "
+    "{price:.8g} at {at} UTC."
 )
 CYCLE_FORMAT = (
     "{head}: in the missed cycle, from {start} to {end} UTC, the copy made "
@@ -91,6 +97,7 @@ ROWS_LINE_FORMAT = "{head}: each row is in the Simulator's own log."
 ROW_LOG_FORMAT = "Validation Directed Back Test (run %s): %s %s %s"
 CONFIGURATION_ROW = "configuration"
 RESULT_ROW = "result"
+TAKEN_ROW = "taken"
 
 #: The keys of ``BotMisses.row`` that ``MISSES_FORMAT`` reads.
 CYCLES_KEY = "cycles"
@@ -353,7 +360,7 @@ def misses_line(head: str, was: dict, read: Any) -> str:
 
 
 def result_row(outcome: Any, recorded: Sequence[Any]) -> dict:
-    """The ``RESULT_ROW`` of ``outcome``: its fills beside the History data's ``recorded`` fills."""
+    """The ``RESULT_ROW`` of ``outcome``: its fills and units held beside the History data's ``recorded`` fills."""
     from .validation import BUY, SELL, iso_stamp
 
     made = list(outcome.made)
@@ -361,11 +368,39 @@ def result_row(outcome: Any, recorded: Sequence[Any]) -> dict:
         "reached": iso_stamp(outcome.reached_ms),
         "sales": side_count(made, SELL),
         "buys": side_count(made, BUY),
+        "beyond_record": len(outcome.beyond),
         "units_moved": units_moved(made),
+        "units_held": float(outcome.units_held),
         "history_sales": side_count(recorded, SELL),
         "history_buys": side_count(recorded, BUY),
         "history_units_moved": units_moved(recorded),
+        "history_units_held": float(outcome.units_opened) + units_moved(recorded),
     }
+
+
+def taken_row(fill: Any) -> dict:
+    """The ``TAKEN_ROW`` of ``fill``, a ``SeatResult.beyond`` fill: its time, side, units and price."""
+    from .validation import iso_stamp
+
+    return {
+        "at": iso_stamp(fill.at_ms),
+        "side": fill.side,
+        "units": fill.units,
+        "price": fill.price,
+    }
+
+
+def taken_line(head: str, fill: Any) -> str:
+    """``TAKEN_FORMAT`` of ``fill``, a ``SeatResult.beyond`` fill."""
+    from .validation import iso_stamp, side_word
+
+    return TAKEN_FORMAT.format(
+        head=head,
+        side=side_word(fill.side),
+        units=fill.units,
+        price=fill.price,
+        at=iso_stamp(fill.at_ms),
+    )
 
 
 def result_lines(
@@ -374,7 +409,7 @@ def result_lines(
     outcome: Any,
     row: dict,
 ) -> list[str]:
-    """The lines of one finished run: the copy's end line, ``TRADES_FORMAT``, ``cycle_line``, ``misses_line`` and ``ROWS_LINE_FORMAT``."""
+    """The lines of one finished run: its end line, ``TRADES_FORMAT``, each ``taken_line``, ``cycle_line``, ``misses_line`` and ``ROWS_LINE_FORMAT``."""
     lines = [outcome.end_line] if outcome.end_line else []
     lines.append(
         TRADES_FORMAT.format(
@@ -382,12 +417,15 @@ def result_lines(
             bot_id=configuration.proposal.bot_id,
             sales=row["sales"],
             buys=row["buys"],
-            moved=row["units_moved"],
+            beyond=row["beyond_record"],
+            held=row["units_held"],
             live_sales=row["history_sales"],
             live_buys=row["history_buys"],
-            live_moved=row["history_units_moved"],
+            live_held=row["history_units_held"],
+            difference=row["units_held"] - row["history_units_held"],
         )
     )
+    lines.extend(taken_line(head, one) for one in outcome.beyond)
     lines.append(cycle_line(head, configuration.proposal, outcome.made))
     lines.append(misses_line(head, configuration.read, outcome.misses))
     lines.append(ROWS_LINE_FORMAT.format(head=head))
@@ -425,7 +463,7 @@ def run(
     writer: Any,
     shipper: Any,
 ) -> DirectedRun:
-    """Run ``job.plan`` in one ``bot_workers`` worker with no History fill overlaid, and answer its ``DirectedRun``."""
+    """Run ``job.plan`` in one ``bot_workers`` worker with its recorded fills laid over, and answer its ``DirectedRun``."""
     from . import bot_workers, rezero_misses, validation
     from .run_process import (
         COPY_PROGRESS_EVERY_S,
@@ -492,7 +530,7 @@ def run(
                 live_rows=(),
                 start_s=configuration.start_s,
                 budget_usd=configuration.budget_usd,
-                overlaid=False,
+                fills_beyond_record=True,
             )
         ],
         1,
@@ -521,6 +559,8 @@ def run(
     for text in lines:
         logger.info("%s", text)
     log_row(run_id, name, RESULT_ROW, row)
+    for one in outcome.beyond:
+        log_row(run_id, name, TAKEN_ROW, taken_row(one))
     if outcome.misses is not None:
         rezero_misses.log_rows(run_id, [outcome.misses])
     return DirectedRun(run_id, name, tuple(lines), stop.is_set())
