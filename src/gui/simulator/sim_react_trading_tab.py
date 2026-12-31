@@ -1020,6 +1020,7 @@ if _HAS_WEBENGINE:
             self._battery: dict = {}
             self._run_process: Optional[run_process.RunProcess] = None
             self._run: dict = {}
+            self._validation_run: Any = None
             self._fleet_source = (
                 fleet_source if fleet_source is not None else FleetSource()
             )
@@ -1298,6 +1299,9 @@ if _HAS_WEBENGINE:
                 return
             if action in (sim.RUN_PORTFOLIO_ACTION, sim.RUN_EVERY_PORTFOLIO_ACTION):
                 self._run_battery(action)
+                return
+            if action == tab_surface.PUSH_TO_BACK_TEST_ACTION:
+                self._push_proposal_pressed()
                 return
             try:
                 getattr(self._fleet_source, action)
@@ -1590,6 +1594,79 @@ if _HAS_WEBENGINE:
             self.log(tab_surface.imported_line(len(imported), chosen), "success")
             self.fleet_changed.emit()
 
+        def _push_proposal_pressed(self) -> None:
+            """Push to Back Test: ``SimProposalChoiceDialog`` over the held Validation run's proposals, then ``push_to_back_test`` on the pick."""
+            from ...simulator import directed_back_test
+            from .sim_proposal_choice import SimProposalChoiceDialog
+
+            proposals = tuple(getattr(self._validation_run, "proposals", ()) or ())
+            if not proposals:
+                self.log(directed_back_test.NO_PROPOSAL_TEXT, "warning")
+                return
+            dialog = SimProposalChoiceDialog(proposals, self)
+            if dialog.exec() != QDialog.Accepted:
+                self.log(directed_back_test.PUSH_CANCELLED_TEXT, "warning")
+                return
+            self.push_to_back_test(dialog.chosen())
+
+        def _push_proposal(self, proposal: Any) -> dict:
+            """Start ``proposal``'s Validation Directed Back Test as a ``RunProcess``, or write why the push is refused."""
+            from ...simulator import directed_back_test
+
+            refusal = ""
+            configuration = None
+            if self.mode() != sim.MODE_VALIDATION:
+                refusal = directed_back_test.NOT_VALIDATION_TEXT
+            elif self.battery_running() or self.run_running():
+                refusal = directed_back_test.IN_FLIGHT_TEXT
+            else:
+                try:
+                    configuration = directed_back_test.configuration_of(
+                        self._validation_run, proposal
+                    )
+                except directed_back_test.PushRefused as exc:
+                    refusal = str(exc)
+            if configuration is None:
+                line = directed_back_test.PUSH_REFUSED_FORMAT.format(reason=refusal)
+                self.log(line, "warning")
+                return {"mode": self.mode(), "held": 0, "wires": 0, "refused": line}
+            held = self._bot_manager.get_bot(proposal.bot_id)
+            self._run = {
+                "mode": directed_back_test.RUN_TEXT,
+                "exchange_id": "",
+                "bot_ids": [proposal.bot_id] if held else [],
+                "stopper": "",
+                "wires": None,
+            }
+            self._begin_fills()
+            for bot_id in self._run["bot_ids"]:
+                self._bot_manager.start(bot_id)
+            self.fleet_changed.emit()
+            self.log(directed_back_test.pushed_line(configuration), "success")
+            self._run_process = run_process.RunProcess(
+                directed_back_test.job_of(
+                    configuration, tab_surface.STATS_REDRAW_MS / 1000.0
+                ),
+                run_process.run_handlers(
+                    self._run,
+                    self.run_line.emit,
+                    self.run_trade.emit,
+                    self.bot_stats.emit,
+                    self.run_finished.emit,
+                    lambda text: tab_surface.run_failed_line(
+                        directed_back_test.RUN_TEXT, text
+                    ),
+                ),
+            )
+            self._run_process.start()
+            return {
+                "mode": self.mode(),
+                "held": 0,
+                "wires": 0,
+                "refused": "",
+                "configuration": configuration.name,
+            }
+
         def push_to_back_test(self, candidate: Any) -> dict:
             """Hold one sim bot per pushed market under Back Test, register the
             wires between them, and leave Back Test the run mode.
@@ -1603,9 +1680,14 @@ if _HAS_WEBENGINE:
             ``push_wire_refused_line``, holds nothing, registers nothing and
             leaves the run mode as it stands. Answers
             ``{"mode", "held", "wires", "refused"}``.
+
+            A Validation ``Proposal`` goes to ``_push_proposal`` instead.
             """
+            from ...simulator.directed_back_test import Proposal
             from ...trading.ata_spm import candidate_venue
 
+            if isinstance(candidate, Proposal):
+                return self._push_proposal(candidate)
             bots, wires = tab_surface.push_payload(candidate)
             venue = candidate_venue(candidate)
             configs, missing, refused_targets = tab_surface.push_configs(
@@ -1859,6 +1941,10 @@ if _HAS_WEBENGINE:
             if outcome is None:
                 self._refresh_replay(follow_run=True)
                 return
+            from ...simulator.validation import ValidationRun
+
+            if isinstance(outcome, ValidationRun):
+                self._validation_run = outcome
             for line in outcome.lines:
                 self.log(line, "info")
             if outcome.report is not None:

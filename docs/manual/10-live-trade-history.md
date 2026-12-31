@@ -756,7 +756,7 @@ The opening reading is the last reading at or before the first buy, else the fir
 
 Code: `tools/build_product_manual.py, in hodl_money_in`; `tools/build_product_manual.py, in unsettled_words`
 
-Where the first reading comes after the first buy, the gate log cannot date that part. Nor can it date a change across the stretch it rotated away, between its archive and its five backups. For each such change, HODL is a range: those dollars bought at the highest and at the lowest recorded price in the span the log cannot date.
+Where the first reading comes after the first buy, the gate log cannot date that part. Nor can it date a change across the stretch its rotation removed, between its archive and its oldest backup, before the log kept every backup. For each such change, HODL is a range: those dollars bought at the highest and at the lowest recorded price in the span the log cannot date.
 
 Code: `tools/build_product_manual.py, in hodl_sum`; `tools/build_product_manual.py, in window_extremes`
 
@@ -768,9 +768,9 @@ After the base slides, one slide states the same for the whole portfolio, in val
 
 Code: `tools/build_product_manual.py, in _deck_hodl`; `tools/build_product_manual.py, in hodl_portfolio_statement`
 
-The gate log keeps five backups of each active file, so a later build reads fewer of the older readings in it. Its archive holds the readings that the platform carried over when it split the log by venue and sector, and it takes no new ones.
+The gate log keeps every backup of each active file and removes none, so a later build reads every reading from its oldest backup on. Its archive holds the readings that the platform carried over when it split the log by venue and sector, and it takes no new ones.
 
-Code: `src/core/logging_engine.py, in NDJSONWriter`; `src/core/logging_engine.py, in migrate_legacy_gate_logs`; `src/core/log_paths.py, in gate_log_files`
+Code: `src/core/logging_engine.py, in backups_kept`; `src/core/logging_engine.py, in migrate_legacy_gate_logs`; `src/core/log_paths.py, in gate_log_files`
 
 ## The pages, one per base
 
@@ -1020,9 +1020,9 @@ The Simulator names a sector for each of its own decisions, so that a sim decisi
 
 Code: `src/simulator/sim_bus.py, in sim_asset_class`; `src/simulator/clone/core/log_paths.py, in resolve_log_root`
 
-Each active file moves to a numbered backup at 50 MB, and the writer keeps five backups. So a pair's active file and its backups hold about 300 MB at most. Each further pair adds 300 MB of its own. A pair's archive comes on top, because an archive file never moves to a backup.
+Each active file moves to a numbered backup at 50 MB, and the writer keeps every backup. At each move every backup takes the next number up, and none is overwritten or removed. So a pair's files grow by about 50 MB at each move, with no limit. A pair's archive comes on top, because an archive file never moves to a backup.
 
-Code: `src/core/logging_engine.py, in NDJSONWriter`; `src/core/log_paths.py, in GATE_ARCHIVE_DIR_NAME`
+Code: `src/core/logging_engine.py, in rotate_log`; `src/core/logging_engine.py, in backups_kept`; `src/core/log_paths.py, in GATE_ARCHIVE_DIR_NAME`
 
 #### Every reader goes through one list
 
