@@ -22,6 +22,14 @@ BACK_TEST_WEIGHTS_KEY = "back_test_ta_weights"
 #: The Portfolio Battery's own indicator weights, each indicator's name and weight.
 BATTERY_WEIGHTS_KEY = "portfolio_battery_ta_weights"
 WEIGHTS_KEYS = (BACK_TEST_WEIGHTS_KEY, BATTERY_WEIGHTS_KEY)
+#: The Simulator's own Phantom Bots set, each ``PHANTOM_FIELDS`` field and its value.
+PHANTOM_DEFAULTS_KEY = "phantom_defaults"
+#: The ``AppSettings`` fields a new bot's wizard opens its Phantom Bots page on.
+PHANTOM_FIELDS = (
+    "default_enable_phantoms",
+    "default_phantom_timeframe",
+    "default_lock_candle_count",
+)
 
 
 def options_path() -> Path:
@@ -126,3 +134,55 @@ def store_ta_weights(key: str, weights: Mapping, path: Optional[Path] = None) ->
             f"{named} takes each indicator's name and weight, not {weights!r}"
         )
     _store_option(named, weights_from_settings(dict(weights)), _options_at(path))
+
+
+def phantom_values(held: Mapping) -> dict:
+    """Each ``PHANTOM_FIELDS`` value ``held`` carries that the copy's ``declared_type_holds`` admits, else its ``AppSettings``' own."""
+    from .clone.core.settings import AppSettings, declared_type_holds
+
+    built = AppSettings()
+    return {
+        name: (
+            held[name]
+            if name in held and declared_type_holds(name, held[name])
+            else getattr(built, name)
+        )
+        for name in PHANTOM_FIELDS
+    }
+
+
+def phantom_defaults(seed: Callable[[], Mapping], path: Optional[Path] = None) -> dict:
+    """The set ``PHANTOM_DEFAULTS_KEY`` of ``path``, else ``options_path``, holds; with none held, ``seed``'s, stored once."""
+    where = _options_at(path)
+    held = _read_options(where)
+    if held is None:
+        return phantom_values({})
+    stored = held.get(PHANTOM_DEFAULTS_KEY)
+    if isinstance(stored, dict):
+        return phantom_values(stored)
+    copied = phantom_values(dict(seed()))
+    try:
+        _store_option(PHANTOM_DEFAULTS_KEY, copied, where)
+    except OSError as exc:
+        logger.warning(
+            "the Simulator's Phantom Bots set was not kept in %s (%s)", where, exc
+        )
+    return copied
+
+
+def store_phantom_defaults(values: Mapping, path: Optional[Path] = None) -> None:
+    """Write ``values`` under ``PHANTOM_DEFAULTS_KEY`` of ``path``, else ``options_path``, refusing a type ``AppSettings`` refuses."""
+    from .clone.core.settings import declared_type_holds
+
+    if not isinstance(values, Mapping):
+        raise TypeError(
+            f"{PHANTOM_DEFAULTS_KEY} takes each field's name and value, not {values!r}"
+        )
+    refused = [
+        name
+        for name in PHANTOM_FIELDS
+        if name in values and not declared_type_holds(name, values[name])
+    ]
+    if refused:
+        raise TypeError(f"{PHANTOM_DEFAULTS_KEY} refuses the value of {refused}")
+    _store_option(PHANTOM_DEFAULTS_KEY, phantom_values(values), _options_at(path))

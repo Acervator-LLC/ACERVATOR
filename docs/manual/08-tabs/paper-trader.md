@@ -319,9 +319,9 @@ Code: `src/paper/fleet_source.py, in PaperFleetSource.create`; `src/paper/paper_
 
 ### Phantom and Hedge Balance figures in the paper wizard
 
-The Phantom Bots page opens its tick box and its lock length from the same two stored defaults that Live's wizard reads. With nothing stored, the box opens ticked and the lock opens at 2 candles. A default set in Settings wins.
+The Phantom Bots page opens its tick box, its timeframe and its lock length on Paper's own Phantom Bots set. The Phantom Bots page under the Paper section of the Settings window sets it. The first time the set is read, it takes Live's three values, once, and keeps them in Paper's own file. After that, a change on Live's page leaves Paper's set as it is. With nothing stored for Live either, the box opens ticked, the timeframe is 1d and the lock opens at 2 candles.
 
-Code: `src/gui/paper/paper_bot_wizard.py, in PaperPhantomConfigPage`; `src/core/settings.py, in DEFAULT_LOCK_CANDLE_COUNT`
+Code: `src/gui/paper/paper_bot_wizard.py, in PaperPhantomConfigPage`; `src/gui/paper/paper_bot_wizard_surface.py, in stored_defaults`; `src/paper/paper_options.py, in phantom_defaults`
 
 The record keeps the wizard's Candles to lock beside the two phantom settings, and never below 1, as a live bot does. The Phantom Bots tab of the Bot Settings window reads it. A record with no such figure shows the default of 2.
 

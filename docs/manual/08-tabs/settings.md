@@ -4,7 +4,7 @@ The Settings window sets who you are, which venues the app can reach, how new bo
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog`
 
-The top row of the window holds nine tabs. Three of them are sections: Simulator, Paper and Live. A section draws its own row of sub-tabs under the top row, in the same style. Under the pages sit one Cancel button and one Save button.
+The top row of the window holds eight tabs. Three of them are sections: Simulator, Paper and Live. A section draws its own row of sub-tabs under the top row, in the same style. Under the pages sit one Cancel button and one Save button.
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._setup_ui`; `src/gui/main_tabs/settings_dialog_surface.py, in TOP_TABS`
 
@@ -16,7 +16,7 @@ Each opening writes one log line that begins SETTINGS TOP ROW. It names the widt
 
 Code: `src/gui/main_tabs/settings_dialog_surface.py, in TOP_ROW_FIT_FORMAT`
 
-Each sub-tab opens one page. The Simulator section holds the Options page and a TA Weights page. The Paper section and the Live section each hold the Exchanges page and a TA Weights page.
+Each sub-tab opens one page. The Simulator section holds the Options page, a TA Weights page and a Phantom Bots page. The Paper section and the Live section each hold the Exchanges page, a TA Weights page and a Phantom Bots page.
 
 Code: `src/gui/main_tabs/settings_dialog_surface.py, in SECTION_PAGES`
 
@@ -33,10 +33,9 @@ Code: `src/core/settings.py, in AppSettings`
 | Tab | What it sets | Code |
 | --- | --- | --- |
 | User | Your name, the Fleet Lock password and the currency of the header's local total. | `src/gui/settings_dialog.py, in SettingsDialog._create_user_tab` |
-| Simulator | A section. Its Options page sets how many Simulator bots run at once. Its TA Weights page sets the weights of the Back Test and of the Portfolio Battery. | `src/gui/settings_dialog.py, in SettingsDialog._create_sim_options_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab` |
-| Paper | A section. Its Exchanges page holds each venue's keys, for one asset class. Its TA Weights page sets the weights Paper's bots vote at. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab` |
-| Live | A section. Its Exchanges page is the one Paper shows. Its TA Weights page sets the weights Live's bots vote at. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab` |
-| Phantom Bots | The phantom choices a new bot's wizard opens on. | `src/gui/settings_dialog.py, in SettingsDialog._create_phantom_tab` |
+| Simulator | A section. Its Options page sets how many Simulator bots run at once. Its TA Weights page sets the weights of the Back Test and of the Portfolio Battery. Its Phantom Bots page sets the phantom choices a new Simulator bot's wizard opens on. | `src/gui/settings_dialog.py, in SettingsDialog._create_sim_options_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_phantom_tab` |
+| Paper | A section. Its Exchanges page holds each venue's keys, for one asset class. Its TA Weights page sets the weights Paper's bots vote at. Its Phantom Bots page sets the phantom choices a new Paper bot's wizard opens on. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_phantom_tab` |
+| Live | A section. Its Exchanges page is the one Paper shows. Its TA Weights page sets the weights Live's bots vote at. Its Phantom Bots page sets the phantom choices a new Live bot's wizard opens on. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab`; `src/gui/settings_dialog.py, in SettingsDialog._create_phantom_tab` |
 | Theme | The colour theme and the accent colour. | `src/gui/settings_dialog.py, in SettingsDialog._create_theme_tab` |
 | Sound | Which events play a sound, and how loud. | `src/gui/settings_dialog.py, in SettingsDialog._create_sound_tab` |
 | SMS | Text message alerts: how they go, which events send them, and how often. | `src/gui/settings_dialog.py, in SettingsDialog._create_sms_tab` |
@@ -53,6 +52,10 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._seat_section_pages`; `src/
 The three TA Weights pages are not one page. Each section draws its own sliders and keeps them in its own file, so a change under one section changes no other section's weights.
 
 Code: `src/gui/main_tabs/settings_dialog_surface.py, in SECTION_OWN_PAGES`; `src/gui/settings_dialog.py, in SettingsDialog._weight_set_stores`
+
+The three Phantom Bots pages are not one page either. Each section draws its own three controls and keeps them in its own store. A change under one section changes no other section's phantom choices.
+
+Code: `src/gui/main_tabs/settings_dialog_surface.py, in SECTION_PHANTOM_SETS`; `src/gui/settings_dialog.py, in SettingsDialog._phantom_set_stores`
 
 Only the Exchanges page changes with the asset class. It shows the venues of the class that was active when the window opened. When a Start opens the window, it shows the bot's own class instead.
 
@@ -246,9 +249,9 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._store_exchange`; `src/gui/
 | `default_target_balance` | No page writes it. | At the next bot wizard. | `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_target_balance` |
 | `bot_visibility` | No page writes it. | At the next bot wizard. | `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_visibility` |
 | `ta_indicator_weights` | TA Weights, under Live | At Save, on every Live Scrumming bot. | `src/trading/bot_container.py, in BotManager.push_ta_weights` |
-| `default_enable_phantoms` | Phantom Bots | At the next bot wizard. | `src/gui/bot_wizard.py, in PhantomConfigPage` |
-| `default_phantom_timeframe` | Phantom Bots | At the next bot wizard. | `src/gui/bot_wizard.py, in PhantomConfigPage` |
-| `default_lock_candle_count` | Phantom Bots | At the next bot wizard. | `src/gui/bot_wizard.py, in PhantomConfigPage` |
+| `default_enable_phantoms` | Phantom Bots, under Live | At the next Live bot wizard. | `src/gui/bot_wizard.py, in PhantomConfigPage` |
+| `default_phantom_timeframe` | Phantom Bots, under Live | At the next Live bot wizard. | `src/gui/bot_wizard.py, in PhantomConfigPage` |
+| `default_lock_candle_count` | Phantom Bots, under Live | At the next Live bot wizard. | `src/gui/bot_wizard.py, in PhantomConfigPage` |
 | `theme` | Theme | At Save. | `src/gui/main_window.py, in MainWindow._switch_theme` |
 | `accent_color` | Theme | At Save. | `src/gui/theme_engine.py, in accented` |
 | `sound` | Sound | At each tick of a box. Save keeps it. | `src/gui/settings_dialog.py, in SettingsDialog._push_sound_config` |
@@ -258,6 +261,8 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._store_exchange`; `src/gui/
 | `back_test_ta_weights`, in `sim_options.json` | TA Weights, under Simulator | At the start of the next Back Test walk. | `src/simulator/back_test.py, in run_weights` |
 | `portfolio_battery_ta_weights`, in `sim_options.json` | TA Weights, under Simulator | At the start of the next Portfolio Battery walk. | `src/simulator/portfolio_battery.py, in run_symbol` |
 | `ta_indicator_weights`, in `paper_options.json` | TA Weights, under Paper | At the next vote of each Paper bot. | `src/paper/paper_run.py, in PaperRunner.take_weights` |
+| `phantom_defaults`, in `sim_options.json` | Phantom Bots, under Simulator | At the next Simulator bot wizard. | `src/gui/simulator/sim_bot_wizard_surface.py, in stored_defaults` |
+| `phantom_defaults`, in `paper_options.json` | Phantom Bots, under Paper | At the next Paper bot wizard. | `src/gui/paper/paper_bot_wizard_surface.py, in stored_defaults` |
 
 The Fleet Lock group writes its own key file, not the settings file.
 
@@ -303,7 +308,7 @@ Every page below but Options carries a figure from an earlier build. Ten of the 
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._setup_ui`; `src/gui/main_tabs/settings_dialog_surface.py, in TAB_TITLES`
 
-The window draws neither of those pages. Only the Phantom Bots figure matches the page the window draws today.
+The window draws neither of those pages. Only the Phantom Bots figure matches a page the window draws today: the Phantom Bots page under Paper or under Live.
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._setup_ui`; `src/gui/settings_dialog.py, in SettingsDialog._create_phantom_tab`
 
@@ -713,19 +718,37 @@ The indicator formulae are on [the Indicators page](../07-indicators.md).
 
 Code: `src/trading/ta_engine.py, in VotingEngine`
 
-### Settings > Phantom Bots
+### Settings > Simulator, Paper and Live > Phantom Bots
 
 ![Settings, the Phantom Bots page.](p39-i0.png)
 
-Each row sets where a new bot's wizard opens its phantom choices.
+Each of the three sections holds its own Phantom Bots page with the same three rows. Each row sets where a new bot's wizard in that section opens its phantom choices.
 
-Code: `src/gui/bot_wizard.py, in PhantomConfigPage`
+Code: `src/gui/settings_dialog.py, in SettingsDialog._create_phantom_tab`; `src/gui/bot_wizard.py, in PhantomConfigPage`
 
 | Row | What it does and what it reads | Code |
 | --- | --- | --- |
 | Enable Phantom Bots for Scrumming (on) | Opens the wizard's Enable Phantom Bots box. Reads `default_enable_phantoms`. | `src/gui/bot_wizard.py, in PhantomConfigPage` |
 | Default Phantom Timeframes (1m to 1w, 1d) | Names the one timeframe the wizard ticks. Reads `default_phantom_timeframe`. | `src/gui/bot_wizard.py, in PhantomConfigPage._timeframe_refusal`; `src/trading/phantom_balance.py, in default_phantom_timeframes` |
 | Lock duration (candles) (1 to 10, 2) | Opens the wizard's Candles to lock. Nothing creates a lock, so nothing uses this figure. Reads `default_lock_candle_count`. | `src/trading/phantom_balance.py, in TimeframeCoordinator` |
+
+On Live's page each row reads its key from the settings file. On Paper's page and on the Simulator's page, the three keys sit inside `phantom_defaults` in that section's own file.
+
+Code: `src/gui/settings_dialog.py, in SettingsDialog._phantom_rows`
+
+| Page | Where Save keeps it | Which wizard opens on it | Code |
+| --- | --- | --- | --- |
+| Live's | The three keys in the settings file. | The Live tab's wizard, and the wizard of the Fleet menu. | `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/fleet_creation.py, in FleetCreationMixin._fleet_menu` |
+| Paper's | `phantom_defaults`, in `paper_options.json` in Paper's own folder. | The Paper tab's wizard. | `src/paper/paper_options.py, in phantom_defaults`; `src/gui/paper/paper_bot_wizard_surface.py, in stored_defaults` |
+| The Simulator's | `phantom_defaults`, in `sim_options.json` in the Simulator's own folder. | The Sim tab's wizard. | `src/simulator/sim_options.py, in phantom_defaults`; `src/gui/simulator/sim_bot_wizard_surface.py, in stored_defaults` |
+
+The first time Paper's set is read, by this window or by Paper's wizard, it takes Live's three values at that moment and keeps them in Paper's own file. After that it reads only its own file, so a change on Live's page leaves it as it is. The Simulator's set does the same.
+
+Code: `src/paper/paper_options.py, in phantom_defaults`; `src/simulator/sim_options.py, in phantom_defaults`
+
+A Validation run makes no new bot, so it reads no Phantom Bots page. Each bot runs on the phantom values that Live recorded for it, each from the moment it took effect. The Simulator's page says this above its rows.
+
+Code: `src/simulator/run_process.py, in copy_seats`; `src/simulator/clone/venue.py, in seat_phantoms`; `src/gui/main_tabs/settings_dialog_surface.py, in PHANTOM_SET_NOTES`
 
 A timeframe at or below the bot's own stays clear in the wizard. So does a timeframe the venue lacks. Its box says why.
 
