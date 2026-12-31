@@ -15,13 +15,31 @@ PyInstaller, so the module imports on a machine that has none.
 from __future__ import annotations
 
 import ast
+import hashlib
+import json
 import os
+import shutil
+import subprocess
 from collections import Counter
-from collections.abc import Callable, Iterator
-from typing import NamedTuple, TypeVar
+from collections.abc import Callable, Iterator, Sequence
+from pathlib import Path
+from typing import NamedTuple, Optional, TypeVar
 
 from src._variant import REACT, normalise
-from src._version import BAKED_FILENAME, UNKNOWN_VERSION, resolve_version
+from src._version import (
+    BAKED_FILENAME,
+    COMMIT_DIGITS,
+    UNKNOWN_VERSION,
+    resolve_version,
+)
+from src.simulator.live_code import (
+    CODE_KEY,
+    COMMIT_KEY,
+    COMMITS_KEY,
+    PATHS_KEY,
+    RECORD_FILE,
+    UNKNOWN_KEY,
+)
 
 FALLBACK_VERSION = UNKNOWN_VERSION
 
@@ -67,6 +85,40 @@ ASKING_CALLS: tuple[str, ...] = ("surface_class", "draws_react")
 
 _Declared = TypeVar("_Declared", bound=ast.expr)
 
+#: The Live files whose code decides a gate row: the gate chain, the vote, the indicators and the tick.
+GATE_CODE_PATHS: tuple[str, ...] = (
+    "src/trading/indicators",
+    "src/trading/gate_chain.py",
+    "src/trading/ta_engine.py",
+    "src/trading/ta_signal_provider.py",
+    "src/trading/vote_floor.py",
+    "src/trading/vote_boost.py",
+    "src/trading/band_touch.py",
+    "src/trading/candle_feed.py",
+    "src/trading/otd_math.py",
+    "src/trading/target_bands.py",
+    "src/trading/zone_phase.py",
+    "src/trading/scrumming_bot.py",
+    "src/trading/scrumming/tick_phases.py",
+    "src/trading/scrumming/sizing.py",
+    "src/trading/scrumming/reentry.py",
+    "src/trading/scrumming/target_ramp.py",
+)
+#: The hex digits of one commit's ``code_digest``.
+DIGEST_DIGITS = 16
+#: What ``git cat-file --batch-check`` prints at the end of a query naming no object.
+MISSING_OBJECT = "missing"
+#: Where the bundle carries ``RECORD_FILE``: beside ``src/simulator/live_code.py``.
+CODE_RECORD_DEST = os.path.join("src", "simulator")
+
+NO_HISTORY = "the build read no commit of its own from git"
+CHANGED_CODE = "the build's files held changes to that code that no commit holds"
+STALE_COPY_FORMAT = (
+    "the Simulator's copy was not rewritten from the build's code ({why})"
+)
+
+_GIT = shutil.which("git")
+
 
 def read_acervator_version(project_root: str) -> str:
     """Return what ``resolve_version`` answers for the tree at ``project_root``."""
@@ -84,6 +136,111 @@ def bake_version_datas(project_root: str) -> list[tuple[str, str]]:
     with open(out_path, "w", encoding="utf-8") as handle:
         handle.write(read_acervator_version(project_root) + "\n")
     return [(out_path, "src")]
+
+
+def git_lines(root: Path, args: Sequence[str], given: str = "") -> Optional[list[str]]:
+    """The lines git ``args`` prints at ``root`` reading ``given``; None where git is absent or fails."""
+    if _GIT is None:
+        return None
+    try:
+        done = subprocess.run(
+            [_GIT, "-C", str(root), *args],
+            input=given,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    return done.stdout.splitlines() if done.returncode == 0 else None
+
+
+def code_digest(objects: Sequence[str]) -> str:
+    """``DIGEST_DIGITS`` of the sha256 of each ``GATE_CODE_PATHS`` entry beside its object id."""
+    text = "\n".join(f"{path} {one}" for path, one in zip(GATE_CODE_PATHS, objects))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:DIGEST_DIGITS]
+
+
+def commit_codes(root: Path) -> dict[str, str]:
+    """Each commit ``git rev-list --all`` names, by full id, with its ``code_digest``; empty where git fails."""
+    commits = git_lines(root, ["rev-list", "--all"]) or []
+    asked = "".join(f"{one}:{path}\n" for one in commits for path in GATE_CODE_PATHS)
+    answers = git_lines(root, ["cat-file", "--batch-check=%(objectname)"], asked)
+    width = len(GATE_CODE_PATHS)
+    if not commits or answers is None or len(answers) != len(commits) * width:
+        return {}
+    return {
+        one: code_digest(
+            [
+                MISSING_OBJECT if answer.endswith(MISSING_OBJECT) else answer
+                for answer in answers[at * width : (at + 1) * width]
+            ]
+        )
+        for at, one in enumerate(commits)
+    }
+
+
+def short_codes(codes: dict[str, str]) -> dict[str, str]:
+    """``codes`` keyed by their first ``COMMIT_DIGITS``, an empty digest where two commits share a key and differ."""
+    found: dict[str, str] = {}
+    for commit, digest in codes.items():
+        key = commit[:COMMIT_DIGITS]
+        found[key] = digest if found.get(key, digest) == digest else ""
+    return found
+
+
+def stale_copy(root: Path) -> str:
+    """``STALE_COPY_FORMAT`` where ``tools.simulator_clone`` would rewrite a file of the copy under ``root``; empty where none."""
+    from tools import simulator_clone
+
+    if root.resolve() != simulator_clone.REPO_ROOT.resolve():
+        return STALE_COPY_FORMAT.format(why="the copy's tool reads another tree")
+    try:
+        files, _modified = simulator_clone.build()
+    except simulator_clone.CloneError as exc:
+        return STALE_COPY_FORMAT.format(why=str(exc))
+    differ = [
+        one
+        for one, data in files.items()
+        if not one.is_file() or one.read_bytes() != data
+    ]
+    stale = len(differ) + len(simulator_clone.stale_files(files))
+    return STALE_COPY_FORMAT.format(why=f"{stale} stale file(s)") if stale else ""
+
+
+def own_unknown(root: Path, head: str, codes: dict[str, str]) -> str:
+    """Why the record holds no digest of the build's own code: no ``head``, changed code, else ``stale_copy``."""
+    if not head or head not in codes:
+        return NO_HISTORY
+    changed = git_lines(root, ["status", "--porcelain", "--", *GATE_CODE_PATHS])
+    if changed is None or changed:
+        return CHANGED_CODE
+    return stale_copy(root)
+
+
+def code_record(root: Path) -> dict:
+    """What ``live_code.read_record`` reads: the build's commit, its own digest or why none, and each commit's digest."""
+    head = (git_lines(root, ["rev-parse", "HEAD"]) or [""])[0]
+    codes = commit_codes(root)
+    unknown = own_unknown(root, head, codes)
+    return {
+        COMMIT_KEY: head,
+        CODE_KEY: "" if unknown else codes[head],
+        UNKNOWN_KEY: unknown,
+        PATHS_KEY: list(GATE_CODE_PATHS),
+        COMMITS_KEY: short_codes(codes),
+    }
+
+
+def bake_code_record_datas(project_root: str) -> list[tuple[str, str]]:
+    """Write ``code_record`` under ``BAKE_SUBDIR`` as ``RECORD_FILE`` and return its pair to ``CODE_RECORD_DEST``."""
+    out_dir = os.path.join(project_root, BAKE_SUBDIR)
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, RECORD_FILE)
+    with open(out_path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(code_record(Path(project_root)), handle, sort_keys=True)
+        handle.write("\n")
+    return [(out_path, CODE_RECORD_DEST)]
 
 
 def renderer_candidate(project_root: str) -> tuple[str, str]:

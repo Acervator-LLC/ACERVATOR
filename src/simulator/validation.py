@@ -16,7 +16,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from .clone.core.log_paths import gate_log_files
 from .clone.exchange.history_store import read_lines
@@ -36,6 +36,9 @@ from .ytd_snapshot import (
 from .ytd_trade_source import ANCHOR_SETTING, ROW_FIGURES, ROW_FLAGS, moment_ms
 
 logger = logging.getLogger("acervator.simulator.validation")
+
+#: ``live_code.LiveCode.mark``: a bot id and a moment to the ``CodeMark`` of Live's build then.
+CodeMarker = Callable[[str, int], Any]
 
 #: What a stretch holds after the oldest settings set, and what venue rules hold with no record.
 OLDEST_HOLDS = "the oldest set in Live's settings history"
@@ -152,6 +155,14 @@ HELD_FORMAT = "the {source} of {at} UTC"
 #: What a stretch with no earlier record holds: the seated record's value, or the copy's own.
 SEATED_HOLDS = "the seated record's value"
 OWN_HOLDS = "the copy's own value"
+
+#: The key of a ``CANDLE_ROW`` and an ``UNMATCHED_ROW`` that holds ``CodeMark.row``.
+CODE_FIELD = "live_code"
+CODE_LINE_FORMAT = (
+    "Validation baseline (run {run_id}): {bot_id}: at {total} difference(s) from "
+    "Live, Live ran other gate or indicator code at {other}, the copy's code at "
+    "{same}, and code not known at {unknown}."
+)
 
 
 def iso_stamp(ts_ms: Any) -> str:
@@ -513,6 +524,13 @@ class CandleAnswer:
     copy_price: Optional[float] = None
     venue_answer: str = ""
     difference: str = ""
+    #: The ``live_code.CodeMark`` of the build Live ran at a ``DIFFERS`` candle, None before ``marked``.
+    live_code: Any = None
+
+    @property
+    def code_text(self) -> str:
+        """The text of ``live_code``, empty where it is None."""
+        return "" if self.live_code is None else str(self.live_code.text)
 
     def row(self) -> dict:
         """The answer as its ``CANDLE_ROW`` holds it."""
@@ -530,6 +548,7 @@ class CandleAnswer:
             "copy_price": self.copy_price,
             "venue_answer": self.venue_answer,
             "difference": self.difference,
+            CODE_FIELD: None if self.live_code is None else self.live_code.row(),
         }
 
 
@@ -555,8 +574,47 @@ class BotBaseline:
         """The earliest ``candles`` entry reading ``DIFFERS``, or None."""
         return next((one for one in self.candles if one.status == DIFFERS), None)
 
+    def code_statuses(self) -> list[str]:
+        """The ``CodeMark`` status of each marked ``DIFFERS`` candle and each marked ``unmatched`` candle."""
+        found = [
+            str(one.live_code.status)
+            for one in self.candles
+            if one.status == DIFFERS and one.live_code is not None
+        ]
+        for one in self.unmatched:
+            held = one.get(CODE_FIELD)
+            if isinstance(held, dict):
+                found.append(str(held.get("status") or ""))
+        return found
+
+    def code_counts(self) -> dict[str, int]:
+        """How many of ``code_statuses`` read each of ``live_code.CODE_STATUSES``."""
+        from .live_code import CODE_STATUSES
+
+        held = Counter(self.code_statuses())
+        return {status: held[status] for status in CODE_STATUSES}
+
+    def code_line(self, run_id: str) -> list[str]:
+        """``CODE_LINE_FORMAT`` over ``code_counts`` where a difference is marked, naming ``run_id``; none otherwise."""
+        from .live_code import OTHER_CODE, SAME_CODE, UNKNOWN_CODE
+
+        total = len(self.code_statuses())
+        if not total:
+            return []
+        counts = self.code_counts()
+        return [
+            CODE_LINE_FORMAT.format(
+                run_id=run_id,
+                bot_id=self.bot_id,
+                total=total,
+                other=counts[OTHER_CODE],
+                same=counts[SAME_CODE],
+                unknown=counts[UNKNOWN_CODE],
+            )
+        ]
+
     def lines(self, run_id: str) -> list[str]:
-        """``NOT_RUN_LINE_FORMAT``, or ``BOT_LINE_FORMAT``, ``FIRST_LINE_FORMAT`` where a candle differs, and ``seat_lines``, each naming ``run_id``."""
+        """``NOT_RUN_LINE_FORMAT``, or ``BOT_LINE_FORMAT``, ``FIRST_LINE_FORMAT`` with its ``code_text``, ``code_line`` and ``seat_lines``, each naming ``run_id``."""
         named = {
             "run_id": run_id,
             "bot_id": self.bot_id,
@@ -585,10 +643,12 @@ class BotBaseline:
                     verb="sold" if first.trade.side == SELL else "bought",
                     units=first.trade.units,
                     price=first.trade.price,
-                    difference=first.difference,
+                    difference="; ".join(
+                        text for text in (first.difference, first.code_text) if text
+                    ),
                 )
             )
-        return read + self.seat_lines(run_id)
+        return read + self.code_line(run_id) + self.seat_lines(run_id)
 
     def seat_lines(self, run_id: str) -> list[str]:
         """``SEAT_LINE_FORMAT`` over ``stretches``, and ``SEAT_GAP_FORMAT`` for the first not recorded, each naming ``run_id``."""
@@ -636,6 +696,7 @@ class BotBaseline:
             "counts": {status: self.count(status) for status in STATUSES},
             "unmatched_candles": len(self.unmatched),
             "first_difference": None if first is None else first.row(),
+            "live_code_counts": self.code_counts(),
         }
 
     def seat_row(self) -> dict:
@@ -823,6 +884,25 @@ def bot_baseline(
         seated.reason,
         seated.stretches,
     )
+
+
+def marked(baseline: BotBaseline, mark: CodeMarker) -> BotBaseline:
+    """``baseline`` with ``mark`` of its bot at each ``DIFFERS`` candle's fill and at each unmatched candle's order."""
+    from dataclasses import replace
+
+    candles = tuple(
+        (
+            replace(one, live_code=mark(baseline.bot_id, one.trade.ts_ms))
+            if one.status == DIFFERS
+            else one
+        )
+        for one in baseline.candles
+    )
+    unmatched = tuple(
+        {**one, CODE_FIELD: mark(baseline.bot_id, moment_ms(one.get("at"))).row()}
+        for one in baseline.unmatched
+    )
+    return replace(baseline, candles=candles, unmatched=unmatched)
 
 
 def log_list(run: ValidationRun) -> None:
