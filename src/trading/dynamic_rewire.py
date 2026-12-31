@@ -408,9 +408,12 @@ class DynamicRewire:
         refusal = changes_refusal(changes)
         if refusal:
             return refusal
+        from ..core.trading_variables import REWIRE_LINE, keep_variable
+
         before = self.settings()
         after = settings_from({**before.to_dict(), **changes})
         self._store.set(SETTINGS_KEY, after.to_dict())
+        keep_variable(REWIRE_LINE, {SETTINGS_KEY: after.to_dict()})
         if after.enabled and not before.enabled:
             self._quiet_due_s = None
             self.run_pass()
