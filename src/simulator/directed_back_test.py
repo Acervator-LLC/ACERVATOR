@@ -471,10 +471,10 @@ def run(
         LINE_LEVEL,
         UNLAUNCHED_TEXT,
         WARNING_LEVEL,
-        job_history,
     )
     from .sim_bus import BACK_TEST, new_run_id
     from .tablet_check import iso_minute
+    from .ytd_trade_source import YtdTradeSource
 
     configuration = job.plan
     proposal = configuration.proposal
@@ -518,7 +518,7 @@ def run(
             WARNING_LEVEL,
         )
         return DirectedRun(run_id, name, stopped=stop.is_set())
-    booked = validation.bot_trades(job_history(job), [configuration.record])
+    booked = validation.bot_trades(YtdTradeSource(), [configuration.record])
     trades = closed_by(booked.get(bot_id, []), configuration.end_ms)
     found = bot_workers.run_side_by_side(
         [

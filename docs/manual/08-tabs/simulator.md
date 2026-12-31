@@ -273,6 +273,14 @@ A recorded trade is one order that the History data books to the bot, from the p
 
 Code: `src/simulator/validation.py, in trade_plan`; `src/simulator/run_process.py, in worker_jobs`; `src/simulator/clone/venue.py, in SeatRun.fund`
 
+A Validation run's first line states how many of the History data's fills name a bot, and the first and last of those fills in UTC. A fill that names no bot is not in the run. Live names the bot behind older fills once, at launch, as [Where the trade record is kept](history.md#where-the-trade-record-is-kept) says.
+
+Code: `src/simulator/run_process.py, in run_validation`; `src/simulator/ytd_trade_source.py, in YtdTradeSource.named_span`; `src/simulator/ytd_trade_source.py, in span_line`
+
+The run's process moves its own log folder to a temporary folder before the run starts. Before that move, it holds Live's trade folder, so every History reader of the run reads Live's trade record and gate logs.
+
+Code: `src/simulator/run_process.py, in run_copy`; `src/simulator/ytd_trade_source.py, in held_trade_dir`
+
 After the opening, the History data's fills for the bot are laid over its run. The copy's bot ticks and decides on its own. Each order that it sends is its answer, and the venue keeps the order before it answers. An order in the candle of a recorded fill, on that fill's side, fills at the recorded price. The venue refuses each other order, so a decision that the record holds no fill for moves nothing. When the candle of a recorded fill closes with no matching order, the venue re-zeroes the bot's holding to its Target Balance at the recorded price.
 
 Code: `src/simulator/clone/venue.py, in TabletVenue._record_match`; `src/simulator/clone/venue.py, in TabletAccount.book_record`
@@ -742,6 +750,7 @@ The Trading Gate Activity shows the lines of the copy's run:
 
 | Line | When it shows | Code |
 | --- | --- | --- |
+| How many of the History data's fills name a bot, and the first and last of them | First, before every other line of the run | `src/simulator/ytd_trade_source.py, in span_line` |
 | The YTD snapshot's report | After the tablet check, before the copy's run starts | `src/simulator/ytd_snapshot.py, in report_lines` |
 | The bots, the tablet folder and the span | At the start of the copy's run | `src/simulator/run_process.py, in COPY_START_FORMAT` |
 | A market that does not open, and why | For each market whose rules the exchange does not answer. That bot does not run. | `src/simulator/market_rules_reader.py, in fill_record` |
@@ -1069,7 +1078,7 @@ The reader parses the files with the Simulator's own copy of Live's code. So it 
 
 Code: `src/simulator/clone/exchange/history_store.py, in read_lines`; `src/simulator/clone/core/log_paths.py, in gate_log_files`
 
-A piece line names the bot that booked it, its market and its exchange. Generate From YTD seats one bot for each bot that the piece lines name. Only the Scrumming bot writes gate rows. So a bot with gate rows is a Scrumming bot, and a bot with none is not seated.
+A piece line names the bot that booked it, its market and its exchange. Generate From YTD seats one bot for each bot that the piece lines name. Only the Scrumming bot writes gate rows. So a bot with gate rows is a Scrumming bot, and a bot with none is not seated. A piece that Live wrote at launch for an older fill names its bot in the same way, so that bot is seated too.
 
 Code: `src/simulator/ytd_trade_source.py, in YtdTradeSource.recorded_bots`; `src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin`
 

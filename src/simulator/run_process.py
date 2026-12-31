@@ -108,15 +108,6 @@ class RunJob:
     span: str = ""
     stats_every_s: float = 0.0
     records: tuple = ()
-    #: Live's trade folder, read by ``run_copy`` before it points the copy's logs at a temporary folder.
-    trade_dir: str = ""
-
-
-def job_history(job: RunJob) -> Any:
-    """The ``YtdTradeSource`` of ``job.trade_dir``, else of ``live_trade_dir`` where the job names none."""
-    from .ytd_trade_source import YtdTradeSource
-
-    return YtdTradeSource(Path(job.trade_dir) if job.trade_dir else None)
 
 
 @dataclass(frozen=True)
@@ -705,7 +696,7 @@ def run_on_copy(
     shipper: Any,
     collated: Optional[dict] = None,
 ) -> Any:
-    """Seat ``job.records`` over the tablets under ``root``, run each opened bot in a worker with ``writer`` the log set's writer, mark each difference, and write the run's rows and miss report."""
+    """Run each seated bot of ``job.records`` in a worker, mark each difference, and write the run's rows and miss report."""
     from . import bot_workers, rezero_misses, validation
     from .live_code import LiveCode
     from .market_rules_reader import fill_record
@@ -855,8 +846,9 @@ def validate(
     """Validation: ``bring_current`` over ``job``'s bots, ``ytd_snapshot.collate`` of their records, then ``run_on_copy`` with the collated records."""
     from . import ytd_snapshot
     from .tablet_check import bring_current
+    from .ytd_trade_source import YtdTradeSource
 
-    history = job_history(job)
+    history = YtdTradeSource()
     checked = bring_current(
         list(job.bots),
         Path(job.tablet_root),
@@ -1048,21 +1040,21 @@ def run_copy(
     start_s: Optional[float],
     symbols: dict[str, str],
     body: Callable[..., Any],
+    opening: Optional[Callable[[], str]] = None,
 ) -> None:
-    """Run ``body`` with ``job.trade_dir`` set, under ``held_run`` named by ``new_run_id`` of ``kind``, shipping logs through ``bot_workers.SetWriter``; then send ``FINISHED`` or ``FAILED``."""
+    """Run ``body`` under ``held_run`` and ``held_trade_dir``, after ``opening``'s line; ship logs through ``SetWriter``; send ``FINISHED`` or ``FAILED``."""
     from . import bot_workers
     from .clone.bubble import RunClock, held_clock
     from .clone.core.log_paths import LOG_ROOT_ENV, get_log_root
     from .sim_bus import LOGS_LINE_FORMAT, held_run, new_run_id, new_sim_bus
-    from .ytd_trade_source import live_trade_dir
+    from .ytd_trade_source import held_trade_dir, live_trade_dir
 
     tell = logged(send)
     name = new_run_id(kind)
-    job = replace(job, trade_dir=job.trade_dir or str(live_trade_dir()))
     writer = bot_workers.SetWriter(get_log_root())
     outcome: Any = None
     failure: Optional[str] = None
-    with bot_workers.private_log_root() as own:
+    with held_trade_dir(live_trade_dir()), bot_workers.private_log_root() as own:
         os.environ[LOG_ROOT_ENV] = str(own)
         shipper = bot_workers.LogShipper(own, writer.write)
         try:
@@ -1072,12 +1064,16 @@ def run_copy(
                 lambda bot_id: symbols.get(str(bot_id), ""),
                 start_s,
             ):
-                tell(
-                    LINE,
-                    LOGS_LINE_FORMAT.format(run=job.run, path=writer.root, name=name),
-                    LINE_LEVEL,
-                )
                 try:
+                    if opening is not None:
+                        tell(LINE, opening(), LINE_LEVEL)
+                    tell(
+                        LINE,
+                        LOGS_LINE_FORMAT.format(
+                            run=job.run, path=writer.root, name=name
+                        ),
+                        LINE_LEVEL,
+                    )
                     outcome = body(job, tell, stop, writer, shipper)
                 except Exception as exc:
                     logger.exception("%s run failed: %s", job.run, exc)
@@ -1096,10 +1092,20 @@ def run_copy(
 def run_validation(
     job: RunJob, send: Callable[..., None], stop: threading.Event
 ) -> None:
-    """Run Validation's ``validate`` through ``run_copy``, its clock starting at ``tape_start_s`` of ``job``."""
+    """Run ``validate`` through ``run_copy`` from ``tape_start_s``, its first line the History data's ``span_line``."""
     from .sim_bus import VALIDATION
+    from .ytd_trade_source import YtdTradeSource, span_line
 
-    run_copy(job, send, stop, VALIDATION, tape_start_s(job), job_symbols(job), validate)
+    run_copy(
+        job,
+        send,
+        stop,
+        VALIDATION,
+        tape_start_s(job),
+        job_symbols(job),
+        validate,
+        lambda: span_line(YtdTradeSource().named_span()),
+    )
 
 
 def run_directed(job: RunJob, send: Callable[..., None], stop: threading.Event) -> None:
