@@ -46,6 +46,8 @@ NEUTRAL = "NEUTRAL"
 UNKNOWN_DIRECTION = "UNKNOWN"
 _PANEL_GROUPS: tuple[str, ...] = ("BULLISH", "BEARISH", NEUTRAL)
 _DETAIL_KEYS: tuple[str, ...] = ("adx", "z", "er")
+#: The panel cell key ``_build_panel_snapshot`` sets True for a ``Signal`` whose ``abstained`` is True.
+ABSTAINED_KEY = "abstained"
 
 PANEL_ABSENT_TEXT = "Panel not computed on this tick."
 NONE_TEXT = "none"
@@ -91,8 +93,8 @@ def yes_no(flag: Any) -> str:
 
 def _build_panel_snapshot(summary: Optional[VotingSummary]) -> dict:
     """Capture ``{indicator: {dir, conf, weight, detail, detail_key}}`` from
-    ``VotingSummary.signals``, NEUTRAL voters included. Returns ``{}`` when
-    ``summary`` is None.
+    ``VotingSummary.signals``, NEUTRAL voters included, with ``ABSTAINED_KEY``
+    True in an abstained voter's cell. Returns ``{}`` when ``summary`` is None.
     """
     if summary is None:
         return {}
@@ -121,6 +123,8 @@ def _build_panel_snapshot(summary: Optional[VotingSummary]) -> dict:
             "detail": detail_value,
             "detail_key": detail_key,
         }
+        if sig.abstained:
+            snap[sig.indicator][ABSTAINED_KEY] = True
     return snap
 
 
@@ -592,6 +596,34 @@ class SnapshotEmitterMixin(_Host):
                     _sup,
                 )
             logger.debug("Bot %s gate_decision emit failed: %s", self.bot_id, _gate_exc)
+
+    def _tick_facts(self) -> dict:
+        """This tick's ``GATE_ROW_FACT_FIELDS`` as the gate row names them, with ``SAVED_STATE_FACT_KEYS`` of the saved state."""
+        from ...exchange.history_store import (
+            GATE_ROW_FACT_FIELDS,
+            SAVED_STATE_FACT_KEYS,
+        )
+
+        state = self._last_gate_state or {}
+        symbol = getattr(self.config, "symbol", "") or ""
+        values = {
+            "asset_class": self._asset_class(symbol),
+            "scrum_armed": bool(state.get("scrum_armed", False)),
+            "fold_armed": bool(state.get("fold_armed", False)),
+            "scrum_blockers": list(state.get("scrum_blockers") or []),
+            "fold_blockers": list(state.get("fold_blockers") or []),
+            "scrum_fixture": state.get(_SCRUM_FIXTURE_KEY),
+            "fold_fixture": state.get(_FOLD_FIXTURE_KEY),
+            "indicators": self._indicator_values(),
+            "tranche_snapshot": self._tranche_snapshot(),
+            "compounding_snapshot": self._compounding_snapshot(),
+            "slippage_guard": self._slippage_guard_snapshot(),
+            "evaluated_at_tick": state.get("evaluated_at_tick"),
+        }
+        saved = self.export_scrumming_state()
+        facts = {name: values[name] for name in GATE_ROW_FACT_FIELDS}
+        facts.update({name: saved.get(name) for name in SAVED_STATE_FACT_KEYS})
+        return facts
 
     def _note_press_refusal_row(self, side: str, cause: str) -> None:
         """Emit the REFUSED trade line and ``bot.gate_decision`` under ``PRESS_REFUSED_EXIT``

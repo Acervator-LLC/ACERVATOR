@@ -390,8 +390,12 @@ PROGRESS_PIN_EVERY = 10
 LIST_SOURCE_PIN = "inspector.scan.list_source"
 
 #: What ``class_markets`` names as the source of each class's order.
-CRYPTO_ORDER_SOURCE_FORMAT = "24 h quote volume on {venues}"
-CRYPTO_NO_FIGURE_SOURCE_TEXT = "name, the exchange sent no volume figure"
+CRYPTO_LIST_FORMAT = (
+    "{markets} market(s) its product list trades less stablecoins, "
+    "{sectors} sector(s)"
+)
+CRYPTO_ORDER_SOURCE_FORMAT = "24 h quote volume on {venue}, {listed}"
+CRYPTO_NO_FIGURE_SOURCE_FORMAT = "name, {venue} sent no volume figure, {listed}"
 CRYPTO_REFUSED_SOURCE_FORMAT = "no market list: {refusal}"
 CRYPTO_NO_MARKET_FORMAT = "{venue} lists no market against {quotes}"
 VENUE_ORDER_SOURCE_FORMAT = "last complete daily bar volume x close on {venue}"
@@ -399,6 +403,7 @@ STOCKS_SCREENER_SOURCE_FORMAT = "{source}, {sectors} sector(s)"
 STOCKS_PORTFOLIO_SOURCE_FORMAT = (
     "RA portfolio equities in map order, the screener refused: {refusal}"
 )
+STOCKS_GROUP_SOURCE_FORMAT = "{source}, the {group} group only"
 FUTURES_ORDER_SOURCE_FORMAT = "{source}, {expiring} expiring, {perpetual} perpetual"
 FUTURES_REFUSED_SOURCE_FORMAT = "no contract list: {refusal}"
 FUTURES_NONE_IN_CLASS_FORMAT = "{venue} lists no contract market in {asset_class}"
@@ -3447,6 +3452,26 @@ def stocks_markets() -> Any:
     )
 
 
+def stocks_in_group(order: Any, group: Any) -> Any:
+    """``order`` kept to the listings ``stocks_matching`` holds for ``group``, unchanged for no group."""
+    from dataclasses import replace
+
+    from ...trading.stock_groups import stocks_matching
+
+    picked = str(group or "")
+    if not picked:
+        return order
+    kept = stocks_matching(order.listings, group=picked)
+    held = {ata_spm.symbol_of(one) for one in kept}
+    return replace(
+        order,
+        listings=kept,
+        figures={name: value for name, value in order.figures.items() if name in held},
+        unfigured=sum(1 for name in held if name not in order.figures),
+        source=STOCKS_GROUP_SOURCE_FORMAT.format(source=order.source, group=picked),
+    )
+
+
 def futures_markets(asset_class: Any, reads: Any = None) -> Any:
     """The futures ``ata_spm.MarketOrder`` for one class: the rows
     ``futures_listings`` reads off the venue in ``reads`` and places under it,
@@ -3511,19 +3536,17 @@ def merge_orders(base: Any, joined: Any, asset_class: Any) -> Any:
 
 
 def crypto_markets(reads: Any) -> Any:
-    """The crypto ``ata_spm.MarketOrder``: the ``mapped_tickers`` names the
-    venue in ``reads`` trades, ranked by ``class_volumes``, with the rest on
-    ``dead``.
-
-    Each row carries that venue and its ``exchange_timeframes``, and an empty
-    or refused list names its cause.
-    """
+    """The crypto ``ata_spm.MarketOrder``: every base ``trading_products``
+    lists less ``STABLECOIN_DENYLIST``, by ``class_volumes``, non-trading
+    bases on ``dead``."""
     from ...exchange.market_inspector_fetcher import (
         NO_VENUE_TEXT,
+        STABLECOIN_DENYLIST,
         exchange_timeframes,
         trading_products,
         venue_refusal,
     )
+    from ...trading.topology_proposals import load_sector_map
 
     if not reads:
         return ata_spm.MarketOrder(
@@ -3545,12 +3568,13 @@ def crypto_markets(reads: Any) -> Any:
             source=CRYPTO_REFUSED_SOURCE_FORMAT.format(refusal=empty)
         )
     served = exchange_timeframes(reads)
-    names = sorted(mapped_tickers(ata_spm.CLASS_CRYPTO))
-    dead = [one for one in names if not trading.get(one.upper(), False)]
+    tags = load_sector_map()
+    listed = sorted(base for base in trading if base not in STABLECOIN_DENYLIST)
+    dead = [base for base in listed if not trading[base]]
     rows = [
-        ata_asset_maps.exchange_listing(one, venue, served)
-        for one in names
-        if one not in dead
+        ata_asset_maps.exchange_listing(base, venue, served, tags.get(base, ""))
+        for base in listed
+        if trading[base]
     ]
     volumes = class_volumes(ata_spm.CLASS_CRYPTO, reads)
     figures = {
@@ -3558,11 +3582,14 @@ def crypto_markets(reads: Any) -> Any:
         for one in rows
         if float(volumes.get(str(one.symbol).upper(), 0.0)) > 0.0
     }
+    held = CRYPTO_LIST_FORMAT.format(
+        markets=len(rows), sectors=len({one.sector for one in rows if one.sector})
+    )
     order = ranked_order(
         rows,
         figures,
-        CRYPTO_ORDER_SOURCE_FORMAT.format(venues=venue),
-        CRYPTO_NO_FIGURE_SOURCE_TEXT,
+        CRYPTO_ORDER_SOURCE_FORMAT.format(venue=venue, listed=held),
+        CRYPTO_NO_FIGURE_SOURCE_FORMAT.format(venue=venue, listed=held),
     )
     order.dead = dead
     return order
@@ -3579,7 +3606,9 @@ def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
     if str(asset_class) == ata_spm.CLASS_CRYPTO:
         base = crypto_markets(reads)
     elif str(asset_class) == ata_spm.CLASS_STOCKS:
-        base = stocks_markets()
+        from .class_filter_surface import held_group
+
+        base = stocks_in_group(stocks_markets(), held_group(asset_class))
     else:
         rows = [
             one

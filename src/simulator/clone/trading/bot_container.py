@@ -96,6 +96,9 @@ SETTLE_REREADS = 3
 #: Seconds ``BotContainer._read_settled_order`` waits before each re-read.
 SETTLE_REREAD_DELAY_S = 0.2
 
+#: Sent orders whose placement facts ``BotContainer._order_facts`` keeps, the newest kept.
+ORDER_FACTS_HELD = 16
+
 #: ``OrderStatus`` values after which the venue fills nothing more of an order.
 CLOSED_ORDER_STATUSES = frozenset(
     {OrderStatus.FILLED.value, OrderStatus.CANCELLED.value, OrderStatus.FAILED.value}
@@ -286,6 +289,8 @@ class BotContainer:
         self._expiry_close_sent_units: float = 0.0
         # Orders the venue may still fill more of, read by _reconcile_resting_orders.
         self._resting_orders: list[dict] = []
+        # Each sent order's placement facts by venue id, which _store_piece writes.
+        self._order_facts: dict[str, dict] = {}
         # The queued tranches each held order settles, by order id, never saved.
         self._resting_sources: dict[str, list] = {}
         # The newest order body read for a booking, which _write_fill_figures reads.
@@ -740,12 +745,77 @@ class BotContainer:
         for sibling in self._symbol_siblings(fill.symbol):
             sibling._join_walk_readings(fill, order_id, filled, rests)
 
+    def _placement_facts(self) -> dict:
+        """The ``FACTS_KEY`` map of an order sent now: source, moment, build, settings and ``_tick_facts``."""
+        from .. import __version__
+        from ..exchange.history_store import (
+            BUILD_KEY,
+            PLACEMENT_SOURCE,
+            READ_AT_KEY,
+            SETTINGS_KEY,
+            SOURCE_KEY,
+        )
+        from .container.config import saved_config
+
+        facts = {
+            SOURCE_KEY: PLACEMENT_SOURCE,
+            READ_AT_KEY: time.time(),
+            BUILD_KEY: __version__,
+            SETTINGS_KEY: saved_config(self.config),
+        }
+        facts.update(self._tick_facts())
+        return facts
+
+    def _tick_facts(self) -> dict:
+        """The gate fields, tranches and wire credits ``_placement_facts`` adds; this base class holds none."""
+        return {}
+
+    def _hold_order_facts(self, order: object) -> None:
+        """Keep ``_placement_facts`` for ``order``'s venue id in ``_order_facts``, at most ``ORDER_FACTS_HELD`` orders."""
+        from ..exchange.history_store import plain_facts
+
+        order_id = str(getattr(order, "id", "") or "")
+        if not order_id:
+            return
+        try:
+            facts = plain_facts(self._placement_facts())
+        except Exception:
+            logger.exception(
+                "Bot %s order %s: its placement facts were not read",
+                self.bot_id,
+                order_id,
+            )
+            return
+        if facts is None:
+            return
+        self._order_facts.pop(order_id, None)
+        self._order_facts[order_id] = facts
+        while len(self._order_facts) > ORDER_FACTS_HELD:
+            self._order_facts.pop(next(iter(self._order_facts)))
+
+    def _fill_facts(self, order_id: str) -> Optional[dict]:
+        """The placement facts ``_order_facts`` or a ``_resting_orders`` record keeps for ``order_id``, else None."""
+        from ..exchange.history_store import FACTS_KEY
+
+        if not order_id:
+            return None
+        held = self._order_facts.get(order_id)
+        if held is not None:
+            return held
+        for record in self._resting_orders:
+            facts = record.get(FACTS_KEY)
+            if record.get("order_id") == order_id and isinstance(facts, dict):
+                return facts
+        return None
+
     def _store_piece(self, fill: SettledFill, filled: float, at: float) -> None:
-        """Append ``fill`` to ``history_store``, its order ``filled`` units in at ``at``; a refusal is logged and books nothing else."""
+        """Append ``fill`` with its ``_fill_facts`` to ``history_store``, its order ``filled`` units in at ``at``."""
         from ..exchange.history_store import get_store
 
         try:
-            get_store().record_piece(fill, filled, at)
+            get_store().record_piece(
+                fill, filled, at, self._fill_facts(fill.venue_order_id)
+            )
         except (OSError, ValueError, TypeError) as exc:
             logger.warning(
                 "Bot %s %s fill of %.8f was not stored in the trade record: %s",
@@ -993,6 +1063,11 @@ class BotContainer:
             "placed_ts": time.time(),
             "context": dict(context or {}),
         }
+        facts = self._order_facts.get(order_id)
+        if facts is not None:
+            from ..exchange.history_store import FACTS_KEY
+
+            record[FACTS_KEY] = facts
         self._resting_orders.append(record)
         if sources is not None:
             self._resting_sources[order_id] = list(sources)
@@ -2394,6 +2469,7 @@ class BotContainer:
             self._order_rests(order, finite_reading(order.filled), float(amount)),
         )
         self._note_rezero_send(purpose, side == OrderSide.BUY)
+        self._hold_order_facts(order)
         return order
 
     def _note_rezero_send(self, purpose: str, buys: bool) -> None:

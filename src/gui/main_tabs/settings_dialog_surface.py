@@ -1,9 +1,8 @@
 """settings_dialog_surface.py -- the Settings dialog, without Qt.
 
-Describes the window the operator opens from the Settings menu. Nine
-tabs -- User, Exchanges, Trading, TA Indicators, Phantom
-Bots, Theme, Sound, SMS and AI Monitor -- above one Cancel and
-one Save button.
+Describes the window the operator opens from the Settings menu. The
+``TOP_TABS`` row holds the pages and the ``SECTION_PAGES`` sections, each
+section with its own row of sub-tabs, above one Cancel and one Save button.
 
 ``SettingsDialogModel`` holds the dialog's state. ``build`` lays out
 every tab and then seeds every control from the settings store, which is
@@ -61,10 +60,21 @@ from ...core.sms_engine import (
     SMSConfig,
     gateway_address,
 )
+from ...simulator.sim_options import (
+    DEFAULT_SIMULTANEOUS_BOTS,
+    LEAST_SIMULTANEOUS_BOTS,
+    most_simultaneous_bots,
+)
 from ...trading.ta_engine import DEFAULT_WEIGHTS
 from ..color_alpha import ALPHA_HIGHEST, rgba
 from .indicator_panel_surface import ABSENT_CELL_TEXT
 from .init_wizard_surface import PHRASE_FIELD_PROMPT
+
+#: The Simulator bots box's span: ``LEAST_SIMULTANEOUS_BOTS`` up to this computer's processor count.
+SIM_BOTS_RANGE = (LEAST_SIMULTANEOUS_BOTS, most_simultaneous_bots())
+
+#: The Simulator bots box's opening figure, before ``sim_options.simultaneous_bots`` is read.
+SIM_BOTS_DEFAULT = DEFAULT_SIMULTANEOUS_BOTS
 
 #: The SMS Delivery box's choices: each message at once, or one batch per ``BATCH_INTERVALS`` length.
 SMS_DELIVERY_ITEMS = (("Immediate", IMMEDIATE),) + tuple(
@@ -115,10 +125,25 @@ THEME_TAB = "Theme"
 SOUND_TAB = "Sound"
 SMS_TAB = "SMS"
 AI_TAB = "AI Monitor"
+SIM_OPTIONS_TAB = "Options"
 
-TAB_TITLES = (
+SIMULATOR_SECTION = "Simulator"
+PAPER_SECTION = "Paper"
+LIVE_SECTION = "Live"
+
+#: Each section on the top row, and the pages its own row of sub-tabs holds.
+SECTION_PAGES = {
+    SIMULATOR_SECTION: (SIM_OPTIONS_TAB,),
+    PAPER_SECTION: (EXCHANGE_TAB,),
+    LIVE_SECTION: (EXCHANGE_TAB,),
+}
+
+#: The top row in painted order, each entry a page or a ``SECTION_PAGES`` section.
+TOP_TABS = (
     USER_TAB,
-    EXCHANGE_TAB,
+    SIMULATOR_SECTION,
+    PAPER_SECTION,
+    LIVE_SECTION,
     TRADING_TAB,
     TA_TAB,
     PHANTOM_TAB,
@@ -127,6 +152,45 @@ TAB_TITLES = (
     SMS_TAB,
     AI_TAB,
 )
+
+#: The section a page opens under when a caller names the page and no section.
+PAGE_HOME_SECTION = {EXCHANGE_TAB: LIVE_SECTION}
+
+
+def _pages_in_order() -> tuple:
+    """Every page ``TOP_TABS`` reaches, each once, sections opened in place."""
+    found: list = []
+    for title in TOP_TABS:
+        for page in SECTION_PAGES.get(title, (title,)):
+            if page not in found:
+                found.append(page)
+    return tuple(found)
+
+
+TAB_TITLES = _pages_in_order()
+
+
+def home_section(page: Any) -> str:
+    """The section ``page`` opens under when named alone, empty for a ``TOP_TABS`` page."""
+    if page in TOP_TABS:
+        return ""
+    held = [one for one, pages in SECTION_PAGES.items() if page in pages]
+    return PAGE_HOME_SECTION.get(page, held[0] if held else "")
+
+
+def page_place(title: Any, section: Any = "") -> tuple:
+    """The section and page a press on ``title`` shows; page empty for a section, both empty when unknown."""
+    title = str(title or "")
+    section = str(section or "")
+    if title in SECTION_PAGES.get(section, ()):
+        return section, title
+    if title in SECTION_PAGES:
+        return title, ""
+    if title in TOP_TABS:
+        return "", title
+    home = home_section(title)
+    return (home, title) if home else ("", "")
+
 
 SETTINGS_MENU_ROUTE = "File > Settings"
 ADD_EXCHANGE_MENU_ROUTE = "Exchange > Add Exchange"
@@ -163,6 +227,13 @@ TAB_TOOLTIPS = {
         "Your user name, your local currency, your SEC contact and the Fleet Lock "
         "password."
     ),
+    SIMULATOR_SECTION: "The Simulator's own settings, kept apart from Live's.",
+    SIM_OPTIONS_TAB: "How many Simulator bots run at once.",
+    PAPER_SECTION: (
+        "The Paper Trader's settings. Its Exchanges page is the one Live shows, "
+        "with the same venue keys."
+    ),
+    LIVE_SECTION: "Live's settings: the venue keys Live trades with.",
     EXCHANGE_TAB: "Add, test and remove exchange keys, and see each venue's state.",
     TRADING_TAB: (
         "Starting choices for each new bot: target and order visibility; "
@@ -889,6 +960,10 @@ MESSAGE_CHANNELS_GROUP_KEY = SETTINGS_GROUP
 
 TA_WEIGHT_GROUP_KEY = "ta_indicator_weights"
 
+#: The refusal-key prefix of each value Save writes to the Simulator's own options file.
+SIM_OPTIONS_GROUP = "sim_options"
+SIM_BOTS_NAME = "sim_bots"
+
 SAVE_CALLED_PRINT = "[SETTINGS] _save called"
 NO_MANAGER_PRINT = "[SETTINGS] No settings manager, closing"
 SAVE_ERROR_PRINT_FORMAT = "[SETTINGS ERROR] {key}: {error}"
@@ -1141,6 +1216,20 @@ CONTROL_SPECS: tuple[dict, ...] = (
         "placeholder": "Your name and email address",
     },
     *fleet_lock_specs(),
+    {
+        "tab": SIM_OPTIONS_TAB,
+        "group": None,
+        "label": "Simulator bots at once:",
+        "name": SIM_BOTS_NAME,
+        "tooltip": (
+            "How many Simulator bots run side by side, up to this computer's "
+            "processor count. Save writes it to the Simulator's own options, "
+            "apart from Live's settings."
+        ),
+        "kind": SPIN,
+        "range": SIM_BOTS_RANGE,
+        "value": SIM_BOTS_DEFAULT,
+    },
     {
         "tab": EXCHANGE_TAB,
         "group": None,
@@ -2012,6 +2101,7 @@ LAYOUT = {
             FLEET_LOCK_LAYOUT,
         ),
     ),
+    SIM_OPTIONS_TAB: (FORM, ((CONTROL, SIM_BOTS_NAME),)),
     EXCHANGE_TAB: (
         COLUMN,
         (
@@ -4617,6 +4707,8 @@ def build_view_model(model: SettingsDialogModel) -> dict:
         "minimum_size": list(model.minimum_size),
         "wing": model.wing,
         "tabs": list(TAB_TITLES),
+        "top_tabs": list(TOP_TABS),
+        "sections": {name: list(pages) for name, pages in SECTION_PAGES.items()},
         "scrolling_tabs": list(SCROLLING_TABS),
         "groups": {
             tab: list(group_titles(tab, model.asset_class)) for tab in TAB_TITLES

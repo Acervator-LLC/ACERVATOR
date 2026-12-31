@@ -40,8 +40,8 @@ WAIT_S = 0.5
 MEMORY_CEILING = 0.75
 #: How far below normal a worker's process runs on a computer that sets a niceness.
 WORKER_NICENESS = 10
-#: The suffix the copy's rotated backups carry: ``.1`` to ``.9``.
-BACKUP = re.compile(r"\.[1-9]$")
+#: The suffix the copy's rotated backups carry: ``.1`` and every higher number.
+BACKUP = re.compile(r"\.[1-9][0-9]*$")
 #: The folders of the set whose files Live's writers never rotate.
 UNROTATED = ("trade/history/", "trade/pnl/")
 SYSTEM_LOG_FILE = "system.log"
@@ -61,17 +61,22 @@ class WorkerJob:
     live_rows: tuple
     start_s: Optional[float]
     budget_usd: float
+    #: False for a Directed Back Test, whose seat ``run_worker`` runs with no recorded fill laid over it.
+    overlaid: bool = True
 
 
 @dataclass(frozen=True)
 class SeatResult:
-    """What one bot's worker sends back: its end line, its clock at the end, its fills and its ``BotBaseline``."""
+    """What one bot's worker sends back: its end line, its clock at the end, its fills, its ``BotBaseline`` and its ``rezero_misses.BotMisses``."""
 
     bot_id: str
     end_line: str
     reached_ms: int
     fills: int
     baseline: Any
+    misses: Any = None
+    #: Each ``rezero_misses.Fill`` of a run that is not ``overlaid``.
+    made: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -79,7 +84,7 @@ class Ladder:
     """How Live's writer of one file rotates it: ``max_bytes`` and ``backups``, a signal file's ``max_age_s``, and whether it checks per line or per handler record."""
 
     max_bytes: int = 0
-    backups: int = 0
+    backups: Optional[int] = 0
     max_age_s: float = 0.0
     per_line: bool = False
     handler: bool = False
@@ -117,23 +122,27 @@ def ladders() -> dict[str, Ladder]:
     return held
 
 
-def ndjson_ladder() -> Ladder:
-    """The ``Ladder`` of ``NDJSONWriter``: its default ``max_bytes`` and ``backup_count``, checked before each line."""
-    from .clone.core.logging_engine import NDJSONWriter
+def ndjson_ladder(place: str) -> Ladder:
+    """The ``Ladder`` of the ``NDJSONWriter`` of ``place``: its default ``max_bytes`` and the copy's ``backups_kept``."""
+    from .clone.core.logging_engine import NDJSONWriter, backups_kept
 
     defaults = inspect.signature(NDJSONWriter).parameters
     return Ladder(
         int(defaults["max_bytes"].default),
-        int(defaults["backup_count"].default),
+        backups_kept(Path(place).name),
         per_line=True,
     )
 
 
 def roll(path: Path, ladder: Ladder) -> None:
-    """Rotate ``path`` as the copy's ``SignalSink`` rotates its own file, at the ``ladder``'s size, backup count and age."""
+    """Rotate ``path`` with the copy's ``rotate_log`` per line, else as its ``SignalSink`` rotates, at the ``ladder``'s figures."""
+    from .clone.core.logging_engine import rotate_log
     from .clone.core.signal_contract import SignalSink
 
-    SignalSink._roll(path, ladder.max_bytes, ladder.backups, ladder.max_age_s)
+    if ladder.per_line:
+        rotate_log(path, ladder.max_bytes, ladder.backups)
+        return
+    SignalSink._roll(path, ladder.max_bytes, int(ladder.backups or 0), ladder.max_age_s)
 
 
 class SetWriter:
@@ -153,7 +162,7 @@ class SetWriter:
             return held
         if place.startswith(UNROTATED):
             return Ladder()
-        return ndjson_ladder()
+        return ndjson_ladder(place)
 
     def write(self, kind: str, place: str, data: bytes) -> None:
         """Replace the file at ``place`` with ``data`` for a ``WHOLE`` piece, else append ``data`` to it; a refused write goes to ``logger``."""
@@ -261,16 +270,23 @@ class LogShipper:
             offset = 0
         offset += self._send_from(place, path, offset, whole_lines=True)
         self._tails[place] = (held.st_ino, offset)
-        for number in range(1, 10):
-            backup = path.with_name(f"{path.name}.{number}")
-            if backup.exists():
-                backup.unlink()
+        for older in self._backups(path):
+            older.unlink(missing_ok=True)
+
+    @staticmethod
+    def _backups(path: Path) -> list[Path]:
+        """Each rotated file of ``path`` the copy's ``numbered_backups`` lists, ``.1`` first."""
+        from .clone.core.logging_engine import numbered_backups
+
+        return [
+            path.with_name(f"{path.name}.{number}")
+            for number in sorted(numbered_backups(path))
+        ]
 
     @staticmethod
     def _rotated(path: Path, file_id: int) -> list[Path]:
         """The backups of ``path`` from the one holding ``file_id`` to ``.1``, oldest first; every backup where none holds ``file_id``."""
-        backups = [path.with_name(f"{path.name}.{number}") for number in range(1, 10)]
-        present = [one for one in backups if one.exists()]
+        present = LogShipper._backups(path)
         for at, one in enumerate(present):
             if file_id and one.stat().st_ino == file_id:
                 return list(reversed(present[: at + 1]))
@@ -563,7 +579,7 @@ def run_worker(
     job: WorkerJob, send: Callable[..., None], stop: threading.Event
 ) -> SeatResult:
     """Run ``job``'s bot on the copy, as one bot of a Validation run, under ``held_run`` in this worker's own log folder, shipping each line through ``send``."""
-    from . import validation
+    from . import rezero_misses, validation
     from .clone.core.event_bus import get_event_bus
     from .clone.core.log_paths import get_log_root
     from .clone.trading.capital_reservation import (
@@ -599,7 +615,14 @@ def run_worker(
             held_seats, unseated = copy_seats(
                 [job.record], Path(job.tablet_root), trades
             )
-            seats = [replace(seat, budget_usd=job.budget_usd) for seat in held_seats]
+            seats = [
+                replace(
+                    seat,
+                    budget_usd=job.budget_usd,
+                    record=seat.record if job.overlaid else (),
+                )
+                for seat in held_seats
+            ]
             rows = validation.CopyRows()
             bots: list = []
             reached_ms = 0
@@ -628,13 +651,43 @@ def run_worker(
                         remove()
                 reached_ms = round(progress.last_s * MS_PER_S)
             end_lines = copy_end_lines(seats, bots, reached_ms, iso_minute)
-            seated = copy_seated([job.record], trades, seats, bots, unseated)[0]
-            baseline = validation.bot_baseline(seated, rows, job.live_rows, reached_ms)
+            gate_rows = rows.gates.get(bot_id, [])
+            baseline = None
+            made: tuple = ()
+            if job.overlaid:
+                seated = copy_seated([job.record], trades, seats, bots, unseated)[0]
+                baseline = validation.bot_baseline(
+                    seated, rows, job.live_rows, reached_ms
+                )
+                misses = rezero_misses.seat_misses(
+                    baseline, seats, bots, gate_rows, reached_ms
+                )
+            else:
+                made = tuple(
+                    rezero_misses.venue_fills(
+                        [fill for bot in bots for fill in bot.exchange.fills]
+                    )
+                )
+                misses = rezero_misses.free_misses(
+                    bot_id,
+                    symbol,
+                    seats if bots else [],
+                    made,
+                    gate_rows,
+                    reached_ms,
+                    unseated.get(bot_id, ""),
+                )
             fills = sum(len(bot.exchange.fills) for bot in bots)
     finally:
         shipper.ship()
     return SeatResult(
-        bot_id, end_lines[0] if end_lines else "", reached_ms, fills, baseline
+        bot_id,
+        end_lines[0] if end_lines else "",
+        reached_ms,
+        fills,
+        baseline,
+        misses,
+        made,
     )
 
 

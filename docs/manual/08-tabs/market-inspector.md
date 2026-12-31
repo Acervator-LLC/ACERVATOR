@@ -876,6 +876,19 @@ def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
     """
 ```
 
+A crypto order holds every market the named venue's own product list trades against a dollar quote. Each row carries the sector tag the shipped sector map gives its base, and a base the map does not name carries none. The order line names the venue, the count of markets and the count of sectors.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in crypto_markets`; `src/exchange/market_inspector_fetcher.py, in trading_products`
+
+```python
+CRYPTO_LIST_FORMAT = (
+    "{markets} market(s) its product list trades less stablecoins, "
+    "{sectors} sector(s)"
+)
+CRYPTO_ORDER_SOURCE_FORMAT = "24 h quote volume on {venue}, {listed}"
+CRYPTO_NO_FIGURE_SOURCE_FORMAT = "name, {venue} sent no volume figure, {listed}"
+```
+
 A crypto order ends with no row in three cases: no venue named, a refused market list, or an empty one. The order line names which.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in crypto_markets`
@@ -885,9 +898,14 @@ CRYPTO_REFUSED_SOURCE_FORMAT = "no market list: {refusal}"
 CRYPTO_NO_MARKET_FORMAT = "{venue} lists no market against {quotes}"
 ```
 
-A crypto order drops every stablecoin.
+A crypto order drops every stablecoin. One list names the stablecoins, and the Refresh drops the same bases from the markets it reads.
 
-Code: `src/exchange/market_inspector_fetcher.py, in STABLECOIN_DENYLIST`
+Code: `src/exchange/market_inspector_fetcher.py, in STABLECOIN_DENYLIST`; `src/gui/main_tabs/market_inspector_surface.py, in crypto_markets`
+
+```python
+listed = sorted(base for base in trading if base not in STABLECOIN_DENYLIST)
+dead = [base for base in listed if not trading[base]]
+```
 
 For a class outside crypto, the figure is one daily bar's volume times its close. That puts it in dollars, beside crypto's quote volume. The bar measured is the newest one stamped before today, which is a closed session, so the figure does not move through the day.
 
@@ -1898,7 +1916,7 @@ Code: `src/trading/stock_groups.py, in industry_reads`; `src/trading/stock_group
         return {one: IndustryRead(why=why) for one in asked}
 ```
 
-The scan walks the list by volume and reads no group. When the screener answers, the order line counts the groups the stocks carry. Where the screener refuses or answers no quote, the list is the portfolio equities the simulator holds. That list holds every non-crypto name the other maps do not carry: 47 names, in map order. Each takes its group from the SEC alone, because the press read no quote. The order line names which list the press read.
+The scan walks the list by volume. When the screener answers, the order line counts the groups the stocks carry. Where the screener refuses or answers no quote, the list is the portfolio equities the simulator holds. That list holds every non-crypto name the other maps do not carry: 47 names, in map order. Each takes its group from the SEC alone, because the press read no quote. The order line names which list the press read.
 
 Code: `src/trading/ata_asset_maps.py, in portfolio_listings`; `src/gui/main_tabs/market_inspector_surface.py, in STOCKS_PORTFOLIO_SOURCE_FORMAT`
 
@@ -1907,6 +1925,17 @@ STOCKS_SCREENER_SOURCE_FORMAT = "{source}, {sectors} sector(s)"
 STOCKS_PORTFOLIO_SOURCE_FORMAT = (
     "RA portfolio equities in map order, the screener refused: {refusal}"
 )
+```
+
+While a group of the Stock layer is chosen, a scan of stocks walks only the stocks the list files under that group. The order line then names the group. With no group chosen, the scan walks the whole list. Both builds of the Inspector read the list through the same call.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in stocks_in_group`; `src/gui/main_tabs/market_inspector_surface.py, in class_markets`
+
+```python
+    picked = str(group or "")
+    if not picked:
+        return order
+    kept = stocks_matching(order.listings, group=picked)
 ```
 
 ### The futures list

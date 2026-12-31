@@ -19,8 +19,21 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
+from tools import simulator_clone
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIRNAME = "src"
+COPY_TOOL = Path(simulator_clone.__file__).resolve().relative_to(REPO_ROOT).as_posix()
+COPY_DIR = simulator_clone.CLONE_ROOT.relative_to(REPO_ROOT).as_posix()
+COPY_OWN = frozenset(
+    path.relative_to(REPO_ROOT).as_posix() for path in simulator_clone.OWN_FILES
+)
+COPY_LINE = (
+    f"`{COPY_TOOL}` writes every other module in this folder and below it as a copy"
+    f" of the Live module at the same place under `{SRC_DIRNAME}/`."
+    " Live's chart of that module stands for it."
+)
+COPY_RULE = "In the Simulator's copy, only the files the copy owns have a chart."
 WEB_PARTS = ("src", "gui", "web")
 SHELL_PARTS = ("desktop", "renderer")
 SHELL_PAGE = "desktop/renderer/index.html"
@@ -215,6 +228,11 @@ def python_edges(root: Path) -> tuple[set[str], set[tuple[str, str]]]:
             )
         edges |= kept
     return modules, edges
+
+
+def copied(path: str) -> bool:
+    """True when ``COPY_TOOL`` writes the module at ``path`` as a copy of a Live module."""
+    return path.startswith(COPY_DIR + "/") and path not in COPY_OWN
 
 
 def _drawn_here(rel: str) -> bool:
@@ -424,13 +442,16 @@ def folder_pages(
         by_folder[path.rsplit("/", 1)[0]].append(path)
     pages = {}
     for folder, members in sorted(by_folder.items()):
+        owner = "the Simulator's copy owns in" if folder == COPY_DIR else "in"
         head = [
             f"# Structure Map of {folder}",
             "",
-            f"Reference. One chart for each of the {len(members)} Python modules in"
+            f"Reference. One chart for each of the {len(members)} Python modules {owner}"
             f" `{folder}/`, read as [{CONTENTS_TITLE}](../{CONTENTS_NAME}) explains.",
             "",
         ]
+        if folder == COPY_DIR:
+            head.extend([COPY_LINE, ""])
         body = [_module_section(path, edges, runs) for path in sorted(members)]
         pages[_folder_page(folder)] = "\n".join(head + body)
     return pages
@@ -495,6 +516,7 @@ def contents_page(
         f"# {CONTENTS_TITLE}",
         "",
         "Reference. A butterfly chart for every module of the program, drawn from the code as it stands.",
+        COPY_RULE,
         "Each chart puts one module in the middle.",
         "The modules that import it are on its left, and the modules it imports are on its right.",
         "An arrow from A to B means that A imports B.",
@@ -531,7 +553,7 @@ def contents_page(
             "## Cycle Groups",
             "",
             "A cycle group is two or more modules that import each other round a loop.",
-            f"pydeps reads {len(groups)} of them.",
+            f"pydeps reads {len(groups)} of them among the charted modules.",
             "",
         ]
     )
@@ -560,7 +582,8 @@ def write_pages(root: Path, out_dir: Path) -> list[Path]:
     A page left in ``PAGES_DIRNAME`` that this run does not write is removed.
     """
     modules, edges = python_edges(root)
-    pages = folder_pages(modules, edges, entry_edges(root, modules))
+    drawn = {path for path in modules if not copied(path)}
+    pages = folder_pages(drawn, edges, entry_edges(root, drawn))
     web, calls, loads, owners = script_edges(root)
     import_lines = sum(
         1
@@ -581,7 +604,7 @@ def write_pages(root: Path, out_dir: Path) -> list[Path]:
         target.write_bytes(text.encode("utf-8"))
         written.append(target)
     contents = out_dir / CONTENTS_NAME
-    text = contents_page(pages, modules, edges, web, pydeps_version())
+    text = contents_page(pages, drawn, edges, web, pydeps_version())
     contents.write_bytes(text.encode("utf-8"))
     written.append(contents)
     return written

@@ -1,12 +1,16 @@
 # Settings
 
-The Settings window sets who you are, which venues the app can reach, and how new bots start. A venue is an exchange or a broker.
+The Settings window sets who you are, which venues the app can reach, how new bots start and how the Simulator runs. A venue is an exchange or a broker.
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog`
 
-The window holds nine pages. Under them sit one Cancel button and one Save button.
+The top row of the window holds eleven tabs. Three of them are sections: Simulator, Paper and Live. A section draws its own row of sub-tabs under the top row, in the same style. Under the pages sit one Cancel button and one Save button.
 
-Code: `src/gui/settings_dialog.py, in SettingsDialog._setup_ui`; `src/gui/main_tabs/settings_dialog_surface.py, in TAB_TITLES`
+Code: `src/gui/settings_dialog.py, in SettingsDialog._setup_ui`; `src/gui/main_tabs/settings_dialog_surface.py, in TOP_TABS`
+
+Each sub-tab opens one page. The Simulator section holds the Options page. The Paper section and the Live section each hold the Exchanges page.
+
+Code: `src/gui/main_tabs/settings_dialog_surface.py, in SECTION_PAGES`
 
 This page is for lookup. Each table row names one control or one group of controls, and says what it does. Where a control holds a value, the first column gives its range and its opening value in brackets.
 
@@ -18,10 +22,12 @@ Code: `src/core/settings.py, in AppSettings`
 
 ## The pages
 
-| Page | What it sets | Code |
+| Tab | What it sets | Code |
 | --- | --- | --- |
 | User | Your name, the Fleet Lock password and the currency of the header's local total. | `src/gui/settings_dialog.py, in SettingsDialog._create_user_tab` |
-| Exchanges | Each venue's keys, for one asset class. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab` |
+| Simulator | A section. Its Options page sets how many Simulator bots run at once. | `src/gui/settings_dialog.py, in SettingsDialog._create_sim_options_tab` |
+| Paper | A section. Its Exchanges page holds each venue's keys, for one asset class. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab` |
+| Live | A section. Its Exchanges page is the one Paper shows. | `src/gui/settings_dialog.py, in SettingsDialog._create_exchange_tab` |
 | Trading | The target and the order visibility a new bot's wizard opens on. Also the price age limit every running bot obeys. | `src/gui/settings_dialog.py, in SettingsDialog._create_trading_tab` |
 | TA Indicators | How much each of the twelve indicator votes counts. | `src/gui/settings_dialog.py, in SettingsDialog._create_ta_tab` |
 | Phantom Bots | The phantom choices a new bot's wizard opens on. | `src/gui/settings_dialog.py, in SettingsDialog._create_phantom_tab` |
@@ -30,9 +36,13 @@ Code: `src/core/settings.py, in AppSettings`
 | SMS | Text message alerts: how they go, which events send them, and how often. | `src/gui/settings_dialog.py, in SettingsDialog._create_sms_tab` |
 | AI Monitor | The API key, the handshake phrases and how the monitor behaves. | `src/gui/settings_dialog.py, in SettingsDialog._create_ai_monitor_tab` |
 
-Each page tab shows a short description when the pointer rests on it. The description says what the page holds.
+Each tab and sub-tab shows a short description when the pointer rests on it. The description says what the tab holds.
 
 Code: `src/gui/main_tabs/settings_dialog_surface.py, in TAB_TOOLTIPS`
+
+Paper's Exchanges and Live's Exchanges are one page with one set of controls. A key added under one shows under the other. In the Qt build, the page moves into the section you open. In the React build, the page draws again for that section.
+
+Code: `src/gui/settings_dialog.py, in SettingsDialog._seat_section_pages`; `src/gui/react_settings_dialog.py, in SettingsDialogReact.show_tab`
 
 Only the Exchanges page changes with the asset class. It shows the venues of the class that was active when the window opened. When a Start opens the window, it shows the bot's own class instead.
 
@@ -55,11 +65,15 @@ Code: `src/gui/main_tabs/settings_dialog_surface.py, in ROUTE_PAGES`
 | Press | The page it opens | Code |
 | --- | --- | --- |
 | File > Settings | User | `src/gui/main_window.py, in MainWindow._open_settings` |
-| Exchange > Add Exchange | Exchanges | `src/gui/main_window.py, in MainWindow._setup_menu` |
-| +Exchange on a venue row of the Live tab | Exchanges | `src/gui/main_window.py, in MainWindow.add_exchange_tab` |
-| Add on the Get Started tab | Exchanges | `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
-| Add on the React Live page | Exchanges | `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._live_window_presses` |
-| Start or Restart on a bot whose venue stores no key | Exchanges, with that venue pressed | `src/gui/main_window.py, in MainWindow._ask_for_missing_credential` |
+| Exchange > Add Exchange | Exchanges, under Live | `src/gui/main_window.py, in MainWindow._setup_menu` |
+| +Exchange on a venue row of the Live tab | Exchanges, under Live | `src/gui/main_window.py, in MainWindow.add_exchange_tab` |
+| Add on the Get Started tab | Exchanges, under Live | `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
+| Add on the React Live page | Exchanges, under Live | `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._live_window_presses` |
+| Start or Restart on a bot whose venue stores no key | Exchanges, under Live, with that venue pressed | `src/gui/main_window.py, in MainWindow._ask_for_missing_credential` |
+
+A press that names the Exchanges page opens it under Live. A page that only one section holds opens under that section.
+
+Code: `src/gui/main_tabs/settings_dialog_surface.py, in PAGE_HOME_SECTION`; `src/gui/main_tabs/settings_dialog_surface.py, in page_place`
 
 The four Add presses open nothing on a class that no venue serves. The Trading Gate Activity pane says why instead.
 
@@ -176,6 +190,10 @@ Save writes the settings file in the .acervator folder of your home folder. The 
 
 Code: `src/core/settings.py, in SettingsManager._save`; `src/core/settings.py, in SettingsManager.add_exchange`
 
+The Options page writes the Simulator's own file, never the settings file. Save puts its number in the file `sim_options.json`, in the .acervator_logs/sim folder of your home folder. Save keeps every other key that file holds.
+
+Code: `src/gui/settings_dialog.py, in SettingsDialog._sim_option_rows`; `src/simulator/sim_options.py, in store_simultaneous_bots`
+
 The settings file refuses a key it does not declare. It also refuses a value of the wrong type.
 
 Code: `src/core/settings.py, in SettingsManager.set`
@@ -214,6 +232,7 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._store_exchange`; `src/gui/
 | `sound` | Sound | At each tick of a box. Save keeps it. | `src/gui/settings_dialog.py, in SettingsDialog._push_sound_config` |
 | `message_channels` | SMS | At Save. | `src/gui/main_window.py, in MainWindow._on_settings_changed` |
 | `ai_monitor` | AI Monitor | At Save. | `src/trading/bot_container.py, in BotManager.configure_live_monitor` |
+| `simultaneous_bots`, in `sim_options.json` | Options, under Simulator | At the start of the next Validation run. | `src/simulator/bot_workers.py, in worker_count` |
 
 The Fleet Lock group writes its own key file, not the settings file.
 
@@ -223,7 +242,7 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._settle_fleet_lock`
 
 | Control | What it does | Code |
 | --- | --- | --- |
-| Page tabs | Move between pages. Your edits stay held until Save, Cancel or a passing Add. | `src/gui/settings_dialog.py, in SettingsDialog._setup_ui` |
+| Tabs and sub-tabs | Move between sections and pages. Your edits stay held until Save, Cancel or a passing Add. | `src/gui/settings_dialog.py, in SettingsDialog._setup_ui` |
 | Save | Asks the Username and Fleet Lock questions first. Then it writes every page but Exchanges and closes the window. | `src/gui/settings_dialog.py, in SettingsDialog._save` |
 | Cancel | Closes the window and writes nothing. | `src/gui/settings_dialog.py, in SettingsDialog._setup_ui` |
 
@@ -255,7 +274,7 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._push_sound_config`
 
 ## How to use each page
 
-Every page below carries a figure from an earlier build. Ten of the eleven figures show a tab row with a Profit Folding or a Logging page.
+Every page below but Options carries a figure from an earlier build. Ten of the eleven figures show a tab row with a Profit Folding or a Logging page. No figure shows the Simulator, Paper and Live sections.
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._setup_ui`; `src/gui/main_tabs/settings_dialog_surface.py, in TAB_TITLES`
 
@@ -344,7 +363,29 @@ Change the Username and the lock in separate Saves. One Save that renames and al
 
 Code: `src/gui/settings_dialog.py, in SettingsDialog._username_phrase`
 
+### Settings > Simulator > Options
+
+The Options page sits under the Simulator section. It holds the Simulator's own settings, apart from Live's.
+
+Code: `src/gui/settings_dialog.py, in SettingsDialog._create_sim_options_tab`
+
+| Row | What it does and what it reads | Code |
+| --- | --- | --- |
+| Simulator bots at once (1 to this computer's processor count, 1) | Sets how many Simulator bots a Validation run runs side by side. A run never runs more than the bots that open. Reads `simultaneous_bots` in `sim_options.json`. | `src/simulator/sim_options.py, in simultaneous_bots`; `src/simulator/bot_workers.py, in worker_count` |
+
+The highest number is the count of logical processors this computer reports, because each Simulator bot runs in a worker process of its own.
+
+Code: `src/simulator/sim_options.py, in most_simultaneous_bots`; `src/gui/main_tabs/settings_dialog_surface.py, in SIM_BOTS_RANGE`
+
+In the Qt build, a stored number above that count shows the dash. Save keeps the stored number until you set another.
+
+Code: `src/gui/settings_dialog.py, in SettingsDialog._mark_refused`; `src/gui/settings_dialog.py, in SettingsDialog._untouched_since_refusal`
+
 ### Settings > Exchanges
+
+The Exchanges page sits under the Paper section and under the Live section. Both draw this one page.
+
+Code: `src/gui/main_tabs/settings_dialog_surface.py, in SECTION_PAGES`
 
 ![Settings, the Exchanges page.](p35-i0.png)
 
