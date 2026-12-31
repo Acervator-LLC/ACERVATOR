@@ -61,6 +61,8 @@ class WorkerJob:
     live_rows: tuple
     start_s: Optional[float]
     budget_usd: float
+    #: False for a Directed Back Test, whose seat ``run_worker`` runs with no recorded fill laid over it.
+    overlaid: bool = True
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,8 @@ class SeatResult:
     fills: int
     baseline: Any
     misses: Any = None
+    #: Each ``rezero_misses.Fill`` of a run that is not ``overlaid``.
+    made: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -611,7 +615,14 @@ def run_worker(
             held_seats, unseated = copy_seats(
                 [job.record], Path(job.tablet_root), trades
             )
-            seats = [replace(seat, budget_usd=job.budget_usd) for seat in held_seats]
+            seats = [
+                replace(
+                    seat,
+                    budget_usd=job.budget_usd,
+                    record=seat.record if job.overlaid else (),
+                )
+                for seat in held_seats
+            ]
             rows = validation.CopyRows()
             bots: list = []
             reached_ms = 0
@@ -640,16 +651,43 @@ def run_worker(
                         remove()
                 reached_ms = round(progress.last_s * MS_PER_S)
             end_lines = copy_end_lines(seats, bots, reached_ms, iso_minute)
-            seated = copy_seated([job.record], trades, seats, bots, unseated)[0]
-            baseline = validation.bot_baseline(seated, rows, job.live_rows, reached_ms)
-            misses = rezero_misses.seat_misses(
-                baseline, seats, bots, rows.gates.get(bot_id, []), reached_ms
-            )
+            gate_rows = rows.gates.get(bot_id, [])
+            baseline = None
+            made: tuple = ()
+            if job.overlaid:
+                seated = copy_seated([job.record], trades, seats, bots, unseated)[0]
+                baseline = validation.bot_baseline(
+                    seated, rows, job.live_rows, reached_ms
+                )
+                misses = rezero_misses.seat_misses(
+                    baseline, seats, bots, gate_rows, reached_ms
+                )
+            else:
+                made = tuple(
+                    rezero_misses.venue_fills(
+                        [fill for bot in bots for fill in bot.exchange.fills]
+                    )
+                )
+                misses = rezero_misses.free_misses(
+                    bot_id,
+                    symbol,
+                    seats if bots else [],
+                    made,
+                    gate_rows,
+                    reached_ms,
+                    unseated.get(bot_id, ""),
+                )
             fills = sum(len(bot.exchange.fills) for bot in bots)
     finally:
         shipper.ship()
     return SeatResult(
-        bot_id, end_lines[0] if end_lines else "", reached_ms, fills, baseline, misses
+        bot_id,
+        end_lines[0] if end_lines else "",
+        reached_ms,
+        fills,
+        baseline,
+        misses,
+        made,
     )
 
 

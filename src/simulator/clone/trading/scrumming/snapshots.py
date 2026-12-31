@@ -46,6 +46,8 @@ NEUTRAL = "NEUTRAL"
 UNKNOWN_DIRECTION = "UNKNOWN"
 _PANEL_GROUPS: tuple[str, ...] = ("BULLISH", "BEARISH", NEUTRAL)
 _DETAIL_KEYS: tuple[str, ...] = ("adx", "z", "er")
+#: The panel cell key ``_build_panel_snapshot`` sets True for a ``Signal`` whose ``abstained`` is True.
+ABSTAINED_KEY = "abstained"
 
 PANEL_ABSENT_TEXT = "Panel not computed on this tick."
 NONE_TEXT = "none"
@@ -91,8 +93,8 @@ def yes_no(flag: Any) -> str:
 
 def _build_panel_snapshot(summary: Optional[VotingSummary]) -> dict:
     """Capture ``{indicator: {dir, conf, weight, detail, detail_key}}`` from
-    ``VotingSummary.signals``, NEUTRAL voters included. Returns ``{}`` when
-    ``summary`` is None.
+    ``VotingSummary.signals``, NEUTRAL voters included, with ``ABSTAINED_KEY``
+    True in an abstained voter's cell. Returns ``{}`` when ``summary`` is None.
     """
     if summary is None:
         return {}
@@ -121,6 +123,8 @@ def _build_panel_snapshot(summary: Optional[VotingSummary]) -> dict:
             "detail": detail_value,
             "detail_key": detail_key,
         }
+        if sig.abstained:
+            snap[sig.indicator][ABSTAINED_KEY] = True
     return snap
 
 

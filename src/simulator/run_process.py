@@ -30,6 +30,8 @@ STOP_THREAD_NAME = "sim-run-stop-watch"
 VALIDATION_RUNNER = "validation"
 BACK_TEST_RUNNER = "back_test"
 BATTERY_RUNNER = "battery"
+#: The runner of a Validation Directed Back Test, whose ``RunJob.plan`` is an ``ExperimentalConfiguration``.
+DIRECTED_RUNNER = "directed_back_test"
 
 LINE = "line"
 TRADE = "trade"
@@ -624,7 +626,7 @@ def worker_jobs(
     from .validation import record_market
 
     records = {record_market(record)[0]: record for record in job.records}
-    budget_usd = sum(span.target_usd for span in spans)
+    budget_usd = spans_budget_usd(spans)
     start_s = tape_start_s(job)
     return [
         WorkerJob(
@@ -748,15 +750,56 @@ def run_on_copy(
                 tell(outcome.end_line)
     baselines = copy_baselines(job.records, trades, spans, unseated, outcomes)
     misses = rezero_misses.run_misses(baselines, outcomes)
+    proposals = rezero_misses.run_proposals(misses)
     run = validation.ValidationRun(
         bots=tuple(baselines),
         run_id=run_id,
         stopped=stop.is_set(),
         miss_lines=tuple(rezero_misses.run_lines(run_id, misses)),
+        proposals=proposals,
+        tapes=run_tapes(job, root, opened, outcomes, misses, proposals),
     )
     validation.log_list(run)
     rezero_misses.log_rows(run_id, misses)
     return run
+
+
+def spans_budget_usd(spans: Sequence[SeatSpan]) -> float:
+    """The sum of ``target_usd`` over ``spans``, the cash each bot of a run holds."""
+    return sum(span.target_usd for span in spans)
+
+
+def run_tapes(
+    job: RunJob,
+    root: Path,
+    opened: Sequence[SeatSpan],
+    outcomes: dict[str, Any],
+    misses: Sequence[Any],
+    proposals: Sequence[Any],
+) -> Any:
+    """The ``RunTapes`` of ``proposals``: each proposed bot's record, span and ``BotMisses.row``, or None with none."""
+    from .directed_back_test import RunTapes
+    from .validation import record_market
+
+    proposed = {one.bot_id for one in proposals}
+    if not proposed:
+        return None
+    records = {record_market(record)[0]: record for record in job.records}
+    return RunTapes(
+        tablet_root=str(root),
+        start_s=tape_start_s(job),
+        budget_usd=spans_budget_usd(opened),
+        records={bot_id: records[bot_id] for bot_id in proposed if bot_id in records},
+        spans={
+            span.bot_id: (
+                span.start_ms,
+                min(span.end_ms, int(outcomes[span.bot_id].reached_ms)),
+            )
+            for span in opened
+            if span.bot_id in proposed
+        },
+        read={one.bot_id: one.row() for one in misses if one.bot_id in proposed},
+    )
 
 
 def validate(
@@ -889,19 +932,23 @@ def live_routes(sink: Any, bus: Any, relay: StatsRelay) -> Callable[[], None]:
     return lambda: set_sink(None)
 
 
-def run_validation(
-    job: RunJob, send: Callable[..., None], stop: threading.Event
+def run_copy(
+    job: RunJob,
+    send: Callable[..., None],
+    stop: threading.Event,
+    kind: str,
+    start_s: Optional[float],
+    symbols: dict[str, str],
+    body: Callable[..., Any],
 ) -> None:
-    """Run Validation's ``validate`` under ``held_run`` with this process's log writers in a temporary folder, shipped through ``bot_workers.SetWriter``, the one writer of the copy's log set; then send ``FINISHED`` or ``FAILED``."""
+    """Run ``body`` under ``held_run`` named by ``new_run_id`` of ``kind``, shipping this process's logs through ``bot_workers.SetWriter``; then send ``FINISHED`` or ``FAILED``."""
     from . import bot_workers
     from .clone.bubble import RunClock, held_clock
     from .clone.core.log_paths import LOG_ROOT_ENV, get_log_root
-    from .sim_bus import LOGS_LINE_FORMAT, VALIDATION, held_run, new_run_id, new_sim_bus
+    from .sim_bus import LOGS_LINE_FORMAT, held_run, new_run_id, new_sim_bus
 
-    symbols = job_symbols(job)
     tell = logged(send)
-    name = new_run_id(VALIDATION)
-    start_s = tape_start_s(job)
+    name = new_run_id(kind)
     writer = bot_workers.SetWriter(get_log_root())
     outcome: Any = None
     failure: Optional[str] = None
@@ -921,7 +968,7 @@ def run_validation(
                     LINE_LEVEL,
                 )
                 try:
-                    outcome = validate(job, tell, stop, writer, shipper)
+                    outcome = body(job, tell, stop, writer, shipper)
                 except Exception as exc:
                     logger.exception("%s run failed: %s", job.run, exc)
                     failure = str(exc)
@@ -936,16 +983,49 @@ def run_validation(
     tell(FINISHED, outcome, job.wires)
 
 
+def run_validation(
+    job: RunJob, send: Callable[..., None], stop: threading.Event
+) -> None:
+    """Run Validation's ``validate`` through ``run_copy``, its clock starting at ``tape_start_s`` of ``job``."""
+    from .sim_bus import VALIDATION
+
+    run_copy(job, send, stop, VALIDATION, tape_start_s(job), job_symbols(job), validate)
+
+
+def run_directed(job: RunJob, send: Callable[..., None], stop: threading.Event) -> None:
+    """Run ``job.plan`` through ``directed_back_test.run`` under ``run_copy``; send ``FAILED`` where it is no ``ExperimentalConfiguration``."""
+    from . import directed_back_test
+    from .sim_bus import BACK_TEST
+
+    configuration = job.plan
+    if not isinstance(configuration, directed_back_test.ExperimentalConfiguration):
+        send(FAILED, directed_back_test.NO_CONFIGURATION_TEXT, job.wires)
+        return
+    proposal = configuration.proposal
+    run_copy(
+        job,
+        send,
+        stop,
+        BACK_TEST,
+        configuration.start_s,
+        {proposal.bot_id: proposal.symbol},
+        directed_back_test.run,
+    )
+
+
 def run_job(job: RunJob, send: Callable[..., None], stop: threading.Event) -> None:
     """Run ``job`` on its own copy ``EventBus`` under the name ``new_run_id`` gives it, which ``held_run`` holds over the Simulator's logs, its clock starting at ``tape_start_s``.
 
-    Validation runs through ``run_validation``; a Back Test or Portfolio Battery walk, which runs Live's modules, takes ``live_routes`` for the run.
+    Validation runs through ``run_validation`` and a Directed Back Test through ``run_directed``; a Back Test or Portfolio Battery walk, which runs Live's modules, takes ``live_routes`` for the run.
     """
     from .sim_bus import BACK_TEST, LOGS_LINE_FORMAT, PORTFOLIO_BATTERY, held_run
     from .sim_bus import new_run_id, new_sim_bus
 
     if job.runner == VALIDATION_RUNNER:
         run_validation(job, send, stop)
+        return
+    if job.runner == DIRECTED_RUNNER:
+        run_directed(job, send, stop)
         return
     symbols = job_symbols(job)
     bus = new_sim_bus()
