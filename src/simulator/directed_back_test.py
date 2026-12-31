@@ -198,7 +198,7 @@ def next_number(path: Optional[Path] = None) -> int:
         held = {}
     except (OSError, ValueError) as exc:
         raise PushRefused(REGISTER_UNREAD_FORMAT.format(path=where, error=exc)) from exc
-    last =held.get(LAST_NUMBER_KEY, 0) if isinstance(held, dict) else None
+    last = held.get(LAST_NUMBER_KEY, 0) if isinstance(held, dict) else None
     if type(last) is not int or last < 0:
         raise PushRefused(
             REGISTER_UNREAD_FORMAT.format(path=where, error=NOT_A_NUMBER_TEXT)
@@ -302,7 +302,7 @@ def units_moved(fills: Sequence[Any]) -> float:
     """The units ``fills`` add: each buy's ``units`` less each sale's."""
     from .validation import BUY
 
-    return sum(one.units if one.side == BUY else -one.units for one in fills)
+    return float(sum(one.units if one.side == BUY else -one.units for one in fills))
 
 
 def side_count(fills: Sequence[Any], side: str) -> int:
@@ -338,8 +338,8 @@ def cycle_line(head: str, proposal: Proposal, made: Sequence[Any]) -> str:
 
 def misses_line(head: str, was: dict, read: Any) -> str:
     """``MISSES_FORMAT`` of ``read`` beside the Validation run's row ``was``, or ``MISSES_UNREAD_FORMAT`` with ``read.reason``."""
-    reason = NO_READING_TEXT if read is None else str(read.reason)
-    if reason:
+    if read is None or read.reason:
+        reason = NO_READING_TEXT if read is None else str(read.reason)
         return MISSES_UNREAD_FORMAT.format(head=head, reason=reason)
     return MISSES_FORMAT.format(
         head=head,
