@@ -1669,7 +1669,9 @@ class MarketDataPool:
         balance,
         at: Optional[float] = None,
     ) -> None:
-        """Copy one ``Balance`` into a ``BalanceEntry`` and stamp its fetch time."""
+        """Copy one ``Balance`` into a ``BalanceEntry``, stamp its fetch time, and pass it to ``keep_balance``."""
+        from ..core.trading_variables import keep_balance
+
         entry.free = float(getattr(balance, "free", 0) or 0)
         entry.used = float(getattr(balance, "used", 0) or 0)
         entry.total = float(getattr(balance, "total", 0) or 0)
@@ -1677,6 +1679,7 @@ class MarketDataPool:
         entry.currency = str(getattr(balance, "currency", currency) or currency)
         entry.fetch_time = time.time() if at is None else at
         entry.answered = True
+        keep_balance(entry.exchange_id, entry.currency, entry)
 
     def answered_totals(
         self, currencies: tuple

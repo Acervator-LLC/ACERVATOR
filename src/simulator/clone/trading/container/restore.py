@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from src.simulator.clone.bubble import clock_time as time
 from typing import Any, Callable, Optional
 
 from .config import (
@@ -68,6 +69,7 @@ class StateRestoreMixin:
     _boot_state_records: dict
     _bots: dict
     _bus: Any
+    _fleet_changes: Any
     _restore_completed: bool
     _restore_ledger: dict
     _smart_wire_mgr: Any
@@ -82,7 +84,13 @@ class StateRestoreMixin:
         """
         if not self._state_manager:
             return
-        states = [bot.get_full_state() for bot in self._bots.values()]
+        now = time.time()
+        states = []
+        for bot in self._bots.values():
+            state = bot.get_full_state()
+            self._fleet_changes.keep_bot(bot, state, now)
+            states.append(state)
+        self._fleet_changes.keep_fleet(set(self._bots))
         wires = []
         ledgers: list = []
         try:
@@ -101,6 +109,7 @@ class StateRestoreMixin:
                 ledgers = self._smart_wire_mgr.export_ledgers()
         except Exception as exc:
             logger.warning("save_all_state: smart wire ledger export raised: %s", exc)
+        self._fleet_changes.keep_wires(wires, ledgers)
         self._state_manager.save_state(
             states, smart_wires=wires, smart_wire_ledgers=ledgers
         )
@@ -457,6 +466,7 @@ class StateRestoreMixin:
                 )
                 self._ledger_skip(bid, "registration refused")
                 continue
+            self._fleet_changes.keep_loaded(bot, bot_data)
             restored.append(bid)
             logger.info(
                 "Restored bot %s (%s on %s) in IDLE state%s",

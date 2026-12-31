@@ -1351,6 +1351,18 @@ def main() -> int:
     state_mgr = StateManager()
     bot_manager.set_state_manager(state_mgr)
 
+    from src.core.trading_variables import LAUNCH_LINE, keep_variable
+    from src.trading.dynamic_rewire import SETTINGS_KEY as REWIRE_KEY
+    from src.trading.dynamic_rewire import settings_from as rewire_from
+
+    keep_variable(
+        LAUNCH_LINE,
+        {
+            "build": current_version,
+            REWIRE_KEY: rewire_from(settings.get(REWIRE_KEY, {})).to_dict(),
+        },
+    )
+
     # Before restore, so a restored bot votes with the stored weights.
     from src.trading.ta_engine import weights_from_settings
 
