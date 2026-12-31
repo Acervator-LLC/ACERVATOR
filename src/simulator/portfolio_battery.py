@@ -763,7 +763,8 @@ def run_symbol(
 ) -> SymbolRun:
     """Walk ``bot`` over every bar of ``bars``, already at ``timeframe``
     through ``TapeCache.bars``, at its own ``target_usd``, handing ``on_trade``,
-    ``emitter``, ``stop`` and ``budget_usd`` to ``walk``, timing ``walk`` alone, handing
+    ``emitter``, ``stop``, ``budget_usd`` and the Portfolio Battery's
+    ``run_weights`` to ``walk``, timing ``walk`` alone, handing
     ``progress`` ``WALK_STARTED_LINE_FORMAT`` before it,
     ``WALK_PROGRESS_LINE_FORMAT`` every ``PROGRESS_EVERY_BARS`` bars and
     ``WALK_ENDED_LINE_FORMAT`` or ``WALK_STOPPED_LINE_FORMAT`` after it, and
@@ -775,7 +776,13 @@ def run_symbol(
     ``tablet_timeframe`` and the ``tablets`` it read.
     """
     from ..trading.indicators.types import candles_from_raw
-    from .back_test import no_tablet_line, short_tablet_line, uncited_rule_line
+    from .back_test import (
+        no_tablet_line,
+        run_weights,
+        short_tablet_line,
+        uncited_rule_line,
+    )
+    from .sim_options import BATTERY_WEIGHTS_KEY
 
     asset = bot.asset
     exchange_id = bot.exchange_id
@@ -901,6 +908,7 @@ def run_symbol(
         stop=stop,
         emitter=emitter,
         on_tick=on_tick,
+        weights=run_weights(BATTERY_WEIGHTS_KEY),
         budget_usd=budget_usd,
     )
     seconds = time.perf_counter() - started

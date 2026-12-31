@@ -572,6 +572,10 @@ The vote clears the floor a live bot's vote clears on each side, eased by that s
 
 Code: `src/simulator/back_test.py, in ta_direction`; `src/paper/paper_run.py, in PaperRun`
 
+The vote weighs each indicator by Paper's own TA Weights, which the TA Weights page under the Paper section of the Settings window sets. The run reads them before each vote, so a Save reaches the next check. The first time they are read, they take the twelve weights Live's bots vote at, once, and keep them in Paper's own file. After that, a change to Live's weights leaves Paper's as they are.
+
+Code: `src/paper/paper_run.py, in PaperRunner.take_weights`; `src/paper/paper_options.py, in ta_weights`
+
 The check prices the position at the ticker's last trade, as Live's check does. That price sets the last price, the position's value, and the Target Delta against the grown target. The candles drive the band position, every indicator and the trend reading. The Simulator prices a position at the newest candle's close, the only price a Stone Tablet holds.
 
 Code: `src/paper/paper_run.py, in paper_tape_context`; `src/simulator/back_test.py, in tape_context`

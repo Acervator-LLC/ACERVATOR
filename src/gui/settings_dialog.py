@@ -247,14 +247,19 @@ if _HAS_QT:
                 sds.USER_TAB: self._create_user_tab,
                 sds.SIM_OPTIONS_TAB: self._create_sim_options_tab,
                 sds.EXCHANGE_TAB: self._create_exchange_tab,
-                sds.TA_TAB: self._create_ta_tab,
                 sds.PHANTOM_TAB: self._create_phantom_tab,
                 sds.THEME_TAB: self._create_theme_tab,
                 sds.SOUND_TAB: self._create_sound_tab,
                 sds.SMS_TAB: self._create_sms_tab,
                 sds.AI_TAB: self._create_ai_monitor_tab,
             }
-            self._pages = {title: builders[title]() for title in sds.TAB_TITLES}
+            own_builders = {sds.TA_TAB: self._create_ta_tab}
+            self._weight_sliders: dict = {}
+            self._pages = {
+                title: builders[title]()
+                for title in sds.TAB_TITLES
+                if title not in sds.SECTION_OWN_PAGES
+            }
             self._section_books: dict = {}
             self._section_seats: dict = {}
             tabs = QTabWidget()
@@ -266,6 +271,9 @@ if _HAS_QT:
                 book = QTabWidget()
                 book.setAccessibleName(title)
                 for page in held:
+                    if page in own_builders:
+                        book.addTab(own_builders[page](title), page)
+                        continue
                     seat = QWidget()
                     QVBoxLayout(seat).setContentsMargins(0, 0, 0, 0)
                     self._section_seats[(title, page)] = seat
@@ -294,6 +302,23 @@ if _HAS_QT:
             set_description(self._cancel_btn, sds.BUTTON_TOOLTIPS["cancel_btn"])
             set_description(self._save_btn, sds.BUTTON_TOOLTIPS["save_btn"])
             self._describe_controls()
+            self._fit_tab_row()
+
+        def _fit_tab_row(self) -> None:
+            """Drop ``_tabs``' scroll arrows where the screen holds the whole row, size the window, and log ``sds.TOP_ROW_FIT_FORMAT``."""
+            self._tabs.setElideMode(Qt.ElideNone)
+            self._tabs.setUsesScrollButtons(False)
+            screen = self.screen()
+            room = screen.availableGeometry().width() if screen is not None else 0
+            needed = self.minimumSizeHint().width()
+            if room and needed > room:
+                self._tabs.setUsesScrollButtons(True)
+            self.adjustSize()
+            logger.info(
+                sds.TOP_ROW_FIT_FORMAT.format(
+                    needed=needed, free=room, width=self.width()
+                )
+            )
 
         def _describe_controls(self) -> None:
             """Sets each ``sds.CONTROL_SPECS`` tooltip on the control held as ``self._<name>``."""
@@ -1369,10 +1394,36 @@ if _HAS_QT:
                 )
             )
 
-        def _create_ta_tab(self) -> QWidget:
-            w = QWidget()
-            layout = QVBoxLayout(w)
-            layout.addWidget(QLabel("Adjust indicator weights in the voting engine."))
+        def _create_ta_tab(self, section: str) -> QWidget:
+            """``section``'s TA Weights page: each ``sds.SECTION_WEIGHT_SETS`` set, scrolled, its sliders kept in ``_weight_sliders``."""
+            from PySide6.QtWidgets import QScrollArea
+
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            inner = QWidget()
+            layout = QVBoxLayout(inner)
+            layout.addWidget(QLabel(sds.TA_HEADING))
+            for weight_set in sds.SECTION_WEIGHT_SETS[section]:
+                holder = layout
+                title = sds.WEIGHT_SET_TITLES.get(weight_set)
+                if title:
+                    group = QGroupBox(title)
+                    holder = QVBoxLayout(group)
+                    layout.addWidget(group)
+                note = sds.READ_ONLY_WEIGHT_NOTES.get(weight_set)
+                if note:
+                    words = QLabel(note)
+                    words.setWordWrap(True)
+                    holder.addWidget(words)
+                    continue
+                self._weight_sliders[weight_set] = self._add_weight_rows(holder)
+            layout.addStretch()
+            scroll.setWidget(inner)
+            return scroll
+
+        def _add_weight_rows(self, layout: QVBoxLayout) -> dict:
+            """One label, slider and figure row per ``sds.TA_INDICATOR_WEIGHTS`` indicator in ``layout``, the sliders by name."""
             from src.gui.main_tabs.settings_dialog_surface import (
                 TA_LABEL_MIN_WIDTH,
                 TA_SLIDER_RANGE,
@@ -1382,10 +1433,9 @@ if _HAS_QT:
                 ta_slider_value,
                 ta_value_text,
             )
-            from src.trading.ta_engine import DEFAULT_WEIGHTS
 
-            self._ta_weight_sliders = {}
-            for ind_name, default_w in DEFAULT_WEIGHTS.items():
+            sliders: dict = {}
+            for ind_name, default_w in sds.TA_INDICATOR_WEIGHTS:
                 row = QHBoxLayout()
                 label = QLabel(ta_label(ind_name))
                 label.setMinimumWidth(TA_LABEL_MIN_WIDTH)
@@ -1403,10 +1453,9 @@ if _HAS_QT:
                     )
                 )
                 row.addWidget(val_label)
-                self._ta_weight_sliders[ind_name] = slider
+                sliders[ind_name] = slider
                 layout.addLayout(row)
-            layout.addStretch()
-            return w
+            return sliders
 
         def _create_phantom_tab(self) -> QWidget:
             w = QWidget()
@@ -2035,7 +2084,7 @@ if _HAS_QT:
                         ),
                     ),
                 ),
-                ("ta_indicator_weights", self._ta_weight_rows()),
+                (sds.TA_WEIGHT_GROUP_KEY, self._ta_weight_rows(sds.LIVE_WEIGHTS)),
                 ("sound", self._sound_rows()),
                 (MESSAGE_CHANNELS_GROUP_KEY, self._sms_rows()),
             )
@@ -2169,26 +2218,71 @@ if _HAS_QT:
                 ),
             )
 
-        def _ta_weight_rows(self) -> tuple:
-            """One ``_stored_groups`` row per indicator weight slider.
+        def _ta_weight_rows(self, weight_set: str = sds.LIVE_WEIGHTS) -> tuple:
+            """One stored row per ``weight_set`` slider.
 
             A slider holds the weight times ``TA_SLIDER_SCALE``, so a row reads
             the weight out of the position and writes the position back in.
             """
             from src.gui.main_tabs.settings_dialog_surface import TA_SLIDER_SCALE
-            from src.trading.ta_engine import DEFAULT_WEIGHTS
+
+            sliders = self._weight_sliders[weight_set]
 
             def read(name: str) -> Callable[[], float]:
-                return lambda: (self._ta_weight_sliders[name].value() / TA_SLIDER_SCALE)
+                return lambda: (sliders[name].value() / TA_SLIDER_SCALE)
 
             return tuple(
                 (
                     name,
                     read(name),
-                    self._put_stored(self._ta_weight_sliders[name], TA_SLIDER_SCALE),
+                    self._put_stored(sliders[name], TA_SLIDER_SCALE),
                     figure,
                 )
-                for name, figure in DEFAULT_WEIGHTS.items()
+                for name, figure in sds.TA_INDICATOR_WEIGHTS
+            )
+
+        def _live_weights(self) -> dict:
+            """The twelve weights Live's bots vote at, read from ``_sm``'s ``TA_WEIGHT_GROUP_KEY``."""
+            from src.trading.ta_engine import weights_from_settings
+
+            held = self._sm.get(sds.TA_WEIGHT_GROUP_KEY, {}) if self._sm else {}
+            return weights_from_settings(held if isinstance(held, dict) else {})
+
+        def _weight_set_stores(self) -> tuple:
+            """Each set kept in its own file: the set, its stored read and its store write."""
+            from functools import partial
+
+            from src.paper import paper_options
+            from src.simulator import sim_options
+
+            return (
+                (
+                    sds.BACK_TEST_WEIGHTS,
+                    partial(
+                        sim_options.ta_weights,
+                        sim_options.BACK_TEST_WEIGHTS_KEY,
+                        self._live_weights,
+                    ),
+                    partial(
+                        sim_options.store_ta_weights, sim_options.BACK_TEST_WEIGHTS_KEY
+                    ),
+                ),
+                (
+                    sds.BATTERY_WEIGHTS,
+                    partial(
+                        sim_options.ta_weights,
+                        sim_options.BATTERY_WEIGHTS_KEY,
+                        self._live_weights,
+                    ),
+                    partial(
+                        sim_options.store_ta_weights, sim_options.BATTERY_WEIGHTS_KEY
+                    ),
+                ),
+                (
+                    sds.PAPER_WEIGHTS,
+                    partial(paper_options.ta_weights, self._live_weights),
+                    paper_options.store_ta_weights,
+                ),
             )
 
         def _put_stored(
@@ -2319,6 +2413,13 @@ if _HAS_QT:
                     )
             for key, read, show, held, _write in self._sim_option_rows():
                 self._show_stored(f"{sds.SIM_OPTIONS_GROUP}.{key}", show, held(), read)
+            for weight_set, held, _write in self._weight_set_stores():
+                stored = held()
+                group = weight_set + sds.TA_WEIGHT_GROUP_KEY
+                for key, read, show, fallback in self._ta_weight_rows(weight_set):
+                    self._show_stored(
+                        f"{group}.{key}", show, stored.get(key, fallback), read
+                    )
             for exch in self._sm.list_exchanges():
                 _eid = (exch.get("exchange_id", "") or "").lower()
                 if not acs.serves(_eid, self._wing):
@@ -2668,6 +2769,22 @@ if _HAS_QT:
                 except (OSError, TypeError, ValueError) as e:
                     failed.append(f"{named} ({e})")
                     print(f"[SETTINGS ERROR] {named}: {e}", file=sys.stderr, flush=True)
+
+            for weight_set, held, write in self._weight_set_stores():
+                group = weight_set + sds.TA_WEIGHT_GROUP_KEY
+                kept = {
+                    key: read()
+                    for key, read, _show, _fallback in self._ta_weight_rows(weight_set)
+                    if not self._untouched_since_refusal(f"{group}.{key}", read)
+                }
+                if not kept:
+                    continue
+                try:
+                    write({**held(), **kept})
+                    saved += 1
+                except (OSError, TypeError, ValueError) as e:
+                    failed.append(f"{group} ({e})")
+                    print(f"[SETTINGS ERROR] {group}: {e}", file=sys.stderr, flush=True)
 
             try:
                 self.settings_changed.emit()
