@@ -34,6 +34,7 @@
   var REJECTED = "rejected";
   var ROWS = "rows";
   var SCROLLING_TABS = "scrolling_tabs";
+  var SECTIONS = "sections";
   var SOUND_TEST_BUTTONS = "sound_test_buttons";
   var SPACING = "spacing";
   var STYLES = "styles";
@@ -45,6 +46,7 @@
   var THREADS = "threads";
   var TIMERS = "timers";
   var TOOLTIPS = "tooltips";
+  var TOP_TABS = "top_tabs";
   var VALUES = "values";
   var VISIBLE = "visible";
   var WINDOW_TITLE = "window_title";
@@ -81,6 +83,7 @@
     REJECTED,
     ROWS,
     SCROLLING_TABS,
+    SECTIONS,
     SOUND_TEST_BUTTONS,
     SPACING,
     STYLES,
@@ -92,6 +95,7 @@
     THREADS,
     TIMERS,
     TOOLTIPS,
+    TOP_TABS,
     VALUES,
     VISIBLE,
     WINDOW_TITLE,
@@ -113,6 +117,7 @@
     LAYOUT,
     PAINTED,
     PLACEHOLDERS,
+    SECTIONS,
     SPACING,
     STYLES,
     TAB_TOOLTIPS,
@@ -141,7 +146,8 @@
     SOUND_TEST_BUTTONS,
     TA_ROWS_FIELD,
     TABS,
-    TEXT_ROWS
+    TEXT_ROWS,
+    TOP_TABS
   ];
 
   // The three per-tab bags, as a list, because a bag would lose their order.
@@ -1066,6 +1072,28 @@
         note(null, SCROLLING_TABS, UNKNOWN_NAME_FAULT, tab);
       }
     });
+    checkSections(found, named);
+  }
+
+  // Each top-row entry is a page or a section, and each section holds pages.
+  function checkSections(found, named) {
+    var sections = objectField(found, SECTIONS);
+    var top = listField(found, TOP_TABS);
+    top.forEach(function (title, index) {
+      if (!owns(sections, String(title)) && named.indexOf(title) < ZERO) {
+        note(AT + String(index), TOP_TABS, UNKNOWN_NAME_FAULT, title);
+      }
+    });
+    Object.keys(sections).forEach(function (section) {
+      if (top.indexOf(section) < ZERO) {
+        note(null, SECTIONS, UNKNOWN_NAME_FAULT, section);
+      }
+      listField(sections, section).forEach(function (page) {
+        if (named.indexOf(page) < ZERO) {
+          note(section, SECTIONS, UNKNOWN_NAME_FAULT, page);
+        }
+      });
+    });
   }
 
   function checkSpecs(found) {
@@ -1980,9 +2008,13 @@
     );
   }
 
+  // The attribute naming the section a sub-tab button and its row belong to.
+  var SECTION_ATTR = "data-section";
+
   function TabButton(props) {
     var one = partProps(TAB_BUTTON_PART);
     one[KEY_ATTR] = text(props.tab);
+    one[SECTION_ATTR] = text(props.section);
     one[INDEX_ATTR] = text(props.at);
     one[CURRENT_ATTR] = String(props.current);
     one[ARIA_LABEL] = label(props.tab);
@@ -2045,6 +2077,33 @@
     return element(DIV_TAG, one, null);
   }
 
+  // The row of sub-tabs the section on show holds, and nothing for a top-row page.
+  function SectionBar(props) {
+    var held = listField(objectField(props.model, SECTIONS), String(props.section));
+    if (!held.length) {
+      return null;
+    }
+    var one = partProps(TAB_BAR_PART, {
+      display: FLEX,
+      flexDirection: ROW_DIRECTION
+    });
+    one[SECTION_ATTR] = text(props.section);
+    one[COUNT_ATTR] = text(held.length);
+    return element(
+      DIV_TAG,
+      one,
+      held.map(function (page, index) {
+        return element(TabButton, {
+          key: String(index),
+          tab: page,
+          section: props.section,
+          at: index,
+          current: page === props.tab
+        });
+      })
+    );
+  }
+
   // Dialog draws nothing for a payload that is not an object.
   function Dialog(props) {
     if (!isPlainObject(props.model)) {
@@ -2066,7 +2125,9 @@
       display: FLEX,
       flexDirection: ROW_DIRECTION
     });
-    barProps[COUNT_ATTR] = text(tabNames().length);
+    var topRow = listField(found, TOP_TABS);
+    var topShown = props.section ? props.section : props.tab;
+    barProps[COUNT_ATTR] = text(topRow.length);
     var pagesProps = partProps(TAB_PAGES_PART, {
       display: FLEX,
       flexDirection: COLUMN_DIRECTION
@@ -2077,15 +2138,21 @@
       element(
         DIV_TAG,
         barProps,
-        tabNames().map(function (tab, index) {
+        topRow.map(function (tab, index) {
           return element(TabButton, {
             key: String(index),
             tab: tab,
             at: index,
-            current: tab === props.tab
+            current: tab === topShown
           });
         })
       ),
+      element(SectionBar, {
+        key: SECTION_ATTR,
+        model: found,
+        section: props.section,
+        tab: props.tab
+      }),
       element(
         DIV_TAG,
         pagesProps,
@@ -2362,14 +2429,18 @@
   }
 
   // A payload given here is set first, so every drawn piece reads one model.
-  function renderDialog(target, found, tab) {
+  function renderDialog(target, found, tab, section) {
     if (isPlainObject(found)) {
       setDialog(found);
     }
     var showing = tab === undefined || tab === null ? at(tabNames(), ZERO) : tab;
     return draw(
       target,
-      element(Dialog, { model: held === null ? null : held.model, tab: showing })
+      element(Dialog, {
+        model: held === null ? null : held.model,
+        tab: showing,
+        section: section === undefined || section === null ? EMPTY : String(section)
+      })
     );
   }
 
@@ -2389,9 +2460,9 @@
     );
   }
 
-  function fill(root, found, tab) {
+  function fill(root, found, tab, section) {
     var space = spaceIn(root);
-    return space === null ? null : renderDialog(space, found, tab);
+    return space === null ? null : renderDialog(space, found, tab, section);
   }
 
   function forget() {

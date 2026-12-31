@@ -128,7 +128,10 @@ HOST_SCRIPT = """(function (global) {
         if (part === "tab-button") {
           console.log(
             "%(act)s" +
-              JSON.stringify({ tab: at.getAttribute("data-key") })
+              JSON.stringify({
+                tab: at.getAttribute("data-key"),
+                section: at.getAttribute("data-section")
+              })
           );
           return;
         }
@@ -169,8 +172,8 @@ def dialog_html(theme: object = None) -> str:
     )
 
 
-def push_script(model: dict, tab: str) -> str:
-    """The one JS statement that hands ``model`` to the page and draws ``tab``.
+def push_script(model: dict, tab: str, section: str = "") -> str:
+    """The one JS statement that hands ``model`` to the page and draws ``tab`` under ``section``.
 
     ``ensure_ascii=True`` escapes U+2028 and U+2029, which are legal inside a
     JSON string and are JavaScript line terminators.
@@ -183,6 +186,8 @@ def push_script(model: dict, tab: str) -> str:
         + json.dumps(model, ensure_ascii=True)
         + ", "
         + json.dumps(tab, ensure_ascii=True)
+        + ", "
+        + json.dumps(section, ensure_ascii=True)
         + ");"
     )
 
@@ -638,7 +643,7 @@ if _HAS_QT and _HAS_WEBENGINE:
                 self._owner.run_action(message[len(ACTION_PREFIX) :])
 
     class SettingsDialogReact(SettingsDialog):
-        """The Settings dialog with all ten tabs drawn by React."""
+        """The Settings dialog with every ``surface.TOP_TABS`` tab and section drawn by React."""
 
         def _setup_ui(self) -> None:
             """Build the one web view the whole dialog is drawn in.
@@ -650,6 +655,8 @@ if _HAS_QT and _HAS_WEBENGINE:
             self._model = surface.SettingsDialogModel(wing=self._wing)
             self._model.build()
             self._tab = surface.TAB_TITLES[0]
+            self._section = ""
+            self._section_pages: dict = {}
             self._page_ready = False
             self._venue_page = 0
             self._last_model: dict = {}
@@ -741,8 +748,13 @@ if _HAS_QT and _HAS_WEBENGINE:
 
         @property
         def tab(self) -> str:
-            """The tab the page is showing."""
+            """The page on show, inside ``section`` where one shows."""
             return self._tab
+
+        @property
+        def section(self) -> str:
+            """The section on show, empty while a top-row page shows."""
+            return self._section
 
         def model(self) -> dict:
             """A copy of the last payload pushed, empty before the first push."""
@@ -768,7 +780,7 @@ if _HAS_QT and _HAS_WEBENGINE:
             found["fleet_lock"] = surface.fleet_lock_payload(self._danger_tint())
             self._last_model = found
             if self._page_ready:
-                self._run(push_script(found, self._tab))
+                self._run(push_script(found, self._tab, self._section))
 
         def control_count(self, callback: Callable[[Any], None]) -> bool:
             """Count the drawn controls and hand the number to ``callback``.
@@ -823,7 +835,9 @@ if _HAS_QT and _HAS_WEBENGINE:
                 logger.warning("Settings page sent an action that is not JSON")
                 return
             if "tab" in asked:
-                self.show_tab(str(asked.get("tab") or ""))
+                self.show_tab(
+                    str(asked.get("tab") or ""), str(asked.get("section") or "")
+                )
                 return
             if "sound" in asked:
                 named = str(asked.get("sound") or "")
@@ -893,11 +907,17 @@ if _HAS_QT and _HAS_WEBENGINE:
             self._draw_chosen_venue()
             self.redraw()
 
-        def show_tab(self, title: str) -> None:
-            """Draw the tab named ``title`` and leave the others hidden."""
-            if title in surface.TAB_TITLES:
-                self._tab = title
-                self.redraw()
+        def show_tab(self, title: str, section: str = "") -> None:
+            """Draw where ``surface.page_place`` places ``title`` and ``section``, and ignore an unknown title."""
+            shown, page = surface.page_place(title, section)
+            if shown and not page:
+                page = self._section_pages.get(shown, surface.SECTION_PAGES[shown][0])
+            if not page:
+                return
+            self._section, self._tab = shown, page
+            if shown:
+                self._section_pages[shown] = page
+            self.redraw()
 
         def _theme_name(self) -> str:
             """The stored theme the page paints in, always a name ``THEMES`` holds."""
