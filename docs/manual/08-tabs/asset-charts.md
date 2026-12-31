@@ -220,8 +220,10 @@ Code: `src/gui/native_chart.py, in CandlestickChart`; `src/gui/react_charts_tab.
 | ------------ | ------------------- | ---- |
 | Hover | Shows a crosshair, with a price badge, a time badge and a readout of the candle under the pointer | `src/gui/native_chart.py, in ChartPainter.pointer_moved` |
 | Wheel turn | Zooms in or out around the pointer | `src/gui/native_chart.py, in ChartPainter.wheel_turned` |
+| Wheel turn over a sub-pane | Scrolls the tab up or down, as the scroll bar does | `src/gui/native_chart.py, in ChartPainter.wheel_scrolls` |
 | Wheel turn with Ctrl held | Changes the price padding | `src/gui/native_chart.py, in ChartPainter.wheel_turned` |
 | Drag | Pans the chart | `src/gui/native_chart.py, in ChartPainter.pan_to` |
+| Drag on a pane's grip | Sets the height of that pane, and moves the panes under it | `src/gui/native_chart.py, in ChartPainter.grip_dragged` |
 | Double-click | Fits every candle again | `src/gui/native_chart.py, in ChartPainter.view_reset` |
 | Pointer leaves | Takes the crosshair away | `src/gui/native_chart.py, in ChartPainter.pointer_left` |
 
@@ -269,6 +271,18 @@ def wheel_turned(
     self._emit_view(VIEW_CAUSE_ZOOM, window["start"], window["count"])
     self._repaint()
     return True
+```
+
+A wheel turn over a sub-pane, with Ctrl not held, does not zoom. The Qt chart leaves the turn to its scroll area, and the page leaves it to the chart's frame, so the tab scrolls as its scroll bar does. Both builds read the sub-pane bands that the last paint laid out. Elsewhere over the chart, a wheel turn zooms as before, and with Ctrl held it changes the price padding.
+
+Code: `src/gui/native_chart.py, in CandlestickChart.wheelEvent`; `src/gui/web/trade_charts_tab.js, in wheelScrolls`
+
+```python
+def wheel_scrolls(self, y: int, control_held: bool = False) -> bool:
+    """True when a wheel turn at ``y`` lands on a drawn sub-pane with Ctrl not held, so the tab scrolls."""
+    return not control_held and in_sub_pane(
+        float(y), self._geometry.get("sub_panes", ())
+    )
 ```
 
 The readout has six candle rows: open, high, low, close, change and volume. One row for each fill on that candle follows them.
@@ -352,7 +366,11 @@ Code: `src/gui/native_chart.py, in ChartPainter.set_candles`; `src/gui/native_ch
 | KER (10) | 10 | `src/trading/indicators/kaufman_er.py, in KaufmanERIndicator.lines` |
 | RSI (14) | 15 | `src/trading/indicators/rsi.py, in RSIIndicator.lines` |
 
-On the Live list, the chart draws the newest 300 candles, and the fetch also brings the candles before them. [How far back the chart reaches](#how-far-back-the-chart-reaches) gives the counts. A called market on the ATA-SMP list, a Nuclear Mode chart and every post picture draw from the first candle where every sub-pane with values has its full value. The candles before that one feed the formulas.
+On the Live list, the chart draws the newest 300 candles, and the fetch also brings the candles before them. [How far back the chart reaches](#how-far-back-the-chart-reaches) gives the counts. A called market on the ATA-SMP list and every post picture draw every candle of the call. When the gates would fire, ATA-SPM also reads up to 163 closed candles before the call's first candle, on the same route as the call's own candles, and these feed only the formulas. The vote and the gates read the call's own candles alone.
+
+Code: `src/trading/ata_spm.py, in pull`; `src/trading/ata_spm.py, in earlier_candles`; `src/gui/main_tabs/market_inspector_surface.py, in sector_candle_read`
+
+A Nuclear Mode chart draws from the first candle where every sub-pane with values has its full value. The candles before that one feed the formulas.
 
 Code: `src/gui/native_chart.py, in first_full`; `src/gui/native_chart.py, in full_reading`
 
@@ -395,46 +413,42 @@ The full set of voters, and the arithmetic behind each indicator, are on the pag
 
 Code: `src/gui/main_tabs/indicator_panel_surface.py, in INDICATOR_COLS`
 
-## Sub-pane height and the bottom bar
+## Pane heights and the grips
 
-Every sub-pane draws at one readable height. A sub-pane is a label row one tag tall, over a plot seven tags tall. From the top, the plot holds two bands, the upper line, the value tag, the lower line and two more bands. A tag is 14 pixels, so a sub-pane is 14 + 7 × 14 = 112 pixels. The lines plot under the label row, never through it.
+Every sub-pane starts at one readable height. A sub-pane is a label row one tag tall, over a plot seven tags tall. From the top, the plot holds two bands, the upper line, the value tag, the lower line and two more bands. A tag is 14 pixels, so a sub-pane is 14 + 7 × 14 = 112 pixels. The lines plot under the label row, never through it.
 
 Code: `src/gui/main_tabs/native_chart_surface.py, in SUB_PANE_READABLE_PX`
 
-The chart's natural height is the height of the panels that are on. With the volume strip and all seven sub-panes on, the chart needs 28 + 18 + 220 + 28 + 7 × 112 + 18 = 1096 pixels. In pixels: header 28, OHLC row 18, price area 220, volume strip 28, seven sub-panes of 112, time axis 18. On the tab, the price area never gets less than 220 pixels. A taller panel gives the extra height to the price area, and a shorter panel scrolls.
+The chart's natural height is the height of the panels that are on. With the volume strip and all seven sub-panes on, the chart needs 28 + 18 + 220 + 28 + 7 × 112 + 18 = 1096 pixels. In pixels: header 28, OHLC row 18, price area 220, volume strip 28, seven sub-panes of 112, time axis 18. Until a grip is dragged, the price area never gets less than 220 pixels, a taller panel gives the extra height to the price area, and a shorter panel scrolls.
 
 Code: `src/gui/native_chart.py, in ChartPainter._natural_height_for_panes`
 
-In the Qt build, the chart sits in a scroll area, with a vertical scroll bar when needed. On the React page, the chart's frame scrolls the same way, and the picture is never shorter than the natural height. A wheel turn over the chart zooms and never scrolls. The toggle row sits under the scroll area at the foot of the tab, and no drag moves it.
+In the Qt build, the chart sits in a scroll area, with a vertical scroll bar when needed. On the React page, the chart's frame scrolls the same way, and the picture is never shorter than the natural height. A wheel turn over a sub-pane scrolls, and elsewhere over the chart it zooms. The toggle row sits under the scroll area at the foot of the tab, and no drag moves it.
 
 Code: `src/gui/native_chart.py, in ChartPanel`; `src/gui/react_charts_tab.py, in ChartsTabReact.chart_image`
 
-The bottom bar is an 8-pixel strip along the chart's bottom edge, and in the Qt build three short dashes mark it. To make the chart taller, press in the strip and drag down. Each sub-pane keeps the share of the chart it has at the natural height. One drag grows the price area and every sub-pane together, and each panel's top stays at the bottom of the panel above it. Dragged up, the height stops at the natural height. Over the strip, the pointer shows the up-down resize arrows in both builds.
+The price area and each sub-pane have their own grip, an 8-pixel strip along the pane's foot. The price area's grip sits at the foot of the volume strip. The 8-pixel bottom bar along the chart's bottom edge is a grip too, and it drags the lowest pane. In the Qt build, three short dashes mark each grip. Over a grip, the pointer shows the up-down resize arrows in both builds.
 
-Code: `src/gui/native_chart.py, in CandlestickChart.mouseMoveEvent`; `src/gui/web/trade_charts_tab.js, in gripCursor`
+Code: `src/gui/main_tabs/native_chart_surface.py, in grip_bands`; `src/gui/native_chart.py, in CandlestickChart.mouseMoveEvent`; `src/gui/web/trade_charts_tab.js, in gripCursor`
 
-Both builds set the dragged height through one painter step. The Qt chart calls it from its mouse handling. The React tab calls it from the press, drag and release that the page sends.
+Press in a grip and drag down to make that pane taller, or drag up to make it shorter. Every pane under it moves down or up by the same distance, and no other pane changes its height or stops the drag. A sub-pane stops at 28 pixels and the price area at 120 pixels. After the first drag, the chart is the sum of its panes: a taller panel leaves the rest empty, and a shorter one scrolls.
 
-Code: `src/gui/native_chart.py, in ChartPainter.set_pane_drag_height`; `src/gui/react_charts_tab.py, in ChartsTabReact.chart_view`
+Code: `src/gui/main_tabs/native_chart_surface.py, in pane_floor_px`; `src/gui/native_chart.py, in ChartPainter.panes_held`
 
-One step works out the sub-pane height for a drag.
+Both builds drag a pane through the same painter steps. The Qt chart calls them from its mouse handling. The React tab calls them from the press, drag and release that the page sends, and paints the picture at the panes' sum.
 
-Code: `src/gui/main_tabs/native_chart_surface.py, in sub_pane_height`
+Code: `src/gui/native_chart.py, in ChartPainter.grip_pressed`; `src/gui/native_chart.py, in ChartPainter.grip_dragged`; `src/gui/react_charts_tab.py, in ChartsTabReact.chart_view`
+
+One step works out the pane heights for a drag.
+
+Code: `src/gui/main_tabs/native_chart_surface.py, in dragged_heights`
 
 ```python
-def sub_pane_height(dragged_height_px: int, readable_height_px: int) -> int:
-    """The sub-pane height a grip drag to ``dragged_height_px`` asks for.
-
-    Every sub-pane keeps the share of the widget it holds at
-    ``readable_height_px``, the height the panes draw at with each sub-pane at
-    ``SUB_PANE_READABLE_PX``, so a drag of the bottom bar grows the price pane
-    and every sub-pane together and never returns under
-    ``SUB_PANE_READABLE_PX``.
-    """
-    if readable_height_px <= 0:
-        return SUB_PANE_READABLE_PX
-    scaled = SUB_PANE_READABLE_PX * int(dragged_height_px) // int(readable_height_px)
-    return max(SUB_PANE_READABLE_PX, scaled)
+def dragged_heights(start: dict, key: str, drag_px: float) -> dict:
+    """``start`` with pane ``key`` moved by ``drag_px`` and held at ``pane_floor_px``; every other pane keeps its height."""
+    held = {str(one): int(px) for one, px in start.items()}
+    held[key] = max(pane_floor_px(key), int(round(held.get(key, 0) + float(drag_px))))
+    return held
 ```
 
 A post picture has a fixed height, so it folds instead. First, each sub-pane shrinks toward 28 pixels. Next, the reading strip folds down to the voter names. Last, the price area shrinks toward 120 pixels. A height under the smallest layout writes no picture, and the answer is a note that names the smallest height.
@@ -670,9 +684,9 @@ Code: `src/gui/main_tabs/trade_charts_tab_surface.py, in position_reading`
 
 ## The ATA-SMP picture
 
-A called market on the ATA-SMP list shows the same picture as its post pictures. The chart takes the call's own candles, at the call's candle size, and it fetches nothing for that market. The overlays that are on are the ones the post pictures turned on. The badge names the same direction, and the reading strip has the same readings. The caption band has the caption of the main post picture.
+A called market on the ATA-SMP list shows the same picture as its post pictures. The chart takes the call's own candles and the earlier candles the call read, at the call's candle size, and it fetches nothing for that market. It draws every candle of the call, and the earlier candles feed only the formulas. The overlays that are on are the ones the post pictures turned on. The badge names the same direction, and the reading strip has the same readings. The caption band has the caption of the main post picture.
 
-Code: `src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._draw_call`
+Code: `src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._draw_call`; `src/gui/main_tabs/trade_charts_tab_surface.py, in TradeChartsTabModel._draw_call`; `src/trading/ata_spm.py, in ChartCall`
 
 A called market has no bot behind it. Its chart shows no fill marks, no target lines, no landing strip, no fire glow and no position. A listed market with no call held names no exchange, because no run in this session called it. Its chart shows the line that says so, and no candles.
 

@@ -465,7 +465,7 @@ if _HAS_QT:
                 self._live_timeframe = self._panel.timeframe
             self._panel.choose_timeframe(str(call.timeframe))
             self._panel.show_only(list(call.overlays))
-            chart.set_candles(list(call.candles))
+            chart.set_candles(list(call.candles), window=call.window)
             chart.set_call(call.direction, call.readings)
             chart.set_caption(call.caption)
             entry["last_fetch"] = _time.time()

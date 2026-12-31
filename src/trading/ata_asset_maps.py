@@ -1707,12 +1707,14 @@ def venue_window_days(timeframe: Any) -> int:
     return max(MIN_WINDOW_DAYS, math.ceil(asked))
 
 
-def venue_candle_read(symbol: Any, timeframe: Any, days: int = 0) -> tuple:
+def venue_candle_read(
+    symbol: Any, timeframe: Any, days: int = 0, end_ms: Optional[int] = None
+) -> tuple:
     """The candles and the refusal the venue listing ``symbol`` answers.
 
-    A ``days`` of zero reads ``venue_window_days``; a symbol no map names, a
-    row carrying ``NO_VENUE``, an unserved timeframe and a venue error each
-    answer no candles and name the refusal.
+    A ``days`` of zero reads ``venue_window_days``, ending at ``end_ms`` or
+    now; a symbol no map names, a row carrying ``NO_VENUE``, an unserved
+    timeframe and a venue error each answer no candles and name the refusal.
     """
     found = listing_of(symbol)
     if found is None:
@@ -1725,15 +1727,15 @@ def venue_candle_read(symbol: Any, timeframe: Any, days: int = 0) -> tuple:
     if adapter is None:
         return [], NO_ADAPTER_TEXT.format(venue=found.venue)
     window = int(days) or venue_window_days(timeframe)
-    now_ms = int(time.time() * 1000)
+    ends_ms = int(time.time() * 1000) if end_ms is None else int(end_ms)
     _venue_wait()
     start = time.monotonic()
     attempt = asyncio.run(
         adapter.fetch_chunk(
             found.ticker,
             found.quote,
-            now_ms - window * DAY_MS,
-            now_ms,
+            ends_ms - window * DAY_MS,
+            ends_ms,
             timeframe=str(timeframe),
         )
     )
@@ -1766,6 +1768,15 @@ def venue_candle_read(symbol: Any, timeframe: Any, days: int = 0) -> tuple:
 def venue_candles(symbol: Any, timeframe: Any, days: int = 0) -> list:
     """The candles ``venue_candle_read`` answers over the last ``days``."""
     return venue_candle_read(symbol, timeframe, days)[0]
+
+
+def venue_history_read(symbol: Any, timeframe: Any, before_s: Any, count: int) -> tuple:
+    """The newest ``count`` candles ``venue_candle_read`` answers opening before ``before_s``, and the refusal."""
+    candles, refusal = venue_candle_read(
+        symbol, timeframe, end_ms=int(float(before_s) * MS_PER_S)
+    )
+    earlier = [one for one in candles if float(one.timestamp) < float(before_s)]
+    return earlier[-int(count) :], refusal
 
 
 def complete_bar(candles: Any, now_ms: Any) -> Any:
@@ -1939,6 +1950,7 @@ __all__ = [
     "unlisted_sectors",
     "venue_candle_read",
     "venue_candles",
+    "venue_history_read",
     "venue_quote_volume",
     "venue_window_days",
 ]
