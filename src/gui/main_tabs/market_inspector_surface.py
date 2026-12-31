@@ -216,9 +216,17 @@ FUTURES_CLASSES = tuple(
 
 #: The list ``futures_listings`` reads, as the note under the field names it.
 FUTURES_PRESS_SOURCE = "the contract markets of the venue the Exchange box names"
+#: The lists ``ata_asset_maps.index_list`` and ``futures_listings`` read for indices, as the note names them.
+INDEX_PRESS_SOURCE = (
+    "the St. Louis Fed's FRED API, the Wikipedia list of stock market indices "
+    "and the contract markets of the venue the Exchange box names"
+)
 
-#: The classes whose list a press reads off a venue, and what the note names.
-CLASS_PRESS_SOURCES = {one: FUTURES_PRESS_SOURCE for one in FUTURES_CLASSES}
+#: The classes whose list a press reads off a venue or a source, and what the note names.
+CLASS_PRESS_SOURCES = {
+    one: (INDEX_PRESS_SOURCE if one == ata_spm.CLASS_INDICES else FUTURES_PRESS_SOURCE)
+    for one in FUTURES_CLASSES
+}
 #: What the field carries for the sectors a class declares and lists no market
 #: for. The count is drawn under the field rather than the sector left out of
 #: the menu with no word said about it.
@@ -408,6 +416,7 @@ LIST_ORDER_FORMAT = "{order}; {listed}"
 LIST_SOURCES_FORMAT = "{total} market(s) from {counts}"
 LIST_SOURCE_COUNT_FORMAT = "{source} {count}"
 LIST_REFUSED_FORMAT = "{source} refused: {refusal}"
+LIST_UNSCANNED_FORMAT = "cannot scan {total}: {counts}"
 LIST_NO_SOURCE_TEXT = "no source"
 LIST_PART_JOIN = ", "
 LIST_TAIL_JOIN = "; "
@@ -3457,6 +3466,16 @@ def list_sources(found: Any) -> str:
         LIST_REFUSED_FORMAT.format(source=source, refusal=refusal)
         for source, refusal in found.refusals.items()
     )
+    if found.unscanned:
+        kinds = LIST_PART_JOIN.join(
+            LIST_SOURCE_COUNT_FORMAT.format(source=kind, count=count)
+            for kind, count in found.unscanned.items()
+        )
+        parts.append(
+            LIST_UNSCANNED_FORMAT.format(
+                total=sum(found.unscanned.values()), counts=kinds
+            )
+        )
     return LIST_TAIL_JOIN.join(parts)
 
 
@@ -3529,6 +3548,12 @@ def commodity_markets(pace: Any = None) -> Any:
     return listed_order(found, figures, COMMODITY_ORDER_SOURCE_FORMAT.format(bars=bars))
 
 
+def index_markets(pace: Any = None) -> Any:
+    """The indices ``ata_spm.MarketOrder``: the rows ``ata_asset_maps.index_list`` reads, in list order."""
+    found = ata_asset_maps.index_list(pace)
+    return listed_order(found, {}, ata_spm.MAP_ORDER_SOURCE_TEXT)
+
+
 def stocks_in_group(order: Any, group: Any) -> Any:
     """``order`` kept to the listings ``stocks_matching`` holds for ``group``, unchanged for no group."""
     from dataclasses import replace
@@ -3590,12 +3615,14 @@ def merge_orders(base: Any, joined: Any, asset_class: Any) -> Any:
     """``base`` with ``joined``'s rows and figures folded in, largest first.
 
     ``ranked_order`` reranks both lists, the source carries ``joined``'s source,
-    and the class's ``deployability_line`` ends the line.
+    and the class's ``deployability_line`` ends the line; an empty indices
+    ``base`` keeps its own source, which names each list source and refusal.
     """
     rows = list(base.listings) + list(joined.listings)
     figures = dict(base.figures)
     figures.update(joined.figures)
-    if not base.listings:
+    listed = ata_spm.asset_class_named(asset_class) == ata_spm.CLASS_INDICES
+    if not base.listings and not listed:
         source = joined.source
     elif joined.listings:
         source = FUTURES_JOINED_SOURCE_FORMAT.format(
@@ -3696,6 +3723,8 @@ def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
         base = forex_markets()
     elif ata_spm.asset_class_named(asset_class) == ata_spm.CLASS_COMMODITIES:
         base = commodity_markets(pace)
+    elif ata_spm.asset_class_named(asset_class) == ata_spm.CLASS_INDICES:
+        base = index_markets(pace)
     else:
         rows = [
             one
@@ -4238,14 +4267,16 @@ def sector_candle_read(
     timeframe: Any,
     reads: Any = None,
     scan_venue: Any = "",
+    before_s: Optional[float] = None,
 ) -> tuple:
     """The source, the candles and the refusal for one scanned symbol.
 
     A map or screener row ``listing_of`` names reads through its own venue, a
     contract row and every crypto name through the venue in ``reads``, a
     crypto name taking ``inspector_candles`` while the universe scan of that
-    venue, ``scan_venue``, is younger than ``CANDLES_FRESH_SECONDS``, and no
-    venue named answers ``NO_VENUE_TEXT``.
+    venue, ``scan_venue``, is younger than ``CANDLES_FRESH_SECONDS``, no
+    venue named answers ``NO_VENUE_TEXT``, and a ``before_s`` reads up to
+    ``HISTORY_LIMIT`` candles opening before that second from the venue.
     """
     import asyncio
 
@@ -4254,27 +4285,35 @@ def sector_candle_read(
         fetch_market_timeframe_read,
         fetch_symbol_timeframe_read,
     )
+    from .trade_charts_tab_surface import HISTORY_LIMIT
 
+    earlier = {} if before_s is None else {"bars": HISTORY_LIMIT, "before_s": before_s}
     listing = ata_asset_maps.listing_of(symbol)
     contract = listing is not None and listing.form in ata_asset_maps.CONTRACT_FORMS
     if listing is not None and not contract:
-        candles, refusal = ata_asset_maps.venue_candle_read(symbol, timeframe)
+        candles, refusal = (
+            ata_asset_maps.venue_candle_read(symbol, timeframe)
+            if before_s is None
+            else ata_asset_maps.venue_history_read(
+                symbol, timeframe, before_s, HISTORY_LIMIT
+            )
+        )
         return listing.venue, candles, refusal
     if not reads:
         return ata_asset_maps.NO_VENUE, [], NO_VENUE_TEXT
     venue = str(next(iter(reads)))
     if listing is not None and contract:
         candles, refusal = asyncio.run(
-            fetch_market_timeframe_read(reads, listing.ticker, timeframe)
+            fetch_market_timeframe_read(reads, listing.ticker, timeframe, **earlier)
         )
         return venue, list(candles or []), refusal
     fresh = inspector_scan_age(inspector) < CANDLES_FRESH_SECONDS
-    if str(scan_venue or "") == venue and fresh:
+    if before_s is None and str(scan_venue or "") == venue and fresh:
         held = inspector_candles(inspector, symbol, timeframe)
         if held:
             return CANDLES_FROM_SCAN, held, ""
     candles, refusal = asyncio.run(
-        fetch_symbol_timeframe_read(reads, symbol, timeframe)
+        fetch_symbol_timeframe_read(reads, symbol, timeframe, **earlier)
     )
     return venue, list(candles or []), refusal
 
@@ -4768,10 +4807,12 @@ class MarketInspectorScreenModel:
         """
         return self.candle_read(symbol, timeframe)[1]
 
-    def candle_read(self, symbol: Any, timeframe: Any) -> tuple:
+    def candle_read(
+        self, symbol: Any, timeframe: Any, before_s: Optional[float] = None
+    ) -> tuple:
         """The venue, the candles and the refusal ``sector_candle_read`` answers
-        for one scanned symbol; a source this screen cannot reach answers
-        none with the exception as the refusal."""
+        for one scanned symbol, before ``before_s`` when given; a source this
+        screen cannot reach answers none with the exception as the refusal."""
         try:
             return sector_candle_read(
                 self.inspector(),
@@ -4779,6 +4820,7 @@ class MarketInspectorScreenModel:
                 timeframe,
                 self.venue_reads_now(),
                 (self.last_meta or {}).get("venue", ""),
+                before_s,
             )
         except Exception as exc:  # noqa: BLE001 - the source is off-process
             logger.debug(CANDLE_READ_FAILED_LOG, symbol, timeframe, exc)
@@ -4841,6 +4883,7 @@ class MarketInspectorScreenModel:
             self.ata_class_source or self.class_markets,
             self.push.settings.hits_per_scan,
             self.zone_at.get(ATA_SPM_MODULE, 0),
+            history_source=self.paced_history(pace),
         )
         if added != ata_spm.NO_NEW_SECTOR:
             self.zone_at[ATA_SPM_MODULE] = added
@@ -4878,6 +4921,21 @@ class MarketInspectorScreenModel:
 
         return paced
 
+    def paced_history(self, pace: Any) -> Optional[Any]:
+        """The earlier-candle read ``ata_spm.pull`` takes through ``pace``: ``candle_read`` before a second, none for an injected source."""
+        injected = self.ata_candle_source
+        if injected is not None and injected != self.scanned_candles:
+            return None
+
+        def earlier(symbol: Any, timeframe: Any, before_s: Any) -> list:
+            return ata_spm.paced_read(
+                pace,
+                ata_asset_maps.host_of(symbol, self.scan_venue),
+                lambda: self.candle_read(symbol, timeframe, float(before_s)),
+            )[1]
+
+        return earlier
+
     def scan_all(self) -> Any:
         """Press Scan All: walk every class's markets on every timeframe, with
         no hit target, and answer the ``ata_spm.AtaSpmRun`` the walk produced.
@@ -4895,6 +4953,7 @@ class MarketInspectorScreenModel:
             self.push.settings.max_supporting_indicators,
             self.ata_class_source
             or (lambda asset_class: self.class_markets(asset_class, pace)),
+            history_source=self.paced_history(pace),
         )
         self.board.take(sectors, added, found, note)
         self.zone_at[ATA_SPM_MODULE] = added

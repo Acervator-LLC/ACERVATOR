@@ -39,9 +39,11 @@ from typing import Any, Optional
 
 from ...core.encryption import looks_like_pem, unescape_pem_newlines, vault_phrase
 from ...exchange.ccxt_connector import FIAT_CURRENCY_CODES, credential_hints
+from ...exchange.market_lists import FRED_NOTICE
 from ...exchange.timeframes import ALL_TIMEFRAMES
 from ...core.settings import (
     CREDENTIAL_FIELDS,
+    FRED_API_KEY_SETTING,
     LOCAL_CURRENCY_SETTING,
     SEC_CONTACT_SETTING,
     AIMonitorSettings,
@@ -659,6 +661,10 @@ TYPED_CREDENTIAL_CONTROLS = (
 EMPTY_TEXT = ""
 #: The User tab control holding ``SEC_CONTACT_SETTING``, the name both builds hold it under.
 SEC_CONTACT_NAME = "sec_contact"
+#: The User tab control holding ``FRED_API_KEY_SETTING``, the name both builds hold it under.
+FRED_API_KEY_NAME = "fred_api_key"
+#: The User tab line showing ``FRED_NOTICE`` under the FRED API key.
+FRED_NOTICE_NAME = "fred_notice"
 
 #: The Fleet Lock rows of the User tab. One optional password seals the saved
 #: fleet and the venue vault together. ``fleet_lock_intent`` is the whole
@@ -1048,6 +1054,7 @@ PERSISTED_ROWS = (
     ("username", "username", EMPTY_TEXT),
     (LOCAL_CURRENCY_SETTING, "local_currency", LOCAL_CURRENCY_DEFAULT),
     (SEC_CONTACT_SETTING, SEC_CONTACT_NAME, EMPTY_TEXT),
+    (FRED_API_KEY_SETTING, FRED_API_KEY_NAME, EMPTY_TEXT),
     ("default_enable_phantoms", "phantoms_enabled", PHANTOM_ENABLE_DEFAULT),
     ("default_phantom_timeframe", "phantom_timeframe", PHANTOM_TIMEFRAME_DEFAULT),
     ("default_lock_candle_count", "lock_candles", LOCK_CANDLE_DEFAULT),
@@ -1245,6 +1252,20 @@ CONTROL_SPECS: tuple[dict, ...] = (
         ),
         "kind": LINE,
         "placeholder": "Your name and email address",
+    },
+    {
+        "tab": USER_TAB,
+        "group": None,
+        "label": "FRED API Key:",
+        "name": FRED_API_KEY_NAME,
+        "tooltip": (
+            "Your key from a free account on the St. Louis Fed's FRED site. Scan "
+            "All's indices list reads the FRED index category with it. While this "
+            "is empty, no request goes to FRED."
+        ),
+        "kind": LINE,
+        "echo": HIDDEN_ECHO,
+        "placeholder": "32 lower-case letters and digits",
     },
     *fleet_lock_specs(),
     {
@@ -1897,6 +1918,7 @@ GROUPS = (
 NO_STYLE = ""
 
 TEXT_ROWS = (
+    (USER_TAB, None, None, FRED_NOTICE_NAME, FRED_NOTICE, NO_STYLE),
     (
         USER_TAB,
         FLEET_LOCK_GROUP_TITLE,
@@ -2095,6 +2117,8 @@ LAYOUT = {
             (CONTROL, "username"),
             (CONTROL, "local_currency"),
             (CONTROL, SEC_CONTACT_NAME),
+            (CONTROL, FRED_API_KEY_NAME),
+            (TEXT, FRED_NOTICE_NAME),
             FLEET_LOCK_LAYOUT,
         ),
     ),
