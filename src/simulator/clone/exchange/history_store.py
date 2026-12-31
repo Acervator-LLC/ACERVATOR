@@ -196,7 +196,8 @@ def fill_count(
 ) -> int:
     """How many ``market_rows`` rows of ``rows`` fall from ``start_s``, else ``year_start_s`` of now, to before ``end_s``."""
     begin = year_start_s(time.time()) if start_s is None else float(start_s)
-    return sum(1 for row in rows if begin <= row["timestamp"] < end_s)
+    stamps = (finite(row.get("timestamp")) for row in rows)
+    return sum(1 for at in stamps if at is not None and begin <= at < end_s)
 
 
 def order_key(row: dict) -> tuple:

@@ -591,7 +591,7 @@ One function counts the fills in this record. Each count of fills that the platf
 
 Code: `src/exchange/history_store.py, in fill_count`
 
-A fill is one row of the record: a venue fill, or the part of a booked piece that no venue fill of its order holds yet. The function counts the rows whose time is in a span. When the caller gives no start, the span starts at 00:00 UTC on 1 January of this year. The function keeps no count, so each figure is counted again each time it is read.
+A fill is one row of the record: a venue fill, or the part of a booked piece that no venue fill of its order holds yet. The function counts the rows whose time is in a span. When the caller gives no start, the span starts at 00:00 UTC on 1 January of this year. A row with no time falls in no span. The function keeps no count, so each figure is counted again each time it is read.
 
 Code: `src/exchange/history_store.py, in market_rows`; `src/exchange/history_store.py, in year_start_s`
 
@@ -600,7 +600,8 @@ def fill_count(
     rows: Iterable[dict], start_s: Optional[float] = None, end_s: float = math.inf
 ) -> int:
     begin = year_start_s(time.time()) if start_s is None else float(start_s)
-    return sum(1 for row in rows if begin <= row["timestamp"] < end_s)
+    stamps = (finite(row.get("timestamp")) for row in rows)
+    return sum(1 for at in stamps if at is not None and begin <= at < end_s)
 ```
 
 The table gives each figure and the span it counts.
