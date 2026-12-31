@@ -100,6 +100,9 @@ one.
   `evidence_*.png` figures.
 - A clone with no export and no History store draws none of them, and the build
   lays out the tracked copies.
+- The slide pictures, and the portfolio pictures that `operator_pictures` draws
+  for the operator's deck, go into the decks only. The build writes none of them
+  to this folder.
 
 `tools/build_product_manual.py, in asset_figure_name`
 

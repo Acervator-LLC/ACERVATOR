@@ -730,15 +730,31 @@ That deck also lays each base's price over the venue's year-to-date chart of you
 
 Code: `tools/build_product_manual.py, in portfolio_pictures`; `tools/build_product_manual.py, in _deck_portfolio`
 
-The build reads the newest picture in the `portfolio` folder of the evidence folder. The chart's line runs from 12 April to the day in the picture's file name, and each day takes the same width. Each price line spans the height of the chart's line over those days, so it shows direction, not dollars. The picture stays in the evidence folder, so the tracked deck and this manual never carry it.
+The next slide, Portfolio perspective, shows the chart with the daily close of each active target asset over it. An active target asset is the target asset of a bot that Live loaded at its newest launch. The build reads those bots in the trading variables log, in the folder above the History store. So it draws this slide only when it gets `--history-dir`.
 
-Code: `tools/build_product_manual.py, in read_portfolio`; `tools/build_product_manual.py, in portfolio_column`
+Code: `tools/build_product_manual.py, in active_targets`; `tools/build_product_manual.py, in read_perspective`; `tools/build_product_manual.py, in _deck_perspective`
+
+Each line on that slide is thin and has a colour that no other line has. Each colour has a contrast of at least 3 to 1 against the dark ground of the chart. The build takes each next colour as the one that looks most different from the ground, from white and from the colours it took before. It measures that difference in a colour space made to match what the eye sees. White is the colour of the portfolio's own line.
+
+Code: `tools/build_product_manual.py, in trace_pens`; `tools/build_product_manual.py, in oklab`
+
+Each line carries the name of its asset in small type of its own colour, on one of its own daily closes. The build tries the closes of a line in turn. It takes the first close where the name touches no other name and stays inside the chart's line. Each line starts at a different point along the time axis. Where no close fits, the build tries a smaller type. Where no close fits at the smallest type, the build writes neither deck and exits with code 1.
+
+Code: `tools/build_product_manual.py, in place_label`; `tools/build_product_manual.py, in LabelRoom`; `tools/build_product_manual.py, in staggered`
+
+The build prints how many active target assets it drew and the smallest difference between two colours. It also prints the lowest contrast and the type sizes of the names. It then measures the drawn names again. A pair of names that touch, or a name off its own close, stops the build in the same way.
+
+Code: `tools/build_product_manual.py, in perspective_picture`; `tools/build_product_manual.py, in label_faults`
+
+The build reads the newest picture in the `portfolio` folder of the evidence folder. The chart's line runs from 12 April to the day in the picture's file name, and each day takes the same width. Each price line spans the height of the chart's line over those days, so it shows direction, not dollars. A price line breaks over each day for which the record holds no close. The picture stays in the evidence folder, so the tracked deck and this manual never carry it.
+
+Code: `tools/build_product_manual.py, in read_portfolio`; `tools/build_product_manual.py, in portfolio_column`; `tools/build_product_manual.py, in trace_path`
 
 The build prints the day on which each month name on the picture falls. It also prints the day on which the chart's line first rises, beside the days on which the bases make their first buys. A month name that falls outside its own month shows that the picture's days are wrong.
 
 Code: `tools/build_product_manual.py, in portfolio_lines`; `tools/build_product_manual.py, in main`
 
-After the slide of the four bases you named, that deck gives each base's deepest fall of held value below its running peak. For the peak and for the low, it gives the time, the units held, the close and the held value. Then it gives each base where the bot holds fewer units than HODL. For each, it gives both sides' units, HODL's money in and the mean price HODL paid a unit. It also gives the last close, the bot's held value and the cause. The TA report gives the same readings by label, in shares.
+After the portfolio slides, that deck gives each base's deepest fall of held value below its running peak. For the peak and for the low, it gives the time, the units held, the close and the held value. Then it gives each base where the bot holds fewer units than HODL. For each, it gives both sides' units, HODL's money in and the mean price HODL paid a unit. It also gives the last close, the bot's held value and the cause. The TA report gives the same readings by label, in shares.
 
 Code: `tools/build_product_manual.py, in _deck_fall_dollars`; `tools/build_product_manual.py, in _deck_cause_dollars`
 
