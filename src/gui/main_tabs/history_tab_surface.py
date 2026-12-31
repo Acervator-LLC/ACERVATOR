@@ -253,14 +253,14 @@ def export_name(stamp: str) -> str:
     return EXPORT_NAME_FORMAT.format(stamp=stamp)
 
 
-def page_label(page: int, total: int) -> str:
+def page_label(page: int, kept: list) -> str:
     """The footer's page counter. The contract owns the wording."""
-    return hrc.page_label(page, total)
+    return hrc.page_label(page, kept)
 
 
 def summary_line(
     filtered: list,
-    loaded: int,
+    loaded: list,
     last_fetched_ts: float = 0.0,
     now_ts: Optional[float] = None,
 ) -> str:
@@ -377,9 +377,7 @@ def build_view_model(
             "text": (
                 status
                 if status is not None
-                else hrc.summary_text(
-                    total, len(trades), totals, last_fetched_ts, now_ts
-                )
+                else hrc.summary_text(trades, totals, last_fetched_ts, now_ts)
             ),
             "style_sheet": SUMMARY_STYLE,
         },
@@ -395,7 +393,7 @@ def build_view_model(
         "page": rendered.as_dict(),
         "painted": bool(painted),
         "pager": {
-            "label": page_label(page, total) if painted else PAGE_LABEL_IDLE,
+            "label": page_label(page, retained) if painted else PAGE_LABEL_IDLE,
             "page": page,
             "pages": hrc.page_count(total),
             "total": total,

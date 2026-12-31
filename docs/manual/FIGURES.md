@@ -88,8 +88,8 @@ the code behind that screen.
 
 `write_evidence_figures` in `tools/build_product_manual.py` draws this set
 before the build lays out a page. It reads the History store's market files,
-and the newest venue export fills each market and span the store does not hold.
-The repository holds neither record.
+and no venue export adds a fill. The repository holds neither the store nor an
+export.
 [10-live-trade-history.md](10-live-trade-history.md) embeds and describes each
 one.
 
