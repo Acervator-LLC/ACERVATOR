@@ -24,6 +24,10 @@ from .clone.trading.gate_vocabulary import gate_for_blocker, gate_light_row
 from .clone.trading.stone_tablets.registry import NATIVE_TIMEFRAME, step_ms
 from .ytd_snapshot import (
     LABELS,
+    LEDGER_VALUE,
+    OLDEST_SOURCE,
+    RULES_VALUE,
+    RUN_STATE_VALUE,
     SETTINGS_VALUE,
     TARGET_VALUE,
     TRANCHES_VALUE,
@@ -32,6 +36,15 @@ from .ytd_snapshot import (
 from .ytd_trade_source import ANCHOR_SETTING, ROW_FIGURES, ROW_FLAGS, moment_ms
 
 logger = logging.getLogger("acervator.simulator.validation")
+
+#: What a stretch holds after the oldest settings set, and what venue rules hold with no record.
+OLDEST_HOLDS = "the oldest set in Live's settings history"
+RULES_HOLDS = "the rules of the Simulator's own record"
+#: The values whose stretch with no earlier record holds the copy's own value.
+COPY_VALUES = (TRANCHES_VALUE, WIRE_VALUE, LEDGER_VALUE, RUN_STATE_VALUE)
+#: What ``held_text`` answers for a stretch whose newest earlier record or whose kind is named here.
+HELD_BY_SOURCE = {OLDEST_SOURCE: OLDEST_HOLDS}
+HELD_BY_KIND = {RULES_VALUE: RULES_HOLDS}
 
 #: Used when a tablet holds too few rows for a gap to be measured.
 FALLBACK_INTERVAL_MS = 300_000
@@ -139,7 +152,6 @@ HELD_FORMAT = "the {source} of {at} UTC"
 #: What a stretch with no earlier record holds: the seated record's value, or the copy's own.
 SEATED_HOLDS = "the seated record's value"
 OWN_HOLDS = "the copy's own value"
-OWN_VALUES = (TRANCHES_VALUE, WIRE_VALUE)
 
 
 def iso_stamp(ts_ms: Any) -> str:
@@ -478,12 +490,16 @@ def missing_order_difference(
 
 
 def held_text(stretch: Any) -> str:
-    """What one stretch with no record holds: ``HELD_FORMAT`` of its earlier record, else ``OWN_HOLDS`` or ``SEATED_HOLDS``."""
+    """What one stretch with no record holds, by ``HELD_BY_SOURCE``, ``HELD_FORMAT``, ``HELD_BY_KIND``, ``COPY_VALUES``, else ``SEATED_HOLDS``."""
+    if stretch.held_source in HELD_BY_SOURCE:
+        return HELD_BY_SOURCE[stretch.held_source]
     if stretch.held_source:
         return HELD_FORMAT.format(
             source=stretch.held_source, at=iso_stamp(stretch.held_ms)
         )
-    return OWN_HOLDS if stretch.kind in OWN_VALUES else SEATED_HOLDS
+    if stretch.kind in HELD_BY_KIND:
+        return HELD_BY_KIND[stretch.kind]
+    return OWN_HOLDS if stretch.kind in COPY_VALUES else SEATED_HOLDS
 
 
 @dataclass(frozen=True)

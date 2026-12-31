@@ -772,55 +772,81 @@ After the tablet check, a Validation run's process makes the YTD snapshot. The s
 
 Code: `src/simulator/run_process.py, in validate`; `src/simulator/ytd_snapshot.py, in collate`; `src/simulator/ytd_snapshot.py, in snapshot_path`
 
-The snapshot reads two kinds of record. One is the facts that a piece line of the History store holds for its fill. The other is each row of the bot in Live's gate logs. It keeps the facts of every fill and every gate row written at a fill. Of the other gate rows, it keeps each one that changes a value.
+The snapshot reads four kinds of record. The first is the facts that a piece line of the History store holds for its fill. The second is each row of the bot in Live's gate logs. The third is each line of Live's trading variables log and of each file that the log keeps. The fourth is the settings history that Generate From YTD copied onto the bot's seated record. The snapshot keeps the facts of every fill, every gate row written at a fill, every line of the log, and every set of the history. Of the other gate rows, it keeps each one that changes a value.
 
-Code: `src/simulator/ytd_snapshot.py, in fill_values`; `src/simulator/ytd_snapshot.py, in gate_values`; `src/simulator/ytd_snapshot.py, in squeezed`
+Code: `src/simulator/ytd_snapshot.py, in fill_values`; `src/simulator/ytd_snapshot.py, in gate_values`; `src/simulator/ytd_snapshot.py, in read_variables`; `src/simulator/ytd_snapshot.py, in squeezed`
+
+The snapshot reads the log through the Simulator's own copy of Live's writer, so it imports nothing from Live's folders.
+
+Code: `src/simulator/clone/core/trading_variables.py, in VariablesLog`; `src/simulator/clone/trading/container/fleet_changes.py, in SETTINGS_HISTORY_KEY`
 
 | Value | Where Live's records hold it | Code |
 | --- | --- | --- |
-| Settings | The fill's saved settings, written when its order was placed. The five TA flags in the scrum and fold records, Max Growth Per Cycle and Profit Folding in the compounding snapshot, and the Scrumming Interval in a quiet row's tick exit. The bot's market, kind and anchor and its own indicator weights are not taken as settings. | `src/simulator/ytd_snapshot.py, in settings_of`; `src/simulator/ytd_snapshot.py, in UNSEATED_SETTINGS` |
-| The grown Target Balance | The Target Balance of the compounding snapshot, with its anchor and the growth that the cycle used, on each gate row and in the facts of each fill. | `src/simulator/ytd_snapshot.py, in target_of` |
-| TA Weights | The weight of each indicator in the voting panel, on each gate row and in the facts of each fill. | `src/simulator/ytd_snapshot.py, in weights_of` |
-| Stack and Fold Tranches | The Fold Tranches and Stack Tranches in the facts of a fill, written when its order was placed. | `src/simulator/ytd_snapshot.py, in tranches_of` |
-| Wire credits | The waiting wire credits and their ledger in the facts of a fill, written when its order was placed. | `src/simulator/ytd_snapshot.py, in wire_of` |
-| The build | The build that placed the order, in the facts of a fill. The snapshot carries it, and no seat takes it. | `src/simulator/ytd_snapshot.py, in build_of` |
+| Settings | The fill's saved settings, written when its order was placed. The five TA flags in the scrum and fold records, Max Growth Per Cycle and Profit Folding in the compounding snapshot, and the Scrumming Interval in a quiet row's tick exit. Each set of Live's settings history, A, B and C, with the moment it took effect, on the seated record and on each loaded line and settings line of the log. The phantom settings are part of each full set. The bot's market, kind and anchor and its own indicator weights are not taken as settings. | `src/simulator/ytd_snapshot.py, in settings_of`; `src/simulator/ytd_snapshot.py, in UNSEATED_SETTINGS`; `src/simulator/ytd_snapshot.py, in BotSets` |
+| The grown Target Balance | The Target Balance of the compounding snapshot, with its anchor and the growth that the cycle used, on each gate row and in the facts of each fill. The same three figures on each ledger line of the log. | `src/simulator/ytd_snapshot.py, in target_of`; `src/simulator/ytd_snapshot.py, in ledger_values` |
+| TA Weights | The weight of each indicator in the voting panel, on each gate row and in the facts of each fill. The fleet's weights on each ta_weights line, for each bot whose settings in force hold no weights of its own. | `src/simulator/ytd_snapshot.py, in weights_of`; `src/simulator/ytd_snapshot.py, in weights_values` |
+| Stack and Fold Tranches | The Fold Tranches and Stack Tranches in the facts of a fill, written when its order was placed. The two lists on each ledger line. | `src/simulator/ytd_snapshot.py, in tranches_of` |
+| Wire credits | The waiting wire credits and their ledger in the facts of a fill, written when its order was placed. The same two on each ledger line. | `src/simulator/ytd_snapshot.py, in wire_of` |
+| The rest of the ledger | Each other field of a ledger line: the units held, the entry price, the first buy mark, the surplus past the cap, the hedge balance, the ramp mode and side, the breaker marks, the detonation signal, the opposing anchor and fill price, and the resting orders. | `src/simulator/ytd_snapshot.py, in ledger_values` |
+| The run state | Each run_state line: running, paused, stopped, idle or removed. | `src/simulator/ytd_snapshot.py, in bot_line_values` |
+| The venue rules | Each rules line of the bot's own market. | `src/simulator/ytd_snapshot.py, in bot_line_values` |
+| The build | The build that placed the order, in the facts of a fill, and the build on each launch line of the log. The snapshot carries it, and no seat takes it. | `src/simulator/ytd_snapshot.py, in build_of`; `src/simulator/ytd_snapshot.py, in fleet_line_values` |
 | The slippage guard | The book spread that the slippage guard read, on each gate row written at a fill and in the facts of each fill. The snapshot carries it, and no seat takes it. | `src/simulator/ytd_snapshot.py, in slippage_of`; `src/simulator/ytd_snapshot.py, in FILL_ONLY_VALUES` |
+| The balances | Each balance line of the bot's two currencies on its exchange: the free, used and total figures. The snapshot carries them, and no seat takes them. | `src/simulator/ytd_snapshot.py, in fleet_line_values` |
+| The Smart Wires and wire ledgers | Each wires line, on the snapshot's fleet line. The snapshot carries them, and no seat takes them. | `src/simulator/ytd_snapshot.py, in FLEET_VALUES` |
+| The Dynamic ReWire group | The group on each launch line and rewire line, on the snapshot's fleet line. The snapshot carries it, and no seat takes it. | `src/simulator/ytd_snapshot.py, in fleet_line_values` |
 
-The Trading Gate Activity shows the report of the snapshot. For each value, a line names the fields it reads, the number of bots with a record of it, and its first and last record. A line counts the bots that hold no recorded settings. Each of those bots runs its current settings for the whole span. A last group of lines names each variable that Live's records do not hold over time, so no seat holds it. The balances, the run state, the venue rules that Live read and the A, B and C settings are among them.
+A Validation run's cash is the total of its bots' Target Balances, so no seat takes the balances. The units a bot holds, its entry price and its first buy mark stay the copy's own, so the run's units are what its own trades leave. A resting order on a ledger line rests on Live's venue, so the copy does not place it. Each bot runs in a worker of its own, so no Smart Wire joins two bots of a run. Each bot takes its waiting wire credits from its own ledger.
 
-Code: `src/simulator/ytd_snapshot.py, in report_lines`; `src/simulator/ytd_snapshot.py, in NOT_RECORDED`
+Code: `src/simulator/ytd_snapshot.py, in NOT_SEATED`; `src/simulator/ytd_snapshot.py, in UNSEATED_LEDGER`
+
+The Trading Gate Activity shows the report of the snapshot. A first line names the log's lines, its files, and its first and last moment, or says that the log holds no line. A line counts the bots whose seated record carries a settings history. For each value, a line names the fields it reads, the number of bots with a record of it, and its first and last record. The line also says that no record of the value is held before the first. A value with no record says so. Lines then count the bots with no recorded settings, the bots with one set and no change, and the bots with a change. A bot with no recorded settings, or with one set and no change, runs its current settings for the whole span. Last, a line names each value that the snapshot carries and no seat takes, and why.
+
+Code: `src/simulator/ytd_snapshot.py, in report_lines`; `src/simulator/ytd_snapshot.py, in LABELS`
 
 ```python
 SNAPSHOT_FILE = "ytd_snapshot.jsonl"
-SEAT_VALUES = (SETTINGS_VALUE, TARGET_VALUE, WEIGHTS_VALUE, TRANCHES_VALUE, WIRE_VALUE)
-CARRIED_VALUES = SEAT_VALUES + (BUILD_VALUE, SLIPPAGE_VALUE)
+CARRIED_VALUES = SEAT_VALUES + (BUILD_VALUE, SLIPPAGE_VALUE, BALANCE_VALUE)
+FLEET_VALUES = (SMART_WIRES_VALUE, REWIRE_VALUE)
+UNSEATED_LEDGER = ("main_lots", "entry_price", "first_buy_made", "resting_orders")
 ```
 
 ### The values seated at each candle
 
-Each worker reads the records of its bot from the snapshot. For each value, it takes the newest record at or before the bot's opening, then each later record up to the bot's close. Where two records share one moment, the run seats the facts of the fill last, so the fill's own record holds.
+Each worker reads the records of its bot from the snapshot. For each value, it takes the newest record at or before the bot's opening, then each later record up to the bot's close. Where an older record from the settings history or the log is not the newest, the opening takes it first, so the stretch it covers stays recorded. For settings, the opening takes every settings record at or before it, the oldest first. Where two records share one moment, the run seats the facts of the fill last, so the fill's own record holds.
 
-Code: `src/simulator/bot_workers.py, in run_worker`; `src/simulator/ytd_snapshot.py, in window_points`; `src/simulator/ytd_snapshot.py, in SOURCE_ORDER`
+Code: `src/simulator/bot_workers.py, in run_worker`; `src/simulator/ytd_snapshot.py, in window_points`; `src/simulator/ytd_snapshot.py, in opening_values`; `src/simulator/ytd_snapshot.py, in SOURCE_ORDER`
+
+Each set of Live's settings history holds from the moment it took effect: A after A's date, B between B's date and A's, and C before B's. A loaded line also records the bot's A at the moment of that launch. Before the first dated set, the oldest set holds as the fall back. A bot with one set and no change runs that set for the whole span.
+
+Code: `src/simulator/ytd_snapshot.py, in BotSets`; `src/simulator/ytd_snapshot.py, in OLDEST_SOURCE`
 
 At the opening, the copy's bot takes the values in force, and then the venue funds its holding. The holding thus opens at the grown Target Balance, in units. Then the bot takes each later record when the run's clock reaches the moment of that record. Between two records, the copy keeps the earlier one, and only its own trades move it.
 
 Code: `src/simulator/clone/venue.py, in _ticked`; `src/simulator/clone/venue.py, in SeatRun.seat_due`; `src/simulator/clone/venue.py, in SeatRun.fund`
 
+While the run state in force is idle, paused, stopped or removed, the copy's bot is paused, because Live's bot sent nothing then. When a later run state is running, the bot resumes.
+
+Code: `src/simulator/clone/venue.py, in SeatRun.hold_state`; `src/simulator/clone/venue.py, in held_states`
+
 | Value | How the copy's bot takes it | Code |
 | --- | --- | --- |
-| Settings | The run writes each setting onto the bot's settings, as Live's Bot Settings window writes a setting that it does not route. | `src/simulator/clone/venue.py, in seat_value` |
+| Settings | The run writes each setting onto the bot's settings, as Live's Bot Settings window writes a setting that it does not route. The phantom settings go through the copy's own live update of them. | `src/simulator/clone/venue.py, in seat_value`; `src/simulator/clone/venue.py, in seat_phantoms` |
 | The grown Target Balance | The bot's Target Balance, its anchor and the growth that the cycle used. The anchor is also the bot's Target Balance setting. | `src/simulator/clone/venue.py, in TARGET_ATTRIBUTES` |
 | TA Weights | The route that Live's Settings Save uses, in the copy. | `src/simulator/clone/trading/scrumming_bot.py, in ScrummingBot.set_ta_weights` |
 | Stack and Fold Tranches | The two tranche lists of the bot. A Stack rung whose order rests on Live's exchange is not taken. When that order fills, the History data books the fill, and the run lays it over the copy's run. | `src/simulator/clone/venue.py, in TRANCHE_ATTRIBUTES`; `src/simulator/clone/trading/stack_math.py, in holds_live_order` |
 | Wire credits | The waiting wire credits of the bot and their ledger. | `src/simulator/clone/venue.py, in WIRE_ATTRIBUTES` |
+| The rest of the ledger | The surplus past the cap, the hedge balance, the ramp mode and side, the breaker marks, the detonation signal, and the opposing anchor and fill price, each onto the field of the bot that Live's restore fills. | `src/simulator/clone/venue.py, in seat_value`; `src/simulator/clone/venue.py, in LEDGER_ATTRIBUTE_PREFIX` |
+| The run state | The bot's pause and its resume. | `src/simulator/clone/venue.py, in SeatRun.hold_state` |
+| The venue rules | The rules of the copy's market, and the bot's own held copy of them. | `src/simulator/clone/venue.py, in SeatRun.seat_point`; `src/simulator/clone/venue.py, in line_rules` |
 
 The setting difference of [the baseline](#the-validation-baseline) reads the settings in force at the candle. The run writes each setting seated before the candle's close over the bot's record.
 
 Code: `src/simulator/validation.py, in Seated.config_at`
 
-At the end, the Trading Gate Activity shows a seat line for each bot that ran, after its baseline lines. For each value, it counts the stretches of the bot's span with a record and the stretches without one. A second line names the first stretch with no record, and what holds there. That is the earlier record, the value of the seated record, or the copy's own value. Each record covers one day from its moment. The seat row in the Simulator's own log lists every stretch, its sources, and what holds in each stretch with no record.
+At the end, the Trading Gate Activity shows a seat line for each bot that ran, after its baseline lines. For each value, it counts the stretches of the bot's span with a record and the stretches without one. A second line names the first stretch with no record, and what holds there. That is the earlier record, the oldest set in Live's settings history, the value of the seated record, the copy's own value, or the rules of the Simulator's own record. A record from the settings history or the log covers its value until the next one from those two, because Live writes them at each change. A gate row or a fill's facts covers one day from its moment. The seat row in the Simulator's own log lists every stretch, its sources, and what holds in each stretch with no record.
 
-Code: `src/simulator/validation.py, in BotBaseline.seat_lines`; `src/simulator/validation.py, in BotBaseline.seat_row`; `src/simulator/ytd_snapshot.py, in value_stretches`
+Code: `src/simulator/validation.py, in BotBaseline.seat_lines`; `src/simulator/validation.py, in BotBaseline.seat_row`; `src/simulator/validation.py, in held_text`; `src/simulator/ytd_snapshot.py, in record_reach`
 
 ```python
 RECORD_GAP_MS = 86_400_000
@@ -839,7 +865,7 @@ Code: `src/simulator/bot_workers.py, in run_worker`; `src/simulator/directed_bac
 | RA-StoneTablets | The portfolios' own history, in `.acervator_ra_tablets` in your home folder: 5-minute candles for crypto and daily candles for the rest. Portfolio Battery reads these. First it fetches missing crypto candles from the chosen exchange. | `src/trading/stone_tablets/ra_paths.py, in RA_STONE_TABLETS_DIR`; `src/simulator/portfolio_battery.py, in retrieve_tablets` |
 | The History data | Live's trade record, one file for each market, and Live's gate logs, read only. Generate From YTD seats Validation's bots from them. A Validation run lays each bot's recorded fills over its run, and reads the gate row that Live wrote at each fill. Each Validation run first collates them into the YTD snapshot, and seats each bot from it at each candle. | `src/simulator/ytd_trade_source.py, in YtdTradeSource`; `src/simulator/validation.py, in bot_trades`; `src/simulator/validation.py, in live_fire_rows`; `src/simulator/ytd_snapshot.py, in collate` |
 | The recorded gate log | Live's gate rows, read only. The command line replay reads them. | `src/simulator/gate_log_source.py, in GateLogSource` |
-| Live's trading variables log | Live's line for each change to a value its bots trade by: settings A, B and C, TA Weights, balances, ledgers, Smart Wires, run states and market rules, as [the History tab](history.md#the-trading-variables-log) says. No run reads it yet. | `src/core/trading_variables.py, in VariablesLog`; `src/trading/container/fleet_changes.py, in FleetChanges` |
+| Live's trading variables log | Live's line for each change to a value its bots trade by: settings A, B and C, TA Weights, balances, ledgers, Smart Wires, run states and market rules, as [the History tab](history.md#the-trading-variables-log) says. Each Validation run reads it, with each file it keeps, into the YTD snapshot. | `src/core/trading_variables.py, in VariablesLog`; `src/trading/container/fleet_changes.py, in FleetChanges`; `src/simulator/ytd_snapshot.py, in read_variables` |
 | The recorded trade log | Live's trade log, read only. The command line replay takes each bot's recorded trades from it. | `src/simulator/holding_replay.py, in recorded_trades` |
 | Saved live fleet | The live fleet file, read only, for Import Live Fleet. | `src/simulator/fleet_source.py, in FleetSource.stored_records` |
 | Public product data | Each market's size step, price step and minimum order value, read from the exchange's public page for that product with no key. A run of the copy reads it into the Simulator's own record of market rules before its first candle. | `src/simulator/market_rules_reader.py, in fill_record` |
@@ -1082,6 +1108,10 @@ Code: `src/simulator/fleet_source.py, in read_saved_fleet`; `src/simulator/fleet
 A setting that no saved bot holds takes the built-in value. With no live fleet file, every such setting takes the built-in value. The bot's record names the source of each setting: the field of the History data, the bot's saved settings, the value that most saved bots hold, or the built-in value.
 
 Code: `src/simulator/fleet_source.py, in history_record`; `src/simulator/fleet_source.py, in HISTORY_SEAT_KEY`
+
+Where the live fleet file holds the same bot, of the same kind, the record also carries that bot's settings history, A, B and C, with the moment each took effect. A Validation run reads it into the YTD snapshot, as [The YTD snapshot](#the-ytd-snapshot) says.
+
+Code: `src/simulator/fleet_source.py, in read_saved_fleet`; `src/simulator/clone/trading/container/fleet_changes.py, in SETTINGS_HISTORY_KEY`
 
 Each seated bot's row carries the sector from its record, so the row shows on that sector's page.
 
