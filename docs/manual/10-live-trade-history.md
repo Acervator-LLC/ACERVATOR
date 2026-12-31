@@ -8,7 +8,7 @@ The build draws one page for each base and one combined chart. A base is an asse
 
 Code: `tools/build_product_manual.py, in write_evidence_figures`; `tools/build_product_manual.py, in write_evidence_deck`; `tools/build_product_manual.py, in measurement_lines`
 
-The fill record is the History tab's stored trade record, and your venue export is its backup. A fill is one trade that the venue completed. The repository holds no copy of either one, and this manual shows no row of them.
+The fill record is the History tab's stored trade record. The build takes every fill from it, and no fill from a venue export. A fill is one trade that the venue completed. The repository holds no copy of the record or of an export, and this manual shows no row of them.
 
 Code: `tools/build_product_manual.py, in read_store`; `tools/build_product_manual.py, in read_evidence`
 
@@ -22,13 +22,17 @@ The History tab keeps each fill that it reads from the venue in its store. The s
 
 Code: `src/exchange/history_store.py, in HistoryStore.record_fills`; `src/core/log_paths.py, in get_history_store_dir`
 
-The `--history-dir` flag names the store's folder. The build reads each market file and writes nothing into the folder. With no flag, the newest export is the whole record.
+The `--history-dir` flag names the store's folder. The build reads each market file and writes nothing into the folder. With no flag, the record holds no fill, and the build draws no figure from it.
 
 Code: `tools/build_product_manual.py, in main`; `tools/build_product_manual.py, in read_store`
 
 The build reads the lines of each file with the store's own line reader. It never opens the store itself, because the store rewrites a file that holds a line it cannot read. The build counts each line that the reader cannot read, such as a last line that is half written, and prints that count.
 
-Code: `src/exchange/history_store.py, in read_lines`; `tools/build_product_manual.py, in read_store`; `tools/build_product_manual.py, in record_lines`
+Code: `src/exchange/history_store.py, in read_lines`; `tools/build_product_manual.py, in read_store`; `tools/build_product_manual.py, in store_line`
+
+The build turns the lines of each file into the store's own rows, the rows History shows. A row is a venue fill, or the part of a booked piece that no venue fill of its order holds yet.
+
+Code: `src/exchange/history_store.py, in market_rows`; `tools/build_product_manual.py, in read_store`
 
 The build charts each market that the venue prices in one of the two dollar quote currencies. It gives each fill its time to the whole second, as the export writes it. So the fills of one order share one time stamp.
 
@@ -36,7 +40,7 @@ Code: `tools/build_product_manual.py, in read_store`; `tools/build_product_manua
 
 ### The window of the record
 
-The record runs from the start of the year to the start of the day on which the build runs, in UTC. A year-to-date export covers the same days. So the store's fills from earlier years stay out, and the build prints how many there are.
+The record runs from the start of the year to the start of the day on which the build runs, in UTC. So the store's fills from earlier years stay out, and the build prints how many there are.
 
 Code: `tools/build_product_manual.py, in record_window`; `tools/build_product_manual.py, in record_reading`
 
@@ -44,19 +48,27 @@ The fills of the day on which the build runs stay out until that day ends. So tw
 
 Code: `tools/build_product_manual.py, in record_window`; `tools/build_product_manual.py, in record_fills`
 
-### Where the export fills in
+### How the build counts fills
 
-For each market, the venue answered some spans of time whole. The store keeps those spans in a file beside the market's file. Inside them, the store's fills count.
+The record takes each row of the store whose time is inside its window, and nothing else. A market or a span that the store does not hold adds no fill.
 
-Code: `tools/build_product_manual.py, in whole_reads`; `tools/build_product_manual.py, in record_fills`
+Code: `tools/build_product_manual.py, in record_fills`
 
-The newest export fills a market that the store does not hold, and each span outside the store's whole spans. After the last fill of the export, the store's fills count. So each fill counts once.
+Every count of fills the build prints comes from the store's one fill count, `fill_count`, as [How many fills the record holds](08-tabs/history.md#how-many-fills-the-record-holds) on the History page says. The build gives it the span each count names.
 
-Code: `tools/build_product_manual.py, in record_fills`; `tools/build_product_manual.py, in EXPORT_MARKET`; `tools/build_product_manual.py, in EXPORT_SPAN`
+Code: `src/exchange/history_store.py, in fill_count`; `tools/build_product_manual.py, in record_reading`
 
-The build reads the market of an export fill from the Notes column. It prints each base that the export filled, by its label, with its fill count, its dates and the cause.
+The line that starts "history store:" states the market files, the store's fills in the year to date, its fills from the years before the record, and the lines no reader reads. It then states the fills in the record and the day the record ends before. The year to date runs to the moment the build reads the store, so it holds the fills of the build's own day.
 
-Code: `tools/build_product_manual.py, in MARKET_NOTE`; `tools/build_product_manual.py, in backup_lines`
+Code: `tools/build_product_manual.py, in store_line`; `src/exchange/history_store.py, in year_start_s`
+
+The `--measure` flag prints the same line before the measurement table. So the count can be read without a PDF build.
+
+Code: `tools/build_product_manual.py, in main`; `tools/build_product_manual.py, in store_line`
+
+Each base's fill count, on its chart and in the measurement table, is the same count over that base's rows in the record's window.
+
+Code: `tools/build_product_manual.py, in base_fill_counts`; `tools/build_product_manual.py, in base_rows`
 
 ## The venue export the build reads
 
@@ -68,9 +80,9 @@ The evidence folder is the evidence-input folder inside the artifacts folder of 
 
 Code: `tools/build_product_manual.py, in EVIDENCE_DIR`; `tools/build_product_manual.py, in main`
 
-The newest export is the one whose last fill is the latest. Its fills fill in where the store holds none.
+The exports name the bases, as [Labels in place of asset names](#labels-in-place-of-asset-names) sets out. One dated export draws the market figure of the live evidence reference. No export adds a fill to the record.
 
-Code: `tools/build_product_manual.py, in newest_export`; `tools/build_product_manual.py, in record_fills`
+Code: `tools/build_product_manual.py, in labels_across`; `tools/build_product_manual.py, in _write_live_evidence`
 
 A row is a fill when its transaction type is a buy or a sell. Advanced Trade Buy and Buy are buys. Advanced Trade Sell and Sell are sells.
 
@@ -629,16 +641,16 @@ Code: `tools/build_product_manual.py, in measurement_lines`
 
 | What it prints | Code |
 | --- | --- |
+| The line that starts "history store:" | `tools/build_product_manual.py, in store_line` |
 | The count of exports read | `tools/build_product_manual.py, in measurement_lines` |
-| The record's reading: the store's market files and fills, the export's fills, the fills on a charted base, the charted bases, the first and last fill, the day the record ends before, the store's fills from earlier years, the store's lines that no reader reads, and the newest export's rows that carry no fill, by cause | `tools/build_product_manual.py, in _reading_lines`; `tools/build_product_manual.py, in record_reading` |
-| Each base that the export filled, with its fill count, its dates and the cause | `tools/build_product_manual.py, in backup_lines` |
+| The record's reading: the store's market files, the store's fills in the year to date, the fills in the record, the charted bases, the first and last fill, the day the record ends before, the store's fills from earlier years, and the store's lines that no reader reads | `tools/build_product_manual.py, in _reading_lines`; `tools/build_product_manual.py, in record_reading` |
 | One row per base: its fills, buys and sells, its first and final buy VWAP, their ratio as an index, and its window | `tools/build_product_manual.py, in base_rows`; `tools/build_product_manual.py, in measurement_lines` |
 | One row per base: its buys and sells, its buy and sell VWAP, and their ratio | `tools/build_product_manual.py, in measurement_lines` |
 | The pairs against the lower of buys and sells, as [Pairs against the lower of buys and sells](#pairs-against-the-lower-of-buys-and-sells) sets out | `tools/build_product_manual.py, in bound_lines` |
 
-Each page title's fill count matches its base's row, because both read the same record.
+Each page title's fill count matches its base's row, because both read the same count of the base's fills in the record.
 
-Code: `tools/build_product_manual.py, in _draw_vwap`; `tools/build_product_manual.py, in base_rows`
+Code: `tools/build_product_manual.py, in _draw_vwap`; `tools/build_product_manual.py, in base_rows`; `tools/build_product_manual.py, in base_fill_counts`
 
 ## The evidence slides
 

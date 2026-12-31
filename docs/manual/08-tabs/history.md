@@ -585,6 +585,37 @@ The exchange history folder holds an older format, one file for each exchange, m
 
 Code: `src/core/log_paths.py, in get_exchange_history_dir`; `src/exchange/ytd_trade_store.py, in YtdTrade`; `unreached/exchange/ytd_csv_import.py, in import_ytd_csv`
 
+### How many fills the record holds
+
+One function counts the fills in this record. Each count of fills that the platform, the Simulator and the manual build show comes from it.
+
+Code: `src/exchange/history_store.py, in fill_count`
+
+A fill is one row of the record: a venue fill, or the part of a booked piece that no venue fill of its order holds yet. The function counts the rows whose time is in a span. When the caller gives no start, the span starts at 00:00 UTC on 1 January of this year. The function keeps no count, so each figure is counted again each time it is read.
+
+Code: `src/exchange/history_store.py, in market_rows`; `src/exchange/history_store.py, in year_start_s`
+
+```python
+def fill_count(
+    rows: Iterable[dict], start_s: Optional[float] = None, end_s: float = math.inf
+) -> int:
+    begin = year_start_s(time.time()) if start_s is None else float(start_s)
+    return sum(1 for row in rows if begin <= row["timestamp"] < end_s)
+```
+
+The table gives each figure and the span it counts.
+
+| Figure | Span | Code |
+| --- | --- | --- |
+| A bot's Trades / Fills | The bot's market, from the History start date | `src/exchange/history_store.py, in HistoryStore.counts` |
+| TOTAL TRADES / FILLS, and the bot rows of the Exchanges window | From the History start date | `src/exchange/history_store.py, in line_counts` |
+| TRADES / FILLS PER DAY | From 00:00 today on this computer's clock | `src/exchange/history_store.py, in line_counts` |
+| The fills of one order in the Exchanges window | That order, from the History start date | `src/gui/main_tabs/venue_tree_surface.py, in order_cells` |
+| History's summary line and page counter | The From and To dates and the filters | `src/exchange/history_read_contract.py, in summary_text`; `src/exchange/history_read_contract.py, in page_label` |
+| The Validation run's first line | This year | `src/simulator/ytd_trade_source.py, in YtdTradeSource.named_span` |
+| The Generate From YTD line of the Sim tab | This year | `src/simulator/ytd_trade_source.py, in YtdTradeSource.recorded_bots` |
+| The manual build's history store line | This year, the years before, and the record's window | `tools/build_product_manual.py, in record_reading` |
+
 ### The trading variables log
 
 The trading variables log keeps each change to a value a Live bot trades by. It is one file, trading_variables.log, in the trade folder of the log folder, beside the trade log. Its writer keeps every rotated file and removes none, as it keeps the gate logs.
@@ -664,9 +695,9 @@ if row.get(NO_BOT_KEY) or not bots:
 return str(bots[0])
 ```
 
-The counters panel counts its trades and fills from the same lines. So the bot rows and the Other orders row add up to the panel.
+The counters panel counts its trades and fills from the same lines. So the bot rows and the Other orders row add up to the panel. Each line keeps its rows, and the one fill count counts them.
 
-Code: `src/exchange/history_store.py, in line_counts`
+Code: `src/exchange/history_store.py, in line_counts`; `src/exchange/history_store.py, in fill_count`
 
 ### The platform's own line for each fill
 
@@ -915,13 +946,13 @@ The page counter at the foot and the summary line above the table follow the sam
 
 Code: `src/exchange/history_read_contract.py, in page_label`; `src/exchange/history_read_contract.py, in summary_text`
 
-The page counter reads, for example, "Page 1 / 3 (250 fills)". With no trade kept it reads "No matches".
+The page counter reads, for example, "Page 1 / 3 (250 fills)". With no trade kept it reads "No matches". Its fill count comes from the one fill count, over the kept rows.
 
-Code: `src/exchange/history_read_contract.py, in page_label`
+Code: `src/exchange/history_read_contract.py, in page_label`; `src/exchange/history_store.py, in fill_count`
 
-The summary line counts the trades shown against the fills loaded. It gives both sides with their dollar totals, the trades no bot made, and the age of the last fetch. It counts one trade for each venue order. Where the orders hold more fills, it shows the trades and the fills as two figures.
+The summary line counts the trades shown against the fills loaded. It gives both sides with their dollar totals, the trades no bot made, and the age of the last fetch. It counts one trade for each venue order. Where the orders hold more fills, it shows the trades and the fills as two figures. The fills shown and the fills loaded both come from the one fill count, over the kept rows and over the loaded rows.
 
-Code: `src/exchange/history_read_contract.py, in summary_text`; `src/exchange/history_store.py, in trade_counts`
+Code: `src/exchange/history_read_contract.py, in summary_text`; `src/exchange/history_store.py, in trade_counts`; `src/exchange/history_store.py, in fill_count`
 
 ## Trade grading
 

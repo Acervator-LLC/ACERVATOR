@@ -231,7 +231,9 @@ def bot_name(label: str) -> str:
 
 
 def order_cells(line: Any) -> list:
-    """One ``OrderLine``'s cells: its last fill's UTC time, side, units, average price, fees by currency and fills, each through ``mask_or``."""
+    """One ``OrderLine``'s cells: its last fill's UTC time, side, units, average price, fees by currency and ``fill_count``, each through ``mask_or``."""
+    from ...exchange.history_store import fill_count
+
     stamp = datetime.fromtimestamp(line.stamps[-1], tz=timezone.utc)
     fees = [
         f"{amount:{FEE_FORMAT}} {currency}".strip()
@@ -244,7 +246,7 @@ def order_cells(line: Any) -> list:
         format(line.units, UNITS_FORMAT),
         header.MONEY_PREFIX + format(line.price, UNITS_FORMAT),
         "; ".join(fees) or header.EMPTY_TEXT,
-        str(len(line.stamps)),
+        str(fill_count(line.rows, 0.0)),
     ]
     return [mask_or(text, ORDERS_FIELD_ID) for text in cells]
 
