@@ -5744,10 +5744,8 @@ def _draw_portfolio(
     for place, (name, closes) in enumerate(lines):
         if not closes:
             continue
-        points = trace_points(chart, closes)
         axis.plot(
-            [x for x, _ in points],
-            [y for _, y in points],
+            *trace_path(chart, closes),
             color=pens[place % len(pens)],
             lw=PORTFOLIO_LINE_PT,
             label=name,
@@ -5755,6 +5753,22 @@ def _draw_portfolio(
     if axis.get_legend_handles_labels()[0]:
         axis.legend(loc="upper left", labelcolor="linecolor", frameon=False)
     return figure
+
+
+def trace_path(
+    chart: PortfolioChart, closes: Sequence[tuple[datetime, float]]
+) -> tuple[list[float], list[float]]:
+    """Return the ``trace_points`` columns and rows, with a NaN break where a day with
+    no close lies between two closes."""
+    columns: list[float] = []
+    rows: list[float] = []
+    for at, (column, row) in enumerate(trace_points(chart, closes)):
+        if at and (closes[at][0].date() - closes[at - 1][0].date()).days > 1:
+            columns.append(math.nan)
+            rows.append(math.nan)
+        columns.append(column)
+        rows.append(row)
+    return columns, rows
 
 
 def _portfolio_axis(chart: PortfolioChart) -> tuple[Figure, Axes]:
@@ -5958,12 +5972,7 @@ def _draw_perspective(
     sizes: list[float] = []
     for rank, ((asset, closes), pen) in enumerate(zip(drawn, pens, strict=True)):
         points = trace_points(chart, closes)
-        axis.plot(
-            [x for x, _ in points],
-            [y for _, y in points],
-            color=pen,
-            lw=PERSPECTIVE_LINE_PT,
-        )
+        axis.plot(*trace_path(chart, closes), color=pen, lw=PERSPECTIVE_LINE_PT)
         style = {
             "color": pen,
             "fontweight": "bold",

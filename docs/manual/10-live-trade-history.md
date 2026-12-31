@@ -746,9 +746,9 @@ The build prints how many active target assets it drew and the smallest differen
 
 Code: `tools/build_product_manual.py, in perspective_picture`; `tools/build_product_manual.py, in label_faults`
 
-The build reads the newest picture in the `portfolio` folder of the evidence folder. The chart's line runs from 12 April to the day in the picture's file name, and each day takes the same width. Each price line spans the height of the chart's line over those days, so it shows direction, not dollars. The picture stays in the evidence folder, so the tracked deck and this manual never carry it.
+The build reads the newest picture in the `portfolio` folder of the evidence folder. The chart's line runs from 12 April to the day in the picture's file name, and each day takes the same width. Each price line spans the height of the chart's line over those days, so it shows direction, not dollars. A price line breaks over each day for which the record holds no close. The picture stays in the evidence folder, so the tracked deck and this manual never carry it.
 
-Code: `tools/build_product_manual.py, in read_portfolio`; `tools/build_product_manual.py, in portfolio_column`
+Code: `tools/build_product_manual.py, in read_portfolio`; `tools/build_product_manual.py, in portfolio_column`; `tools/build_product_manual.py, in trace_path`
 
 The build prints the day on which each month name on the picture falls. It also prints the day on which the chart's line first rises, beside the days on which the bases make their first buys. A month name that falls outside its own month shows that the picture's days are wrong.
 
