@@ -341,6 +341,10 @@ The wizard lists the venues that have a page on the tab, the venue whose + New B
 
 Code: `src/gui/main_tabs/bot_wizard_surface.py, in asked_venue_first`; `src/gui/paper/paper_bot_wizard_surface.py, in venue_markets`
 
+For a sector with groups, the asset page opens on Live's Sub-sector row, in both builds. It offers the groups of the sector active in the square, and it opens on the group pressed there. See [Live's row](../06-trading-tab.md#select-asset-pair-page).
+
+Code: `src/gui/paper/paper_bot_wizard.py, in PaperAssetSelectionPage`; `src/gui/paper/paper_bot_wizard_surface.py, in view_model`
+
 A product shows its last price where its venue gives one, and no volume. The price is in the pair's own quote currency: two decimal places at one unit or more, else up to eight with trailing zeros cut. A product the venue priced at nothing shows no price.
 
 Code: `src/gui/paper/paper_bot_wizard_surface.py, in price_label`
