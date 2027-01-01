@@ -1696,8 +1696,12 @@ Code: `src/gui/main_tabs/bot_status_table_surface.py, in symbol_tooltip`; `src/g
 
 ```python
 held = held_tooltip(tooltip, status)
-line = first_buy_line(first_buy_hold_of(status))
-return held + TOOLTIP_LINE_GAP + line if line else held
+words = first_buy_hold_of(status)
+if not words:
+    return held
+left = DESCRIPTION_WORD_LIMIT - len(held.split())
+line = cause_fitted(FIRST_BUY_LINE_FORMAT, words, budget=left)
+return fitted(held, TOOLTIP_LINE_GAP + line)
 ```
 
 The table lists what each Extractor column shows.
