@@ -125,7 +125,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_bot_wizard.py
 
-Imported by 1. Imports 14.
+Imported by 1. Imports 15.
 
 ```mermaid
 flowchart LR
@@ -140,6 +140,7 @@ flowchart LR
     n_src_gui_simulator_sim_bot_wizard_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]
     n_src_gui_simulator_sim_bot_wizard_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_simulator_sim_bot_wizard_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]
+    n_src_gui_simulator_sim_bot_wizard_py --> n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"]
     n_src_gui_simulator_sim_bot_wizard_py --> n_src_gui_qt_safe_events_py["src/gui/qt_safe_events.py"]
     n_src_gui_simulator_sim_bot_wizard_py --> n_src_gui_read_timeframe_combo_py["src/gui/read_timeframe_combo.py"]
     n_src_gui_simulator_sim_bot_wizard_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
@@ -149,7 +150,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_bot_wizard_surface.py
 
-Imported by 3. Imports 8.
+Imported by 3. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -161,6 +162,7 @@ flowchart LR
     n_src_gui_simulator_sim_bot_wizard_surface_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_gui_simulator_sim_bot_wizard_surface_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_simulator_sim_bot_wizard_surface_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]
+    n_src_gui_simulator_sim_bot_wizard_surface_py --> n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"]
     n_src_gui_simulator_sim_bot_wizard_surface_py --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
     n_src_gui_simulator_sim_bot_wizard_surface_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_gui_simulator_sim_bot_wizard_surface_py --> n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"]

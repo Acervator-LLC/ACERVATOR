@@ -1,6 +1,6 @@
 # Structure Map of src/trading
 
-Reference. One chart for each of the 52 Python modules in `src/trading/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 53 Python modules in `src/trading/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/trading/__init__.py
 
@@ -33,7 +33,7 @@ flowchart LR
 
 ### src/trading/ata_asset_maps.py
 
-Imported by 5. Imports 17.
+Imported by 6. Imports 17.
 
 ```mermaid
 flowchart LR
@@ -43,6 +43,7 @@ flowchart LR
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_trading_ata_asset_maps_py
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_trading_ata_asset_maps_py
     n_src_trading_logo_library_py["src/trading/logo_library.py"] --> n_src_trading_ata_asset_maps_py
+    n_src_trading_sector_groups_py["src/trading/sector_groups.py"] --> n_src_trading_ata_asset_maps_py
     n_src_trading_ata_asset_maps_py --> n_src_core_asset_logos_py["src/core/asset_logos.py"]
     n_src_trading_ata_asset_maps_py --> n_src_core_safe_url_py["src/core/safe_url.py"]
     n_src_trading_ata_asset_maps_py --> n_src_core_settings_py["src/core/settings.py"]
@@ -105,13 +106,14 @@ flowchart LR
 
 ### src/trading/ata_spm.py
 
-Imported by 21. Imports 13.
+Imported by 23. Imports 13.
 
 ```mermaid
 flowchart LR
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_trading_ata_spm_py
     n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"] --> n_src_trading_ata_spm_py
+    n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"] --> n_src_trading_ata_spm_py
     n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_trading_ata_spm_py
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_trading_ata_spm_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_ata_spm_py
@@ -131,6 +133,7 @@ flowchart LR
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_trading_ata_spm_py
     n_src_trading_logo_library_py["src/trading/logo_library.py"] --> n_src_trading_ata_spm_py
     n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_trading_ata_spm_py
+    n_src_trading_sector_groups_py["src/trading/sector_groups.py"] --> n_src_trading_ata_spm_py
     n_src_trading_ata_spm_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
     n_src_trading_ata_spm_py --> n_src_gui_native_chart_py["src/gui/native_chart.py"]
     n_src_trading_ata_spm_py --> n_src_trading___init___py["src/trading/__init__.py"]
@@ -831,6 +834,21 @@ flowchart LR
     n_src_trading_scrumming_bot_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
+### src/trading/sector_groups.py
+
+Imported by 2. Imports 4.
+
+```mermaid
+flowchart LR
+    n_src_trading_sector_groups_py["src/trading/sector_groups.py"]
+    n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"] --> n_src_trading_sector_groups_py
+    n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"] --> n_src_trading_sector_groups_py
+    n_src_trading_sector_groups_py --> n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"]
+    n_src_trading_sector_groups_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
+    n_src_trading_sector_groups_py --> n_src_trading_stock_groups_py["src/trading/stock_groups.py"]
+    n_src_trading_sector_groups_py --> n_src_trading_topology_proposals_py["src/trading/topology_proposals.py"]
+```
+
 ### src/trading/smart_wire.py
 
 Imported by 13. Imports 3.
@@ -893,15 +911,14 @@ flowchart LR
 
 ### src/trading/stock_groups.py
 
-Imported by 4. Imports 4.
+Imported by 3. Imports 4.
 
 ```mermaid
 flowchart LR
     n_src_trading_stock_groups_py["src/trading/stock_groups.py"]
-    n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"] --> n_src_trading_stock_groups_py
     n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"] --> n_src_trading_stock_groups_py
-    n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_trading_stock_groups_py
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_trading_stock_groups_py
+    n_src_trading_sector_groups_py["src/trading/sector_groups.py"] --> n_src_trading_stock_groups_py
     n_src_trading_stock_groups_py --> n_src_core_safe_url_py["src/core/safe_url.py"]
     n_src_trading_stock_groups_py --> n_src_core_settings_py["src/core/settings.py"]
     n_src_trading_stock_groups_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
@@ -1026,7 +1043,7 @@ flowchart LR
 
 ### src/trading/topology_proposals.py
 
-Imported by 5. Imports 1.
+Imported by 6. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -1036,6 +1053,7 @@ flowchart LR
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_topology_proposals_py
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_trading_topology_proposals_py
     n_src_trading_logo_library_py["src/trading/logo_library.py"] --> n_src_trading_topology_proposals_py
+    n_src_trading_sector_groups_py["src/trading/sector_groups.py"] --> n_src_trading_topology_proposals_py
     n_src_trading_topology_proposals_py --> n_src_trading_pair_selection_py["src/trading/pair_selection.py"]
 ```
 

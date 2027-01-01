@@ -47,11 +47,11 @@ A module loaded by a name built in code gets a loads arrow from the module that 
 | [src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | 22 modules |
 | [src-trading-scrumming.md](18-program-structure/src-trading-scrumming.md) | 16 modules |
 | [src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | 7 modules |
-| [src-trading.md](18-program-structure/src-trading.md) | 52 modules |
+| [src-trading.md](18-program-structure/src-trading.md) | 53 modules |
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 95 scripts |
 
-The pages draw 494 Python modules and 95 scripts.
+The pages draw 495 Python modules and 95 scripts.
 
 ## Cycle Groups
 

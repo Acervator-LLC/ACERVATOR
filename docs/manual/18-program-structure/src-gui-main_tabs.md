@@ -226,7 +226,7 @@ flowchart LR
     n_src_gui_main_tabs_asset_class_surface_py --> n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"]
     n_src_gui_main_tabs_asset_class_surface_py --> n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"]
     n_src_gui_main_tabs_asset_class_surface_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
-    n_src_gui_main_tabs_asset_class_surface_py --> n_src_trading_stock_groups_py["src/trading/stock_groups.py"]
+    n_src_gui_main_tabs_asset_class_surface_py --> n_src_trading_sector_groups_py["src/trading/sector_groups.py"]
 ```
 
 ### src/gui/main_tabs/audio_suite_surface.py
@@ -480,7 +480,7 @@ flowchart LR
 
 ### src/gui/main_tabs/class_filter_surface.py
 
-Imported by 15. Imports 4.
+Imported by 19. Imports 6.
 
 ```mermaid
 flowchart LR
@@ -494,15 +494,21 @@ flowchart LR
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_gui_main_tabs_class_filter_surface_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_main_tabs_class_filter_surface_py
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_gui_main_tabs_class_filter_surface_py
+    n_src_gui_paper_paper_bot_wizard_py["src/gui/paper/paper_bot_wizard.py"] --> n_src_gui_main_tabs_class_filter_surface_py
+    n_src_gui_paper_paper_bot_wizard_surface_py["src/gui/paper/paper_bot_wizard_surface.py"] --> n_src_gui_main_tabs_class_filter_surface_py
     n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_gui_main_tabs_class_filter_surface_py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_gui_main_tabs_class_filter_surface_py
     n_src_gui_react_bot_wizard_py["src/gui/react_bot_wizard.py"] --> n_src_gui_main_tabs_class_filter_surface_py
+    n_src_gui_simulator_sim_bot_wizard_py["src/gui/simulator/sim_bot_wizard.py"] --> n_src_gui_main_tabs_class_filter_surface_py
+    n_src_gui_simulator_sim_bot_wizard_surface_py["src/gui/simulator/sim_bot_wizard_surface.py"] --> n_src_gui_main_tabs_class_filter_surface_py
     n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_gui_main_tabs_class_filter_surface_py
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_gui_main_tabs_class_filter_surface_py
     n_tools_capture_screen_figure_py["tools/capture_screen_figure.py"] --> n_src_gui_main_tabs_class_filter_surface_py
     n_src_gui_main_tabs_class_filter_surface_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
     n_src_gui_main_tabs_class_filter_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_main_tabs_class_filter_surface_py --> n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"]
+    n_src_gui_main_tabs_class_filter_surface_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
+    n_src_gui_main_tabs_class_filter_surface_py --> n_src_trading_sector_groups_py["src/trading/sector_groups.py"]
     n_src_gui_main_tabs_class_filter_surface_py --> n_src_trading_stock_groups_py["src/trading/stock_groups.py"]
 ```
 
@@ -1125,7 +1131,7 @@ flowchart LR
 
 ### src/gui/main_tabs/market_inspector_surface.py
 
-Imported by 8. Imports 32.
+Imported by 8. Imports 31.
 
 ```mermaid
 flowchart LR
@@ -1168,7 +1174,6 @@ flowchart LR
     n_src_gui_main_tabs_market_inspector_surface_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_gui_main_tabs_market_inspector_surface_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_gui_main_tabs_market_inspector_surface_py --> n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"]
-    n_src_gui_main_tabs_market_inspector_surface_py --> n_src_trading_stock_groups_py["src/trading/stock_groups.py"]
     n_src_gui_main_tabs_market_inspector_surface_py --> n_src_trading_topology_proposals_py["src/trading/topology_proposals.py"]
 ```
 
