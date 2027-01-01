@@ -1250,11 +1250,15 @@ if _HAS_QT:
             self._prev_bot_btn.setEnabled(at > 0)
             self._next_bot_btn.setEnabled(total > 0 and at < total - 1)
 
-        def _on_bot_selected(self):
-            self._selected_bot_id = self._bot_selector.currentData() or ""
+        def _announce_bot_selected(self, bot_id: str) -> None:
+            """Emit ``indicator.bot_selected`` with ``bot_id`` on the event bus."""
             from ..core.event_bus import get_event_bus
 
-            get_event_bus().emit("indicator.bot_selected", bot_id=self._selected_bot_id)
+            get_event_bus().emit("indicator.bot_selected", bot_id=bot_id)
+
+        def _on_bot_selected(self):
+            self._selected_bot_id = self._bot_selector.currentData() or ""
+            self._announce_bot_selected(self._selected_bot_id)
             logger.info(
                 "INDICATOR PANEL: bot selected = '%s', has data = %s",
                 self._selected_bot_id[:12] if self._selected_bot_id else "(none)",

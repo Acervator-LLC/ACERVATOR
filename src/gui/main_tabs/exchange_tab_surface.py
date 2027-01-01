@@ -397,6 +397,13 @@ SHIFT_PARAM = "shift_held"
 NEW_BOT_PARAM = "new_bot"
 NEW_FLEET_PARAM = "new_fleet"
 ADD_EXCHANGE_PARAM = "add_exchange"
+#: The fields that make a call to ``METHOD`` a press the Live and Paper hosts answer.
+PRESS_PARAMS: tuple[str, ...] = (
+    COMMAND_PARAM,
+    NEW_BOT_PARAM,
+    NEW_FLEET_PARAM,
+    ADD_EXCHANGE_PARAM,
+)
 CLOSE_BOT_WIZARD_PARAM = "close_bot_wizard"
 PRIVACY_PARAM = "privacy"
 

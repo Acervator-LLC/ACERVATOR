@@ -79,6 +79,25 @@ bot holding other units than the shipped chains leave it, in either window, so
 neither reaches a chain. The files here keep the code they held in `src/`, and
 the spring's two relative imports name their modules from the repository root.
 
+## The Paper tab's copies of Live's page
+
+The Paper tab now draws Live's own page modules, so its older copies of them
+left `src/gui/` together. No page the program builds loads them.
+
+| file | what it was for |
+|---|---|
+| `gui/web/paper_trading_tab.js` | The Paper tab's frame: its layers, its corner buttons and its two log panes. |
+| `gui/web/paper_exchange_tab.js` | One Paper venue page. |
+| `gui/web/paper_bot_status_table.js` | The Paper Scrumming Bots table. |
+| `gui/web/paper_table_cells.js` | The Paper Scrumming Bots table's cells. |
+| `gui/web/paper_extractor_bot_table.js` | The Paper Extractor Bots table. |
+| `gui/web/paper_indicator_panel.js` | The Paper Indicator Voting Panel. |
+| `gui/web/paper_status_log.js` | The Paper Trading Gate Activity pane. |
+| `gui/paper/paper_exchange_tab_surface.py` | The Paper venue page's payload, built from Live's with its own fields. |
+
+[The Paper tab's page](../docs/manual/08-tabs/paper-trader.md) describes what
+draws the tab now.
+
 ## Why they are here
 
 Nothing imported either one. Measured by parsing all 616 tracked Python files

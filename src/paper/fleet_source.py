@@ -1,6 +1,6 @@
 """The Paper Trader's fleet path, forked from the Simulator's ``FleetSource``:
 the records the paper fleet file holds under ``PAPER_ROOT``, and the bots
-Import Live Fleet copies out of the live bot_state record, read only.
+Load Live Fleet copies out of a saved fleet file, read only.
 
 ``PaperFleetSource`` answers ``READ_NAMES``, holds one fleet and no run mode,
 writes ``paper_path`` alone, and ``__getattr__`` raises ``SendRefused`` for
@@ -11,10 +11,10 @@ holds at its top level, Paper having no run mode to nest them under, and
 ``push_candidate`` spawns one held bot per market a pushed Market Inspector
 candidate names and registers the wires between them, Paper having no run mode
 for a push to leave in force. ``bots``, ``exchanges``, ``statuses`` and ``aggregate`` read
-the held records alone; ``stored_records`` and ``stored_exchanges`` read
-``bot_state.json``, and ``import_live_fleet`` copies its records on one
-exchange whole into the held map under their own ids with ``LIVE_ORIGIN``,
-each written ``loaded_idle``. ``PaperBot`` is a read-only record forked from
+the held records alone; ``load_live_fleet`` reads a saved fleet file and
+copies every record whole into the held map under its own id with
+``LIVE_ORIGIN``, each written ``loaded_idle``, and ``add_venue`` holds a venue
+with no bot for the session. ``PaperBot`` is a read-only record forked from
 the live bot's config, its stats and its saved state, ``row_status`` answers
 one as the status dict the two bot tables read, ``aggregate_stats`` answers the
 header strip's figures over a list of them, and ``strip_aggregate`` lays the
@@ -105,9 +105,8 @@ READ_NAMES = (
     "write_stats",
     "remove",
     "clear",
-    "stored_records",
-    "stored_exchanges",
-    "import_live_fleet",
+    "add_venue",
+    "load_live_fleet",
     "paper_dir",
     "paper_path",
     "save",
@@ -140,6 +139,11 @@ RECORD_FIELDS = {
 
 LIVE_ORIGIN = "live"
 NEW_ORIGIN = "new"
+
+#: The cause ``load_live_fleet`` names for an entry that is not a bot record.
+LOAD_NOT_RECORD_CAUSE = "not a bot record"
+#: The cause ``load_live_fleet`` names for a record whose config names no market.
+LOAD_NO_MARKET_CAUSE = "names no market"
 
 SCRUMMING_MODE = "scrumming"
 EXTRACTOR_MODE = "extractor"
@@ -1135,7 +1139,7 @@ def _read_paper_records(path: Path) -> dict[str, dict]:
 
 class PaperFleetSource:
     """The records the paper fleet file holds as ``PaperBot`` records, and the
-    read of ``bot_state.json`` that ``import_live_fleet`` copies them from."""
+    read of a saved fleet file that ``load_live_fleet`` copies them from."""
 
     def __init__(
         self, root: Optional[Path] = None, paper_dir: Optional[Path] = None
@@ -1143,11 +1147,12 @@ class PaperFleetSource:
         """Read the paper fleet file from ``paper_dir``, or from
         ``get_paper_root`` when it is None. The fleet file
         ``resolve_fleet_path`` names for ``root`` is read on
-        ``stored_records`` alone."""
+        ``load_live_fleet`` alone."""
         self._fleet_path = resolve_fleet_path(root)
         self._paper_dir = Path(paper_dir) if paper_dir is not None else get_paper_root()
         self._records: dict[str, dict] = _read_paper_records(self.paper_path())
         self._wires, self._wire_ledgers = _read_paper_wires(self.paper_path())
+        self._venues: list[str] = []
 
     def root(self) -> Path:
         """The directory holding the ``bot_state.json`` this source reads."""
@@ -1165,8 +1170,8 @@ class PaperFleetSource:
         """The paper fleet file, ``PAPER_FLEET_NAME`` under ``paper_dir``."""
         return self._paper_dir / PAPER_FLEET_NAME
 
-    def _state(self) -> dict:
-        """The state file's dict, with its sealed fleet payload opened.
+    def _state(self, path: Optional[Path] = None) -> dict:
+        """The state file's dict at ``path``, else ``path()``, with its sealed fleet payload opened.
 
         ``load_state_file`` opens the payload, so the master key this session
         holds reaches this reader at the same moment it reaches every other
@@ -1181,7 +1186,7 @@ class PaperFleetSource:
             load_state_file,
         )
 
-        loaded = load_state_file(self.path())
+        loaded = load_state_file(path if path is not None else self.path())
         if fleet_sealed(loaded):
             logger.warning("paper fleet: %s", FLEET_SEALED_NOTE)
         return loaded if isinstance(loaded, dict) else {}
@@ -1197,7 +1202,7 @@ class PaperFleetSource:
     def bots(self) -> list[PaperBot]:
         """Every held record as a ``PaperBot``, by exchange_id then symbol then
         bot_id; a record read from ``bot_state.json`` is not held until
-        ``import_live_fleet`` copies it."""
+        ``load_live_fleet`` copies it."""
         out: list[PaperBot] = []
         for bot_id, record in self._records.items():
             bot = _held_bot(bot_id, record)
@@ -1205,48 +1210,50 @@ class PaperFleetSource:
                 out.append(bot)
         return sorted(out, key=lambda one: (one.exchange_id, one.symbol, one.bot_id))
 
-    def stored_records(self) -> dict[str, dict]:
-        """The ``bots`` map of ``bot_state.json`` as it lies on disk, by
-        ``bot_id``, each a copy; the one read of that file with a caller.
+    def load_live_fleet(self, path: Optional[Path] = None) -> dict:
+        """Copy every bot record of the saved fleet file at ``path``, else ``path()``, into the held records.
 
-        A sealed fleet no key opens holds no ``bots`` key, so this answers an
-        empty map under ``FLEET_SEALED_NOTE``, which ``_state`` logs.
+        Each record is copied whole under its own ``bot_id`` with ``origin``
+        ``LIVE_ORIGIN`` and its state ``loaded_idle``, replacing a held record of
+        the same id and keeping every other. ``load_state_file`` reads the file
+        and nothing writes it. Answers ``path``, ``copied`` (each ``PaperBot``
+        by exchange, symbol and id), ``refused`` (each ``(bot_id, cause)``) and
+        ``sealed``, True when no key this session holds opens the file.
         """
-        stored = self._state().get("bots")
-        if not isinstance(stored, dict):
-            return {}
-        return {
-            str(bot_id): copy.deepcopy(record)
-            for bot_id, record in stored.items()
-            if bot_id and isinstance(record, dict)
-        }
+        from ..core.state_manager import FLEET_SEALED_NOTE, fleet_sealed
 
-    def stored_exchanges(self) -> list[str]:
-        """Every distinct ``exchange_id`` the bots in ``bot_state.json`` name,
-        sorted; the options ``exchange_choice`` takes for Import Live Fleet."""
-        return sorted({bot.exchange_id for bot in live_fleet(self) if bot.exchange_id})
-
-    def import_live_fleet(self, exchange_id: str) -> list[PaperBot]:
-        """Copy every stored bot on ``exchange_id`` from ``bot_state.json`` into
-        the held records under its own ``bot_id`` with ``origin`` ``LIVE_ORIGIN``
-        and its state ``loaded_idle`` whatever the live file saved, replacing a
-        held record of the same id and keeping every other. Answers the
-        ``PaperBot`` of each record copied, by symbol then bot_id, none for an
-        empty ``exchange_id``, and the paper fleet file takes them on the next
-        ``save``."""
-        wanted = str(exchange_id or "")
-        if not wanted:
-            return []
-        imported: list[PaperBot] = []
-        for bot_id, record in self.stored_records().items():
-            bot = paper_bot_from_record(bot_id, record, origin=LIVE_ORIGIN)
-            if bot is None or bot.exchange_id != wanted:
+        source = Path(path) if path is not None else self.path()
+        loaded = self._state(source)
+        copied: list[PaperBot] = []
+        refused: list[tuple[str, str]] = []
+        sealed = fleet_sealed(loaded)
+        if sealed:
+            refused.append(("", FLEET_SEALED_NOTE))
+        stored = loaded.get("bots")
+        for bot_id, record in (stored if isinstance(stored, dict) else {}).items():
+            named = str(bot_id or "")
+            if not named or not isinstance(record, dict):
+                refused.append((named, LOAD_NOT_RECORD_CAUSE))
                 continue
-            record["bot_id"] = bot_id
-            record["origin"] = LIVE_ORIGIN
-            self._records[bot_id] = loaded_idle(record)
-            imported.append(_held_bot(bot_id, record) or bot)
-        return sorted(imported, key=lambda one: (one.symbol, one.bot_id))
+            held = copy.deepcopy(record)
+            bot = paper_bot_from_record(named, held, origin=LIVE_ORIGIN)
+            if bot is None:
+                refused.append((named, LOAD_NO_MARKET_CAUSE))
+                continue
+            held["bot_id"] = named
+            held["origin"] = LIVE_ORIGIN
+            self._records[named] = loaded_idle(held)
+            copied.append(_held_bot(named, held) or bot)
+        copied.sort(key=lambda one: (one.exchange_id, one.symbol, one.bot_id))
+        return {"path": source, "copied": copied, "refused": refused, "sealed": sealed}
+
+    def add_venue(self, exchange_id: str) -> bool:
+        """Hold ``exchange_id`` as a paper venue with no bot for this session; answers whether it was new."""
+        named = str(exchange_id or "")
+        if not named or named in self.exchanges():
+            return False
+        self._venues.append(named)
+        return True
 
     def create(self, config: dict) -> PaperBot:
         """Hold one record built from the bot wizard's config through
@@ -1333,7 +1340,7 @@ class PaperFleetSource:
 
     def paper_bot_for(self, bot_id: str) -> Optional[PaperBot]:
         """The ``PaperBot`` of the held record under ``bot_id``, or None; a
-        record in ``bot_state.json`` that ``import_live_fleet`` has not copied
+        record in ``bot_state.json`` that ``load_live_fleet`` has not copied
         is not held and answers None."""
         record = self._records.get(str(bot_id))
         if not isinstance(record, dict):
@@ -1521,9 +1528,9 @@ class PaperFleetSource:
         return None
 
     def exchanges(self) -> list[str]:
-        """Every distinct ``exchange_id`` the held bots name, sorted; empty
-        until Import Live Fleet has loaded a fleet."""
-        return sorted({bot.exchange_id for bot in self.bots() if bot.exchange_id})
+        """Every distinct ``exchange_id`` the held bots name and every venue ``add_venue`` held, sorted."""
+        named = {bot.exchange_id for bot in self.bots() if bot.exchange_id}
+        return sorted(named | set(self._venues))
 
     def symbols(self, exchange_id: Optional[str] = None) -> list[str]:
         """The symbols the held bots trade, narrowed to ``exchange_id`` when
@@ -1574,23 +1581,6 @@ def exchange_choice(exchanges: list[str], chosen: str = "") -> dict:
     }
 
 
-def live_fleet(source: PaperFleetSource, exchange_id: str = "") -> list[PaperBot]:
-    """One ``PaperBot`` per stored bot in ``source.stored_records()``, with
-    ``LIVE_ORIGIN``, narrowed to ``exchange_id`` when given, by exchange_id
-    then symbol then bot_id."""
-    out: list[PaperBot] = []
-    for bot_id, record in source.stored_records().items():
-        bot = paper_bot_from_record(bot_id, record, origin=LIVE_ORIGIN)
-        if bot is None or (exchange_id and bot.exchange_id != exchange_id):
-            continue
-        out.append(bot)
-    return sorted(out, key=lambda one: (one.exchange_id, one.symbol, one.bot_id))
-
-
-#: The name the former surface imported; ``live_fleet`` under it.
-paper_fleet = live_fleet
-
-
 __all__ = [
     "BOT_ID_LENGTH",
     "BOT_STATE_NAME",
@@ -1631,11 +1621,9 @@ __all__ = [
     "aggregate_stats",
     "exchange_choice",
     "extractor_pool_color",
-    "live_fleet",
     "loaded_idle",
     "market_parts",
     "paper_bot_from_record",
-    "paper_fleet",
     "push_configs",
     "push_payload",
     "push_spawned_line",

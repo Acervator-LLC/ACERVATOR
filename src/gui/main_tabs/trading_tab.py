@@ -69,6 +69,96 @@ MAIN_SPLITTER_STYLE = (
 LIVE_NOTE_STYLE = f"QLabel#{NOTE_NAME} {{ qproperty-indent: {LIVE_LEFT_INSET_PX}; }}"
 
 
+def unlayered_title(key: Any) -> str:
+    """The heading the page of a class with no trading layer draws for ``key``."""
+    return f"{acs.class_state(key)['name']} — no trading layer"
+
+
+def make_layer(asset_class: str, on_add_exchange: Callable[[], Any]) -> tuple:
+    """One trading layer of ``asset_class``: its page, ``ExchangeTabBook``, an empty venue map, the Get Started page and its Add Exchange button."""
+    from ..main_tab_book import ExchangeTabBook
+
+    accent = acs.accent(asset_class)
+    label_text = acs.display_name(asset_class)
+    page = QWidget()
+    page_layout = QVBoxLayout(page)
+    page_layout.setContentsMargins(0, 0, 0, 0)
+
+    tab_w = ExchangeTabBook()
+
+    placeholder = QWidget()
+    ph_outer = QVBoxLayout(placeholder)
+    ph_outer.setAlignment(Qt.AlignCenter)
+    ph_card = QFrame()
+    ph_card.setMinimumSize(280, 140)
+    ph_card.setStyleSheet(
+        f"QFrame {{ background: rgba(0,255,204,8); "
+        f"border: 1px solid {rgba(accent, PLACEHOLDER_CARD_BORDER_ALPHA)}; "
+        f"border-radius: 6px; }}"
+    )
+    ph_layout = QVBoxLayout(ph_card)
+    ph_layout.setAlignment(Qt.AlignCenter)
+    ph_layout.setSpacing(12)
+    ph_title = QLabel(placeholder_title_text(label_text))
+    ph_title.setStyleSheet(f"color: {ds.TEXT_INACTIVE}; border: none;")
+    ph_title.setAlignment(Qt.AlignCenter)
+    ph_layout.addWidget(ph_title)
+    ph_add = QPushButton(acs.add_exchange_label(asset_class))
+    set_description(ph_add, acs.add_exchange_tooltip(asset_class))
+    ph_add.setMinimumSize(180, 36)
+    ph_add.setStyleSheet(
+        f"QPushButton {{ border: 1px solid {accent}; "
+        f"color: {accent}; border-radius: 4px; }}"
+    )
+    ph_add.clicked.connect(lambda: on_add_exchange())
+    ph_layout.addWidget(ph_add, alignment=Qt.AlignCenter)
+    ph_hint = QLabel(placeholder_hint_text(label_text))
+    ph_hint.setStyleSheet(
+        f"color: {ds.TEXT_PLACEHOLDER}; font-size: 10px; border: none;"
+    )
+    ph_hint.setAlignment(Qt.AlignCenter)
+    ph_layout.addWidget(ph_hint)
+    ph_outer.addWidget(ph_card, alignment=Qt.AlignCenter)
+    set_description(
+        tab_w, PLACEHOLDER_TAB_TOOLTIP, tab_w.addTab(placeholder, "Get Started")
+    )
+
+    page_layout.addWidget(tab_w)
+    return page, tab_w, {}, placeholder, ph_add
+
+
+def make_unlayered_page() -> tuple:
+    """The page every asset class with no trading layer shows, with its title and note labels."""
+    page = QWidget()
+    outer = QVBoxLayout(page)
+    outer.setAlignment(Qt.AlignCenter)
+
+    card = QFrame()
+    card.setMinimumSize(280, 140)
+    card.setStyleSheet(
+        f"QFrame {{ background: rgba(0,0,0,0); "
+        f"border: 1px solid {rgba(ds.OUTLINE, PLACEHOLDER_CARD_BORDER_ALPHA)}; "
+        f"border-radius: 6px; }}"
+    )
+    inner = QVBoxLayout(card)
+    inner.setAlignment(Qt.AlignCenter)
+    inner.setSpacing(12)
+
+    title = QLabel("No trading layer")
+    title.setStyleSheet(f"color: {ds.TEXT_INACTIVE}; border: none;")
+    title.setAlignment(Qt.AlignCenter)
+    inner.addWidget(title)
+
+    note = QLabel("")
+    note.setWordWrap(True)
+    note.setStyleSheet(f"color: {ds.TEXT_PLACEHOLDER}; font-size: 10px; border: none;")
+    note.setAlignment(Qt.AlignCenter)
+    inner.addWidget(note)
+
+    outer.addWidget(card, alignment=Qt.AlignCenter)
+    return page, title, note
+
+
 class TradingTabMixin:
     """Exchange layers, the indicator panel and the two log panes.
 
@@ -143,13 +233,15 @@ class TradingTabMixin:
                 hold = getattr(page, "set_tab_edges", None)
                 if callable(hold):
                     hold(edges)
-        show = getattr(getattr(self, "_trading_tab", None), "show_tab_edges", None)
-        if callable(show):
-            show(edges)
         bar = getattr(getattr(self, "_main_tabs", None), "bar_view", None)
-        follow = getattr(getattr(self, "_trading_tab", None), "follow_main_bar", None)
-        if callable(bar) and callable(follow):
-            follow(bar())
+        for name in ("_trading_tab", "_paper_trader_tab"):
+            page = getattr(self, name, None)
+            show = getattr(page, "show_tab_edges", None)
+            if callable(show):
+                show(edges)
+            follow = getattr(page, "follow_main_bar", None)
+            if callable(bar) and callable(follow):
+                follow(bar())
 
     def _wire_live_feeds(self) -> None:
         """Route every ``StatusLog`` call to the React Live tab as it paints.
@@ -198,40 +290,8 @@ class TradingTabMixin:
         self._push_live_tab({EXCHANGE_PARAM: exchange_id})
 
     def _make_unlayered_page(self) -> QWidget:
-        """Build the page every asset class with no trading layer shows.
-
-        ``MainWindow._show_unlayered_class`` writes ``_unlayered_title`` and
-        ``_unlayered_note`` from ``asset_class_surface.class_state``.
-        """
-        page = QWidget()
-        outer = QVBoxLayout(page)
-        outer.setAlignment(Qt.AlignCenter)
-
-        card = QFrame()
-        card.setMinimumSize(280, 140)
-        card.setStyleSheet(
-            f"QFrame {{ background: rgba(0,0,0,0); "
-            f"border: 1px solid {rgba(ds.OUTLINE, PLACEHOLDER_CARD_BORDER_ALPHA)}; "
-            f"border-radius: 6px; }}"
-        )
-        inner = QVBoxLayout(card)
-        inner.setAlignment(Qt.AlignCenter)
-        inner.setSpacing(12)
-
-        self._unlayered_title = QLabel("No trading layer")
-        self._unlayered_title.setStyleSheet(f"color: {ds.TEXT_INACTIVE}; border: none;")
-        self._unlayered_title.setAlignment(Qt.AlignCenter)
-        inner.addWidget(self._unlayered_title)
-
-        self._unlayered_note = QLabel("")
-        self._unlayered_note.setWordWrap(True)
-        self._unlayered_note.setStyleSheet(
-            f"color: {ds.TEXT_PLACEHOLDER}; font-size: 10px; border: none;"
-        )
-        self._unlayered_note.setAlignment(Qt.AlignCenter)
-        inner.addWidget(self._unlayered_note)
-
-        outer.addWidget(card, alignment=Qt.AlignCenter)
+        """Hold ``make_unlayered_page``'s page, title and note, which ``MainWindow._show_unlayered_class`` writes."""
+        page, self._unlayered_title, self._unlayered_note = make_unlayered_page()
         self._unlayered_page = page
         return page
 
@@ -261,68 +321,17 @@ class TradingTabMixin:
         # ── QStackedWidget: one page per layered class, then the note page ──
         from PySide6.QtWidgets import QStackedWidget
 
-        from ..main_tab_book import ExchangeTabBook
-
         self._trading_stack = QStackedWidget()
         self._trading_stack.setMinimumWidth(NARROWEST_TAB_SPAN_PX)
         self._add_exchange_buttons: list = []
 
-        def _make_layer(asset_class: str, accent: str) -> tuple:
-            """Build one trading layer — returns (page_widget, tab_widget,
-            exchange_tabs_dict, placeholder_widget)."""
-            label_text = acs.display_name(asset_class)
-            page = QWidget()
-            page_layout = QVBoxLayout(page)
-            page_layout.setContentsMargins(0, 0, 0, 0)
-
-            tab_w = ExchangeTabBook()
-
-            # Empty state placeholder
-            placeholder = QWidget()
-            ph_outer = QVBoxLayout(placeholder)
-            ph_outer.setAlignment(Qt.AlignCenter)
-            ph_card = QFrame()
-            ph_card.setMinimumSize(280, 140)
-            ph_card.setStyleSheet(
-                f"QFrame {{ background: rgba(0,255,204,8); "
-                f"border: 1px solid {rgba(accent, PLACEHOLDER_CARD_BORDER_ALPHA)}; "
-                f"border-radius: 6px; }}"
-            )
-            ph_layout = QVBoxLayout(ph_card)
-            ph_layout.setAlignment(Qt.AlignCenter)
-            ph_layout.setSpacing(12)
-            ph_title = QLabel(placeholder_title_text(label_text))
-            ph_title.setStyleSheet(f"color: {ds.TEXT_INACTIVE}; border: none;")
-            ph_title.setAlignment(Qt.AlignCenter)
-            ph_layout.addWidget(ph_title)
-            ph_add = QPushButton(acs.add_exchange_label(asset_class))
-            set_description(ph_add, acs.add_exchange_tooltip(asset_class))
-            ph_add.setMinimumSize(180, 36)
-            ph_add.setStyleSheet(
-                f"QPushButton {{ border: 1px solid {accent}; "
-                f"color: {accent}; border-radius: 4px; }}"
-            )
-            ph_add.clicked.connect(lambda: self._add_exchange(GET_STARTED_ROUTE))
-            self._add_exchange_buttons.append(ph_add)
-            ph_layout.addWidget(ph_add, alignment=Qt.AlignCenter)
-            ph_hint = QLabel(placeholder_hint_text(label_text))
-            ph_hint.setStyleSheet(
-                f"color: {ds.TEXT_PLACEHOLDER}; font-size: 10px; border: none;"
-            )
-            ph_hint.setAlignment(Qt.AlignCenter)
-            ph_layout.addWidget(ph_hint)
-            ph_outer.addWidget(ph_card, alignment=Qt.AlignCenter)
-            set_description(
-                tab_w, PLACEHOLDER_TAB_TOOLTIP, tab_w.addTab(placeholder, "Get Started")
-            )
-
-            page_layout.addWidget(tab_w)
-            return page, tab_w, {}, placeholder
-
         # One layer per layered class, added in the order layer_page numbers.
         self._class_layers: dict = {}
         for layered in acs.layered_classes():
-            page, bar, store, card = _make_layer(layered, acs.accent(layered))
+            page, bar, store, card, ph_add = make_layer(
+                layered, lambda: self._add_exchange(GET_STARTED_ROUTE)
+            )
+            self._add_exchange_buttons.append(ph_add)
             self._class_layers[layered] = {
                 "page": page,
                 "tabs": bar,

@@ -1,10 +1,10 @@
 # Structure Map of src/trading/container
 
-Reference. One chart for each of the 8 Python modules in `src/trading/container/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 9 Python modules in `src/trading/container/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/trading/container/__init__.py
 
-Imported by 76. Imports 3.
+Imported by 80. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -29,6 +29,7 @@ flowchart LR
     n_src_gui_main_tabs_native_chart_surface_py["src/gui/main_tabs/native_chart_surface.py"] --> n_src_trading_container___init___py
     n_src_gui_main_tabs_phantom_bots_tab_surface_py["src/gui/main_tabs/phantom_bots_tab_surface.py"] --> n_src_trading_container___init___py
     n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_trading_container___init___py
+    n_src_gui_main_tabs_simulator_tab_py["src/gui/main_tabs/simulator_tab.py"] --> n_src_trading_container___init___py
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_container___init___py
     n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_trading_container___init___py
     n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_trading_container___init___py
@@ -63,7 +64,9 @@ flowchart LR
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container___init___py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_trading_container___init___py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_container___init___py
+    n_src_trading_gate_row_facts_py["src/trading/gate_row_facts.py"] --> n_src_trading_container___init___py
     n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"] --> n_src_trading_container___init___py
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_container___init___py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_container___init___py
     n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_trading_container___init___py
     n_src_trading_scrumming_circuit_breakers_py["src/trading/scrumming/circuit_breakers.py"] --> n_src_trading_container___init___py
@@ -85,6 +88,7 @@ flowchart LR
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_container___init___py
     n_src_trading_vote_floor_py["src/trading/vote_floor.py"] --> n_src_trading_container___init___py
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_container___init___py
+    n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_container___init___py
     n_src_trading_container___init___py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_trading_container___init___py --> n_src_trading_container_registry_py["src/trading/container/registry.py"]
     n_src_trading_container___init___py --> n_src_trading_container_restore_py["src/trading/container/restore.py"]
@@ -125,7 +129,7 @@ flowchart LR
 
 ### src/trading/container/config.py
 
-Imported by 75. Imports 6.
+Imported by 78. Imports 6.
 
 ```mermaid
 flowchart LR
@@ -150,6 +154,7 @@ flowchart LR
     n_src_gui_main_tabs_native_chart_surface_py["src/gui/main_tabs/native_chart_surface.py"] --> n_src_trading_container_config_py
     n_src_gui_main_tabs_phantom_bots_tab_surface_py["src/gui/main_tabs/phantom_bots_tab_surface.py"] --> n_src_trading_container_config_py
     n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_trading_container_config_py
+    n_src_gui_main_tabs_simulator_tab_py["src/gui/main_tabs/simulator_tab.py"] --> n_src_trading_container_config_py
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_container_config_py
     n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_trading_container_config_py
     n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_trading_container_config_py
@@ -180,10 +185,12 @@ flowchart LR
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container_config_py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_trading_container_config_py
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_container_config_py
+    n_src_trading_container_fleet_changes_py["src/trading/container/fleet_changes.py"] --> n_src_trading_container_config_py
     n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"] --> n_src_trading_container_config_py
     n_src_trading_container_registry_py["src/trading/container/registry.py"] --> n_src_trading_container_config_py
     n_src_trading_container_restore_py["src/trading/container/restore.py"] --> n_src_trading_container_config_py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_container_config_py
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_container_config_py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_container_config_py
     n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_trading_container_config_py
     n_src_trading_scrumming_circuit_breakers_py["src/trading/scrumming/circuit_breakers.py"] --> n_src_trading_container_config_py
@@ -213,15 +220,32 @@ flowchart LR
     n_src_trading_container_config_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
 ```
 
+### src/trading/container/fleet_changes.py
+
+Imported by 2. Imports 5.
+
+```mermaid
+flowchart LR
+    n_src_trading_container_fleet_changes_py["src/trading/container/fleet_changes.py"]
+    n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container_fleet_changes_py
+    n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_container_fleet_changes_py
+    n_src_trading_container_fleet_changes_py --> n_src_core___init___py["src/core/__init__.py"]
+    n_src_trading_container_fleet_changes_py --> n_src_core_trading_variables_py["src/core/trading_variables.py"]
+    n_src_trading_container_fleet_changes_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_trading_container_fleet_changes_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
+    n_src_trading_container_fleet_changes_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+```
+
 ### src/trading/container/order_path.py
 
-Imported by 5. Imports 1.
+Imported by 6. Imports 1.
 
 ```mermaid
 flowchart LR
     n_src_trading_container_order_path_py["src/trading/container/order_path.py"]
     n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"] --> n_src_trading_container_order_path_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container_order_path_py
+    n_src_trading_gate_row_facts_py["src/trading/gate_row_facts.py"] --> n_src_trading_container_order_path_py
     n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"] --> n_src_trading_container_order_path_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_container_order_path_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container_order_path_py

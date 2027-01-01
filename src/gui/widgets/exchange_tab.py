@@ -73,6 +73,12 @@ except ImportError:
 if _HAS_QT:
 
     class ExchangeTab(QWidget):
+        """One venue page; a subclass replaces the table classes, the data readers and ``_report_signal``."""
+
+        scrum_table_class = BotStatusTable
+        extractor_table_class = ExtractorBotTable
+        command_tooltips = COMMAND_TOOLTIPS
+
         def __init__(
             self,
             exchange_id: str,
@@ -216,7 +222,7 @@ if _HAS_QT:
                 if on_bot_clicked:
                     on_bot_clicked(bot_id)
 
-            self._bot_table = BotStatusTable(
+            self._bot_table = self.scrum_table_class(
                 on_bot_clicked=_scrum_clicked, on_fire_clicked=on_bot_fire
             )
             self._bot_table.setStyleSheet(LIVE_LIST_STYLE)
@@ -229,7 +235,9 @@ if _HAS_QT:
                 "font-weight: bold; padding: 10px 2px 2px 2px;"
             )
             layout.addLayout(self._inset_row(self._extractor_label, self._inset_rows))
-            self._extractor_table = ExtractorBotTable(on_bot_clicked=_extractor_clicked)
+            self._extractor_table = self.extractor_table_class(
+                on_bot_clicked=_extractor_clicked
+            )
             self._extractor_table.setStyleSheet(LIVE_LIST_STYLE)
             self._extractor_row = self._inset_row(
                 self._extractor_table, self._list_rows
@@ -271,7 +279,7 @@ if _HAS_QT:
             self._cmd_bar.setSpacing(0)
             for label, cmd in COMMAND_BUTTONS:
                 btn = QPushButton(label)
-                set_description(btn, COMMAND_TOOLTIPS[cmd])
+                set_description(btn, self.command_tooltips[cmd])
                 if label == DANGER_COMMAND_LABEL:
                     btn.setProperty("danger", True)
                 btn.clicked.connect(lambda _checked, c=cmd: self._cmd(c))
@@ -411,8 +419,16 @@ if _HAS_QT:
             for column in range(len(widths), table.columnCount()):
                 header.setSectionResizeMode(column, QHeaderView.Stretch)
 
+        def _add_seats(self) -> tuple:
+            """Each add-block button, the ``ADD_LEFTS`` key of its column and its row, 0 or 1."""
+            return (
+                (self._add_exchange_btn, ADD_EXCHANGE_KEY, 0),
+                (self._add_bot_btn, ADD_BOT_KEY, 0),
+                (self._add_fleet_btn, ADD_FLEET_KEY, 1),
+            )
+
         def _place_add_buttons(self, lefts: dict, width, block) -> None:
-            """Seat the add buttons ``width`` wide at ``lefts`` in two rows filling ``_header_row`` and ``_pool_row``, which end at ``block``."""
+            """Seat ``_add_seats`` ``width`` wide at ``lefts`` in two rows filling ``_header_row`` and ``_pool_row``, which end at ``block``."""
             room = max(0, self.width() - int(block))
             self._header_row.setContentsMargins(self._sides[0], 0, room, 0)
             self._pool_row.setContentsMargins(self._sides[0], 0, room, 0)
@@ -421,12 +437,10 @@ if _HAS_QT:
             pool_row = self._pool_row.geometry()
             gap = self.layout().spacing()
             height = max(1, (pool_row.y() + pool_row.height() - top - gap) // 2)
-            for button, name, row_top in (
-                (self._add_exchange_btn, ADD_EXCHANGE_KEY, top),
-                (self._add_bot_btn, ADD_BOT_KEY, top),
-                (self._add_fleet_btn, ADD_FLEET_KEY, top + height + gap),
-            ):
-                button.setGeometry(int(lefts[name]), row_top, int(width), height)
+            for button, name, row in self._add_seats():
+                button.setGeometry(
+                    int(lefts[name]), top + row * (height + gap), int(width), height
+                )
 
         def highlight_bot(self, bot_id: str) -> str:
             """Put the Scrumming table's highlight on the Voting Panel's bot.
@@ -465,15 +479,12 @@ if _HAS_QT:
         def _update_pull_rate_label(self) -> None:
             """Update the data-pull countdown ``_pull_rate_lbl`` draws beside ``_add_fleet_btn``.
 
-            Reads MarketDataPool.pull_rate_summary() and shows either
-            the seconds until the next expected pull, or the coalesced-
-            cache hit ratio when the pool is idle (no fetches yet).
+            Reads ``_pool_summary`` and shows either the seconds until the
+            next expected pull, or the coalesced-cache hit ratio when the
+            pool is idle (no fetches yet).
             """
             try:
-                from ...exchange.data_pool import get_data_pool
-
-                pool = get_data_pool()
-                summary = pool.pull_rate_summary()
+                summary = self._pool_summary()
             except Exception as summary_exc:
                 logger.debug(
                     "data pool countdown could not be read (%s: %s); the line "
@@ -485,6 +496,27 @@ if _HAS_QT:
                 return
             self._draw_pool_stopped(summary.get("freshest_age_s"))
             self._pull_rate_lbl.setText(pull_rate_text(summary))
+
+        def _pool_summary(self) -> dict:
+            """``MarketDataPool.pull_rate_summary`` of the shared market cache."""
+            from ...exchange.data_pool import get_data_pool
+
+            return get_data_pool().pull_rate_summary()
+
+        def _report_signal(self, name: str, **fields) -> None:
+            """Hand ``name`` and ``fields`` to ``signal_contract.emit``, logging a refusal at debug."""
+            try:
+                from src.core.signal_contract import emit as _ex_emit
+
+                _ex_emit(name, **fields)
+            except Exception as emit_exc:
+                logger.debug(
+                    "%s did not emit (%s: %s); the page still draws and the "
+                    "signal reports nothing for this pass",
+                    name,
+                    type(emit_exc).__name__,
+                    emit_exc,
+                )
 
         @staticmethod
         def _cleared_words(wedged_locks_cleared) -> str:
@@ -609,29 +641,18 @@ if _HAS_QT:
                     if bot_id == _scrum_sel
                     else "extractor" if bot_id == _ext_sel else "neither"
                 )
-            try:
-                from src.core.signal_contract import emit as _ex_emit
-
-                _ex_emit(
-                    "exchange.15.001.postcondition.command_routed_to_chosen_table",
-                    actual=_from,
-                    expected=_chosen,
-                    context={
-                        "exchange": self.exchange_id,
-                        "command": command,
-                        "scrumming_selected": bool(_scrum_sel),
-                        "extractor_selected": bool(_ext_sel),
-                        "fell_back": _from != _chosen,
-                    },
-                )
-            except Exception as pin_exc:
-                logger.debug(
-                    "the command_routed_to_chosen_table pin did not emit "
-                    "(%s: %s); the command is still sent and the pin reports "
-                    "nothing for it",
-                    type(pin_exc).__name__,
-                    pin_exc,
-                )
+            self._report_signal(
+                "exchange.15.001.postcondition.command_routed_to_chosen_table",
+                actual=_from,
+                expected=_chosen,
+                context={
+                    "exchange": self.exchange_id,
+                    "command": command,
+                    "scrumming_selected": bool(_scrum_sel),
+                    "extractor_selected": bool(_ext_sel),
+                    "fell_back": _from != _chosen,
+                },
+            )
             if self._on_bot_cmd:
                 self._on_bot_cmd(bot_id, command)
 
@@ -673,59 +694,37 @@ if _HAS_QT:
             ]
             # Called per exchange tab at each _refresh_dashboard.
             # instance= gives each exchange its own throttle window.
-            try:
-                from src.core.signal_contract import emit as _ex_emit
-
-                _ex_emit(
-                    "exchange.15.002.invariant.every_bot_reaches_a_table",
-                    actual=_scrum_drawn + _ext_drawn,
-                    expected=len(statuses),
-                    every=30.0,
-                    instance=self.exchange_id,
-                    context={
-                        "exchange": self.exchange_id,
-                        "scrumming_rows": _scrum_drawn,
-                        "extractor_rows": _ext_drawn,
-                        "routed_scrumming": len(scrum_statuses),
-                        "routed_extractor": len(extractor_statuses),
-                    },
-                )
-            except Exception as pin_exc:
-                logger.debug(
-                    "the every_bot_reaches_a_table pin did not emit (%s: %s); "
-                    "both tables are drawn and the pin reports nothing for "
-                    "this refresh",
-                    type(pin_exc).__name__,
-                    pin_exc,
-                )
-            try:
-                from src.core.signal_contract import emit as _ex_emit
-
-                _ex_emit(
-                    "exchange.15.003.invariant.selection_survives_refresh",
-                    actual=sum(_moved),
-                    expected=0,
-                    every=30.0,
-                    instance=self.exchange_id,
-                    context={
-                        "exchange": self.exchange_id,
-                        "scrumming_selection_moved": _moved[0],
-                        "extractor_selection_moved": _moved[1],
-                        "selections_before": sum(1 for _s in _sel_before if _s),
-                        "selections_after": sum(1 for _s in _sel_after if _s),
-                        "preferred_table": self._last_clicked_table,
-                        "scrumming_rows": _scrum_drawn,
-                        "extractor_rows": _ext_drawn,
-                    },
-                )
-            except Exception as pin_exc:
-                logger.debug(
-                    "the selection_survives_refresh pin did not emit (%s: "
-                    "%s); the highlight is wherever the refresh left it and "
-                    "the pin reports nothing for this refresh",
-                    type(pin_exc).__name__,
-                    pin_exc,
-                )
+            self._report_signal(
+                "exchange.15.002.invariant.every_bot_reaches_a_table",
+                actual=_scrum_drawn + _ext_drawn,
+                expected=len(statuses),
+                every=30.0,
+                instance=self.exchange_id,
+                context={
+                    "exchange": self.exchange_id,
+                    "scrumming_rows": _scrum_drawn,
+                    "extractor_rows": _ext_drawn,
+                    "routed_scrumming": len(scrum_statuses),
+                    "routed_extractor": len(extractor_statuses),
+                },
+            )
+            self._report_signal(
+                "exchange.15.003.invariant.selection_survives_refresh",
+                actual=sum(_moved),
+                expected=0,
+                every=30.0,
+                instance=self.exchange_id,
+                context={
+                    "exchange": self.exchange_id,
+                    "scrumming_selection_moved": _moved[0],
+                    "extractor_selection_moved": _moved[1],
+                    "selections_before": sum(1 for _s in _sel_before if _s),
+                    "selections_after": sum(1 for _s in _sel_after if _s),
+                    "preferred_table": self._last_clicked_table,
+                    "scrumming_rows": _scrum_drawn,
+                    "extractor_rows": _ext_drawn,
+                },
+            )
 
         def refresh_privacy_dots(self) -> None:
             """Repaint ``_bot_table``'s privacy dots from the mask register."""

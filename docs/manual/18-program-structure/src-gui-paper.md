@@ -1,6 +1,6 @@
 # Structure Map of src/gui/paper
 
-Reference. One chart for each of the 33 Python modules in `src/gui/paper/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 32 Python modules in `src/gui/paper/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/gui/paper/__init__.py
 
@@ -168,7 +168,7 @@ flowchart LR
 
 ### src/gui/paper/paper_bot_wizard_surface.py
 
-Imported by 4. Imports 13.
+Imported by 4. Imports 14.
 
 ```mermaid
 flowchart LR
@@ -187,6 +187,7 @@ flowchart LR
     n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
     n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_paper___init___py["src/paper/__init__.py"]
     n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_paper_fleet_source_py["src/paper/fleet_source.py"]
+    n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_paper_paper_options_py["src/paper/paper_options.py"]
     n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
@@ -206,34 +207,20 @@ flowchart LR
 
 ### src/gui/paper/paper_exchange_tab.py
 
-Imported by 1. Imports 10.
+Imported by 1. Imports 8.
 
 ```mermaid
 flowchart LR
     n_src_gui_paper_paper_exchange_tab_py["src/gui/paper/paper_exchange_tab.py"]
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_gui_paper_paper_exchange_tab_py
-    n_src_gui_paper_paper_exchange_tab_py --> n_src___init___py["src/__init__.py"]
-    n_src_gui_paper_paper_exchange_tab_py --> n_src_core___init___py["src/core/__init__.py"]
-    n_src_gui_paper_paper_exchange_tab_py --> n_src_core_privacy_mask_registry_py["src/core/privacy_mask_registry.py"]
-    n_src_gui_paper_paper_exchange_tab_py --> n_src_gui___init___py["src/gui/__init__.py"]
-    n_src_gui_paper_paper_exchange_tab_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_paper_paper_exchange_tab_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_paper_paper_exchange_tab_py --> n_src_gui_main_tabs_exchange_tab_surface_py["src/gui/main_tabs/exchange_tab_surface.py"]
     n_src_gui_paper_paper_exchange_tab_py --> n_src_gui_paper_paper_bot_status_table_py["src/gui/paper/paper_bot_status_table.py"]
     n_src_gui_paper_paper_exchange_tab_py --> n_src_gui_paper_paper_extractor_bot_table_py["src/gui/paper/paper_extractor_bot_table.py"]
+    n_src_gui_paper_paper_exchange_tab_py --> n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"]
     n_src_gui_paper_paper_exchange_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
-```
-
-### src/gui/paper/paper_exchange_tab_surface.py
-
-Imported by 1. Imports 2.
-
-```mermaid
-flowchart LR
-    n_src_gui_paper_paper_exchange_tab_surface_py["src/gui/paper/paper_exchange_tab_surface.py"]
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_gui_paper_paper_exchange_tab_surface_py
-    n_src_gui_paper_paper_exchange_tab_surface_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
-    n_src_gui_paper_paper_exchange_tab_surface_py --> n_src_gui_main_tabs_exchange_tab_surface_py["src/gui/main_tabs/exchange_tab_surface.py"]
+    n_src_gui_paper_paper_exchange_tab_py --> n_src_gui_widgets___init___py["src/gui/widgets/__init__.py"]
+    n_src_gui_paper_paper_exchange_tab_py --> n_src_gui_widgets_exchange_tab_py["src/gui/widgets/exchange_tab.py"]
 ```
 
 ### src/gui/paper/paper_extractor_bot_table.py
@@ -293,28 +280,13 @@ flowchart LR
 
 ### src/gui/paper/paper_indicator_panel.py
 
-Imported by 2. Imports 15.
+Imported by 1. Imports 1.
 
 ```mermaid
 flowchart LR
     n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"]
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_gui_paper_paper_indicator_panel_py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_gui_paper_paper_indicator_panel_py
-    n_src_gui_paper_paper_indicator_panel_py --> n_src___init___py["src/__init__.py"]
-    n_src_gui_paper_paper_indicator_panel_py --> n_src_core___init___py["src/core/__init__.py"]
-    n_src_gui_paper_paper_indicator_panel_py --> n_src_core_privacy_mask_registry_py["src/core/privacy_mask_registry.py"]
-    n_src_gui_paper_paper_indicator_panel_py --> n_src_gui___init___py["src/gui/__init__.py"]
-    n_src_gui_paper_paper_indicator_panel_py --> n_src_gui_bar_gradient_py["src/gui/bar_gradient.py"]
-    n_src_gui_paper_paper_indicator_panel_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]
-    n_src_gui_paper_paper_indicator_panel_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
-    n_src_gui_paper_paper_indicator_panel_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
-    n_src_gui_paper_paper_indicator_panel_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
-    n_src_gui_paper_paper_indicator_panel_py --> n_src_gui_widgets___init___py["src/gui/widgets/__init__.py"]
-    n_src_gui_paper_paper_indicator_panel_py --> n_src_gui_widgets_conf_cell_bar_py["src/gui/widgets/conf_cell_bar.py"]
-    n_src_gui_paper_paper_indicator_panel_py --> n_src_gui_widgets_header_parts_py["src/gui/widgets/header_parts.py"]
-    n_src_gui_paper_paper_indicator_panel_py --> n_src_gui_widgets_zone_timing_row_py["src/gui/widgets/zone_timing_row.py"]
-    n_src_gui_paper_paper_indicator_panel_py --> n_src_trading___init___py["src/trading/__init__.py"]
-    n_src_gui_paper_paper_indicator_panel_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
+    n_src_gui_paper_paper_indicator_panel_py --> n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"]
 ```
 
 ### src/gui/paper/paper_live_settings_tab_surface.py
@@ -471,7 +443,7 @@ flowchart LR
 
 ### src/gui/paper/paper_react_trading_tab.py
 
-Imported by 1. Imports 40.
+Imported by 1. Imports 45.
 
 ```mermaid
 flowchart LR
@@ -483,14 +455,20 @@ flowchart LR
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui___init___py["src/gui/__init__.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_fleet_menu_py["src/gui/fleet_menu.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_crypto_news_ticker_surface_py["src/gui/main_tabs/crypto_news_ticker_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_design_system_surface_py["src/gui/main_tabs/design_system_surface.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_exchange_tab_surface_py["src/gui/main_tabs/exchange_tab_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_extractor_bot_table_surface_py["src/gui/main_tabs/extractor_bot_table_surface.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_fleet_menu_surface_py["src/gui/main_tabs/fleet_menu_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_status_log_surface_py["src/gui/main_tabs/status_log_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
@@ -498,12 +476,10 @@ flowchart LR
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_paper_paper_bot_status_table_surface_py["src/gui/paper/paper_bot_status_table_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_paper_paper_bot_wizard_surface_py["src/gui/paper/paper_bot_wizard_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_paper_paper_exchange_choice_py["src/gui/paper/paper_exchange_choice.py"]
-    n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_paper_paper_exchange_tab_surface_py["src/gui/paper/paper_exchange_tab_surface.py"]
-    n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_paper_paper_status_log_py["src/gui/paper/paper_status_log.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_react_exchange_tab_py["src/gui/react_exchange_tab.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
-    n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_react_main_window_py["src/gui/react_main_window.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_react_trading_tab_py["src/gui/react_trading_tab.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_variant_surface_py["src/gui/variant_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_paper___init___py["src/paper/__init__.py"]
@@ -514,6 +490,7 @@ flowchart LR
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_paper_paper_run_py["src/paper/paper_run.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_trading_bot_presets_py["src/trading/bot_presets.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
@@ -585,7 +562,7 @@ flowchart LR
 
 ### src/gui/paper/paper_status_log.py
 
-Imported by 2. Imports 2.
+Imported by 2. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -594,11 +571,13 @@ flowchart LR
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_gui_paper_paper_status_log_py
     n_src_gui_paper_paper_status_log_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_paper_paper_status_log_py --> n_src_gui_main_tabs_status_log_surface_py["src/gui/main_tabs/status_log_surface.py"]
+    n_src_gui_paper_paper_status_log_py --> n_src_gui_widgets___init___py["src/gui/widgets/__init__.py"]
+    n_src_gui_paper_paper_status_log_py --> n_src_gui_widgets_status_log_py["src/gui/widgets/status_log.py"]
 ```
 
 ### src/gui/paper/paper_trading_tab.py
 
-Imported by 1. Imports 40.
+Imported by 1. Imports 45.
 
 ```mermaid
 flowchart LR
@@ -610,16 +589,20 @@ flowchart LR
     n_src_gui_paper_paper_trading_tab_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"]
+    n_src_gui_paper_paper_trading_tab_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui___init___py["src/gui/__init__.py"]
-    n_src_gui_paper_paper_trading_tab_py --> n_src_gui_color_alpha_py["src/gui/color_alpha.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
+    n_src_gui_paper_paper_trading_tab_py --> n_src_gui_fleet_menu_py["src/gui/fleet_menu.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs_exchange_tab_surface_py["src/gui/main_tabs/exchange_tab_surface.py"]
+    n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs_fleet_menu_surface_py["src/gui/main_tabs/fleet_menu_surface.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs_header_strip_py["src/gui/main_tabs/header_strip.py"]
+    n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
+    n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_paper___init___py["src/gui/paper/__init__.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_paper_paper_bot_status_table_surface_py["src/gui/paper/paper_bot_status_table_surface.py"]
@@ -641,6 +624,7 @@ flowchart LR
     n_src_gui_paper_paper_trading_tab_py --> n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_paper_paper_run_py["src/paper/paper_run.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_gui_paper_paper_trading_tab_py --> n_src_trading_bot_presets_py["src/trading/bot_presets.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
@@ -648,7 +632,7 @@ flowchart LR
 
 ### src/gui/paper/paper_trading_tab_surface.py
 
-Imported by 7. Imports 21.
+Imported by 8. Imports 20.
 
 ```mermaid
 flowchart LR
@@ -658,6 +642,7 @@ flowchart LR
     n_src_gui_main_tabs_paper_trader_tab_py["src/gui/main_tabs/paper_trader_tab.py"] --> n_src_gui_paper_paper_trading_tab_surface_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_paper_paper_trading_tab_surface_py
     n_src_gui_paper_paper_exchange_choice_py["src/gui/paper/paper_exchange_choice.py"] --> n_src_gui_paper_paper_trading_tab_surface_py
+    n_src_gui_paper_paper_exchange_tab_py["src/gui/paper/paper_exchange_tab.py"] --> n_src_gui_paper_paper_trading_tab_surface_py
     n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_gui_paper_paper_trading_tab_surface_py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_gui_paper_paper_trading_tab_surface_py
     n_src_gui_paper_paper_trading_tab_surface_py --> n_src_core___init___py["src/core/__init__.py"]
@@ -667,14 +652,13 @@ flowchart LR
     n_src_gui_paper_paper_trading_tab_surface_py --> n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"]
     n_src_gui_paper_paper_trading_tab_surface_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_paper_paper_trading_tab_surface_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
+    n_src_gui_paper_paper_trading_tab_surface_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
     n_src_gui_paper_paper_trading_tab_surface_py --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
-    n_src_gui_paper_paper_trading_tab_surface_py --> n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"]
     n_src_gui_paper_paper_trading_tab_surface_py --> n_src_gui_main_tabs_status_log_surface_py["src/gui/main_tabs/status_log_surface.py"]
     n_src_gui_paper_paper_trading_tab_surface_py --> n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"]
     n_src_gui_paper_paper_trading_tab_surface_py --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
     n_src_gui_paper_paper_trading_tab_surface_py --> n_src_gui_paper_paper_bot_status_table_surface_py["src/gui/paper/paper_bot_status_table_surface.py"]
     n_src_gui_paper_paper_trading_tab_surface_py --> n_src_paper___init___py["src/paper/__init__.py"]
-    n_src_gui_paper_paper_trading_tab_surface_py --> n_src_paper_fleet_source_py["src/paper/fleet_source.py"]
     n_src_gui_paper_paper_trading_tab_surface_py --> n_src_paper_paper_run_py["src/paper/paper_run.py"]
     n_src_gui_paper_paper_trading_tab_surface_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_gui_paper_paper_trading_tab_surface_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]

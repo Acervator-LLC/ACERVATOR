@@ -1,6 +1,6 @@
 # Structure Map of the Scripts
 
-Reference. One chart for each of the 95 scripts in `src/gui/web/`.
+Reference. One chart for each of the 88 scripts in `src/gui/web/`.
 A script calls another through a name that the other puts on the page's global object.
 No maintained call-graph tool reads such a call.
 jelly 0.13.0, run over these scripts on 2026-11-30, read 0 of them.
@@ -8,8 +8,8 @@ madge and dependency-cruiser read only import lines.
 Scripts here that hold an import line: 1.
 
 This page comes from the name reading in `tools/butterfly_charts.py, in script_edges`.
-It finds 286 global names that exactly one script defines.
-It draws 225 arrows, each from a script to the script that defines a name it uses.
+It finds 264 global names that exactly one script defines.
+It draws 202 arrows, each from a script to the script that defines a name it uses.
 An arrow marked loads runs from a page, the shell's manifest or a Python module to a script it names.
 
 A second reading on 2026-11-30 parsed each script with espree 11.2.0 and kept only names written as identifiers. It found the same 285 names and 190 of the 223 arrows. Each of the other 33 starts from a script that holds the name in a string and reads the global object through that string.
@@ -175,7 +175,7 @@ flowchart LR
 
 ### src/gui/web/bot_wizard.js
 
-Loaded by 3. Used by 3. Uses 2.
+Loaded by 3. Used by 2. Uses 2.
 
 ```mermaid
 flowchart LR
@@ -184,7 +184,6 @@ flowchart LR
     n_src_gui_paper_paper_react_bot_wizard_py["src/gui/paper/paper_react_bot_wizard.py"] -->|loads| n_src_gui_web_bot_wizard_js
     n_src_gui_react_bot_wizard_py["src/gui/react_bot_wizard.py"] -->|loads| n_src_gui_web_bot_wizard_js
     n_src_gui_web_exchange_tab_js["src/gui/web/exchange_tab.js"] --> n_src_gui_web_bot_wizard_js
-    n_src_gui_web_paper_exchange_tab_js["src/gui/web/paper_exchange_tab.js"] --> n_src_gui_web_bot_wizard_js
     n_src_gui_web_sim_exchange_tab_js["src/gui/web/sim_exchange_tab.js"] --> n_src_gui_web_bot_wizard_js
     n_src_gui_web_bot_wizard_js --> n_src_gui_web_header_strip_js["src/gui/web/header_strip.js"]
     n_src_gui_web_bot_wizard_js --> n_src_gui_web_table_cells_js["src/gui/web/table_cells.js"]
@@ -287,7 +286,7 @@ flowchart LR
 
 ### src/gui/web/design_tokens.js
 
-Loaded by 13. Used by 27. Uses 0.
+Loaded by 12. Used by 24. Uses 0.
 
 ```mermaid
 flowchart LR
@@ -295,7 +294,6 @@ flowchart LR
     n_desktop_renderer_index_html["desktop/renderer/index.html"] -->|loads| n_src_gui_web_design_tokens_js
     n_desktop_renderer_module_manifest_js["desktop/renderer/module_manifest.js"] -->|loads| n_src_gui_web_design_tokens_js
     n_src_gui_paper_paper_react_bot_wizard_py["src/gui/paper/paper_react_bot_wizard.py"] -->|loads| n_src_gui_web_design_tokens_js
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] -->|loads| n_src_gui_web_design_tokens_js
     n_src_gui_react_alerts_tab_py["src/gui/react_alerts_tab.py"] -->|loads| n_src_gui_web_design_tokens_js
     n_src_gui_react_bot_swarm_tab_py["src/gui/react_bot_swarm_tab.py"] -->|loads| n_src_gui_web_design_tokens_js
     n_src_gui_react_bot_wizard_py["src/gui/react_bot_wizard.py"] -->|loads| n_src_gui_web_design_tokens_js
@@ -316,9 +314,6 @@ flowchart LR
     n_src_gui_web_market_inspector_tab_js["src/gui/web/market_inspector_tab.js"] --> n_src_gui_web_design_tokens_js
     n_src_gui_web_market_inspector_topologies_js["src/gui/web/market_inspector_topologies.js"] --> n_src_gui_web_design_tokens_js
     n_src_gui_web_native_chart_js["src/gui/web/native_chart.js"] --> n_src_gui_web_design_tokens_js
-    n_src_gui_web_paper_exchange_tab_js["src/gui/web/paper_exchange_tab.js"] --> n_src_gui_web_design_tokens_js
-    n_src_gui_web_paper_table_cells_js["src/gui/web/paper_table_cells.js"] --> n_src_gui_web_design_tokens_js
-    n_src_gui_web_paper_trading_tab_js["src/gui/web/paper_trading_tab.js"] --> n_src_gui_web_design_tokens_js
     n_src_gui_web_quick_routing_js["src/gui/web/quick_routing.js"] --> n_src_gui_web_design_tokens_js
     n_src_gui_web_shared_widgets_js["src/gui/web/shared_widgets.js"] --> n_src_gui_web_design_tokens_js
     n_src_gui_web_sim_bot_live_settings_js["src/gui/web/sim_bot_live_settings.js"] --> n_src_gui_web_design_tokens_js
@@ -446,7 +441,7 @@ flowchart LR
 
 ### src/gui/web/header_strip.js
 
-Loaded by 17. Used by 57. Uses 4.
+Loaded by 16. Used by 52. Uses 4.
 
 ```mermaid
 flowchart LR
@@ -455,7 +450,6 @@ flowchart LR
     n_desktop_renderer_module_manifest_js["desktop/renderer/module_manifest.js"] -->|loads| n_src_gui_web_header_strip_js
     n_src_gui_paper_paper_react_bot_detail_py["src/gui/paper/paper_react_bot_detail.py"] -->|loads| n_src_gui_web_header_strip_js
     n_src_gui_paper_paper_react_bot_wizard_py["src/gui/paper/paper_react_bot_wizard.py"] -->|loads| n_src_gui_web_header_strip_js
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] -->|loads| n_src_gui_web_header_strip_js
     n_src_gui_react_alerts_tab_py["src/gui/react_alerts_tab.py"] -->|loads| n_src_gui_web_header_strip_js
     n_src_gui_react_bot_live_settings_py["src/gui/react_bot_live_settings.py"] -->|loads| n_src_gui_web_header_strip_js
     n_src_gui_react_bot_swarm_tab_py["src/gui/react_bot_swarm_tab.py"] -->|loads| n_src_gui_web_header_strip_js
@@ -492,11 +486,6 @@ flowchart LR
     n_src_gui_web_market_inspector_js["src/gui/web/market_inspector.js"] --> n_src_gui_web_header_strip_js
     n_src_gui_web_market_inspector_tab_js["src/gui/web/market_inspector_tab.js"] --> n_src_gui_web_header_strip_js
     n_src_gui_web_market_inspector_topologies_js["src/gui/web/market_inspector_topologies.js"] --> n_src_gui_web_header_strip_js
-    n_src_gui_web_paper_bot_status_table_js["src/gui/web/paper_bot_status_table.js"] --> n_src_gui_web_header_strip_js
-    n_src_gui_web_paper_exchange_tab_js["src/gui/web/paper_exchange_tab.js"] --> n_src_gui_web_header_strip_js
-    n_src_gui_web_paper_extractor_bot_table_js["src/gui/web/paper_extractor_bot_table.js"] --> n_src_gui_web_header_strip_js
-    n_src_gui_web_paper_indicator_panel_js["src/gui/web/paper_indicator_panel.js"] --> n_src_gui_web_header_strip_js
-    n_src_gui_web_paper_trading_tab_js["src/gui/web/paper_trading_tab.js"] --> n_src_gui_web_header_strip_js
     n_src_gui_web_phantom_bots_tab_js["src/gui/web/phantom_bots_tab.js"] --> n_src_gui_web_header_strip_js
     n_src_gui_web_positions_held_js["src/gui/web/positions_held.js"] --> n_src_gui_web_header_strip_js
     n_src_gui_web_preflight_check_js["src/gui/web/preflight_check.js"] --> n_src_gui_web_header_strip_js
@@ -738,113 +727,6 @@ flowchart LR
     n_src_gui_web_notification_spool_js --> n_src_gui_web_shared_widgets_js["src/gui/web/shared_widgets.js"]
 ```
 
-### src/gui/web/paper_bot_status_table.js
-
-Loaded by 2. Used by 1. Uses 2.
-
-```mermaid
-flowchart LR
-    n_src_gui_web_paper_bot_status_table_js["src/gui/web/paper_bot_status_table.js"]
-    n_desktop_renderer_module_manifest_js["desktop/renderer/module_manifest.js"] -->|loads| n_src_gui_web_paper_bot_status_table_js
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] -->|loads| n_src_gui_web_paper_bot_status_table_js
-    n_src_gui_web_paper_exchange_tab_js["src/gui/web/paper_exchange_tab.js"] --> n_src_gui_web_paper_bot_status_table_js
-    n_src_gui_web_paper_bot_status_table_js --> n_src_gui_web_header_strip_js["src/gui/web/header_strip.js"]
-    n_src_gui_web_paper_bot_status_table_js --> n_src_gui_web_paper_table_cells_js["src/gui/web/paper_table_cells.js"]
-```
-
-### src/gui/web/paper_exchange_tab.js
-
-Loaded by 2. Used by 1. Uses 6.
-
-```mermaid
-flowchart LR
-    n_src_gui_web_paper_exchange_tab_js["src/gui/web/paper_exchange_tab.js"]
-    n_desktop_renderer_module_manifest_js["desktop/renderer/module_manifest.js"] -->|loads| n_src_gui_web_paper_exchange_tab_js
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] -->|loads| n_src_gui_web_paper_exchange_tab_js
-    n_src_gui_web_paper_trading_tab_js["src/gui/web/paper_trading_tab.js"] --> n_src_gui_web_paper_exchange_tab_js
-    n_src_gui_web_paper_exchange_tab_js --> n_src_gui_web_bot_wizard_js["src/gui/web/bot_wizard.js"]
-    n_src_gui_web_paper_exchange_tab_js --> n_src_gui_web_design_tokens_js["src/gui/web/design_tokens.js"]
-    n_src_gui_web_paper_exchange_tab_js --> n_src_gui_web_header_strip_js["src/gui/web/header_strip.js"]
-    n_src_gui_web_paper_exchange_tab_js --> n_src_gui_web_paper_bot_status_table_js["src/gui/web/paper_bot_status_table.js"]
-    n_src_gui_web_paper_exchange_tab_js --> n_src_gui_web_paper_extractor_bot_table_js["src/gui/web/paper_extractor_bot_table.js"]
-    n_src_gui_web_paper_exchange_tab_js --> n_src_gui_web_shared_widgets_js["src/gui/web/shared_widgets.js"]
-```
-
-### src/gui/web/paper_extractor_bot_table.js
-
-Loaded by 2. Used by 1. Uses 2.
-
-```mermaid
-flowchart LR
-    n_src_gui_web_paper_extractor_bot_table_js["src/gui/web/paper_extractor_bot_table.js"]
-    n_desktop_renderer_module_manifest_js["desktop/renderer/module_manifest.js"] -->|loads| n_src_gui_web_paper_extractor_bot_table_js
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] -->|loads| n_src_gui_web_paper_extractor_bot_table_js
-    n_src_gui_web_paper_exchange_tab_js["src/gui/web/paper_exchange_tab.js"] --> n_src_gui_web_paper_extractor_bot_table_js
-    n_src_gui_web_paper_extractor_bot_table_js --> n_src_gui_web_header_strip_js["src/gui/web/header_strip.js"]
-    n_src_gui_web_paper_extractor_bot_table_js --> n_src_gui_web_paper_table_cells_js["src/gui/web/paper_table_cells.js"]
-```
-
-### src/gui/web/paper_indicator_panel.js
-
-Loaded by 2. Used by 1. Uses 2.
-
-```mermaid
-flowchart LR
-    n_src_gui_web_paper_indicator_panel_js["src/gui/web/paper_indicator_panel.js"]
-    n_desktop_renderer_module_manifest_js["desktop/renderer/module_manifest.js"] -->|loads| n_src_gui_web_paper_indicator_panel_js
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] -->|loads| n_src_gui_web_paper_indicator_panel_js
-    n_src_gui_web_paper_trading_tab_js["src/gui/web/paper_trading_tab.js"] --> n_src_gui_web_paper_indicator_panel_js
-    n_src_gui_web_paper_indicator_panel_js --> n_desktop_renderer_panel_host_js["desktop/renderer/panel_host.js"]
-    n_src_gui_web_paper_indicator_panel_js --> n_src_gui_web_header_strip_js["src/gui/web/header_strip.js"]
-```
-
-### src/gui/web/paper_status_log.js
-
-Loaded by 2. Used by 1. Uses 2.
-
-```mermaid
-flowchart LR
-    n_src_gui_web_paper_status_log_js["src/gui/web/paper_status_log.js"]
-    n_desktop_renderer_module_manifest_js["desktop/renderer/module_manifest.js"] -->|loads| n_src_gui_web_paper_status_log_js
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] -->|loads| n_src_gui_web_paper_status_log_js
-    n_src_gui_web_paper_trading_tab_js["src/gui/web/paper_trading_tab.js"] --> n_src_gui_web_paper_status_log_js
-    n_src_gui_web_paper_status_log_js --> n_desktop_renderer_panel_host_js["desktop/renderer/panel_host.js"]
-    n_src_gui_web_paper_status_log_js --> n_src_gui_web_shared_widgets_js["src/gui/web/shared_widgets.js"]
-```
-
-### src/gui/web/paper_table_cells.js
-
-Loaded by 2. Used by 2. Uses 2.
-
-```mermaid
-flowchart LR
-    n_src_gui_web_paper_table_cells_js["src/gui/web/paper_table_cells.js"]
-    n_desktop_renderer_module_manifest_js["desktop/renderer/module_manifest.js"] -->|loads| n_src_gui_web_paper_table_cells_js
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] -->|loads| n_src_gui_web_paper_table_cells_js
-    n_src_gui_web_paper_bot_status_table_js["src/gui/web/paper_bot_status_table.js"] --> n_src_gui_web_paper_table_cells_js
-    n_src_gui_web_paper_extractor_bot_table_js["src/gui/web/paper_extractor_bot_table.js"] --> n_src_gui_web_paper_table_cells_js
-    n_src_gui_web_paper_table_cells_js --> n_src_gui_web_design_tokens_js["src/gui/web/design_tokens.js"]
-    n_src_gui_web_paper_table_cells_js --> n_src_gui_web_theme_engine_js["src/gui/web/theme_engine.js"]
-```
-
-### src/gui/web/paper_trading_tab.js
-
-Loaded by 2. Used by 0. Uses 7.
-
-```mermaid
-flowchart LR
-    n_src_gui_web_paper_trading_tab_js["src/gui/web/paper_trading_tab.js"]
-    n_desktop_renderer_module_manifest_js["desktop/renderer/module_manifest.js"] -->|loads| n_src_gui_web_paper_trading_tab_js
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] -->|loads| n_src_gui_web_paper_trading_tab_js
-    n_src_gui_web_paper_trading_tab_js --> n_desktop_renderer_panel_host_js["desktop/renderer/panel_host.js"]
-    n_src_gui_web_paper_trading_tab_js --> n_src_gui_web_design_tokens_js["src/gui/web/design_tokens.js"]
-    n_src_gui_web_paper_trading_tab_js --> n_src_gui_web_header_strip_js["src/gui/web/header_strip.js"]
-    n_src_gui_web_paper_trading_tab_js --> n_src_gui_web_paper_exchange_tab_js["src/gui/web/paper_exchange_tab.js"]
-    n_src_gui_web_paper_trading_tab_js --> n_src_gui_web_paper_indicator_panel_js["src/gui/web/paper_indicator_panel.js"]
-    n_src_gui_web_paper_trading_tab_js --> n_src_gui_web_paper_status_log_js["src/gui/web/paper_status_log.js"]
-    n_src_gui_web_paper_trading_tab_js --> n_src_gui_web_shared_widgets_js["src/gui/web/shared_widgets.js"]
-```
-
 ### src/gui/web/phantom_bots_tab.js
 
 Loaded by 4. Used by 1. Uses 2.
@@ -955,7 +837,7 @@ flowchart LR
 
 ### src/gui/web/shared_widgets.js
 
-Loaded by 12. Used by 34. Uses 2.
+Loaded by 11. Used by 31. Uses 2.
 
 ```mermaid
 flowchart LR
@@ -963,7 +845,6 @@ flowchart LR
     n_desktop_renderer_index_html["desktop/renderer/index.html"] -->|loads| n_src_gui_web_shared_widgets_js
     n_desktop_renderer_module_manifest_js["desktop/renderer/module_manifest.js"] -->|loads| n_src_gui_web_shared_widgets_js
     n_src_gui_paper_paper_react_bot_wizard_py["src/gui/paper/paper_react_bot_wizard.py"] -->|loads| n_src_gui_web_shared_widgets_js
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] -->|loads| n_src_gui_web_shared_widgets_js
     n_src_gui_react_alerts_tab_py["src/gui/react_alerts_tab.py"] -->|loads| n_src_gui_web_shared_widgets_js
     n_src_gui_react_bot_swarm_tab_py["src/gui/react_bot_swarm_tab.py"] -->|loads| n_src_gui_web_shared_widgets_js
     n_src_gui_react_bot_wizard_py["src/gui/react_bot_wizard.py"] -->|loads| n_src_gui_web_shared_widgets_js
@@ -989,9 +870,6 @@ flowchart LR
     n_src_gui_web_market_inspector_topologies_js["src/gui/web/market_inspector_topologies.js"] --> n_src_gui_web_shared_widgets_js
     n_src_gui_web_native_chart_js["src/gui/web/native_chart.js"] --> n_src_gui_web_shared_widgets_js
     n_src_gui_web_notification_spool_js["src/gui/web/notification_spool.js"] --> n_src_gui_web_shared_widgets_js
-    n_src_gui_web_paper_exchange_tab_js["src/gui/web/paper_exchange_tab.js"] --> n_src_gui_web_shared_widgets_js
-    n_src_gui_web_paper_status_log_js["src/gui/web/paper_status_log.js"] --> n_src_gui_web_shared_widgets_js
-    n_src_gui_web_paper_trading_tab_js["src/gui/web/paper_trading_tab.js"] --> n_src_gui_web_shared_widgets_js
     n_src_gui_web_quick_routing_js["src/gui/web/quick_routing.js"] --> n_src_gui_web_shared_widgets_js
     n_src_gui_web_risk_tab_js["src/gui/web/risk_tab.js"] --> n_src_gui_web_shared_widgets_js
     n_src_gui_web_sim_bot_live_settings_js["src/gui/web/sim_bot_live_settings.js"] --> n_src_gui_web_shared_widgets_js
@@ -1391,7 +1269,7 @@ flowchart LR
 
 ### src/gui/web/theme_engine.js
 
-Loaded by 11. Used by 5. Uses 1.
+Loaded by 10. Used by 4. Uses 1.
 
 ```mermaid
 flowchart LR
@@ -1399,7 +1277,6 @@ flowchart LR
     n_desktop_renderer_index_html["desktop/renderer/index.html"] -->|loads| n_src_gui_web_theme_engine_js
     n_desktop_renderer_module_manifest_js["desktop/renderer/module_manifest.js"] -->|loads| n_src_gui_web_theme_engine_js
     n_src_gui_paper_paper_react_bot_wizard_py["src/gui/paper/paper_react_bot_wizard.py"] -->|loads| n_src_gui_web_theme_engine_js
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] -->|loads| n_src_gui_web_theme_engine_js
     n_src_gui_react_alerts_tab_py["src/gui/react_alerts_tab.py"] -->|loads| n_src_gui_web_theme_engine_js
     n_src_gui_react_bot_wizard_py["src/gui/react_bot_wizard.py"] -->|loads| n_src_gui_web_theme_engine_js
     n_src_gui_react_exchange_tab_py["src/gui/react_exchange_tab.py"] -->|loads| n_src_gui_web_theme_engine_js
@@ -1408,7 +1285,6 @@ flowchart LR
     n_src_gui_simulator_sim_react_bot_wizard_py["src/gui/simulator/sim_react_bot_wizard.py"] -->|loads| n_src_gui_web_theme_engine_js
     n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] -->|loads| n_src_gui_web_theme_engine_js
     n_src_gui_web_dashboard_stat_card_js["src/gui/web/dashboard_stat_card.js"] --> n_src_gui_web_theme_engine_js
-    n_src_gui_web_paper_table_cells_js["src/gui/web/paper_table_cells.js"] --> n_src_gui_web_theme_engine_js
     n_src_gui_web_shared_widgets_js["src/gui/web/shared_widgets.js"] --> n_src_gui_web_theme_engine_js
     n_src_gui_web_sim_table_cells_js["src/gui/web/sim_table_cells.js"] --> n_src_gui_web_theme_engine_js
     n_src_gui_web_table_cells_js["src/gui/web/table_cells.js"] --> n_src_gui_web_theme_engine_js
@@ -1486,7 +1362,7 @@ flowchart LR
 
 ### src/gui/web/vendor/react-dom.production.min.js
 
-Loaded by 29. Used by 0. Uses 0.
+Loaded by 28. Used by 0. Uses 0.
 
 ```mermaid
 flowchart LR
@@ -1495,7 +1371,6 @@ flowchart LR
     n_src_gui_main_tabs_react_history_panel_surface_py["src/gui/main_tabs/react_history_panel_surface.py"] -->|loads| n_src_gui_web_vendor_react_dom_production_min_js
     n_src_gui_paper_paper_react_bot_detail_py["src/gui/paper/paper_react_bot_detail.py"] -->|loads| n_src_gui_web_vendor_react_dom_production_min_js
     n_src_gui_paper_paper_react_bot_wizard_py["src/gui/paper/paper_react_bot_wizard.py"] -->|loads| n_src_gui_web_vendor_react_dom_production_min_js
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] -->|loads| n_src_gui_web_vendor_react_dom_production_min_js
     n_src_gui_react_alerts_tab_py["src/gui/react_alerts_tab.py"] -->|loads| n_src_gui_web_vendor_react_dom_production_min_js
     n_src_gui_react_bot_live_settings_py["src/gui/react_bot_live_settings.py"] -->|loads| n_src_gui_web_vendor_react_dom_production_min_js
     n_src_gui_react_bot_swarm_tab_py["src/gui/react_bot_swarm_tab.py"] -->|loads| n_src_gui_web_vendor_react_dom_production_min_js
@@ -1524,7 +1399,7 @@ flowchart LR
 
 ### src/gui/web/vendor/react.production.min.js
 
-Loaded by 29. Used by 0. Uses 0.
+Loaded by 28. Used by 0. Uses 0.
 
 ```mermaid
 flowchart LR
@@ -1533,7 +1408,6 @@ flowchart LR
     n_src_gui_main_tabs_react_history_panel_surface_py["src/gui/main_tabs/react_history_panel_surface.py"] -->|loads| n_src_gui_web_vendor_react_production_min_js
     n_src_gui_paper_paper_react_bot_detail_py["src/gui/paper/paper_react_bot_detail.py"] -->|loads| n_src_gui_web_vendor_react_production_min_js
     n_src_gui_paper_paper_react_bot_wizard_py["src/gui/paper/paper_react_bot_wizard.py"] -->|loads| n_src_gui_web_vendor_react_production_min_js
-    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] -->|loads| n_src_gui_web_vendor_react_production_min_js
     n_src_gui_react_alerts_tab_py["src/gui/react_alerts_tab.py"] -->|loads| n_src_gui_web_vendor_react_production_min_js
     n_src_gui_react_bot_live_settings_py["src/gui/react_bot_live_settings.py"] -->|loads| n_src_gui_web_vendor_react_production_min_js
     n_src_gui_react_bot_swarm_tab_py["src/gui/react_bot_swarm_tab.py"] -->|loads| n_src_gui_web_vendor_react_production_min_js
