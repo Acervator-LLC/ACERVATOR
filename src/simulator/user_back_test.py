@@ -55,13 +55,45 @@ REFUSALS_FORMAT = (
 )
 REFUSAL_FORMAT = "{count} time(s), {reason}"
 STOPPED_FORMAT = (
-    "{head}: stopped by the operator: {done} of {total} bot(s) ran to the end of "
-    "their tablets; stopped before the end: {cut}; did not start: {unrun}."
+    "{head}: stopped by the operator: {done} of {total} bot run(s) over the "
+    "price paths reached their end; stopped before the end: {cut}; {unrun} did "
+    "not start."
 )
 NONE_TEXT = "none"
 SUMMARY_FORMAT = (
-    "{head}: {ran} of {total} bot(s) ran; the copy made {sales} sale(s) and "
-    "{buys} buy(s) in all."
+    "{head}: {ran} of {total} bot(s) ran; over {paths} price path(s) the copy "
+    "made {sales} sale(s) and {buys} buy(s) in all."
+)
+#: The name a path's workers hold their logs under: the run's id, then the path's number.
+PATH_RUN_FORMAT = "{run_id}-path{number}"
+#: The number of the path whose fills, votes and figures the tab draws, and whose wires go back.
+SHOWN_PATH = 1
+PATHS_FORMAT = (
+    "{head}: {count} price path(s); each plays the tablets forward to {turn} UTC "
+    "and then backward, on a run clock that ends at {end} UTC; each candle's move "
+    "is made larger or smaller by {low:g} to {high:g} percent, in the run's "
+    "memory only; seed {seed}. The tab draws path {shown}."
+)
+PATH_HEAD_FORMAT = "{head}, path {number} of {count}"
+SPREAD_FORMAT = (
+    "{head}: {bot_id} ({symbol}) ended {paths} of {count} price path(s); its "
+    "units of {currency} held at a path's end: lowest {lowest:.8g}, middle "
+    "{middle:.8g}, highest {highest:.8g}; noise {low:g} to {high:g} percent; "
+    "tablets from {start} to {turn} UTC, forward and then backward."
+)
+NO_SPREAD_FORMAT = (
+    "{head}: {bot_id} ended none of {count} price path(s), so it has no lowest, "
+    "middle or highest units; noise {low:g} to {high:g} percent; tablets from "
+    "{start} to {turn} UTC, forward and then backward."
+)
+TABLETS_SAME_FORMAT = (
+    "{head}: the {files} Stone Tablet file(s) this run read hold the same sha256 "
+    "at its end as at its start."
+)
+TABLETS_CHANGED_FORMAT = (
+    "{head}: {count} of the {files} Stone Tablet file(s) this run read hold "
+    "another sha256 at its end than at its start: {names}. The run opens each "
+    "tablet to read only."
 )
 WIRES_FORMAT = (
     "{head}: the run's {wires} Smart Wire(s) and {ledgers} wire ledger(s) go "
@@ -78,6 +110,10 @@ NO_MARKET_TABLET_FORMAT = (
     "no 5-minute Stone Tablet on {venue} in {root} holds a market it can trade"
 )
 NO_END_TEXT = "its worker sent back no end for it"
+UNPRICED_FORMAT = (
+    "a 5-minute Stone Tablet of {asset} on {venue} holds a price at or under "
+    "zero, so no price path is made from it"
+)
 
 REPORT_NAME_FORMAT = "user_back_test-{run_id}.md"
 REPORT_HEAD_FORMAT = (
@@ -86,9 +122,16 @@ REPORT_HEAD_FORMAT = (
     "- Stone Tablets: {root}\n"
     "- Funding: {funding}\n"
     "- Stopped by the operator: {stopped}\n"
-    "- No History trade is laid over this run.\n\n"
+    "- No History trade is laid over this run.\n"
+    "- Price paths: {count}\n"
+    "- Noise: each candle's move made larger or smaller by {low:g} to {high:g} "
+    "percent, in the run's memory only\n"
+    "- Seed: {seed}\n"
+    "- Tablets played: forward from {start} UTC to {turn} UTC, then backward, on "
+    "a run clock that ends at {end} UTC\n\n"
 )
 REPORT_COLUMNS = (
+    "Path",
     "Bot",
     "Market",
     "Kind",
@@ -98,10 +141,21 @@ REPORT_COLUMNS = (
     "Buys",
     "Units sold",
     "Units bought",
+    "Units opened",
+    "Units held",
     "Cash moved",
     "Fees",
     "Orders refused",
     "Note",
+)
+SPREAD_HEAD = "\n## Units held at a path's end, by bot\n\n"
+SPREAD_COLUMNS = (
+    "Bot",
+    "Market",
+    "Paths ended",
+    "Lowest units",
+    "Middle units",
+    "Highest units",
 )
 YES_TEXT = "yes"
 NO_TEXT = "no"
@@ -110,6 +164,7 @@ NO_TEXT = "no"
 ROW_LOG_FORMAT = "User Directed Back Test (run %s): %s %s"
 RUN_ROW = "run"
 BOT_ROW = "bot"
+SPREAD_ROW = "spread"
 
 #: The keys the copy's ``restore_smart_wires_from_state`` reads its wire rows and ledger rows under.
 WIRES_STATE_KEY = "smart_wires"
@@ -172,21 +227,36 @@ def seat_terms(funding: str, budget_usd: float, weights: Optional[dict]) -> Seat
     return SeatTerms(cash_usd=cash_usd, budget_usd=budget_usd, weights=weights)
 
 
-def extractor_seat(
-    bot_id: str, config: Any, entries: Sequence[Any], root: Path
-) -> tuple[Any, str]:
-    """An Extractor ``config``'s ``Seat``, one ``Listing`` for each 5-minute tablet asset on its exchange, else why it has none."""
-    from .clone.trading.stone_tablets.catch_up import TABLET_QUOTES
+def market_rows(
+    entries: Sequence[Any], root: Path, exchange_id: str, path: Any, asset: str
+) -> list:
+    """``asset_rows`` of ``asset`` on ``exchange_id``, through ``price_paths.path_rows`` where ``path`` is set."""
     from .clone.trading.stone_tablets.registry import NATIVE_TIMEFRAME, step_ms
-    from .clone.venue import Listing, Seat
+    from .price_paths import path_rows
     from .run_process import asset_rows
 
-    base = str(config.base_currency or "").upper()
-    venue = str(config.exchange_id)
-    if base not in TABLET_QUOTES:
-        reason = NO_QUOTE_FORMAT.format(base=base, quotes=", ".join(TABLET_QUOTES))
-        return None, reason
-    held = [
+    rows = asset_rows(entries, root, exchange_id, asset)
+    if path is None:
+        return rows
+    return path_rows(rows, path, exchange_id, asset, step_ms(NATIVE_TIMEFRAME))
+
+
+def unread_reason(
+    entries: Sequence[Any], root: Path, exchange_id: str, path: Any, asset: str
+) -> str:
+    """Why ``market_rows`` holds no row of ``asset``: ``UNPRICED_FORMAT`` where ``asset_rows`` reads some, else ``NO_COPY_TABLET_FORMAT``."""
+    from .run_process import NO_COPY_TABLET_FORMAT, asset_rows
+
+    if path is not None and asset_rows(entries, root, exchange_id, asset):
+        return UNPRICED_FORMAT.format(asset=asset, venue=exchange_id)
+    return NO_COPY_TABLET_FORMAT.format(asset=asset, venue=exchange_id, root=root)
+
+
+def extractor_markets(entries: Sequence[Any], venue: str, base: str) -> list:
+    """Each 5-minute tablet entry on ``venue`` of an asset other than ``base`` that holds a candle."""
+    from .clone.trading.stone_tablets.registry import NATIVE_TIMEFRAME
+
+    return [
         one
         for one in entries
         if one.exchange_id == venue
@@ -194,18 +264,42 @@ def extractor_seat(
         and one.asset.upper() != base
         and int(one.first_ts_ms) > 0
     ]
+
+
+def extractor_seat(
+    bot_id: str, config: Any, entries: Sequence[Any], root: Path, path: Any = None
+) -> tuple[Any, str]:
+    """Extractor ``config``'s ``Seat``, one ``Listing`` of ``market_rows`` for each 5-minute tablet asset on its exchange, else why none."""
+    from .clone.trading.stone_tablets.catch_up import TABLET_QUOTES
+    from .clone.trading.stone_tablets.registry import NATIVE_TIMEFRAME, step_ms
+    from .clone.venue import Listing, Seat
+    from .price_paths import path_end_ms
+
+    base = str(config.base_currency or "").upper()
+    venue = str(config.exchange_id)
+    if base not in TABLET_QUOTES:
+        reason = NO_QUOTE_FORMAT.format(base=base, quotes=", ".join(TABLET_QUOTES))
+        return None, reason
+    held = extractor_markets(entries, venue, base)
     if not held:
         return None, NO_MARKET_TABLET_FORMAT.format(venue=venue, root=root)
     assets = sorted({one.asset.upper() for one in held})
     step = step_ms(NATIVE_TIMEFRAME)
+    open_ms = min(int(one.first_ts_ms) for one in held) + step
+    close_ms = max(int(one.last_ts_ms) for one in held) + step
+    if path is not None:
+        close_ms = path_end_ms(open_ms, path.turn_ms, step)
     seat = Seat(
         bot_id=bot_id,
         config=config,
         rows=[],
-        open_ms=min(int(one.first_ts_ms) for one in held) + step,
-        close_ms=max(int(one.last_ts_ms) for one in held) + step,
+        open_ms=open_ms,
+        close_ms=close_ms,
         listings=tuple(
-            Listing(f"{asset}/{base}", partial(asset_rows, entries, root, venue, asset))
+            Listing(
+                f"{asset}/{base}",
+                partial(market_rows, entries, root, venue, path, asset),
+            )
             for asset in assets
         ),
     )
@@ -213,14 +307,13 @@ def extractor_seat(
 
 
 def each_seat(
-    records: Sequence[Any], root: Path, terms: SeatTerms
+    records: Sequence[Any], root: Path, terms: SeatTerms, path: Any = None
 ) -> Iterator[tuple[str, Any, str]]:
-    """Each of ``records``' bot id with its ``Seat`` on ``terms`` with no fill laid over, or None and why."""
+    """Each of ``records``' bot id with its ``Seat`` on ``terms`` over ``market_rows`` of ``path``, or None and why."""
     from .clone.trading.container.config import BotMode
     from .clone.trading.stone_tablets.storage import read_manifest
     from .clone.venue import Seat
-    from .run_process import NO_COPY_TABLET_FORMAT, NO_SETTINGS_TEXT, asset_rows
-    from .run_process import seat_config, seat_kwargs
+    from .run_process import NO_SETTINGS_TEXT, seat_config, seat_kwargs
 
     entries = read_manifest(root)
     for record in records:
@@ -229,15 +322,13 @@ def each_seat(
             yield bot_id, None, NO_SETTINGS_TEXT
             continue
         if config.mode is BotMode.EXTRACTOR:
-            seat, reason = extractor_seat(bot_id, config, entries, root)
+            seat, reason = extractor_seat(bot_id, config, entries, root, path)
             yield bot_id, seat, reason
             continue
         asset = str(config.target_asset).upper()
-        rows = asset_rows(entries, root, config.exchange_id, asset)
+        rows = market_rows(entries, root, config.exchange_id, path, asset)
         if not rows:
-            reason = NO_COPY_TABLET_FORMAT.format(
-                asset=asset, venue=config.exchange_id, root=root
-            )
+            reason = unread_reason(entries, root, config.exchange_id, path, asset)
             yield bot_id, None, reason
             continue
         kwargs = seat_kwargs(record, bot_id, config)
@@ -254,12 +345,12 @@ def each_seat(
 
 
 def free_seats(
-    records: Sequence[Any], root: Path, terms: SeatTerms
+    records: Sequence[Any], root: Path, terms: SeatTerms, path: Any = None
 ) -> tuple[list, dict[str, str]]:
-    """Each ``Seat`` of ``each_seat`` over ``records`` on ``terms``, and why each bot with none does not run."""
+    """Each ``Seat`` of ``each_seat`` over ``records`` on ``terms`` and ``path``, and why each bot with none does not run."""
     seats: list = []
     unseated: dict[str, str] = {}
-    for bot_id, seat, reason in each_seat(records, root, terms):
+    for bot_id, seat, reason in each_seat(records, root, terms, path):
         if seat is None:
             unseated[bot_id] = reason
         else:
@@ -487,18 +578,161 @@ def named(bot_ids: Sequence[str]) -> str:
     return ", ".join(bot_ids) if bot_ids else NONE_TEXT
 
 
+def path_named(end: Any) -> str:
+    """``end.bot_id`` under ``bot_workers.PATH_NAME_FORMAT`` with ``end.path``; the bot id alone for path 0."""
+    from .bot_workers import PATH_NAME_FORMAT
+
+    if not end.path:
+        return str(end.bot_id)
+    return PATH_NAME_FORMAT.format(bot_id=end.bot_id, number=end.path)
+
+
+def reached_end(end: Any, spans: dict[str, Any]) -> bool:
+    """True where ``end`` holds no ``reason`` and its ``reached_ms`` is at or past its bot's span end."""
+    span = spans.get(end.bot_id)
+    return not end.reason and span is not None and end.reached_ms >= span.end_ms
+
+
 def stopped_line(head: str, ends: Sequence[Any], spans: dict[str, Any]) -> str:
-    """``STOPPED_FORMAT`` of ``ends``: the bots that reached their span's end, those cut short, and those with a ``reason``."""
-    unrun = [one.bot_id for one in ends if one.reason]
+    """``STOPPED_FORMAT`` of ``ends``: the count that ``reached_end``, each one cut short, and the count with a ``reason``."""
     ran = [one for one in ends if not one.reason]
-    cut = [one.bot_id for one in ran if one.reached_ms < spans[one.bot_id].end_ms]
+    cut = [path_named(one) for one in ran if not reached_end(one, spans)]
     return STOPPED_FORMAT.format(
         head=head,
         done=len(ran) - len(cut),
         total=len(ends),
         cut=named(cut),
-        unrun=named(unrun),
+        unrun=len(ends) - len(ran),
     )
+
+
+@dataclass(frozen=True)
+class PathPlan:
+    """A run's price paths as ``run`` plans them: the user's ``setting``, the ``seed``, and the tablets' ``start_ms``, ``turn_ms`` and ``end_ms``."""
+
+    setting: Any
+    seed: int
+    start_ms: int = 0
+    turn_ms: int = 0
+    end_ms: int = 0
+
+
+def path_plan(setting: Any, run_id: str, plans: Sequence[Planned]) -> PathPlan:
+    """The ``PathPlan`` of ``setting`` over ``plans``: the earliest start, the latest close as the turn, and ``path_end_ms``."""
+    from .clone.trading.stone_tablets.registry import NATIVE_TIMEFRAME, step_ms
+    from .price_paths import path_end_ms, run_seed
+
+    seed = run_seed(run_id)
+    if not plans:
+        return PathPlan(setting, seed)
+    start_ms = min(int(one.span.start_ms) for one in plans)
+    turn_ms = max(int(one.span.end_ms) for one in plans)
+    end_ms = path_end_ms(start_ms, turn_ms, step_ms(NATIVE_TIMEFRAME))
+    return PathPlan(setting, seed, start_ms, turn_ms, end_ms)
+
+
+def played(plans: Sequence[Planned], plan: PathPlan) -> list[Planned]:
+    """``plans`` with each span's ``end_ms`` at ``path_end_ms`` of its start and ``plan.turn_ms``."""
+    from dataclasses import replace
+
+    from .clone.trading.stone_tablets.registry import NATIVE_TIMEFRAME, step_ms
+    from .price_paths import path_end_ms
+
+    step = step_ms(NATIVE_TIMEFRAME)
+    return [
+        replace(
+            one,
+            span=replace(
+                one.span, end_ms=path_end_ms(one.span.start_ms, plan.turn_ms, step)
+            ),
+        )
+        for one in plans
+    ]
+
+
+def tablet_names(plans: Sequence[Planned], entries: Sequence[Any]) -> set[str]:
+    """The file of each 5-minute tablet ``plans`` read: a Scrumming bot's own asset, an Extractor's ``extractor_markets``."""
+    from .tablet_check import native_entries
+
+    names: set[str] = set()
+    for one in plans:
+        venue = one.span.exchange_id
+        held = (
+            extractor_markets(entries, venue, one.base)
+            if one.extractor
+            else native_entries(entries, venue, one.asset)
+        )
+        names.update(str(entry.file) for entry in held)
+    return names
+
+
+def tablets_line(head: str, before: dict[str, str], after: dict[str, str]) -> str:
+    """``TABLETS_SAME_FORMAT`` where ``price_paths.changed_files`` names none, else ``TABLETS_CHANGED_FORMAT``."""
+    from .price_paths import changed_files
+
+    changed = changed_files(before, after)
+    if not changed:
+        return TABLETS_SAME_FORMAT.format(head=head, files=len(before))
+    return TABLETS_CHANGED_FORMAT.format(
+        head=head, count=len(changed), files=len(before), names=", ".join(changed)
+    )
+
+
+def run_spreads(
+    plans: Sequence[Planned], ends: Sequence[Any], spans: dict[str, Any]
+) -> dict[str, Any]:
+    """Each of ``plans``' bot id with ``price_paths.spread`` of its ``units_held`` over the ``ends`` that ``reached_end``."""
+    from .price_paths import spread
+
+    units: dict[str, list[float]] = {one.span.bot_id: [] for one in plans}
+    for end in ends:
+        if reached_end(end, spans):
+            units[end.bot_id].append(float(end.units_held))
+    return {
+        one.span.bot_id: spread(
+            one.span.bot_id, one.span.symbol, units[one.span.bot_id]
+        )
+        for one in plans
+    }
+
+
+def spread_lines(
+    head: str,
+    plan: PathPlan,
+    bot_ids: Sequence[str],
+    spreads: dict[str, Any],
+    currencies: dict[str, str],
+) -> list[str]:
+    """One line for each of ``bot_ids``: ``SPREAD_FORMAT`` of its ``Spread``, ``NO_SPREAD_FORMAT`` with none."""
+    from .tablet_check import iso_minute
+
+    named_run = {
+        "head": head,
+        "count": plan.setting.count,
+        "low": plan.setting.low_pct,
+        "high": plan.setting.high_pct,
+        "start": iso_minute(plan.start_ms),
+        "turn": iso_minute(plan.turn_ms),
+    }
+    lines: list[str] = []
+    for bot_id in bot_ids:
+        held = spreads.get(bot_id)
+        if held is None:
+            lines.append(NO_SPREAD_FORMAT.format(bot_id=bot_id, **named_run))
+            continue
+        lines.append(
+            SPREAD_FORMAT.format(
+                bot_id=bot_id,
+                symbol=held.symbol,
+                paths=held.paths,
+                currency=currencies.get(bot_id, ""),
+                lowest=held.lowest,
+                middle=held.middle,
+                highest=held.highest,
+                **named_run,
+            )
+        )
+    return lines
 
 
 def table_cell(text: object) -> str:
@@ -506,11 +740,42 @@ def table_cell(text: object) -> str:
     return str(text).replace("|", "/")
 
 
+def table_text(rows: Sequence[Sequence[object]]) -> str:
+    """``rows`` as a markdown table, the first row its head, each cell through ``table_cell``."""
+    head, *body = rows
+    lines = [head, ["---"] * len(head), *body]
+    return "\n".join(
+        "| " + " | ".join(table_cell(cell) for cell in row) + " |" for row in lines
+    )
+
+
+def spread_rows(bot_ids: Sequence[str], spreads: dict[str, Any]) -> list[list[str]]:
+    """``SPREAD_COLUMNS``, then one row for each of ``bot_ids``, empty figures where it holds no ``Spread``."""
+    rows: list[list[str]] = [list(SPREAD_COLUMNS)]
+    for bot_id in bot_ids:
+        held = spreads.get(bot_id)
+        if held is None:
+            rows.append([bot_id, "", "0", "", "", ""])
+            continue
+        rows.append(
+            [
+                bot_id,
+                held.symbol,
+                str(held.paths),
+                f"{held.lowest:.8g}",
+                f"{held.middle:.8g}",
+                f"{held.highest:.8g}",
+            ]
+        )
+    return rows
+
+
 def report_row(end: Any) -> list[str]:
     """One bot's cells under ``REPORT_COLUMNS``, its ``reason`` as the note."""
     from .tablet_check import iso_minute
 
     return [
+        str(end.path),
         end.bot_id,
         end.symbol,
         end.mode,
@@ -520,6 +785,8 @@ def report_row(end: Any) -> list[str]:
         str(end.buys),
         f"{end.units_sold:.8g}",
         f"{end.units_bought:.8g}",
+        f"{end.units_opened:.8g}",
+        f"{end.units_held:.8g}",
         f"{end.cash_moved:+.2f}",
         f"{end.fees:.2f}",
         str(refusal_count(end)),
@@ -527,30 +794,44 @@ def report_row(end: Any) -> list[str]:
     ]
 
 
+@dataclass(frozen=True)
+class ReportNotes:
+    """What ``report_text`` heads a report with: the run's id, its tablets' ``root``, its ``funding`` text, ``stopped`` and ``written_ms``."""
+
+    run_id: str
+    root: Path
+    funding: str
+    stopped: bool
+    written_ms: int
+
+
 def report_text(
-    run_id: str,
-    root: Path,
-    funding: str,
+    notes: ReportNotes,
+    plan: PathPlan,
     ends: Sequence[Any],
-    stopped: bool,
-    written_ms: int,
+    spread_table: Sequence[Sequence[object]],
 ) -> str:
-    """The run's report: ``REPORT_HEAD_FORMAT``, then one table row of ``report_row`` for each of ``ends``."""
+    """The run's report: ``REPORT_HEAD_FORMAT``, one ``report_row`` for each of ``ends``, then ``spread_table`` under ``SPREAD_HEAD``."""
     from .tablet_check import iso_minute
 
     head = REPORT_HEAD_FORMAT.format(
-        run_id=run_id,
-        written=iso_minute(written_ms),
-        root=root,
-        funding=funding,
-        stopped=YES_TEXT if stopped else NO_TEXT,
+        run_id=notes.run_id,
+        written=iso_minute(notes.written_ms),
+        root=notes.root,
+        funding=notes.funding,
+        stopped=YES_TEXT if notes.stopped else NO_TEXT,
+        count=plan.setting.count,
+        low=plan.setting.low_pct,
+        high=plan.setting.high_pct,
+        seed=plan.seed,
+        start=iso_minute(plan.start_ms),
+        turn=iso_minute(plan.turn_ms),
+        end=iso_minute(plan.end_ms),
     )
-    rows = [list(REPORT_COLUMNS), ["---"] * len(REPORT_COLUMNS)]
-    rows.extend(report_row(end) for end in ends)
-    table = "\n".join(
-        "| " + " | ".join(table_cell(cell) for cell in row) + " |" for row in rows
+    rows = [list(REPORT_COLUMNS), *(report_row(end) for end in ends)]
+    return (
+        head + table_text(rows) + "\n" + SPREAD_HEAD + table_text(spread_table) + "\n"
     )
-    return head + table + "\n"
 
 
 def report_place(run_id: str) -> str:
@@ -584,8 +865,9 @@ def worker_jobs(
     groups: Sequence[Sequence[str]],
     run_id: str,
     root: Path,
+    paths: Sequence[Any],
 ) -> list:
-    """One ``BackTestJob`` for each of ``groups``, the longest span first, each seat's budget the sum of ``plans``' Target Balances."""
+    """One ``BackTestJob`` for each of ``paths`` and ``groups``, by path, then the longest span first."""
     from .bot_workers import BackTestJob
     from .run_process import spans_budget_usd, tape_start_s
     from .validation import record_market
@@ -596,7 +878,7 @@ def worker_jobs(
     start_s = tape_start_s(job)
     jobs = [
         BackTestJob(
-            run_name=run_id,
+            run_name=PATH_RUN_FORMAT.format(run_id=run_id, number=path.number),
             records=tuple(records[bot_id] for bot_id in group),
             tablet_root=str(root),
             start_s=start_s,
@@ -605,16 +887,20 @@ def worker_jobs(
             stats_every_s=float(job.stats_every_s),
             wires=group_wires(job.wires, group),
             weights=job.weights,
+            path=path,
+            shown=path.number == SHOWN_PATH,
         )
+        for path in paths
         for group in groups
     ]
 
-    def longest(one: Any) -> int:
-        return max(
+    def order(one: Any) -> tuple[int, int]:
+        longest = max(
             int(spans[bot_id].end_ms - spans[bot_id].start_ms) for bot_id in one.bot_ids
         )
+        return one.path_number, -longest
 
-    return sorted(jobs, key=longest, reverse=True)
+    return sorted(jobs, key=order)
 
 
 def job_ends(jobs: Sequence[Any], found: dict[str, Any], spans: dict[str, Any]) -> list:
@@ -631,9 +917,142 @@ def job_ends(jobs: Sequence[Any], found: dict[str, Any], spans: dict[str, Any]) 
         for bot_id in one.bot_ids:
             ends.append(
                 sent.get(bot_id)
-                or BotEnd(bot_id=bot_id, symbol=spans[bot_id].symbol, reason=reason)
+                or BotEnd(
+                    bot_id=bot_id,
+                    symbol=spans[bot_id].symbol,
+                    reason=reason,
+                    path=one.path_number,
+                )
             )
     return ends
+
+
+class ShownRelay:
+    """Passes each worker message to ``send``; with ``hold``, keeps each stopped ``STATS`` until ``release``."""
+
+    def __init__(self, send: Callable[..., None], hold: bool) -> None:
+        from .clone.trading.container.config import BotState
+
+        self._send = send
+        self._hold = hold
+        self._stopped = str(BotState.STOPPED.value)
+        self._held: list[tuple] = []
+
+    def __call__(self, kind: str, *args: Any) -> None:
+        """Send ``kind`` and ``args``, or hold a ``STATS`` whose ``state`` reads stopped."""
+        from .run_process import STATS
+
+        stopped = kind == STATS and args and args[0].state == self._stopped
+        if self._hold and stopped:
+            self._held.append(args)
+            return
+        self._send(kind, *args)
+
+    def release(self) -> None:
+        """Send each held ``STATS``, in the order the workers sent them."""
+        from .run_process import STATS
+
+        held, self._held = self._held, []
+        for args in held:
+            self._send(STATS, *args)
+
+
+def end_lines(head: str, count: int, end: Any, stopped: bool) -> list[tuple[str, str]]:
+    """The tab's lines of ``end`` with their levels: its reason, else ``bot_lines`` for a path the tab draws."""
+    from .run_process import COPY_UNFINISHED_FORMAT, LINE_LEVEL, WARNING_LEVEL
+
+    drawn = end.path in (0, SHOWN_PATH)
+    if end.reason:
+        if stopped and not drawn:
+            return []
+        text = COPY_UNFINISHED_FORMAT.format(
+            bot_id=path_named(end), symbol=end.symbol, reason=end.reason
+        )
+        return [(text, WARNING_LEVEL)]
+    if not drawn:
+        return []
+    path_head = PATH_HEAD_FORMAT.format(head=head, number=end.path, count=count)
+    return [(text, LINE_LEVEL) for text in bot_lines(path_head, end)]
+
+
+def run_paths_on_workers(
+    job: Any,
+    opened: Sequence[Planned],
+    plan: PathPlan,
+    head: str,
+    tools: tuple,
+) -> tuple[list, list]:
+    """Run each path of ``plan`` over ``opened`` through ``bot_workers.run_jobs``; answer each ``BotEnd`` and the drawn path's wire rows."""
+    from . import bot_workers
+    from .clone.trading.stone_tablets.storage import read_manifest
+    from .price_paths import LEAST_PATHS, changed_files, run_paths, tablet_digests
+    from .run_process import LINE_LEVEL, WARNING_LEVEL
+
+    run_id, root, tell, stop, writer, shipper, send = tools
+    spans = {one.span.bot_id: one.span for one in opened}
+    groups = worker_groups(opened, job.wires)
+    for group in groups:
+        if len(group) > 1:
+            tell(JOINED_FORMAT.format(head=head, bots=", ".join(group)))
+    names = tablet_names(opened, read_manifest(root))
+    before = tablet_digests(root, names)
+    paths = run_paths(plan.setting, plan.seed, plan.turn_ms)
+    jobs = worker_jobs(job, opened, groups, run_id, root, paths)
+    relay = ShownRelay(send, plan.setting.count > LEAST_PATHS)
+    found = bot_workers.run_jobs(
+        jobs, len(opened) * len(paths), writer, tell, stop, shipper, relay
+    )
+    relay.release()
+    after = tablet_digests(root, names)
+    level = WARNING_LEVEL if changed_files(before, after) else LINE_LEVEL
+    tell(tablets_line(head, before, after), level)
+    returned = [
+        found[one.key].wires
+        for one in jobs
+        if one.shown and isinstance(found.get(one.key), bot_workers.BackTestResult)
+    ]
+    return job_ends(jobs, found, spans), returned
+
+
+def start_lines(
+    job: Any, head: str, root: Path, plans: Sequence[Planned], plan: PathPlan
+) -> list[str]:
+    """The run's opening lines: ``START_FORMAT``, ``PATHS_FORMAT``, and ``WEIGHTS_FORMAT`` where ``job.weights`` holds any."""
+    from .run_process import spans_budget_usd
+    from .tablet_check import iso_minute
+
+    budget_usd = spans_budget_usd([one.span for one in plans])
+    lines = [
+        START_FORMAT.format(
+            head=head,
+            count=len(plans),
+            root=root,
+            start=iso_minute(plan.start_ms),
+            end=iso_minute(plan.turn_ms),
+            funding=funding_text(str(job.funding), budget_usd),
+        ),
+        PATHS_FORMAT.format(
+            head=head,
+            count=plan.setting.count,
+            turn=iso_minute(plan.turn_ms),
+            end=iso_minute(plan.end_ms),
+            low=plan.setting.low_pct,
+            high=plan.setting.high_pct,
+            seed=plan.seed,
+            shown=SHOWN_PATH,
+        ),
+    ]
+    if job.weights:
+        from .clone.trading.ta_engine import weights_away_from_default
+
+        lines.append(
+            WEIGHTS_FORMAT.format(
+                head=head,
+                names=len(job.weights),
+                changed=weights_away_from_default(job.weights),
+            )
+        )
+    return lines
 
 
 def run(
@@ -643,11 +1062,11 @@ def run(
     writer: Any,
     shipper: Any,
 ) -> UserBackTestRun:
-    """Run each of ``job.records`` on the copy through ``bot_workers.run_jobs`` with no fill laid over, and answer its ``UserBackTestRun``."""
+    """Run each price path of ``job.paths`` over ``job.records`` on the copy, no fill laid over, and answer its ``UserBackTestRun``."""
     from . import bot_workers
     from .market_rules_reader import fill_record
+    from .price_paths import PathSetting
     from .run_process import (
-        COPY_UNFINISHED_FORMAT,
         COPY_UNSEATED_FORMAT,
         LINE,
         LINE_LEVEL,
@@ -656,8 +1075,7 @@ def run(
         spans_budget_usd,
     )
     from .sim_bus import BACK_TEST, SYSTEM_LOGGER, new_run_id
-    from .tablet_check import iso_minute
-    from .validation import MS_PER_S
+    from .validation import MS_PER_S, record_market
 
     def tell(text: str, level: str = LINE_LEVEL) -> None:
         send(LINE, text, level)
@@ -665,34 +1083,18 @@ def run(
     run_id = new_run_id(BACK_TEST)
     head = HEAD_FORMAT.format(run=RUN_TEXT, run_id=run_id)
     root = Path(job.tablet_root)
+    setting = job.paths if job.paths is not None else PathSetting()
     plans, unseated = planned(job.records, root)
     for bot_id, reason in unseated.items():
         tell(COPY_UNSEATED_FORMAT.format(bot_id=bot_id, reason=reason), WARNING_LEVEL)
+    plan = path_plan(setting, run_id, plans)
+    plans = played(plans, plan)
     spans = {one.span.bot_id: one.span for one in plans}
     budget_usd = spans_budget_usd(list(spans.values()))
-    funding = funding_text(str(job.funding), budget_usd)
     unread: dict = {}
     if plans:
-        tell(
-            START_FORMAT.format(
-                head=head,
-                count=len(plans),
-                root=root,
-                start=iso_minute(min(span.start_ms for span in spans.values())),
-                end=iso_minute(max(span.end_ms for span in spans.values())),
-                funding=funding,
-            )
-        )
-        if job.weights:
-            from .clone.trading.ta_engine import weights_away_from_default
-
-            tell(
-                WEIGHTS_FORMAT.format(
-                    head=head,
-                    names=len(job.weights),
-                    changed=weights_away_from_default(job.weights),
-                )
-            )
+        for text in start_lines(job, head, root, plans, plan):
+            tell(text)
         unread = fill_record(
             [
                 (one.span.exchange_id, one.span.symbol, one.span.asset_class)
@@ -717,39 +1119,27 @@ def run(
     ]
     returned: list = []
     if opened:
-        groups = worker_groups(opened, job.wires)
-        for group in groups:
-            if len(group) > 1:
-                tell(JOINED_FORMAT.format(head=head, bots=", ".join(group)))
-        jobs = worker_jobs(job, opened, groups, run_id, root)
-        found = bot_workers.run_jobs(
-            jobs, len(opened), writer, tell, stop, shipper, send
-        )
-        ends.extend(job_ends(jobs, found, spans))
-        returned = [
-            one.wires
-            for one in found.values()
-            if isinstance(one, bot_workers.BackTestResult)
-        ]
-    for end in ends:
-        if end.reason:
-            tell(
-                COPY_UNFINISHED_FORMAT.format(
-                    bot_id=end.bot_id, symbol=end.symbol, reason=end.reason
-                ),
-                WARNING_LEVEL,
-            )
-            continue
-        for text in bot_lines(head, end):
-            tell(text)
+        tools = (run_id, root, tell, stop, writer, shipper, send)
+        ran_ends, returned = run_paths_on_workers(job, opened, plan, head, tools)
+        ends.extend(ran_ends)
     stopped = stop.is_set()
+    for end in ends:
+        for text, level in end_lines(head, setting.count, end, stopped):
+            tell(text, level)
     ran = [one for one in ends if not one.reason]
+    bot_ids = [record_market(record)[0] for record in job.records]
+    spreads = run_spreads(plans, ends, spans)
+    currencies = {
+        one.span.bot_id: one.base if one.extractor else one.asset for one in plans
+    }
     lines = [stopped_line(head, ends, spans)] if stopped else []
+    lines.extend(spread_lines(head, plan, bot_ids, spreads, currencies))
     lines.append(
         SUMMARY_FORMAT.format(
             head=head,
-            ran=len(ran),
+            ran=len({one.bot_id for one in ran}),
             total=len(job.records),
+            paths=setting.count,
             sales=sum(one.sales for one in ran),
             buys=sum(one.buys for one in ran),
         )
@@ -768,9 +1158,14 @@ def run(
         ),
         *ends,
     ]
-    text = report_text(
-        run_id, root, funding, listed, stopped, int(time.time() * MS_PER_S)
+    notes = ReportNotes(
+        run_id,
+        root,
+        funding_text(str(job.funding), budget_usd),
+        stopped,
+        int(time.time() * MS_PER_S),
     )
+    text = report_text(notes, plan, listed, spread_rows(bot_ids, spreads))
     lines.append(write_report(writer, head, run_id, text))
     for line in lines:
         logger.info("%s", line)
@@ -782,8 +1177,16 @@ def run(
             "funding": str(job.funding),
             "budget_usd": budget_usd,
             "stopped": stopped,
+            "paths": setting.count,
+            "noise_low_pct": setting.low_pct,
+            "noise_high_pct": setting.high_pct,
+            "seed": plan.seed,
+            "turn_ms": plan.turn_ms,
         },
     )
     for end in listed:
         log_row(run_id, BOT_ROW, asdict(end))
+    for bot_id in bot_ids:
+        held = spreads.get(bot_id)
+        log_row(run_id, SPREAD_ROW, asdict(held) if held else {"bot_id": bot_id})
     return UserBackTestRun(run_id, tuple(lines), stopped, wires=wires)

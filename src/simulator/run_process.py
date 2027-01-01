@@ -110,6 +110,8 @@ class RunJob:
     records: tuple = ()
     #: The TA Weights a Back Test's Scrumming bots vote at, under each bot's own weights.
     weights: Optional[dict] = None
+    #: The ``price_paths.PathSetting`` of a Back Test: its count of price paths and its noise range.
+    paths: Any = None
 
 
 @dataclass(frozen=True)

@@ -1036,24 +1036,6 @@ Up is the same test with a threshold: hold the fold until enough tranches are
 eligible, then release them together. It is a new gate class in the existing
 chain, and it needs no new context field.
 
-*Proposed, not present, in `src/trading/gate_chain.py`:*
-
-```python
-class ChargeUpGate(Gate):
-    """FOLD-only: hold until ``min_tranches`` rows are queued, then release."""
-
-    name = "charge_up"
-    side = "fold"
-
-    def __init__(self, min_tranches: int = 1) -> None:
-        self.min_tranches = int(min_tranches)
-
-    def evaluate(self, ctx: GateContext) -> GateResult:
-        if ctx.n_fold_tranches >= self.min_tranches:
-            return GateResult(passed=True)
-        return GateResult(passed=False, blocker_message="charging")
-```
-
 The gate enters the fold chain before the hysteresis gate, and the gate
 vocabulary gains one fold label, taking the row from nineteen lights to twenty.
 A threshold of one reproduces present behaviour exactly. Issue #433 carries the
@@ -1418,11 +1400,14 @@ Inspector's proposals at build time, so no proposal reaches the back test. Live
 is the Trading tab renamed, and it is third in the canonical order, behind Sim
 and Paper.
 
-The Simulator runs three modes. Validation snaps each recorded YTD trade onto
-the Stone Tablet candle whose period holds it, reruns the shipped scrum and
-fold chains there, and reports how many of the nineteen gate lights read the
-same as the recorded ones. Back Test walks a bot over a Stone Tablet tape
-through those same chains, keeping units, cash and tranches. Portfolio Battery
+The Simulator runs three modes. Validation runs the Simulator's own copy of
+Live's bots over each bot's Stone Tablets, with the fills of the History data
+laid over the run. It then lists how the copy answered each candle where a
+recorded trade occurred (`src/simulator/run_process.py, in run_on_copy`). Back
+Test runs the copy's bots over the Stone Tablets with no History trade laid
+over the run. It makes the price paths that the user sets, each forward and
+then backward with noise, and it reports each bot's lowest, middle and highest
+units held (`src/simulator/user_back_test.py, in run`). Portfolio Battery
 walks every symbol of the 35 portfolios over its RA-StoneTablet and reports
 each run against buy and hold.
 
@@ -1740,7 +1725,8 @@ unbuilt. Two of the four are built, and the page each of the two has is mapped
 above.
 
 **Simulator.** His own heading for it reads *Simulator Tab (Hot Mess; Complete
-Rebuild In Progress)*. The heading predates the rebuild. It is built.
+Rebuild In Progress)*. The rebuild is in progress. The tab draws, and its
+three modes run. Issue #117 lists the rows that are still open.
 
 `src/gui/main_tabs/simulator_tab_surface.py` — the tab's own record
 
@@ -1760,11 +1746,7 @@ Built)*. The heading predates the build. It is built.
 ```python
 HEADING = "Paper"
 ISSUE = 19
-BUILT = True
 ```
-
-That file holds `HEADING` and `ISSUE`. No module on disk holds `BUILT` for this
-tab. The module `paper_trader_tab_surface` that carried it is gone.
 
 Issue [#19](https://github.com/Acervator-LLC/ACERVATOR/issues/19).
 
