@@ -272,14 +272,16 @@ flowchart LR
 
 ### src/exchange/credential_state.py
 
-Imported by 4. Imports 0.
+Imported by 6. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_exchange_credential_state_py["src/exchange/credential_state.py"]
     n_src_exchange_api_validator_py["src/exchange/api_validator.py"] --> n_src_exchange_credential_state_py
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_exchange_credential_state_py
+    n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_exchange_credential_state_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_credential_state_py
+    n_src_gui_pick_grid_py["src/gui/pick_grid.py"] --> n_src_exchange_credential_state_py
     n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"] --> n_src_exchange_credential_state_py
 ```
 
