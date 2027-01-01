@@ -1,7 +1,7 @@
 """Write the butterfly charts of ``PAGES_DIRNAME`` and its contents page from pydeps and the script name reading.
 
-``python_edges`` runs pydeps on ``SRC_DIRNAME`` and on each outside file that imports it.
-``script_edges`` reads the global names each script defines and uses, and each page that loads a script.
+``python_edges`` runs pydeps on ``SRC_DIRNAME`` and each outside importer, keeping package arrows an import line names.
+``name_loads`` and ``script_edges`` read module names built in code, global script names, and each page loading a script.
 ``write_pages`` writes one page per folder, the scripts page and the contents page, the same bytes on every run.
 """
 
@@ -15,14 +15,20 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
-from tools import simulator_clone
+from tools import simulator_clone, spec_common
+from tools.spec_common import _dynamic_src_names, _src_import_names
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIRNAME = "src"
+PACKAGE_STEM = "__init__"
+PACKAGE_RUNNER = "an import of any module in"
+SPEC_TOOL = Path(spec_common.__file__).resolve().relative_to(REPO_ROOT).as_posix()
+HOOK_RUNNER = f"{SPEC_TOOL}, in RUNTIME_HOOK_FILES"
+HOOK_FILES = frozenset(Path(name).as_posix() for name in spec_common.RUNTIME_HOOK_FILES)
 COPY_TOOL = Path(simulator_clone.__file__).resolve().relative_to(REPO_ROOT).as_posix()
 COPY_DIR = simulator_clone.CLONE_ROOT.relative_to(REPO_ROOT).as_posix()
 COPY_OWN = frozenset(
@@ -35,9 +41,34 @@ COPY_LINE = (
 )
 COPY_RULE = "In the Simulator's copy, only the files the copy owns have a chart."
 WEB_PARTS = ("src", "gui", "web")
-SHELL_PARTS = ("desktop", "renderer")
+SHELL_DIRNAME = "desktop"
+SHELL_PARTS = (SHELL_DIRNAME, "renderer")
 SHELL_PAGE = "desktop/renderer/index.html"
 SHELL_MANIFEST = "desktop/renderer/module_manifest.js"
+SHELL_MAIN = "desktop/main.js"
+START_FILES = ("main.py", SHELL_MAIN)
+START_RULE = (
+    f"`{START_FILES[0]}` starts the program and `{START_FILES[1]}` starts its Electron shell."
+    " Neither has a chart of its own: each stands on the charts of the files it reaches."
+)
+PACKAGE_RULE = (
+    "pydeps also counts an import of a module as an import of each package above it."
+    " A package's chart keeps only the files whose import line names that package,"
+    f" as `{SPEC_TOOL}, in _src_import_names` reads each line."
+)
+LOADS_RULE = (
+    "A module loaded by a name built in code gets a loads arrow from the module that builds"
+    f" the name, as `{SPEC_TOOL}, in _dynamic_src_names` reads it."
+)
+AREA_DEPTH = 2
+GROUP_RULE = (
+    "Each group is drawn as one chart of the folders directly under src that its modules sit in.",
+    "A box names such a folder, the count of the group's modules in it, and the count of arrows"
+    " between those modules inside it.",
+    "An arrow between two boxes carries the count of module arrows from the one folder to the other.",
+    "Under each chart, a list names every module arrow of the group under the two folders it joins,"
+    " where A -> B means that A imports B.",
+)
 MANUAL_PARTS = ("docs", "manual")
 PAGES_DIRNAME = "18-program-structure"
 CONTENTS_NAME = "18-program-structure.md"
@@ -60,6 +91,7 @@ SKIPPED_DIRS = frozenset(
 )
 SRC_IMPORT = re.compile(r"^\s*(?:from|import)\s+src\b", re.MULTILINE)
 SCRIPT_TAG = re.compile(r"<script\s+src=\"([^\"]+\.js)\"")
+QUOTED_SCRIPT = re.compile(r"[\"']([\w./-]+\.js)[\"']")
 MANIFEST_ENTRY = re.compile(r"^\s*\"([^\"]+\.js)\",?\s*$", re.MULTILINE)
 GLOBAL_DEFINE = re.compile(
     r"\b(?:global|window|self|globalThis)\.([A-Za-z_$][\w$]*)\s*=(?!=)"
@@ -192,8 +224,41 @@ def _file_edges(root: Path, deps: dict) -> set[tuple[str, str]]:
     return pairs
 
 
+def _is_package(path: str) -> bool:
+    """True when the file at ``path`` is a package's ``PACKAGE_STEM`` file."""
+    return Path(path).stem == PACKAGE_STEM
+
+
+def _dotted(path: str) -> str:
+    """Return the module name of the repository-relative ``path``; a package drops its ``PACKAGE_STEM`` part."""
+    name = path.removesuffix(".py").replace("/", ".")
+    return name.removesuffix("." + PACKAGE_STEM)
+
+
+def _parsed(root: Path, path: str) -> ast.Module:
+    """Return the syntax tree of the file at the ``root``-relative ``path``."""
+    return ast.parse((root / path).read_bytes(), filename=path)
+
+
+def _written(root: Path, edges: set[tuple[str, str]]) -> set[tuple[str, str]]:
+    """Return ``edges`` less each arrow into a package that no import line of its importer names."""
+    named: dict[str, set[str]] = {}
+    kept = set()
+    for source, target in sorted(edges):
+        if _is_package(target):
+            if source not in named:
+                tree = _parsed(root, source)
+                named[source] = _src_import_names(
+                    tree, _dotted(source), _is_package(source)
+                )
+            if _dotted(target) not in named[source]:
+                continue
+        kept.add((source, target))
+    return kept
+
+
 def python_edges(root: Path) -> tuple[set[str], set[tuple[str, str]]]:
-    """Return every module file under ``SRC_DIRNAME`` and each pydeps import edge into or out of one.
+    """Return every module file under ``SRC_DIRNAME`` and each import edge into or out of one.
 
     An outside file adds its own edges into ``SRC_DIRNAME`` and nothing else, and one that adds none raises ``UnreadImporterError``.
     """
@@ -227,7 +292,20 @@ def python_edges(root: Path) -> tuple[set[str], set[tuple[str, str]]]:
                 f" into {SRC_DIRNAME}/. No page was written."
             )
         edges |= kept
-    return modules, edges
+    return modules, _written(root, edges)
+
+
+def name_loads(
+    root: Path, readers: Iterable[str], modules: set[str]
+) -> set[tuple[str, str]]:
+    """Return each (loader, module) pair where ``_dynamic_src_names`` reads the module's name built in the loader."""
+    held = {_dotted(path): path for path in modules}
+    return {
+        (reader, held[name])
+        for reader in sorted(readers)
+        for name in _dynamic_src_names(_parsed(root, reader), held)
+        if held[name] != reader
+    }
 
 
 def copied(path: str) -> bool:
@@ -241,11 +319,16 @@ def _drawn_here(rel: str) -> bool:
 
 
 def entry_edges(root: Path, modules: set[str]) -> set[tuple[str, str]]:
-    """Return each (runner, module) pair: a ``MANUAL_COMMAND`` in a manual file, or a ``SHELL_IMPORT`` in a deploy script.
+    """Return each (runner, module) pair: a ``MANUAL_COMMAND``, a deploy ``SHELL_IMPORT``, ``HOOK_FILES``, or ``PACKAGE_RUNNER``.
 
     A file ``_drawn_here`` names is not read, so a command drawn once does not draw itself again.
     """
-    pairs = set()
+    pairs = {(HOOK_RUNNER, path) for path in HOOK_FILES if path in modules}
+    pairs |= {
+        (f"{PACKAGE_RUNNER} {_folder(path)}/", path)
+        for path in modules
+        if _is_package(path)
+    }
     manual = root.joinpath(*MANUAL_PARTS)
     docs = sorted(manual.rglob("*.md")) if manual.is_dir() else []
     for doc in docs:
@@ -271,24 +354,36 @@ def _strip_comments(text: str) -> str:
 
 
 def _scripts(root: Path) -> list[Path]:
-    """Return every script under ``WEB_PARTS`` and ``SHELL_PARTS``, sorted by path."""
+    """Return every script under ``WEB_PARTS``, ``SHELL_DIRNAME`` and ``SHELL_PARTS``, sorted by path."""
     web = sorted(root.joinpath(*WEB_PARTS).rglob("*.js"))
-    shell = sorted(root.joinpath(*SHELL_PARTS).glob("*.js"))
-    return web + shell
+    shell = sorted(root.joinpath(SHELL_DIRNAME).glob("*.js"))
+    renderer = sorted(root.joinpath(*SHELL_PARTS).glob("*.js"))
+    return web + shell + renderer
+
+
+def _script_key(rel: str) -> str:
+    """Return the name a loader gives the script at ``rel``: its path below ``WEB_PREFIX``, else its file name."""
+    return (
+        rel[len(WEB_PREFIX) :] if rel.startswith(WEB_PREFIX) else rel.rsplit("/", 1)[-1]
+    )
 
 
 def _load_edges(root: Path, by_name: dict[str, set[str]]) -> set[tuple[str, str]]:
-    """Return each (loader, script) pair: ``SHELL_PAGE`` tags, ``SHELL_MANIFEST`` entries and Python literals."""
+    """Return each (loader, script) pair: ``SHELL_PAGE`` tags, ``SHELL_MANIFEST`` entries, ``SHELL_MAIN`` and Python literals."""
     loads = set()
     page = root / SHELL_PAGE
     if page.is_file():
         for src in SCRIPT_TAG.findall(page.read_text(encoding="utf-8")):
             tail = src.split("/gui/web/")[-1]
             loads |= {(SHELL_PAGE, rel) for rel in by_name.get(tail, ())}
-    manifest = root / SHELL_MANIFEST
-    if manifest.is_file():
-        for name in MANIFEST_ENTRY.findall(manifest.read_text(encoding="utf-8")):
-            loads |= {(SHELL_MANIFEST, rel) for rel in by_name.get(name, ())}
+    for loader, pattern in (
+        (SHELL_MANIFEST, MANIFEST_ENTRY),
+        (SHELL_MAIN, QUOTED_SCRIPT),
+    ):
+        held = root / loader
+        if held.is_file():
+            for name in pattern.findall(held.read_text(encoding="utf-8")):
+                loads |= {(loader, rel) for rel in by_name.get(name, ())}
     for module in sorted(root.joinpath(SRC_DIRNAME).rglob("*.py")):
         tree = ast.parse(module.read_text(encoding="utf-8"), filename=str(module))
         literals = {
@@ -304,7 +399,7 @@ def _load_edges(root: Path, by_name: dict[str, set[str]]) -> set[tuple[str, str]
 def script_edges(
     root: Path,
 ) -> tuple[list[str], set[tuple[str, str]], set[tuple[str, str]], dict[str, str]]:
-    """Return the scripts under ``WEB_PARTS``, the name edges, the ``_load_edges`` and each owned name.
+    """Return the charted scripts, the name edges, the ``_load_edges`` and each owned name.
 
     A name edge runs from a script to the one script that defines a global name its text holds.
     """
@@ -327,16 +422,32 @@ def script_edges(
             for name, owner in owners.items()
             if owner != rel and name in words
         }
-    web = sorted(rel for rel in texts if rel.startswith(WEB_PREFIX))
+    charted = sorted(rel for rel in texts if rel not in START_FILES)
     by_name: dict[str, set[str]] = defaultdict(set)
-    for rel in web:
-        by_name[rel[len(WEB_PREFIX) :]].add(rel)
-    return web, calls, _load_edges(root, by_name), owners
+    for rel in charted:
+        by_name[_script_key(rel)].add(rel)
+    return charted, calls, _load_edges(root, by_name), owners
 
 
 def _node(path: str) -> str:
     """Return the Mermaid node id of ``path``."""
     return "n_" + NODE_ID.sub("_", path)
+
+
+def _counted(count: int, noun: str) -> str:
+    """Return ``count`` and ``noun``, the noun plural unless ``count`` is one."""
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
+def _folder(path: str) -> str:
+    """Return the folder that holds the file at ``path``."""
+    return path.rsplit("/", 1)[0]
+
+
+def _area(path: str) -> str:
+    """Return the first ``AREA_DEPTH`` folders of ``path``, or its folder when it sits higher."""
+    parts = path.split("/")
+    return "/".join(parts[:AREA_DEPTH]) if len(parts) > AREA_DEPTH else _folder(path)
 
 
 def chart(
@@ -406,19 +517,57 @@ def cycle_groups(nodes: Iterable[str], edges: set[tuple[str, str]]) -> list[list
     return sorted(groups, key=lambda group: (-len(group), group))
 
 
+def group_section(
+    number: int, group: list[str], edges: set[tuple[str, str]]
+) -> list[str]:
+    """Return the lines of loop ``group``: its heading, its folder chart, and every module arrow under it."""
+    members = set(group)
+    modules_in = Counter(_area(path) for path in group)
+    arrows: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
+    for source, target in sorted(edges):
+        if source in members and target in members:
+            arrows[(_area(source), _area(target))].append((source, target))
+    lines = [
+        f"### Group {number}, {len(group)} Modules",
+        "",
+        "```mermaid",
+        "flowchart LR",
+    ]
+    for folder, count in sorted(modules_in.items()):
+        inside = _counted(len(arrows.get((folder, folder), [])), "arrow")
+        label = f"{folder}: {_counted(count, 'module')}, {inside} inside"
+        lines.append(f'    {_node(folder)}["{label}"]')
+    for (start, end), held in sorted(arrows.items()):
+        if start != end:
+            lines.append(f"    {_node(start)} -->|{len(held)}| {_node(end)}")
+    lines.extend(["```", "", "```"])
+    for (start, end), held in sorted(arrows.items()):
+        joined = f"inside {start}" if start == end else f"{start} to {end}"
+        lines.append(f"{joined}, {_counted(len(held), 'arrow')}")
+        lines.extend(f"    {source} -> {target}" for source, target in held)
+    lines.extend(["```", ""])
+    return lines
+
+
 def _folder_page(folder: str) -> str:
     """Return the page file name of ``folder``."""
     return folder.replace("/", "-") + ".md"
 
 
 def _module_section(
-    path: str, edges: set[tuple[str, str]], runs: set[tuple[str, str]]
+    path: str,
+    edges: set[tuple[str, str]],
+    runs: set[tuple[str, str]],
+    loads: set[tuple[str, str]],
 ) -> str:
     """Return the heading, the counts and the ``chart`` of the module at ``path``."""
     callers = sorted({source for source, target in edges if target == path})
     callees = sorted({target for source, target in edges if source == path})
+    loaders = sorted({source for source, target in loads if target == path})
     runners = sorted({runner for runner, target in runs if target == path})
     counts = f"Imported by {len(callers)}. Imports {len(callees)}."
+    if loaders:
+        counts += f" Loaded by {len(loaders)}."
     if runners:
         counts += f" Run by {len(runners)}."
     return "\n".join(
@@ -427,19 +576,22 @@ def _module_section(
             "",
             counts,
             "",
-            chart(path, callers, callees, runners=runners),
+            chart(path, callers, callees, loaders, runners),
             "",
         ]
     )
 
 
 def folder_pages(
-    modules: set[str], edges: set[tuple[str, str]], runs: set[tuple[str, str]]
+    modules: set[str],
+    edges: set[tuple[str, str]],
+    runs: set[tuple[str, str]],
+    loads: set[tuple[str, str]],
 ) -> dict[str, str]:
     """Return the text of each folder page, keyed by its ``_folder_page`` name."""
     by_folder: dict[str, list[str]] = defaultdict(list)
     for path in modules:
-        by_folder[path.rsplit("/", 1)[0]].append(path)
+        by_folder[_folder(path)].append(path)
     pages = {}
     for folder, members in sorted(by_folder.items()):
         owner = "the Simulator's copy owns in" if folder == COPY_DIR else "in"
@@ -452,7 +604,7 @@ def folder_pages(
         ]
         if folder == COPY_DIR:
             head.extend([COPY_LINE, ""])
-        body = [_module_section(path, edges, runs) for path in sorted(members)]
+        body = [_module_section(path, edges, runs, loads) for path in sorted(members)]
         pages[_folder_page(folder)] = "\n".join(head + body)
     return pages
 
@@ -464,11 +616,11 @@ def scripts_page(
     owners: dict[str, str],
     import_lines: int,
 ) -> str:
-    """Return the scripts page: one ``chart`` per script under ``WEB_PARTS``, with the loaders of each."""
+    """Return the scripts page: one ``chart`` per script in ``web``, with the loaders of each."""
     head = [
         "# Structure Map of the Scripts",
         "",
-        f"Reference. One chart for each of the {len(web)} scripts in `src/gui/web/`.",
+        f"Reference. One chart for each of the {len(web)} scripts in `src/gui/web/` and `{SHELL_DIRNAME}/`.",
         "A script calls another through a name that the other puts on the page's global object.",
         "No maintained call-graph tool reads such a call.",
         JELLY_READING,
@@ -478,7 +630,8 @@ def scripts_page(
         "This page comes from the name reading in `tools/butterfly_charts.py, in script_edges`.",
         f"It finds {len(owners)} global names that exactly one script defines.",
         f"It draws {len(calls)} arrows, each from a script to the script that defines a name it uses.",
-        "An arrow marked loads runs from a page, the shell's manifest or a Python module to a script it names.",
+        "An arrow marked loads runs from a page, the shell's manifest, the shell's main script"
+        " or a Python module to a script it names.",
         "",
         SECOND_READING,
         PLANTED_CALL,
@@ -509,7 +662,7 @@ def contents_page(
     web: list[str],
     version: str,
 ) -> str:
-    """Return the contents page: the ``COMMAND``, the table of pages and each cycle group as a chart."""
+    """Return the contents page: the ``COMMAND``, the table of pages and each cycle group's ``group_section``."""
     inner = {(s, t) for s, t in edges if s in modules and t in modules}
     groups = cycle_groups(modules, inner)
     lines = [
@@ -520,7 +673,13 @@ def contents_page(
         "Each chart puts one module in the middle.",
         "The modules that import it are on its left, and the modules it imports are on its right.",
         "An arrow from A to B means that A imports B.",
-        "An arrow marked runs comes from a command the manual documents, or from a deploy script.",
+        "An arrow marked loads comes from a module that builds the name of the module it loads.",
+        "An arrow marked runs comes from a command the manual documents, from a deploy script,"
+        " or from the frozen build's list of start-up hooks.",
+        "It also comes from an import of any module inside a package,"
+        " because Python runs the package's own file first.",
+        "",
+        START_RULE,
         "",
         "This command, run from the repository root, draws every page below:",
         "",
@@ -534,6 +693,10 @@ def contents_page(
         f"The Python charts come from {version}, the call-graph tool in the `dev` extra of `pyproject.toml`.",
         "pydeps reads every import line, at the top of a file or inside a function.",
         "It does not read a module that another loads by a name built while the program runs.",
+        "",
+        PACKAGE_RULE,
+        "",
+        LOADS_RULE,
         "",
         "| Page | Charts |",
         "| ---- | ------ |",
@@ -554,25 +717,12 @@ def contents_page(
             "",
             "A cycle group is two or more modules that import each other round a loop.",
             f"pydeps reads {len(groups)} of them among the charted modules.",
+            *GROUP_RULE,
             "",
         ]
     )
     for number, group in enumerate(groups, start=1):
-        members = set(group)
-        lines.extend(
-            [
-                f"### Group {number}, {len(group)} Modules",
-                "",
-                "```mermaid",
-                "flowchart LR",
-            ]
-        )
-        for source, target in sorted(inner):
-            if source in members and target in members:
-                lines.append(
-                    f'    {_node(source)}["{source}"] --> {_node(target)}["{target}"]'
-                )
-        lines.extend(["```", ""])
+        lines.extend(group_section(number, group, inner))
     return "\n".join(lines)
 
 
@@ -583,8 +733,10 @@ def write_pages(root: Path, out_dir: Path) -> list[Path]:
     """
     modules, edges = python_edges(root)
     drawn = {path for path in modules if not copied(path)}
-    pages = folder_pages(drawn, edges, entry_edges(root, drawn))
-    web, calls, loads, owners = script_edges(root)
+    readers = modules | {source for source, _target in edges}
+    loads = name_loads(root, readers, modules) - edges
+    pages = folder_pages(drawn, edges, entry_edges(root, drawn), loads)
+    web, calls, script_loads, owners = script_edges(root)
     import_lines = sum(
         1
         for rel in web
@@ -592,7 +744,7 @@ def write_pages(root: Path, out_dir: Path) -> list[Path]:
             (root / rel).read_text(encoding="utf-8", errors="replace")
         )
     )
-    pages[SCRIPTS_PAGE] = scripts_page(web, calls, loads, owners, import_lines)
+    pages[SCRIPTS_PAGE] = scripts_page(web, calls, script_loads, owners, import_lines)
     folder = out_dir / PAGES_DIRNAME
     folder.mkdir(parents=True, exist_ok=True)
     for stale in sorted(folder.glob("*.md")):
