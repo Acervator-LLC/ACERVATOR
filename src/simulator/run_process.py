@@ -108,6 +108,8 @@ class RunJob:
     span: str = ""
     stats_every_s: float = 0.0
     records: tuple = ()
+    #: The TA Weights a Back Test's Scrumming bots vote at, under each bot's own weights.
+    weights: Optional[dict] = None
 
 
 @dataclass(frozen=True)
@@ -120,9 +122,24 @@ class RunBot:
     asset: str
 
 
+#: ``RunJob.funding`` of a Back Test: each seat opens with no cash, so a buy spends sale money only.
+FUNDED_BY_PROCEEDS = "proceeds"
+#: ``RunJob.funding`` of Validation and the Portfolio Battery: the budget is the sum of the held Target Balances.
+FUNDED_BY_TARGETS = "targets"
+FUNDINGS = (FUNDED_BY_PROCEEDS, FUNDED_BY_TARGETS)
+
+
+@dataclass(frozen=True)
+class WireRows:
+    """A fleet's Smart Wires in plain rows: ``wires`` as ``export_wires`` gives them and ``ledgers`` as ``export_ledgers`` does."""
+
+    wires: tuple = ()
+    ledgers: tuple = ()
+
+
 def sendable(job: RunJob) -> RunJob:
-    """``job`` as its process takes it: a Validation job's bots as ``RunBot``, which unpickle with no module beside this one."""
-    if job.runner != VALIDATION_RUNNER:
+    """``job`` as its process takes it: a Validation or Back Test job's bots as ``RunBot``, which unpickle with no module beside this one."""
+    if job.runner not in (VALIDATION_RUNNER, BACK_TEST_RUNNER):
         return job
     bots = tuple(
         RunBot(str(bot.bot_id), str(bot.symbol), str(bot.exchange_id), str(bot.asset))
@@ -333,7 +350,7 @@ def run_handlers(
     votes: Callable[[Any], Any],
     copy_fill: Callable[[Any], Any],
 ) -> dict[str, Callable[..., Any]]:
-    """The handlers of a Validation or Back Test ``RunProcess``; ``held["wires"]`` takes the wire manager sent back."""
+    """The handlers of a Validation or Back Test ``RunProcess``; ``held["wires"]`` takes the ``WireRows`` sent back."""
     from .run_feed import COPY_FILL, VOTES
 
     def done(outcome: Any, wires: Any) -> None:
@@ -444,41 +461,66 @@ def job_symbols(job: RunJob) -> dict[str, str]:
     return {str(bot.bot_id): str(bot.symbol) for bot in (*job.bots, *plan_bots)}
 
 
+def seat_config(record: Any) -> tuple[str, Any]:
+    """``record``'s bot id, and its settings as the copy's ``restored_config``, None where the restore reads none."""
+    from .clone.trading.container.restore import restored_config, restored_mode
+
+    held = record if isinstance(record, dict) else {}
+    bot_id = str(held.get("bot_id") or "")
+    settings = held.get("config")
+    mode = restored_mode(settings) if isinstance(settings, dict) else None
+    try:
+        config = None if mode is None else restored_config(mode, settings)
+    except (ValueError, TypeError):
+        config = None
+    return bot_id, config
+
+
+def asset_rows(
+    entries: Sequence[Any], root: Path, exchange_id: str, asset: str
+) -> list:
+    """Every candle of ``asset``'s 5-minute tablets on ``exchange_id`` under ``root``, by year; empty where one does not read."""
+    from .clone.venue import tablet_rows
+    from .tablet_check import native_entries
+
+    try:
+        return [
+            row
+            for entry in native_entries(entries, exchange_id, asset)
+            for row in tablet_rows(root, entry.asset, entry.year, entry.exchange_id)
+        ]
+    except ValueError:
+        return []
+
+
+def seat_kwargs(record: Any, bot_id: str, config: Any) -> dict:
+    """The copy's ``phantom_restore_kwargs`` of ``record`` for a Scrumming ``config``, and none for any other."""
+    from .clone.trading.container.config import BotMode, phantom_restore_kwargs
+
+    held = record if isinstance(record, dict) else {}
+    if config.mode is BotMode.SCRUMMING:
+        return phantom_restore_kwargs(held, bot_id)
+    return {}
+
+
 def copy_seats(
     records: Sequence[Any], root: Path, trades: dict
 ) -> tuple[list, dict[str, str]]:
     """Each of ``records`` as the copy's ``Seat`` over its market's 5-minute tablets under ``root``, with the fills ``trades`` holds for its bot after its opening laid over it, and why each bot it cannot seat does not run."""
-    from .clone.trading.container.config import BotMode, phantom_restore_kwargs
-    from .clone.trading.container.restore import restored_config, restored_mode
     from .clone.trading.stone_tablets.storage import read_manifest
-    from .clone.venue import RecordFill, Seat, tablet_rows
-    from .tablet_check import native_entries
+    from .clone.venue import RecordFill, Seat
     from .validation import trade_plan
 
     entries = read_manifest(root)
     seats: list = []
     unseated: dict[str, str] = {}
     for record in records:
-        held = record if isinstance(record, dict) else {}
-        bot_id = str(held.get("bot_id") or "")
-        settings = held.get("config")
-        mode = restored_mode(settings) if isinstance(settings, dict) else None
-        try:
-            config = None if mode is None else restored_config(mode, settings)
-        except (ValueError, TypeError):
-            config = None
+        bot_id, config = seat_config(record)
         if config is None:
             unseated[bot_id] = NO_SETTINGS_TEXT
             continue
         asset = str(config.target_asset).upper()
-        try:
-            rows = [
-                row
-                for entry in native_entries(entries, config.exchange_id, asset)
-                for row in tablet_rows(root, entry.asset, entry.year, entry.exchange_id)
-            ]
-        except ValueError:
-            rows = []
+        rows = asset_rows(entries, root, config.exchange_id, asset)
         if not rows:
             unseated[bot_id] = NO_COPY_TABLET_FORMAT.format(
                 asset=asset, venue=config.exchange_id, root=root
@@ -488,9 +530,7 @@ def copy_seats(
         if not plan.answered:
             unseated[bot_id] = NO_LATER_FILL_TEXT if plan.opening else NO_FILL_TEXT
             continue
-        kwargs = (
-            phantom_restore_kwargs(held, bot_id) if mode is BotMode.SCRUMMING else {}
-        )
+        kwargs = seat_kwargs(record, bot_id, config)
         record_fills = tuple(
             RecordFill(
                 one.ts_ms, one.candle_ms, one.side, one.units, one.price, one.fee_usd
@@ -755,18 +795,13 @@ def run_on_copy(
         live = validation.live_fire_rows(
             Path(history.root()).parent, {span.bot_id for span in opened}
         )
-        count = bot_workers.worker_count(len(opened))
-        tell(
-            COPY_WORKERS_FORMAT.format(count=count, ceiling=bot_workers.MEMORY_CEILING)
-        )
-        found = bot_workers.run_side_by_side(
+        found = bot_workers.run_jobs(
             worker_jobs(job, opened, trades, live, root, run_id),
-            count,
+            len(opened),
             writer,
             tell,
             stop,
             shipper,
-            bot_workers.SideProgress(tell, len(opened), COPY_PROGRESS_EVERY_S),
             send,
         )
         for span in opened:
@@ -899,8 +934,8 @@ def _outcome(
     stop: threading.Event,
     symbols: dict[str, str],
 ) -> Any:
-    """Run the Back Test or Portfolio Battery runner ``job.runner`` names over ``job``'s tablets."""
-    from . import back_test, portfolio_battery
+    """Run ``portfolio_battery.run_battery`` over ``job``'s tablets, plan and span."""
+    from . import portfolio_battery
     from .read_only_connector import ReadOnlyConnector
     from .tablet_source import TabletSource
 
@@ -911,19 +946,6 @@ def _outcome(
 
     def progress(text: str) -> None:
         send(LINE, text, LINE_LEVEL)
-
-    if job.runner == BACK_TEST_RUNNER:
-        return back_test.run(
-            list(job.bots),
-            tablets,
-            exchange_id=job.exchange_id,
-            funding=job.funding,
-            on_trade=trade,
-            stop=stop.is_set,
-            bus=bus,
-            progress=progress,
-            wires=job.wires,
-        )
 
     def started(name: str, bots: list) -> None:
         symbols.update({str(bot.bot_id): str(bot.symbol) for bot in bots})
@@ -1064,7 +1086,7 @@ def run_copy(
     body: Callable[..., Any],
     opening: Optional[Callable[[], str]] = None,
 ) -> None:
-    """Run ``body`` under ``held_run`` and ``held_trade_dir``, after ``opening``'s line; ship logs through ``SetWriter``; send ``FINISHED`` or ``FAILED``."""
+    """Run ``body`` under ``held_run`` and ``held_trade_dir``, after ``opening``'s line; ship logs through ``SetWriter``; send ``FINISHED`` with the outcome's ``wires``, else the job's, or ``FAILED``."""
     from . import bot_workers
     from .clone.bubble import RunClock, held_clock
     from .clone.core.log_paths import LOG_ROOT_ENV, get_log_root
@@ -1108,7 +1130,8 @@ def run_copy(
     if failure is not None:
         tell(FAILED, failure, job.wires)
         return
-    tell(FINISHED, outcome, job.wires)
+    wires = getattr(outcome, "wires", None)
+    tell(FINISHED, outcome, job.wires if wires is None else wires)
 
 
 def run_validation(
@@ -1151,12 +1174,30 @@ def run_directed(job: RunJob, send: Callable[..., None], stop: threading.Event) 
     )
 
 
+def run_back_test(
+    job: RunJob, send: Callable[..., None], stop: threading.Event
+) -> None:
+    """Run ``user_back_test.run`` through ``run_copy`` from ``tape_start_s``, a User Directed Back Test of ``job.records``."""
+    from . import user_back_test
+    from .sim_bus import BACK_TEST
+
+    run_copy(
+        job,
+        send,
+        stop,
+        BACK_TEST,
+        tape_start_s(job),
+        job_symbols(job),
+        user_back_test.run,
+    )
+
+
 def run_job(job: RunJob, send: Callable[..., None], stop: threading.Event) -> None:
     """Run ``job`` on its own copy ``EventBus`` under the name ``new_run_id`` gives it, which ``held_run`` holds over the Simulator's logs, its clock starting at ``tape_start_s``.
 
-    Validation runs through ``run_validation`` and a Directed Back Test through ``run_directed``; a Back Test or Portfolio Battery walk, which runs Live's modules, takes ``live_routes`` for the run.
+    Validation runs through ``run_validation``, a Directed Back Test through ``run_directed`` and a Back Test through ``run_back_test``; a Portfolio Battery walk, which runs Live's modules, takes ``live_routes`` for the run.
     """
-    from .sim_bus import BACK_TEST, LOGS_LINE_FORMAT, PORTFOLIO_BATTERY, held_run
+    from .sim_bus import LOGS_LINE_FORMAT, PORTFOLIO_BATTERY, held_run
     from .sim_bus import new_run_id, new_sim_bus
 
     if job.runner == VALIDATION_RUNNER:
@@ -1165,12 +1206,13 @@ def run_job(job: RunJob, send: Callable[..., None], stop: threading.Event) -> No
     if job.runner == DIRECTED_RUNNER:
         run_directed(job, send, stop)
         return
+    if job.runner == BACK_TEST_RUNNER:
+        run_back_test(job, send, stop)
+        return
     symbols = job_symbols(job)
     bus = new_sim_bus()
     tell = logged(send)
-    name = new_run_id(
-        BACK_TEST if job.runner == BACK_TEST_RUNNER else PORTFOLIO_BATTERY
-    )
+    name = new_run_id(PORTFOLIO_BATTERY)
     with held_run(
         name, bus, lambda bot_id: symbols.get(str(bot_id), ""), tape_start_s(job)
     ) as run:

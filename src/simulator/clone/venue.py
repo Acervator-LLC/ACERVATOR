@@ -165,6 +165,72 @@ def tablet_rows(
     return [list(map(float, row)) for row in held.candles]
 
 
+def day_volume(
+    starts: Sequence[int], volume_sums: Sequence[float], index: int, step_ms: int
+) -> float:
+    """The volume of the rows of ``starts`` that closed in the ``DAY_S`` ending at row ``index``'s close."""
+    first = bisect_left(starts, starts[index] - DAY_S * MS_PER_S + step_ms)
+    return volume_sums[index + 1] - volume_sums[first]
+
+
+@dataclass(frozen=True)
+class Listing:
+    """One further market a seat's account lists: its ``symbol`` and ``load``, which reads its rows."""
+
+    symbol: str
+    load: Callable[[], list]
+
+
+class ListedMarket:
+    """One listed market before its first candle ask: ``ticker`` reads each row's close and ``day_volume``."""
+
+    def __init__(
+        self,
+        *,
+        listing: Listing,
+        clock: RunClock,
+        rules: MarketRules,
+        asset_class: str,
+        record: Optional[Path],
+    ) -> None:
+        """Keep each row's start, close and summed volume of ``listing.load()``, and drop the rows."""
+        from array import array
+
+        rows = listing.load()
+        self.listing = listing
+        self.symbol = str(listing.symbol)
+        self.rules = rules
+        self.asset_class = str(asset_class)
+        self.record = record
+        self.base = base_currency(self.symbol).upper()
+        self.quote = quote_currency(self.symbol).upper()
+        self.step_ms = candle_ms(NATIVE_TIMEFRAME)
+        self._clock = clock
+        self._starts = array("q", (int(row[0]) for row in rows))
+        self._closes = array("d", (float(row[4]) for row in rows))
+        self._volume_sums = array(
+            "d", accumulate((float(row[5]) for row in rows), initial=0.0)
+        )
+
+    def ticker(self) -> Ticker:
+        """The newest closed row's close as bid, ask and last, with its ``day_volume``; ``ValueError`` of ``NO_CANDLE_YET`` before the first close."""
+        now_s = self._clock.now_s
+        now_ms = int(round(now_s * MS_PER_S))
+        index = bisect_right(self._starts, now_ms - self.step_ms) - 1
+        if index < 0:
+            raise ValueError(NO_CANDLE_YET)
+        price = self._closes[index]
+        return Ticker(
+            symbol=self.symbol,
+            bid=price,
+            ask=price,
+            last=price,
+            volume_24h=day_volume(self._starts, self._volume_sums, index, self.step_ms),
+            timestamp=now_s,
+            read_at=ReadMoment(now_s, now_s),
+        )
+
+
 class TabletMarket:
     """One market's ``rows`` at ``timeframe``, read at ``clock``, and the ``rules`` recorded for it."""
 
@@ -239,14 +305,13 @@ class TabletMarket:
         """``price`` as bid, ask and last, with ``DAY_S`` of the closed rows' volume."""
         price = self.price()
         index = self.closed_index()
-        first = bisect_left(self._ts, self._ts[index] - DAY_S * MS_PER_S + self.step_ms)
         now_s = self._clock.now_s
         return Ticker(
             symbol=self.symbol,
             bid=price,
             ask=price,
             last=price,
-            volume_24h=self._volume_sums[index + 1] - self._volume_sums[first],
+            volume_24h=day_volume(self._ts, self._volume_sums, index, self.step_ms),
             timestamp=now_s,
             read_at=ReadMoment(now_s, now_s),
         )
@@ -308,6 +373,37 @@ class TabletAccount:
         self._owners: dict[str, TabletVenue] = {}
         self._client_ids: dict[str, str] = {}
         self._trades: list[Trade] = []
+        self._listed: dict[str, ListedMarket] = {}
+
+    def list_market(
+        self, listing: Listing, asset_class: str = "", record: Optional[Path] = None
+    ) -> bool:
+        """Keep ``listing`` as a ``ListedMarket`` where ``recorded_rules`` read its rules; answer whether it is listed or open."""
+        symbol = str(listing.symbol)
+        if symbol in self._markets or symbol in self._listed:
+            return True
+        rules = recorded_rules(self.exchange_id, symbol, asset_class, record)
+        if not rules.read:
+            return False
+        self._listed[symbol] = ListedMarket(
+            listing=listing,
+            clock=self.clock,
+            rules=rules,
+            asset_class=asset_class,
+            record=record,
+        )
+        return True
+
+    def listed(self) -> list[ListedMarket]:
+        """Each ``ListedMarket`` no ask has opened yet, by symbol."""
+        return [self._listed[symbol] for symbol in sorted(self._listed)]
+
+    def ticker_of(self, symbol: str) -> Ticker:
+        """The ``ticker`` of ``symbol``'s ``ListedMarket``, else of ``market_of``."""
+        held = self._listed.get(str(symbol))
+        if held is not None:
+            return held.ticker()
+        return self.market_of(symbol).ticker()
 
     def open_market(
         self,
@@ -336,11 +432,20 @@ class TabletAccount:
         return held
 
     def market_of(self, symbol: str) -> TabletMarket:
-        """The open market of ``symbol``; ``ValueError`` of ``NO_MARKET_FORMAT`` where none is open."""
+        """The open market of ``symbol``, opened from its ``ListedMarket`` at the first ask; ``ValueError`` of ``NO_MARKET_FORMAT`` where it is neither."""
         held = self._markets.get(str(symbol))
-        if held is None:
+        if held is not None:
+            return held
+        listed = self._listed.pop(str(symbol), None)
+        if listed is None:
             raise ValueError(NO_MARKET_FORMAT.format(symbol=symbol))
-        return held
+        return self.open_market(
+            listed.symbol,
+            listed.listing.load(),
+            NATIVE_TIMEFRAME,
+            listed.asset_class,
+            listed.record,
+        )
 
     def markets(self) -> list[TabletMarket]:
         """Each open market, by symbol."""
@@ -649,8 +754,9 @@ class TabletVenue(ExchangeInterface):
         return self._account.market_of(symbol)
 
     async def get_ticker(self, symbol: str) -> Ticker:
-        """The ``ticker`` of ``symbol``'s market."""
-        return self._market(symbol).ticker()
+        """The account's ``ticker_of`` ``symbol``, after ``_settled``; a ``ListedMarket`` stays unopened."""
+        self._settled()
+        return self._account.ticker_of(symbol)
 
     async def get_orderbook(self, symbol: str, limit: int = 20) -> OrderBook:
         """The ``orderbook`` of ``symbol``'s market."""
@@ -866,8 +972,12 @@ class TabletVenue(ExchangeInterface):
         return trades[:limit] if limit else trades
 
     async def get_markets(self) -> list[AssetInfo]:
-        """One ``AssetInfo`` for each open market, its fees at ``fee_pct``."""
+        """One ``AssetInfo`` for each open market and each ``ListedMarket``, its fees at ``fee_pct``."""
         fee = self._fee_pct / 100.0
+        shown: list[TabletMarket | ListedMarket] = [
+            *self._account.markets(),
+            *self._account.listed(),
+        ]
         return [
             AssetInfo(
                 symbol=one.symbol,
@@ -877,7 +987,7 @@ class TabletVenue(ExchangeInterface):
                 maker_fee=fee,
                 taker_fee=fee,
             )
-            for one in self._account.markets()
+            for one in shown
         ]
 
     async def get_asset_logo_url(self, currency: str) -> str:
@@ -956,6 +1066,10 @@ class Seat:
     fills_beyond_record: bool = False
     #: Each ``ytd_snapshot.RecordedValue`` the seat's bot takes once the run's clock reaches its moment.
     points: tuple = ()
+    #: The cash the seat opens with where set; else ``budget_usd``, else its Target Balance.
+    cash_usd: Optional[float] = None
+    #: Each ``Listing`` the seat's account lists; a seat with no ``rows`` trades only these.
+    listings: tuple = ()
 
     @property
     def start_ms(self) -> int:
@@ -1098,13 +1212,31 @@ def seat_value(bot: Any, point: Any) -> None:
         setattr(bot, name, value)
 
 
+def opening_cash(seat: Seat, target_usd: float) -> float:
+    """``seat.cash_usd`` where set, else ``seat.budget_usd``, else ``target_usd``."""
+    if seat.cash_usd is not None:
+        return float(seat.cash_usd)
+    return seat.budget_usd or target_usd
+
+
+def pool_units(config: Any, account: TabletAccount) -> float:
+    """``config.extractor_chunk_size_usd`` in units of ``config.base_currency``, at ``account``'s dollar ticker of a base outside ``DOLLAR_PEGGED_CURRENCIES``."""
+    from .trading.bot_container import DOLLAR_PEGGED_CURRENCIES
+
+    base = str(config.base_currency or "").upper()
+    pool_usd = float(config.extractor_chunk_size_usd)
+    if base in DOLLAR_PEGGED_CURRENCIES:
+        return pool_usd
+    return pool_usd / account.ticker_of(f"{base}/USD").last
+
+
 @dataclass(eq=False)
 class SeatRun:
-    """One opened ``seat``: its ``account``, ``market``, venue ``handle``, the copy's ``bot``, and how many points ``seated``."""
+    """One opened ``seat``: its ``account``, its own ``market`` or None, venue ``handle``, the copy's ``bot``, and how many points ``seated``."""
 
     seat: Seat
     account: TabletAccount
-    market: TabletMarket
+    market: Optional[TabletMarket]
     handle: TabletVenue
     bot: Any
     seated: int = 0
@@ -1113,11 +1245,15 @@ class SeatRun:
     paused_by_seat: bool = False
 
     def fund(self) -> None:
-        """Deposit ``target_usd`` in units at ``open_price``, else the market's price, and ``budget_usd``, else ``target_usd``, in cash."""
+        """Deposit ``target_usd`` in units at ``open_price``, else the market's price, and ``opening_cash``; with no ``market``, deposit ``pool_units``."""
+        if self.market is None:
+            currency = str(self.seat.config.base_currency or "").upper()
+            self.account.deposit(currency, pool_units(self.seat.config, self.account))
+            return
         target_usd = self.target_usd()
         price = self.seat.open_price or self.market.price()
         self.account.deposit(self.market.base, target_usd / price)
-        self.account.deposit(self.market.quote, self.seat.budget_usd or target_usd)
+        self.account.deposit(self.market.quote, opening_cash(self.seat, target_usd))
 
     def target_usd(self) -> float:
         """The Target Balance the copy's ``bot`` trades to now, its seat's where the bot holds none."""
@@ -1144,7 +1280,7 @@ class SeatRun:
             seat_value(self.bot, point)
             return
         rules = line_rules(point.value)
-        if rules is None:
+        if rules is None or self.market is None:
             return
         self.market.rules = rules
         cache = getattr(self.bot, "_market_rules_cache", None)
@@ -1238,6 +1374,16 @@ def copy_bot(seat: Seat, handle: TabletVenue) -> Any:
     return bot
 
 
+def seat_markets(seat: Seat) -> list[tuple[str, str, str]]:
+    """The venue, symbol and asset class of ``seat``'s own market, where it holds ``rows``, and of each of its ``listings``."""
+    own = [seat.config.symbol] if seat.rows else []
+    listed = [one.symbol for one in seat.listings]
+    return [
+        (seat.config.exchange_id, symbol, seat.config.asset_class)
+        for symbol in (*own, *listed)
+    ]
+
+
 def run_window(
     seats: Sequence[Seat],
     record: Optional[Path] = None,
@@ -1253,16 +1399,12 @@ def run_window(
     if not seats:
         return []
     unread = fill_record(
-        [
-            (seat.config.exchange_id, seat.config.symbol, seat.config.asset_class)
-            for seat in seats
-        ],
-        record,
+        [market for seat in seats for market in seat_markets(seat)], record
     )
     opened = [
         seat
         for seat in seats
-        if (seat.config.exchange_id, seat.config.symbol) not in unread
+        if not seat.rows or (seat.config.exchange_id, seat.config.symbol) not in unread
     ]
     clock = RunClock(min(seat.start_ms for seat in seats) / MS_PER_S)
     end_ms = max((seat.end_ms for seat in opened), default=0)
@@ -1281,13 +1423,17 @@ def run_window(
                 seat.config.exchange_id,
                 TabletAccount(exchange_id=seat.config.exchange_id, clock=clock),
             )
-            market = account.open_market(
-                seat.config.symbol,
-                seat.rows,
-                NATIVE_TIMEFRAME,
-                seat.config.asset_class,
-                record,
-            )
+            market = None
+            if seat.rows:
+                market = account.open_market(
+                    seat.config.symbol,
+                    seat.rows,
+                    NATIVE_TIMEFRAME,
+                    seat.config.asset_class,
+                    record,
+                )
+            for listing in seat.listings:
+                account.list_market(listing, seat.config.asset_class, record)
             handle = TabletVenue(
                 account=account,
                 fee_pct=trading_fee_pct_from_config(seat.config),

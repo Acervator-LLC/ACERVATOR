@@ -848,8 +848,8 @@ def battery_stopping_line(bot_id: Any) -> str:
     return BATTERY_STOPPING_FORMAT.format(bot_id=bot_id)
 
 
-#: The lines the command bar's Start and Stop write in Validation and Back
-#: Test modes, when the run they start covers the venue page's scrumming bots.
+#: The lines Start Run and Stop write in Validation, whose run covers the venue page's
+#: scrumming bots, and in Back Test, whose run covers every bot of the page.
 RUN_MODES = (sim.MODE_VALIDATION, sim.MODE_BACK_TEST)
 RUN_STARTED_FORMAT = "{mode} started on {exchange} over {bots} bot(s); {funding}."
 RUN_FUNDING_TEXT = {
@@ -859,7 +859,9 @@ RUN_FUNDING_TEXT = {
     ),
     sim.MODE_BACK_TEST: "each fold spends its own scrum proceeds",
 }
-RUN_NO_BOT_FORMAT = "{mode}: no scrumming bot is held on {exchange}; nothing started."
+RUN_NO_BOT_FORMAT = "{mode}: no {kind}bot is held on {exchange}; nothing started."
+#: The kind of bot ``RUN_NO_BOT_FORMAT`` names for a mode whose run covers one kind only.
+RUN_BOT_KIND = {sim.MODE_VALIDATION: "scrumming "}
 RUN_IN_FLIGHT_FORMAT = (
     "A {mode} run is in flight over {bots} bot(s); Stop on one of its rows ends "
     "it, and {command} waits for it."
@@ -884,9 +886,9 @@ WALK_ENDED_FORMAT = (
 )
 
 #: The signal a Start Run press emits through ``signal_contract``: the press,
-#: whose count of the venue's scrumming rows reading ``running`` after must
+#: whose count of the venue's run rows reading ``running`` after must
 #: equal the run's bot count on ``START_OUTCOME_STARTED`` under Validation and
-#: the count before otherwise; a Back Test row moves when its own walk starts.
+#: the count before otherwise; a Back Test row moves when its bot's first figures arrive.
 START_PRESSED_SIGNAL = "sim.run.start_pressed"
 START_OUTCOME_STARTED = "started"
 START_OUTCOME_IN_FLIGHT = "refused_in_flight"
@@ -899,28 +901,34 @@ def rows_running(bots: Any) -> int:
     return sum(1 for one in bots if one.state == BotState.RUNNING.value)
 
 
-#: The sentence the Back Test's started line adds from ``back_test.fleet_cost``:
-#: the candles, the files, the evaluations and the minutes at the stated rate,
-#: then the bots with no bar to walk, by name.
+#: The sentence the Back Test's started line adds from ``user_back_test.tape_cost``:
+#: the seated bots, their tablets' candles and files, the Extractors, then each bot
+#: with no 5-minute tablet, by name.
 BACK_TEST_COST_FORMAT = (
-    " {walking} bot(s) walk {candles:,} candle(s) in {files} file(s), "
-    "{evaluations:,} evaluation(s), about {minutes:.1f} min at "
-    "{per_thousand:.2f} s per 1,000{absent}."
+    " {seated} bot(s) read {candles:,} 5-minute candle(s) in {files} Stone Tablet "
+    "file(s){extractors}{absent}."
 )
-BACK_TEST_ABSENT_FORMAT = "; {count} bot(s) with no tablet at its timeframe: {names}"
+BACK_TEST_EXTRACTORS_FORMAT = (
+    "; {count} Extractor bot(s) read the tablet of each market quoted in their "
+    "base currency"
+)
+BACK_TEST_ABSENT_FORMAT = "; {count} bot(s) with no 5-minute tablet: {names}"
 
 
 def back_test_cost_text(cost: Any) -> str:
-    """``BACK_TEST_COST_FORMAT`` over a ``FleetCost``, its
-    ``BACK_TEST_ABSENT_FORMAT`` clause when ``cost.absent`` names a bot."""
+    """``BACK_TEST_COST_FORMAT`` over a ``TapeCost``, with its
+    ``BACK_TEST_EXTRACTORS_FORMAT`` and ``BACK_TEST_ABSENT_FORMAT`` clauses where
+    ``cost.extractors`` and ``cost.absent`` hold a bot."""
     absent = list(cost.absent)
     return BACK_TEST_COST_FORMAT.format(
-        walking=len(cost.walking),
+        seated=int(cost.seated),
         candles=int(cost.candles),
         files=int(cost.files),
-        evaluations=int(cost.evaluations),
-        minutes=float(cost.minutes),
-        per_thousand=float(cost.per_thousand),
+        extractors=(
+            BACK_TEST_EXTRACTORS_FORMAT.format(count=int(cost.extractors))
+            if cost.extractors
+            else ""
+        ),
         absent=(
             BACK_TEST_ABSENT_FORMAT.format(count=len(absent), names=", ".join(absent))
             if absent
@@ -947,11 +955,23 @@ def run_started_line(
     return line
 
 
+def wire_manager_of(rows: Any) -> Any:
+    """A ``SimWireManager`` of a run's ``WireRows``: ``rows.wires`` through ``import_wires``, then ``rows.ledgers`` through ``import_ledgers``."""
+    from ...simulator.sim_wire import SimWireManager
+
+    manager = SimWireManager()
+    manager.import_wires([dict(one) for one in rows.wires])
+    manager.import_ledgers([dict(one) for one in rows.ledgers])
+    return manager
+
+
 def run_no_bot_line(mode: str, exchange_id: Any) -> str:
     """The Trading Gate Activity line for a Start in ``mode`` on a page holding no
-    scrumming bot."""
+    bot the mode's run covers, named through ``RUN_BOT_KIND``."""
     return RUN_NO_BOT_FORMAT.format(
-        mode=sim.MODE_TEXT.get(mode, mode), exchange=exchange_id
+        mode=sim.MODE_TEXT.get(mode, mode),
+        kind=RUN_BOT_KIND.get(mode, ""),
+        exchange=exchange_id,
     )
 
 

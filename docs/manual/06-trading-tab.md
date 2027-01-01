@@ -2941,7 +2941,7 @@ One table names the variants that own each rule, option and message. Only a Whol
 
 Code: `src/trading/bot_variants.py, in ITEM_OWNERS`
 
-Paper, a Back Test and a Portfolio Battery walk read the bot's variant the same way. There, a sale marks Standing Tranches, and a buy meets the opening minimum, only on a Whole Unit Scrumming bot. A bot's save holds Standing Profits only while the bucket holds money. It holds Open Position At only while that setting is above 0. A bot that the +Fleet menu makes from a preset takes the Open Position At of that preset only on a Whole Unit Scrumming market. The save of a bot of any other variant names neither of the two.
+Paper and a Portfolio Battery walk read the bot's variant the same way. There, a sale marks Standing Tranches, and a buy meets the opening minimum, only on a Whole Unit Scrumming bot. A bot's save holds Standing Profits only while the bucket holds money. It holds Open Position At only while that setting is above 0. A bot that the +Fleet menu makes from a preset takes the Open Position At of that preset only on a Whole Unit Scrumming market. The save of a bot of any other variant names neither of the two.
 
 Code: `src/simulator/back_test.py, in variant_owns`; `src/trading/stack_math.py, in saved_standing_profits`; `src/trading/container/config.py, in saved_config`; `src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.takes_open_position_at`
 
