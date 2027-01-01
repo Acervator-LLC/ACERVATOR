@@ -274,9 +274,9 @@ A recorded trade is one order that the History data books to the bot, from the p
 
 Code: `src/simulator/validation.py, in trade_plan`; `src/simulator/run_process.py, in worker_jobs`; `src/simulator/clone/venue.py, in SeatRun.fund`
 
-A Validation run's first line states how many of the History data's fills in this year name a bot, out of all its fills in this year, and the first and last of those named fills in UTC. It also states how many of those fills have no bot, and how many that no piece names read as the bot of their market. Each fill's bot comes from the one function that History's Bot column reads, as [Where the cell values come from](history.md#where-the-cell-values-come-from) says. So the line and History's read line count the same fills with no bot over the same span. Each count comes from the store's one fill count, as [How many fills the record holds](history.md#how-many-fills-the-record-holds) says. Only a fill that names a bot is in the run. Live names the bot behind older fills once, at launch, as [Where the trade record is kept](history.md#where-the-trade-record-is-kept) says.
+A Validation run's first line states how many of the History data's fills since 12 April 2026 name a bot, out of all its fills since that day, and the first and last of those named fills in UTC. The span runs to the moment the run starts, across years, and nothing restarts on 1 January. The line also states how many of those fills have no bot, and how many that no piece names read as the bot of their market. Each fill's bot comes from the one function that History's Bot column reads, as [Where the cell values come from](history.md#where-the-cell-values-come-from) says. So the line and History's read line give each fill the same bot. Each count comes from the store's one fill count, as [How many fills the record holds](history.md#how-many-fills-the-record-holds) says. Only a fill that names a bot is in the run. Live names the bot behind older fills once, at launch, as [Where the trade record is kept](history.md#where-the-trade-record-is-kept) says.
 
-Code: `src/simulator/run_process.py, in run_validation`; `src/simulator/ytd_trade_source.py, in YtdTradeSource.named_span`; `src/simulator/ytd_trade_source.py, in span_line`; `src/simulator/clone/exchange/history_store.py, in order_bot`
+Code: `src/simulator/run_process.py, in run_validation`; `src/simulator/ytd_trade_source.py, in YtdTradeSource.named_span`; `src/simulator/ytd_trade_source.py, in span_line`; `src/simulator/clone/exchange/history_store.py, in order_bot`; `src/exchange/history_store.py, in RECORD_START_S`
 
 The run's process moves its own log folder to a temporary folder before the run starts. Before that move, it holds Live's trade folder, so every History reader of the run reads Live's trade record and gate logs.
 
@@ -881,7 +881,7 @@ The Trading Gate Activity shows the lines of the copy's run:
 
 | Line | When it shows | Code |
 | --- | --- | --- |
-| How many of the History data's fills in this year name a bot, out of all its fills in this year, and the first and last of the named fills | First, before every other line of the run | `src/simulator/ytd_trade_source.py, in span_line` |
+| How many of the History data's fills since 12 April 2026 name a bot, out of all its fills since that day, and the first and last of the named fills | First, before every other line of the run | `src/simulator/ytd_trade_source.py, in span_line` |
 | The YTD snapshot's report | After the tablet check, before the copy's run starts | `src/simulator/ytd_snapshot.py, in report_lines` |
 | The bots, the tablet folder and the span | At the start of the copy's run | `src/simulator/run_process.py, in COPY_START_FORMAT` |
 | A market that does not open, and why | For each market whose rules the exchange does not answer. That bot does not run. | `src/simulator/market_rules_reader.py, in fill_record` |
@@ -1215,6 +1215,10 @@ Code: `src/simulator/clone/exchange/history_store.py, in read_lines`; `src/simul
 A piece line names the bot that booked it, its market and its exchange. Generate From YTD seats one bot for each bot that the piece lines name. Only the Scrumming bot writes gate rows. So a bot with gate rows is a Scrumming bot, and a bot with none is not seated. A piece that Live wrote at launch for an older fill names its bot in the same way, so that bot is seated too.
 
 Code: `src/simulator/ytd_trade_source.py, in YtdTradeSource.recorded_bots`; `src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin`
+
+The API Interaction Log entry of a Generate From YTD press counts the fills in the exchange's market files since 12 April 2026, across years.
+
+Code: `src/simulator/ytd_trade_source.py, in YtdTradeSource.recorded_bots`; `src/gui/simulator/sim_trading_tab_surface.py, in ytd_api_entry`
 
 Each setting below takes its value from the newest gate row that carries it.
 

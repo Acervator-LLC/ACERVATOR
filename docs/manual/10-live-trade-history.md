@@ -40,9 +40,17 @@ Code: `tools/build_product_manual.py, in read_store`; `tools/build_product_manua
 
 ### The window of the record
 
-The record runs from the start of the year to the start of the day on which the build runs, in UTC. So the store's fills from earlier years stay out, and the build prints how many there are.
+The record runs from 12 April 2026 to the start of the day on which the build runs, in UTC. It runs across years, and nothing restarts on 1 January. The store's fills from before 12 April 2026 stay out, and the build prints how many there are.
 
-Code: `tools/build_product_manual.py, in record_window`; `tools/build_product_manual.py, in record_reading`
+Code: `src/exchange/history_store.py, in RECORD_START_S`; `tools/build_product_manual.py, in record_window`; `tools/build_product_manual.py, in record_reading`
+
+The record's start is held in one place, beside the store's one fill count. The build, the Simulator's YTD reader and the Truth Archetype all read it from there.
+
+Code: `src/exchange/history_store.py, in RECORD_START_S`; `tools/build_product_manual.py, in BASELINE_DAY`
+
+Each day that the build prints carries its year. So a span that crosses 1 January reads in order.
+
+Code: `tools/build_product_manual.py, in day_label`; `tools/build_product_manual.py, in long_day`
 
 The fills of the day on which the build runs stay out until that day ends. So two builds on one day draw the same charts.
 
@@ -58,9 +66,9 @@ Every count of fills the build prints comes from the store's one fill count, `fi
 
 Code: `src/exchange/history_store.py, in fill_count`; `tools/build_product_manual.py, in record_reading`
 
-The line that starts "history store:" states the market files, the store's fills in the year to date, its fills from the years before the record, and the lines no reader reads. It then states the fills in the record and the day the record ends before. The year to date runs to the moment the build reads the store, so it holds the fills of the build's own day.
+The line that starts "history store:" states the minute, in UTC, at which the build reads the store, and the market files. It then states the store's fills from 12 April 2026 to that minute, its fills from before 12 April 2026, and the lines no reader reads. Last, it states the fills in the record and the day the record ends before. The count to that minute holds the fills of the build's own day up to that minute. So the Truth Archetype, given that minute, counts the same fills.
 
-Code: `tools/build_product_manual.py, in store_line`; `src/exchange/history_store.py, in year_start_s`
+Code: `tools/build_product_manual.py, in store_line`; `tools/build_product_manual.py, in record_reading`; `src/exchange/history_store.py, in RECORD_START_S`
 
 The `--measure` flag prints the same line before the measurement table. So the count can be read without a PDF build.
 
@@ -642,7 +650,7 @@ Code: `tools/build_product_manual.py, in measurement_lines`
 | --- | --- |
 | The line that starts "history store:" | `tools/build_product_manual.py, in store_line` |
 | The count of exports read | `tools/build_product_manual.py, in measurement_lines` |
-| The record's reading: the store's market files, the store's fills in the year to date, the fills in the record, the charted bases, the first and last fill, the day the record ends before, the store's fills from earlier years, and the store's lines that no reader reads | `tools/build_product_manual.py, in _reading_lines`; `tools/build_product_manual.py, in record_reading` |
+| The record's reading: the store's market files, the minute the build read the store, the store's fills from 12 April 2026 to that minute, the fills in the record, the charted bases, the first and last fill, the day the record ends before, the store's fills from before 12 April 2026, and the store's lines that no reader reads | `tools/build_product_manual.py, in _reading_lines`; `tools/build_product_manual.py, in record_reading` |
 | One row per base: its fills, buys and sells, its first and final buy VWAP, their ratio as an index, and its window | `tools/build_product_manual.py, in base_rows`; `tools/build_product_manual.py, in measurement_lines` |
 | One row per base: its buys and sells, its buy and sell VWAP, and their ratio | `tools/build_product_manual.py, in measurement_lines` |
 | The pairs against the lower of buys and sells, as [Pairs against the lower of buys and sells](#pairs-against-the-lower-of-buys-and-sells) sets out | `tools/build_product_manual.py, in bound_lines` |
@@ -717,9 +725,9 @@ Code: `tools/build_product_manual.py, in deck_frame_faults`; `tools/build_produc
 
 ### The dates and the second deck
 
-The dates on the title slide run from the baseline day that the build holds to the last fill of the record.
+The dates on the title slide run from the record's start, 12 April 2026, to the last fill of the record.
 
-Code: `tools/build_product_manual.py, in _deck_title`; `tools/build_product_manual.py, in BASELINE_DAY`
+Code: `tools/build_product_manual.py, in _deck_title`; `tools/build_product_manual.py, in BASELINE_DAY`; `src/exchange/history_store.py, in RECORD_START_S`
 
 With `--operator-deck` and a path, the build writes a second deck. It adds each base's pair dollars after the base's page. The build refuses a path inside the repository, so no dollar figure of your account reaches the repository.
 
@@ -745,7 +753,7 @@ The build prints how many active target assets it drew and the smallest differen
 
 Code: `tools/build_product_manual.py, in perspective_picture`; `tools/build_product_manual.py, in label_faults`
 
-The build reads the newest picture in the `portfolio` folder of the evidence folder. The chart's line runs from 12 April to the day in the picture's file name, and each day takes the same width. Each price line spans the height of the chart's line over those days, so it shows direction, not dollars. A price line breaks over each day for which the record holds no close. The picture stays in the evidence folder, so the tracked deck and this manual never carry it.
+The build reads the newest picture in the `portfolio` folder of the evidence folder. The chart's line runs from 12 April 2026 to the day in the picture's file name, and each day takes the same width. Each price line spans the height of the chart's line over those days, so it shows direction, not dollars. A price line breaks over each day for which the record holds no close. The picture stays in the evidence folder, so the tracked deck and this manual never carry it.
 
 Code: `tools/build_product_manual.py, in read_portfolio`; `tools/build_product_manual.py, in portfolio_column`; `tools/build_product_manual.py, in trace_path`
 
@@ -767,7 +775,7 @@ Under each base's chart, on its slide in both decks and on its page below, the b
 
 Code: `tools/build_product_manual.py, in hodl_statement`; `tools/build_product_manual.py, in page_statements`
 
-HODL starts from the base's first buy from 12 April, fee included, and makes no Scrum or Fold. It puts in the same money on the same dates as the bot's Target Balance. A raise buys its dollars at the recorded close of the reading where it changes, and a cut sells them. Each buy after the first pays the bot's own buy fee rate: the fees the bot's buys paid in the record over the dollars they bought. The build values both sides at the base's last recorded candle close up to the record's last day, and his deck names that day.
+HODL starts from the base's first buy from 12 April 2026, fee included, and makes no Scrum or Fold. It puts in the same money on the same dates as the bot's Target Balance. A raise buys its dollars at the recorded close of the reading where it changes, and a cut sells them. Each buy after the first pays the bot's own buy fee rate: the fees the bot's buys paid in the record over the dollars they bought. The build values both sides at the base's last recorded candle close up to the record's last day, and his deck names that day.
 
 Code: `tools/build_product_manual.py, in hodl_money_in`; `tools/build_product_manual.py, in buy_fee_rate`
 

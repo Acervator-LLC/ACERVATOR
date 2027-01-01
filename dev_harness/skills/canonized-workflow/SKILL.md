@@ -149,7 +149,8 @@ T012 refuses a count of fills, at high, when the History store holds another
 count over the span its sentence names.
 `dev_harness/harness/truth_archetype.py, in TruthArchetype._run_fill_counts`
 counts the store's rows with `src/exchange/history_store.py, in fill_count`,
-over the year to date where the sentence names no span.
+over the record from `src/exchange/history_store.py, in RECORD_START_S` where
+the sentence names no span.
 
 ```
 a fill count       a whole number, at most two words, then fill or fills; in
@@ -169,13 +170,14 @@ undecided          a sentence naming a bot, a market, an order, a side, an
                    another word between the number and fills; any time word the
                    rule leaves unread, a time of day with no zone among them;
                    two read moments; no store; each is reported as T000
-the span           none named, this year, YTD or to date: the year to date; a
-                   year; before or since a year or a day; a month and year; on a
-                   day and year; from one day to another; today; yesterday;
-                   every span in UTC
+the span           none named, YTD, the year to date, to date or so far: the
+                   record, from RECORD_START_S in src/exchange/history_store.py;
+                   this year: the calendar year to date; a year; before or
+                   since a year or a day; a month and year; on a day and year;
+                   from one day to another; today; yesterday; every span in UTC
 a read moment      a UTC or GMT time of day beside a day and year, such as read
                    at 17:03 UTC on 31 December 2026: the span ends there, and
-                   the year to date, today and yesterday are read at it
+                   the record, this year, today and yesterday are read at it
 the store          the folder after --history, else trade/history under
                    src/core/log_paths.py, in resolve_log_root; read, never
                    written; on a runner without it, every count is T000
@@ -189,8 +191,9 @@ dev_harness/harness/truth_archetype.py
   store_rows                        reads each market file's rows, writing nothing
 
 harness_fixtures/truth_archetype/fill_counts/   run with --history and its history/
-  history/             two invented market files: 2 rows before 2025, 7 in 2025
-  known_bad.md         one wrong count for each span form and read moment; 14 T012
+  history/             three invented market files: 2 rows before 2025, 7 in
+                       2025, 1 in 2026 before the record opens and 3 from it
+  known_bad.md         one wrong count for each span form and read moment; 15 T012
   known_good.md        the counts the store holds, at each read moment; 0
   near_miss.md         other nouns, limits, differences, counts in code and quotes; 0
   undecided.md         a part, a narrowing word, an unread span or time; 9 T000
