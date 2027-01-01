@@ -983,6 +983,8 @@ if _HAS_WEBENGINE:
         run_votes = Signal(object)
         #: One ``CopyFill`` a Validation or Directed Back Test ``RunProcess`` sent.
         run_copy_fill = Signal(object)
+        #: One ``RunCandles`` a Back Test's drawn path sent, held for the Replay chart on the GUI thread.
+        run_candles = Signal(object)
         #: One Trading Gate Activity line and its level from a retrieval's worker
         #: thread.
         retrieval_line = Signal(str, str)
@@ -1049,6 +1051,8 @@ if _HAS_WEBENGINE:
             #: Each bot's newest ``RunVotes`` and its run clock, by ``bot_id``.
             self._run_votes: dict[str, Any] = {}
             self._run_clocks: dict[str, int] = {}
+            #: Each market's newest run candles, by ``run_feed.candles_key``, which the Replay chart reads.
+            self._run_candles: dict[tuple[str, str], list] = {}
             #: Each shown bot's History orders, by ``bot_id``, for the Replay chart's YTD marks.
             self._ytd_cache: dict[str, list] = {}
             #: The last ``chart_payload`` painted and its ``chart_image``, so an unchanged chart is not painted again.
@@ -1091,6 +1095,7 @@ if _HAS_WEBENGINE:
             self.bot_stats.connect(self._take_bot_stats)
             self.run_votes.connect(self._take_run_votes)
             self.run_copy_fill.connect(self._take_copy_fill)
+            self.run_candles.connect(self._take_run_candles)
             self._stats_dirty = False
             self._stats_redraw_timer = QTimer(self)
             self._stats_redraw_timer.setSingleShot(True)
@@ -1944,6 +1949,7 @@ if _HAS_WEBENGINE:
                     lambda text: tab_surface.run_failed_line(mode, text),
                     self.run_votes.emit,
                     self.run_copy_fill.emit,
+                    candles=self.run_candles.emit,
                 ),
             )
             self._run_process.start()
@@ -2013,11 +2019,12 @@ if _HAS_WEBENGINE:
             return held
 
         def _begin_fills(self, mode: str) -> None:
-            """Empty ``_fills``, ``_run_votes`` and ``_run_clocks`` and drop ``_battery_outcome`` as a ``mode`` run starts."""
+            """Empty ``_fills``, ``_run_votes``, ``_run_clocks`` and ``_run_candles`` and drop ``_battery_outcome`` as a ``mode`` run starts."""
             self._fills = []
             self._battery_outcome = None
             self._run_votes = {}
             self._run_clocks = {}
+            self._run_candles = {}
             self._ytd_cache = {}
             self._feed_mode = str(mode)
             self._feed_ended = False
@@ -2049,6 +2056,16 @@ if _HAS_WEBENGINE:
             self._run_clocks[bot_id] = int(votes.at_ms)
             if bot_id == str(self._panel.selected_bot_id or ""):
                 self._feed_votes(bot_id)
+            self._arm_replay_redraw()
+
+        def _take_run_candles(self, candles: Any) -> None:
+            """Hold ``candles`` after its market's held run candles through ``held_candles``, and arm the replay redraw."""
+            from ...simulator.run_feed import candles_key, held_candles
+
+            key = candles_key(candles.exchange_id, candles.asset)
+            self._run_candles[key] = held_candles(
+                self._run_candles.get(key, ()), candles
+            )
             self._arm_replay_redraw()
 
         def _arm_replay_redraw(self) -> None:
@@ -2722,6 +2739,7 @@ if _HAS_WEBENGINE:
                 last_bot_id=last,
                 selected_bot_id=str(self._panel.selected_bot_id or ""),
                 clocks=self._run_clocks,
+                run_candles=self._run_candles,
             )
             from .sim_replay_chart import cycle_map_box
 

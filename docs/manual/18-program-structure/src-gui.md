@@ -806,7 +806,7 @@ flowchart LR
 
 ### src/gui/market_inspector.py
 
-Imported by 4. Imports 25.
+Imported by 4. Imports 24.
 
 ```mermaid
 flowchart LR
@@ -821,11 +821,10 @@ flowchart LR
     n_src_gui_market_inspector_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
     n_src_gui_market_inspector_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_gui_market_inspector_py --> n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
-    n_src_gui_market_inspector_py --> n_src_exchange_public_market_py["src/exchange/public_market.py"]
     n_src_gui_market_inspector_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_market_inspector_py --> n_src_gui_audio_suite_py["src/gui/audio_suite.py"]
     n_src_gui_market_inspector_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
-    n_src_gui_market_inspector_py --> n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"]
+    n_src_gui_market_inspector_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
     n_src_gui_market_inspector_py --> n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"]
     n_src_gui_market_inspector_py --> n_src_gui_main_tabs_market_inspector_tab_surface_py["src/gui/main_tabs/market_inspector_tab_surface.py"]
     n_src_gui_market_inspector_py --> n_src_gui_main_tabs_market_inspector_topologies_surface_py["src/gui/main_tabs/market_inspector_topologies_surface.py"]

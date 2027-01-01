@@ -71,6 +71,9 @@ STALLED = "every task of the run waits, and no timer of the run's clock is set"
 NO_RULES_FORMAT = "no market rules are recorded for {symbol} on {venue}"
 NO_TABLET_FORMAT = "no {timeframe} Stone Tablet of {asset} for {year} on {venue}"
 NO_MARKET_FORMAT = "the Simulator's venue holds no market {symbol}"
+RELOADED_FORMAT = (
+    "the candles of {symbol} loaded to open it differ from the candles its listing read"
+)
 NO_ORDER_FORMAT = "the Simulator's venue holds no order {order_id}"
 UNBUILT_SIZE_FORMAT = "the Stone Tablet's {native} candles build no {timeframe} candle"
 NO_RECORDED_FILL = (
@@ -211,6 +214,29 @@ class ListedMarket:
         self._volume_sums = array(
             "d", accumulate((float(row[5]) for row in rows), initial=0.0)
         )
+        #: The index of the newest row ``ticker`` read, -1 before the first.
+        self.read_index = -1
+
+    @property
+    def starts(self) -> Sequence[int]:
+        """Each kept row's start, in epoch milliseconds."""
+        return self._starts
+
+    @property
+    def closes(self) -> Sequence[float]:
+        """Each kept row's close, the prices ``ticker`` reads."""
+        return self._closes
+
+    def holds(self, rows: list) -> bool:
+        """True where ``rows`` hold the starts, closes and summed volumes this listing kept."""
+        from array import array
+
+        return (
+            array("q", (int(row[0]) for row in rows)) == self._starts
+            and array("d", (float(row[4]) for row in rows)) == self._closes
+            and array("d", accumulate((float(row[5]) for row in rows), initial=0.0))
+            == self._volume_sums
+        )
 
     def ticker(self) -> Ticker:
         """The newest closed row's close as bid, ask and last, with its ``day_volume``; ``ValueError`` of ``NO_CANDLE_YET`` before the first close."""
@@ -219,6 +245,7 @@ class ListedMarket:
         index = bisect_right(self._starts, now_ms - self.step_ms) - 1
         if index < 0:
             raise ValueError(NO_CANDLE_YET)
+        self.read_index = max(self.read_index, index)
         price = self._closes[index]
         return Ticker(
             symbol=self.symbol,
@@ -258,6 +285,13 @@ class TabletMarket:
         )
         self._rolled: dict[str, tuple[list, list]] = {}
         self._moved_ms = self.now_ms()
+        #: The index of the newest row ``closed_rows`` served, -1 before the first.
+        self.read_index = -1
+
+    @property
+    def rows(self) -> list:
+        """The candles every read of this market takes: its ticker, order book, fills and ``closed_rows``."""
+        return self._rows
 
     def now_ms(self) -> int:
         """``clock`` in epoch milliseconds."""
@@ -341,6 +375,7 @@ class TabletMarket:
         index = self.closed_index()
         if index < 0:
             return []
+        self.read_index = max(self.read_index, index)
         if timeframe == self.timeframe:
             return self._rows[: index + 1]
         bucket_ms = candle_ms(timeframe)
@@ -432,16 +467,19 @@ class TabletAccount:
         return held
 
     def market_of(self, symbol: str) -> TabletMarket:
-        """The open market of ``symbol``, opened from its ``ListedMarket`` at the first ask; ``ValueError`` of ``NO_MARKET_FORMAT`` where it is neither."""
+        """The open market of ``symbol``, opened from its ``ListedMarket`` on the rows it ``holds``; ``ValueError`` of ``NO_MARKET_FORMAT`` or ``RELOADED_FORMAT`` otherwise."""
         held = self._markets.get(str(symbol))
         if held is not None:
             return held
         listed = self._listed.pop(str(symbol), None)
         if listed is None:
             raise ValueError(NO_MARKET_FORMAT.format(symbol=symbol))
+        rows = listed.listing.load()
+        if not listed.holds(rows):
+            raise ValueError(RELOADED_FORMAT.format(symbol=symbol))
         return self.open_market(
             listed.symbol,
-            listed.listing.load(),
+            rows,
             NATIVE_TIMEFRAME,
             listed.asset_class,
             listed.record,
@@ -699,6 +737,11 @@ class TabletVenue(ExchangeInterface):
             fill.candle_ms <= now_ms < fill.candle_ms + market.step_ms
             for fill in self.record
         )
+
+    @property
+    def account(self) -> TabletAccount:
+        """The ``TabletAccount`` this handle trades on."""
+        return self._account
 
     def account_trades(self) -> list[Trade]:
         """``record_symbol``'s fills on the account, in time order, each recorded fill ``book_record`` booked among them."""

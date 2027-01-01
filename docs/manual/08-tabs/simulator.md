@@ -610,9 +610,17 @@ MOST_NOISE_PCT = 99.0
 
 Code: `src/simulator/price_paths.py, in factors`; `src/simulator/price_paths.py, in path_rows`
 
+A price path takes a noise range from 0 to 99 percent only, with its low end at or under its high end. A range outside that is refused when the path is made. So each candle's move keeps its direction, and the candle's high and low still bound its open and its close.
+
+Code: `src/simulator/price_paths.py, in PricePath`; `src/simulator/price_paths.py, in noise_range`
+
 Every bot of one path reads the same prices. One function makes the rows of each market, for a Scrumming bot's own market and for each market that an Extractor's account lists. The draws of one market on one path come from four values alone: the run's seed, the path's number, the exchange and the asset. So two bots on one path read the same prices, in one worker or in two. The run's seed comes from the run's name, and a line at the start names it.
 
 Code: `src/simulator/user_back_test.py, in market_rows`; `src/simulator/price_paths.py, in market_seed`; `src/simulator/price_paths.py, in run_seed`
+
+The noise enters in the worker, before any bot of the path starts. The first reader after it is the Simulator's venue, and each bot reads the path's candles only through that venue: its indicators, its gate chain, its Phantom Bots, its ticker and order book, and its fills. In one worker, all the bots of one market read one list of the path's candles. A market that an Extractor lists opens only on candles whose times, closes and volumes equal what its listing read. Otherwise it does not open.
+
+Code: `src/simulator/clone/venue.py, in TabletMarket`; `src/simulator/clone/venue.py, in TabletAccount.market_of`; `src/simulator/clone/venue.py, in ListedMarket.holds`
 
 The noise stays in the worker's memory. A run opens each Stone Tablet to read only, and it writes no tablet. The run also takes the sha256 of each tablet file that it reads, before its workers start and after they end. One line then says that every file reads the same, or names each file that does not. A tablet whose 5-minute file holds a price at or under zero makes no price path, and its bot's line says so.
 
@@ -638,6 +646,18 @@ The Sim tab draws path 1. Each worker of path 1 sends its bots' fills as the cop
 
 Code: `src/simulator/bot_workers.py, in run_back_test_worker`; `src/simulator/bot_workers.py, in CopyFeed.send_stats`; `src/simulator/user_back_test.py, in ShownRelay`
 
+Each worker of path 1 also sends the Sim tab the candles of each market that its bots read, as each closes, once a second and at its end. It sends at most the newest 300 of a market at a time. While the tab holds a run's candles for a market, the Replay chart and the VWAP window draw them in place of the tablet's candles, in both builds. So path 1's fills are marked on the candles that made them. The tab keeps the candles until the next run starts.
+
+Code: `src/simulator/bot_workers.py, in CopyFeed.send_candles`; `src/gui/main_tabs/simulator_tab_surface.py, in run_candles_of`; `src/simulator/run_feed.py, in CHART_CANDLES`
+
+At each worker's end, the worker reads the candles that its venue holds for each market, beside the tablet's candles played the same way with no noise. For each candle, it reads the share by which the noise made the candle's move larger or smaller, and whether the candle's high and low still bound its open and its close. It also finds the newest candle the bots read, the candle of the last fill and the newest candle sent to the chart, and whether each differs from the tablet's candle at its place.
+
+Code: `src/simulator/user_back_test.py, in market_readings`; `src/simulator/price_paths.py, in read_noise`; `src/simulator/user_back_test.py, in opened_reading`
+
+The run then joins the readings of each path. Path 1 gets a line on the Trading Gate Activity, and every path gets a row in the report and in the Simulator's own log. The line and the row name the lowest and the highest noise applied in percent, the candles noised, the candles moved outside the range set, and the noised candles whose high or low no longer bounds the open and the close. For each market of path 1, a line names the sha256 of its candles and the three candles above, each against the tablet's candle. With two or more paths, one more line joins every path. A path with a candle outside the range, a broken candle, or two sets of candles for one market writes its line as a warning.
+
+Code: `src/simulator/user_back_test.py, in path_reading`; `src/simulator/user_back_test.py, in reading_lines`; `src/simulator/user_back_test.py, in run_readings`
+
 | Line on the Trading Gate Activity | When | Code |
 | --- | --- | --- |
 | The bots, the tablet folder, the span and the funding | At the start | `src/simulator/user_back_test.py, in START_FORMAT` |
@@ -646,6 +666,9 @@ Code: `src/simulator/bot_workers.py, in run_back_test_worker`; `src/simulator/bo
 | Why a bot does not run: no settings, no 5-minute tablet, or a market that the venue does not open | At the start | `src/simulator/run_process.py, in COPY_UNSEATED_FORMAT`; `src/simulator/market_rules_reader.py, in UNOPENED_FORMAT` |
 | The bots that run together in one worker | At the start | `src/simulator/user_back_test.py, in JOINED_FORMAT` |
 | Whether each tablet file that the run read holds the same sha256 as at the start | At the end | `src/simulator/user_back_test.py, in tablets_line` |
+| On path 1, the noise applied: its lowest and highest share, the candles noised, those outside the range set and the broken candles | At the end | `src/simulator/user_back_test.py, in NOISE_FORMAT`; `src/simulator/user_back_test.py, in SPLIT_FORMAT`; `src/simulator/user_back_test.py, in UNLINED_FORMAT` |
+| On path 1, for each market, the sha256 of its candles and the newest candle the bots read, the candle of the last fill and the newest candle sent to the chart, each against the tablet's candle | At the end | `src/simulator/user_back_test.py, in READERS_FORMAT`; `src/simulator/user_back_test.py, in LISTED_FORMAT` |
+| With two or more paths, the noise of every path joined | At the end | `src/simulator/user_back_test.py, in ALL_PATHS_FORMAT` |
 | On path 1, each bot's span, sales, buys and refused orders | At the end | `src/simulator/run_process.py, in COPY_END_FORMAT`; `src/simulator/user_back_test.py, in end_lines` |
 | On path 1, each bot's units sold and bought, the cash that its trades moved, and its fees | At the end | `src/simulator/user_back_test.py, in FIGURES_FORMAT`; `src/simulator/user_back_test.py, in EXTRACTOR_FIGURES_FORMAT` |
 | On path 1, each reason that the venue refused an order, with its count | At the end | `src/simulator/user_back_test.py, in REFUSALS_FORMAT` |
@@ -663,6 +686,10 @@ Code: `src/simulator/user_back_test.py, in run_spreads`; `src/simulator/price_pa
 The run writes one report file. Its head names the count of price paths, the noise range, the seed and the stretch of the tablets. Its first table holds one row for each bot of each path. Its second table holds one row for each bot, with its lowest, middle and highest units. The run also writes rows to the Simulator's own log, each naming the run: one for the run, one for each bot of each path, and one for each bot's lowest, middle and highest units.
 
 Code: `src/simulator/user_back_test.py, in report_text`; `src/simulator/user_back_test.py, in spread_rows`; `src/simulator/user_back_test.py, in log_row`
+
+The report's third table holds one row for each path's noise. Its fourth table holds one row for each market of each path, with the candles that its readers read. The Simulator's own log gets one noise row for each path and one reader row for each market of each path.
+
+Code: `src/simulator/user_back_test.py, in noise_rows`; `src/simulator/user_back_test.py, in reader_rows`; `src/simulator/user_back_test.py, in NOISE_ROW`
 
 ```
 ROW_LOG_FORMAT = "User Directed Back Test (run %s): %s %s"
@@ -907,10 +934,15 @@ While the Replay layer is on show, its two windows redraw at most once every two
 
 Code: `src/gui/main_tabs/simulator_tab_surface.py, in replay_feed`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._arm_replay_redraw`
 
+In a Back Test, the two windows and the Replay chart read the candles that path 1's workers send, in place of the tablet's candles, once they arrive. Those are the noised candles that path 1's bots read, as [The User Directed Back Test](#the-user-directed-back-test) says.
+
+Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._take_run_candles`; `src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact._take_run_candles`; `src/simulator/run_feed.py, in held_candles`
+
 ```python
 VOTES = "votes"
 COPY_FILL = "copy_fill"
-FEED_KINDS = (VOTES, COPY_FILL)
+RUN_CANDLES = "run_candles"
+FEED_KINDS = (VOTES, COPY_FILL, RUN_CANDLES)
 ```
 
 Code: `src/simulator/run_feed.py, in FEED_KINDS`
