@@ -1079,8 +1079,8 @@ ZONE_OUTSIDE_TOOLTIP = (
     "on their last read."
 )
 CYCLES_TODAY_TOOLTIP = (
-    "Cycles ended since 00:00 on this computer's clock: band touches in a row "
-    "make one point, three points one cycle, its third point beginning the next."
+    "Cycles ended since local 00:00: each band-touch run is a point; three points "
+    "a cycle, the third opening the next."
 )
 CYCLES_TOOLTIP = (
     "Cycles since each bot was created, from candles of its TA Timeframe "

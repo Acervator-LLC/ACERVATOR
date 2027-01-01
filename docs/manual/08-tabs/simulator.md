@@ -274,9 +274,9 @@ A recorded trade is one order that the History data books to the bot, from the p
 
 Code: `src/simulator/validation.py, in trade_plan`; `src/simulator/run_process.py, in worker_jobs`; `src/simulator/clone/venue.py, in SeatRun.fund`
 
-A Validation run's first line states how many of the History data's fills in this year name a bot, out of all its fills in this year, and the first and last of those named fills in UTC. Both counts come from the store's one fill count, as [How many fills the record holds](history.md#how-many-fills-the-record-holds) says. A fill that names no bot is not in the run. Live names the bot behind older fills once, at launch, as [Where the trade record is kept](history.md#where-the-trade-record-is-kept) says.
+A Validation run's first line states how many of the History data's fills since 12 April 2026 name a bot, out of all its fills since that day, and the first and last of those named fills in UTC. The span runs to the moment the run starts, across years, and nothing restarts on 1 January. The line also states how many of those fills have no bot, and how many that no piece names read as the bot of their market. Each fill's bot comes from the one function that History's Bot column reads, as [Where the cell values come from](history.md#where-the-cell-values-come-from) says. So the line and History's read line give each fill the same bot. Each count comes from the store's one fill count, as [How many fills the record holds](history.md#how-many-fills-the-record-holds) says. Only a fill that names a bot is in the run. Live names the bot behind older fills once, at launch, as [Where the trade record is kept](history.md#where-the-trade-record-is-kept) says.
 
-Code: `src/simulator/run_process.py, in run_validation`; `src/simulator/ytd_trade_source.py, in YtdTradeSource.named_span`; `src/simulator/ytd_trade_source.py, in span_line`
+Code: `src/simulator/run_process.py, in run_validation`; `src/simulator/ytd_trade_source.py, in YtdTradeSource.named_span`; `src/simulator/ytd_trade_source.py, in span_line`; `src/simulator/clone/exchange/history_store.py, in order_bot`; `src/exchange/history_store.py, in RECORD_START_S`
 
 The run's process moves its own log folder to a temporary folder before the run starts. Before that move, it holds Live's trade folder, so every History reader of the run reads Live's trade record and gate logs.
 
@@ -881,7 +881,7 @@ The Trading Gate Activity shows the lines of the copy's run:
 
 | Line | When it shows | Code |
 | --- | --- | --- |
-| How many of the History data's fills in this year name a bot, out of all its fills in this year, and the first and last of the named fills | First, before every other line of the run | `src/simulator/ytd_trade_source.py, in span_line` |
+| How many of the History data's fills since 12 April 2026 name a bot, out of all its fills since that day, and the first and last of the named fills | First, before every other line of the run | `src/simulator/ytd_trade_source.py, in span_line` |
 | The YTD snapshot's report | After the tablet check, before the copy's run starts | `src/simulator/ytd_snapshot.py, in report_lines` |
 | The bots, the tablet folder and the span | At the start of the copy's run | `src/simulator/run_process.py, in COPY_START_FORMAT` |
 | A market that does not open, and why | For each market whose rules the exchange does not answer. That bot does not run. | `src/simulator/market_rules_reader.py, in fill_record` |
@@ -1216,6 +1216,10 @@ A piece line names the bot that booked it, its market and its exchange. Generate
 
 Code: `src/simulator/ytd_trade_source.py, in YtdTradeSource.recorded_bots`; `src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin`
 
+The API Interaction Log entry of a Generate From YTD press counts the fills in the exchange's market files since 12 April 2026, across years.
+
+Code: `src/simulator/ytd_trade_source.py, in YtdTradeSource.recorded_bots`; `src/gui/simulator/sim_trading_tab_surface.py, in ytd_api_entry`
+
 Each setting below takes its value from the newest gate row that carries it.
 
 | Setting | Where the History data holds it | Code |
@@ -1353,9 +1357,9 @@ Code: `src/simulator/sim_bot_view.py, in SimBotView`
 | Accumulation Shadow (off) | Not drawn on this window. No walk reads it. See [Live's row](../06-trading-tab.md#rows-only-a-running-bot-shows). | `src/gui/simulator/sim_live_settings_tab_surface.py, in SimLiveSettingsTabModel` |
 | Reset All Breakers | Changes nothing. The Qt button reads Reset failed for two seconds. On the React page, the line under the buttons names the refusal. See [Live's row](../06-trading-tab.md#rows-only-a-running-bot-shows). | `src/gui/simulator/sim_react_bot_detail.py, in press_method` |
 | Self-Destruct | The Qt build asks for the typed word, then a box reads Nothing was sold and nothing was paused. The React page refuses at once, and the line under the buttons names the refusal. See [Live's row](../06-trading-tab.md#rows-only-a-running-bot-shows). | `src/gui/simulator/sim_settings_tab.py, in SimSettingsTabMixin._on_self_destruct_clicked`; `src/gui/simulator/sim_react_bot_detail.py, in press_method` |
-| Fold Tranches tab | Lists the record's queued Fold Tranches, their counters, the despawn timer and the cycle's fold budget. It also lists the three tranche budgets, with their check against the Simulator's SPENDABLE. Its Arbiter column shows a dash. Fire, each Clear button and Clear Wire Credits end in a refusal. See [Live's row](../06-trading-tab.md#the-windows-other-tabs). | `src/gui/simulator/sim_fold_tranches_tab.py, in SimFoldTranchesTabMixin` |
+| Fold Tranches tab | Lists the record's queued Fold Tranches, their counters, the despawn timer and the cycle's fold budget. It also lists the three tranche budgets, with their check against the Simulator's SPENDABLE. Its Arbiter column shows a dash. Fire, Delete, each Clear button and Clear Wire Credits end in a refusal. See [Live's row](../06-trading-tab.md#the-windows-other-tabs). | `src/gui/simulator/sim_fold_tranches_tab.py, in SimFoldTranchesTabMixin` |
 | Fold Tranches: Order, Filter | Qt build only. They sort and hide rows, as [Live's](../06-trading-tab.md#the-windows-other-tabs) do. | `src/gui/live_settings/fold_chrome.py, in build_fold_row_controls` |
-| Stack Tranches tab | Lists the record's Stack Tranches and their counters. Its Clear buttons end in a refusal, and a walk opens no Stack Tranche. Neither build draws Live's Shadow Tranches rows. See [Live's row](../06-trading-tab.md#the-windows-other-tabs). | `src/gui/simulator/sim_stack_tranches_tab.py, in SimStackTranchesTabMixin` |
+| Stack Tranches tab | Lists the record's Stack Tranches and their counters, the three tranche budgets and the Extractor Credits row. Its Clear buttons and each row's Fire and Delete end in a refusal, and a walk opens no Stack Tranche. Neither build draws Live's Shadow Tranches rows. See [Live's row](../06-trading-tab.md#the-windows-other-tabs). | `src/gui/simulator/sim_stack_tranches_tab.py, in SimStackTranchesTabMixin` |
 | Bot Swarm tab | Reads Bot Swarm not active, because the Sim tab gives the window no Smart Wires to show. See [Live's row](../06-trading-tab.md#the-windows-other-tabs). | `src/simulator/sim_bot_view.py, in SimBotView` |
 | Market Inspector tab | Reads No Market Inspector scan yet, because a saved record holds no scan. See [Live's row](../06-trading-tab.md#the-windows-other-tabs). | `src/gui/simulator/sim_market_inspector_tab_surface.py, in per_bot_view` |
 | Phantom Bots tab | Enable Phantom Bots, Timeframe and Candles to lock show the stored set. In the Qt build, Apply refuses a change, and a line under Timeframe names a refused pick. On the React page, these controls take no edit, and Apply stays grey. Phantoms started reads NO, Dropped by the venue reads none, and SCRUM lock state reads UNLOCKED, whatever the record holds. The other status rows follow the record. With phantoms on, a line reads Phantoms enabled but not yet started, whatever a run did. See [Live's row](../06-trading-tab.md#the-windows-other-tabs). | `src/gui/simulator/sim_phantom_bots_tab.py, in SimPhantomBotsTabMixin`; `src/gui/web/sim_phantom_bots_tab.js, in renderTab` |

@@ -421,7 +421,7 @@ TOOLTIPS[LEVERAGE_OVERRIDE_CONTROL] = (
 )
 TOOLTIPS[VENUE_LEVERAGE_ROW] = (
     "This venue's order names no leverage, so the venue's own setting applies. Each "
-    "order is sized from this bot's own money."
+    "order is sized from this bot's money."
 )
 TOOLTIPS[VENUE_MARGIN_ROW] = (
     "This venue's order names no margin mode, so the venue's own setting applies."

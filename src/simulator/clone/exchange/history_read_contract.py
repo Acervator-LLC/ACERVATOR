@@ -123,19 +123,16 @@ COLUMNS: tuple[HistoryColumn, ...] = (
         11,
         "gates",
         "Gates",
-        "Join against the ~/.acervator_logs/trade/gate/<exchange>/"
-        "<sector>/gate.log entries within ±60s of the trade. Hover "
-        "any cell for the full scrum/fold arm state + blocker list "
-        "at trade time.",
+        "Joined from ~/.acervator_logs/trade/gate/<exchange>/<sector>/gate.log "
+        "within ±60s of the trade. Hover a cell for each side's arm state and "
+        "blockers.",
     ),
     HistoryColumn(
         12,
         "voting",
         "Voting",
-        "Join against ~/.acervator_logs/trade/voting.log "
-        "snapshots. Hover any cell for the per-indicator "
-        "direction / confidence / timeframe / weight roll-up "
-        "the panel saw at trade time.",
+        "Joined from ~/.acervator_logs/trade/voting.log snapshots. Hover a cell "
+        "for the vote counts, net score and strongest indicator at trade time.",
     ),
 )
 
@@ -436,10 +433,8 @@ NO_BOT_LABEL = "no bot"
 
 
 def row_bot_label(bot_manager: Any, row: dict) -> str:
-    """The Bot cell of ``row``: ``NO_BOT_LABEL`` where ``NO_BOT_KEY`` marks it or ``resolve_bot_id_for_row`` names none, else 'TICKER/last4'."""
-    from ..exchange.history_store import NO_BOT_KEY
-
-    bot_id = "" if row.get(NO_BOT_KEY) else resolve_bot_id_for_row(bot_manager, row)
+    """The Bot cell of ``row``: ``NO_BOT_LABEL`` where ``resolve_bot_id_for_row`` names no bot, else 'TICKER/last4'."""
+    bot_id = resolve_bot_id_for_row(bot_manager, row)
     if not bot_id:
         return NO_BOT_LABEL
     symbol = str(row.get("symbol", "") or "")

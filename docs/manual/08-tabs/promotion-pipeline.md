@@ -8,9 +8,9 @@ The Market Inspector proposes a strategy. The Simulator tests it on past candles
 
 Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab`; `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._build_simulator_tab`; `src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._build_paper_trader_tab`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab`
 
-Today only the Market Inspector hands a strategy on, and it hands it to each of the other three steps. The Simulator and the Paper Trader hand nothing on. Each of them can copy Live's saved bots with its Import Live Fleet button.
+Today only the Market Inspector hands a strategy on, and it hands it to each of the other three steps. The Simulator and the Paper Trader hand nothing on. The Simulator can copy Live's saved bots with its Import Live Fleet button, and the Paper Trader with Load Live Fleet on its +Fleet menu.
 
-Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab`; `src/simulator/fleet_source.py, in FleetSource.import_live_fleet`; `src/paper/fleet_source.py, in PaperFleetSource.import_live_fleet`
+Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab`; `src/simulator/fleet_source.py, in FleetSource.import_live_fleet`; `src/paper/fleet_source.py, in PaperFleetSource.load_live_fleet`
 
 ```mermaid
 flowchart LR
@@ -23,10 +23,10 @@ flowchart LR
     MI -->|Push to Paper| PAP
     MI -. "Adopt" .-> LIVE
     LIVE -->|Import Live Fleet| SIM
-    LIVE -->|Import Live Fleet| PAP
+    LIVE -->|Load Live Fleet| PAP
 ```
 
-Code: `src/gui/main_window.py, in MainWindow._push_candidate_to_sim`; `src/gui/main_window.py, in MainWindow._push_candidate_to_paper`; `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`; `src/simulator/fleet_source.py, in FleetSource.import_live_fleet`; `src/paper/fleet_source.py, in PaperFleetSource.import_live_fleet`
+Code: `src/gui/main_window.py, in MainWindow._push_candidate_to_sim`; `src/gui/main_window.py, in MainWindow._push_candidate_to_paper`; `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`; `src/simulator/fleet_source.py, in FleetSource.import_live_fleet`; `src/paper/fleet_source.py, in PaperFleetSource.load_live_fleet`
 
 ## What each step contributes
 
@@ -37,7 +37,7 @@ Code: `src/simulator/tablet_source.py, in TabletSource`; `src/paper/paper_exchan
 | Step | What it reads | What it gives you | Code |
 | --- | --- | --- | --- |
 | Market Inspector | The daily and weekly candles of the 100 busiest markets on one exchange, and the list of bots | Two kinds of strategy. An opposing pair is two markets that move against each other. A Bot Swarm topology is a group of bots joined by Smart Wires. | `src/exchange/market_inspector_fetcher.py, in DEFAULT_TOP_N`; `src/trading/market_inspector.py, in MarketInspector._find_opposing_pairs`; `src/trading/topology_proposals.py, in detect_all_topologies` |
-| Simulator | Stone Tablets, the stored past candles of each market. It fetches the candles a tablet lacks from the exchange. | Validation lists each candle where a recorded trade occurred, as the Simulator's copy of the bot answered it. Back Test and Portfolio Battery give each bot's trades over the stored candles. | `src/simulator/tablet_source.py, in TabletSource`; `src/simulator/validation.py, in baseline`; `src/simulator/back_test.py, in walk` |
+| Simulator | Stone Tablets, the stored past candles of each market. It fetches the candles a tablet lacks from the exchange. | Validation lists each candle where a recorded trade occurred, as the Simulator's copy of the bot answered it. Back Test and Portfolio Battery give each bot's trades over the stored candles. | `src/simulator/tablet_source.py, in TabletSource`; `src/simulator/validation.py, in bot_baseline`; `src/simulator/back_test.py, in walk` |
 | Paper Trader | The live prices of each bot's exchange, read every 5 seconds, and a paper budget, which is not real money | Paper trades, each written to the paper log | `src/paper/paper_exchange.py, in PaperExchange`; `src/paper/paper_run.py, in TICK_INTERVAL_S`; `src/paper/fake_balance.py, in opening_ledger`; `src/paper/paper_log.py, in append_row` |
 | Live | The exchange: its prices, its balances and its fills | Real orders. Each bot also checks the units it holds against the exchange's balance. | `src/trading/bot_container.py, in BotContainer.guarded_place_order`; `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings` |
 
@@ -53,7 +53,7 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in candidate_push_actions`
 | Push to Paper | Market Inspector | Paper Trader | Makes one idle paper bot for each market, with the Smart Wires between them | `src/gui/main_window.py, in MainWindow._push_candidate_to_paper`; `src/paper/fleet_source.py, in PaperFleetSource.push_candidate` |
 | Adopt | Market Inspector | Live | Opens the Bot Wizard for each new bot, then draws the Smart Wires between the live bots | `src/gui/main_window.py, in MainWindow._adopt_topology_proposal` |
 | Import Live Fleet | Live | Simulator | Copies the saved live bots of one exchange into the fleet of the run mode the Sim tab shows. Each copy is idle. | `src/simulator/fleet_source.py, in FleetSource.import_live_fleet` |
-| Import Live Fleet | Live | Paper Trader | Copies the saved live bots of one exchange into the paper fleet. Each copy is idle. | `src/paper/fleet_source.py, in PaperFleetSource.import_live_fleet` |
+| Load Live Fleet | Live | Paper Trader | Copies every bot of the saved live fleet file into the paper fleet. Each copy is idle. | `src/paper/fleet_source.py, in PaperFleetSource.load_live_fleet` |
 
 An open entry in the Opposing Trades zone carries Push to Sim and Push to Paper. The preview of a Bot Swarm topology carries the same two buttons, and Adopt. Only a topology can go straight to Live.
 
@@ -71,9 +71,9 @@ Both builds take the same path. The React build's Market Inspector uses the Qt b
 
 Code: `src/gui/react_market_inspector_tab.py, in MarketInspectorReactTab`; `src/gui/react_market_inspector_tab.py, in TopologiesPaneHost.act`
 
-Import Live Fleet reads the live fleet file and writes nothing to it. [The Simulator page](simulator.md) and [the Paper Trader page](paper-trader.md) describe the button on each tab.
+Import Live Fleet and Load Live Fleet read the live fleet file and write nothing to it. [The Simulator page](simulator.md) and [the Paper Trader page](paper-trader.md) describe the button on each tab.
 
-Code: `src/simulator/fleet_source.py, in FleetSource.stored_records`; `src/paper/fleet_source.py, in PaperFleetSource.stored_records`
+Code: `src/simulator/fleet_source.py, in FleetSource.stored_records`; `src/paper/fleet_source.py, in PaperFleetSource.load_live_fleet`
 
 ## One logic, three data sources
 
@@ -152,7 +152,7 @@ Code: `src/gui/main_window.py, in MainWindow._refuse_while_sealed`; `src/gui/mai
 
 No step hands its result to the next step. The Simulator hands nothing to the Paper Trader or to Live, and the Paper Trader hands nothing to Live. No button on the Sim tab or the Paper tab sends a strategy on.
 
-Code: `src/gui/main_tabs/simulator_tab_surface.py, in ACTION_TOOLTIPS`; `src/gui/paper/paper_trading_tab_surface.py, in CORNER_BUTTONS`
+Code: `src/gui/main_tabs/simulator_tab_surface.py, in ACTION_TOOLTIPS`; `src/gui/paper/paper_exchange_tab.py, in PaperExchangeTab._add_seats`
 
 Each test step keeps its own fleet in its own file. The Simulator saves the sim fleet file, and the Paper Trader saves the paper fleet file. Live reads neither file.
 

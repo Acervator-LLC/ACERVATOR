@@ -1,48 +1,13 @@
 # Copyright (c) 2025 Anthony L. Brown (Ekthelius the Accumulator). All rights reserved.
-"""The Paper tab drawn by React inside ``QWebEngineView``, forked from
-``react_trading_tab``.
+"""The Paper tab drawn by React inside ``QWebEngineView`` from Live's own page modules.
 
-``PaperTradingTabReact`` is ``TradingTabReact`` under the Paper Trader's name:
-it draws ``src/gui/web/paper_trading_tab.js`` through the Electron shell's
-``panel_host.js``, holds ``PaperFleetSource``, ``PaperBotManager``,
-``PaperLedger`` and its own ``APIInteractionLog`` as ``PaperTradingTab`` does,
-and ``add_exchange_tab`` seats one ``PaperVenue`` per exchange
-``PaperFleetSource.exchanges`` names through ``_sync_exchange_tabs``, at build
-and on every ``fleet_changed``, which first writes the paper fleet file through
-``PaperFleetSource.save``. ``PaperTradingPage`` reads the page's asks off the
-console line the host script writes, and ``run_action`` answers the corner and
-card way-ins through ``_way_in`` — Add Exchange reaching ``_add_exchange``,
-whose seat reads its words from ``asset_class_surface`` over the class
-``set_asset_class`` last pushed — the two pause presses through
-``set_activity_paused`` and ``set_api_paused``, a venue sub-tab press, the
-panel's ``select_bot``, both bot tables' asks and the venue page's ``+ New Bot``
-(``_create_bot``), Privacy Mode and command bar (``_on_bot_command`` over
-``PaperBotManager``), a row's Fire (``_on_bot_fire``) and Detail
-(``_on_bot_detail`` over ``surface_class(PAPER_BOT_DETAIL)``). ``_on_api_event``
-pushes each entry of the host's own ``APIInteractionLog`` as one of
-``api_lines`` through ``show_tab``, reached through ``_cross_api_event`` and
-``apiEntryLogged`` so a read on a worker thread lands on the GUI thread, and
-``aggregate`` is ``strip_aggregate`` over the held records and
-``PaperLedger.figures``, what the header strip reads while Paper is in front.
-``_start_paper_run`` is the Simulator's ``_start_run`` forked: Start Paper
-Run opens ``paper_run.start`` over the held fleet under ``run_rule`` and
-starts one ``PaperRunner`` on the ``RUN_THREAD_NAME`` thread, which ticks
-every record whose state reads ``running`` over ``exchange()``; while it
-runs the page's run button reads ``STOP_RUN_TEXT`` through ``show_tab``
-and its press reaches ``_stop_paper_run``, the fork of ``_stop_run``, and
-``_take_paper_run`` on ``run_finished`` writes ``run_ended_line`` and
-redraws the button; each fill crosses on ``run_trade``, each runner line
-on ``run_line`` and the ledger's figures on ``run_figures`` to
-``_take_figures``, so ``aggregate`` reads a snapshot and never the runner's
-balances. Each ``BotStatsSnapshot`` crosses on ``bot_stats`` to
-``_take_bot_stats``, which writes the held record through
-``PaperFleetSource.write_stats`` and arms ``_stats_redraw_timer`` at
-``STATS_REDRAW_MS``, so the page row's Trades, Current Position Value and
-Target follow a fill; a ``running`` or ``stopped`` mark moves the record
-through ``PaperBotManager`` and redraws at once.
-The host holds one ``PaperExchange`` over that log, and ``_read_feed`` runs
-``read_fleet`` over it on a worker thread after each Import Live Fleet, whose
-summary ``feedRead`` carries to ``_on_feed_read`` and one ``feed_line``.
+``PaperTradingTabReact`` loads ``trading_tab.js`` and the child modules Live's
+``react_trading_tab`` names, and answers their asks from the Paper tab's own
+fleet, adapter, ledger, panel and logs through ``_HOST_SOURCE``.
+Each ``PaperVenue`` holds Live's venue, table and news models over
+``PaperExchange``, with Start Run in the add block's fourth cell.
++Exchange, +Bot, +Fleet with Load Live Fleet, the command bar and the runner
+reach the same ``PaperFleetSource`` and ``PaperRunner`` the Qt tab reaches.
 """
 
 from __future__ import annotations
@@ -51,6 +16,7 @@ import json
 import logging
 import threading
 import time
+from pathlib import Path
 from typing import Any, Optional
 
 from ...core.sound_engine import get_sound_engine
@@ -61,7 +27,6 @@ from ...paper.fleet_source import (
     EXTRACTOR_MODE,
     PaperFleetSource,
     SendRefused,
-    exchange_choice,
     push_spawned_line,
     push_wired_line,
     strip_aggregate,
@@ -70,11 +35,15 @@ from ...paper.paper_bot_manager import PaperBotManager
 from ...paper.paper_bot_view import PaperBotView
 from ...paper.paper_exchange import PaperExchange, read_fleet
 from ...paper.paper_run import PaperRun, PaperRunner, PaperTrade
-from ..main_tabs import bot_status_table_surface as scrum_surface
+from ..indicator_panel import describe_no_data_cause, rate_fields
 from ..main_tabs import asset_class_surface, class_filter_surface
+from ..main_tabs import bot_status_table_surface as scrum_surface
+from ..main_tabs import crypto_news_ticker_surface as ticker_surface
 from ..main_tabs import design_system_surface as token_surface
+from ..main_tabs import exchange_tab_surface as venue_surface
 from ..main_tabs import extractor_bot_table_surface as extractor_surface
 from ..main_tabs import indicator_panel_surface, status_log_surface
+from ..main_tabs import trading_tab_surface as live_tab
 from ..main_tabs.trading_tab_surface import (
     EXCHANGE_PARAM,
     WATCHDOG_INTERVAL_MS,
@@ -82,23 +51,40 @@ from ..main_tabs.trading_tab_surface import (
     WatchdogState,
     exchange_display_name,
 )
-from ..react_history_panel import STYLE_SOURCE_ASSETS, page_html, read_asset
-from ..react_main_window import read_renderer_asset
-from ..react_trading_tab import settled_frames
+from ..react_history_panel import page_html
+from ..react_trading_tab import (
+    DESIGN_SETTER,
+    MODULE_FORGETS,
+    PANEL_ROOT_ID,
+    STYLE_ASSETS,
+    TABLE_SPACES,
+    VENUE_KEYS,
+    module_globals,
+    module_name,
+    page_body,
+    roster,
+    settled_frames,
+    venue_setters,
+)
 from ..variant_surface import PAPER_BOT_DETAIL, PAPER_BOT_WIZARD, surface_class
 from . import paper_bot_status_table_surface as paper_scrum_surface
 from . import paper_bot_wizard_surface as wizard_surface
-from . import paper_exchange_tab_surface as venue_surface
 from . import paper_trading_tab_surface as tab_surface
-from .paper_indicator_panel import describe_no_data_cause, rate_fields
 from .paper_status_log import PaperStatusLogModel
 
 try:
     from PySide6.QtCore import QTimer, Signal
     from PySide6.QtWebEngineCore import QWebEnginePage
     from PySide6.QtWebEngineWidgets import QWebEngineView
-    from PySide6.QtWidgets import QDialog, QMessageBox, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import (
+        QDialog,
+        QFileDialog,
+        QMessageBox,
+        QVBoxLayout,
+        QWidget,
+    )
 
+    from ..react_trading_tab import TabEdgeMixin
     from .paper_exchange_choice import PaperExchangeChoiceDialog
 
     _HAS_WEBENGINE = True
@@ -111,67 +97,19 @@ logger = logging.getLogger("acervator.gui.paper_react_trading_tab")
 
 ACCESSIBLE_NAME = tab_surface.HEADING
 
-#: The element ``paper_trading_tab.js`` draws the tab into.
-PANEL_ROOT_ID = "panel-root"
-
-#: The renderer module the page draws.
-PANEL_MODULE = "paper_trading_tab.js"
-
-#: The modules ``paper_trading_tab.js`` mounts into its own slots. Order is
-#: load order. ``paper_exchange_tab.js`` mounts the three modules ahead of it.
-CHILD_MODULES: tuple[str, ...] = (
-    "paper_status_log.js",
-    "paper_indicator_panel.js",
-    "paper_table_cells.js",
-    "paper_bot_status_table.js",
-    "paper_extractor_bot_table.js",
-    "paper_exchange_tab.js",
-)
-
-#: The style sheets the page carries: Live's own two.
-STYLE_ASSETS: tuple[str, ...] = ("trading_tab.css", "exchange_tab.css")
-
-#: The bridge method each forked module asks.
-SCRUM_METHOD = "paper_bot_status_table.state"
-EXTRACTOR_METHOD = "paper_extractor_bot_table.state"
-PANEL_METHOD = "paper_indicator_panel.state"
-LOG_METHOD = "paper_status_log.lines"
+#: The bridge method each of Live's modules asks, answered from Paper's models.
+TAB_METHOD = live_tab.METHOD
+VENUE_METHOD = venue_surface.METHOD
+SCRUM_METHOD = scrum_surface.METHOD
+EXTRACTOR_METHOD = extractor_surface.METHOD
+TICKER_METHOD = ticker_surface.METHOD
+PANEL_METHOD = indicator_panel_surface.METHOD
+LOG_METHOD = status_log_surface.METHOD
 
 #: The log payload's document field and the list of lines under it, which the
 #: page's own answer to a log ask carries as the document the page holds.
 LOG_DOCUMENT_FIELD = "document"
 LOG_LINES_FIELD = "lines"
-
-#: The global each module defines once it has run to its end.
-MODULE_GLOBALS: dict[str, str] = {
-    "design_tokens.js": "acervatorTokens",
-    "theme_engine.js": "acervatorThemes",
-    "shared_widgets.js": "acervatorWidgets",
-    "header_strip.js": "acervatorHeader",
-    "paper_status_log.js": "acervatorPaperLog",
-    "paper_indicator_panel.js": "acervatorPaperIndicatorPanel",
-    "paper_table_cells.js": "acervatorPaperCells",
-    "paper_bot_status_table.js": "acervatorPaperBotTable",
-    "paper_extractor_bot_table.js": "acervatorPaperExtractorTable",
-    "paper_exchange_tab.js": "acervatorPaperExchangeTab",
-    PANEL_MODULE: "acervatorPaperTrading",
-}
-
-#: The setter each venue module publishes for the payload of its own method.
-VENUE_SETTERS: dict[str, str] = {
-    SCRUM_METHOD: "acervatorSetPaperBotTable",
-    EXTRACTOR_METHOD: "acervatorSetPaperExtractorTable",
-    venue_surface.METHOD: "acervatorSetPaperExchangeTab",
-}
-
-#: The setter ``design_tokens.js`` publishes for the design-system payload.
-DESIGN_SETTER = "acervatorSetTokens"
-
-#: The global whose ``forget`` drops the one ask a module caches, by method.
-MODULE_FORGETS: dict[str, str] = {
-    PANEL_METHOD: "acervatorPaperIndicatorPanel",
-    venue_surface.METHOD: "acervatorPaperExchangeTab",
-}
 
 #: The request fields that carry a press on the bot table.
 TABLE_PRESS_PARAMS: tuple[str, ...] = (
@@ -181,14 +119,14 @@ TABLE_PRESS_PARAMS: tuple[str, ...] = (
     scrum_surface.SORT_COLUMN_PARAM,
     scrum_surface.SELECT_BOT_PARAM,
     scrum_surface.CELL_CLICK_PARAM,
+    scrum_surface.VIEW_BAND_PARAM,
 )
 
-#: The request fields that carry the venue page's ``+ New Bot`` press, its
-#: command-bar press and its Privacy Mode press.
+#: The request fields that carry a press on the venue page: its add block, its
+#: command bar and its run button.
 VENUE_PRESS_PARAMS: tuple[str, ...] = (
-    venue_surface.live.NEW_BOT_PARAM,
-    venue_surface.live.COMMAND_PARAM,
-    venue_surface.live.PRIVACY_PARAM,
+    *venue_surface.PRESS_PARAMS,
+    tab_surface.RUN_PARAM,
 )
 
 #: The ``action`` values that carry a press on the Extractor table.
@@ -198,17 +136,12 @@ EXTRACTOR_PRESS_ACTIONS: tuple[str, ...] = (
     extractor_surface.SORT_ACTION,
 )
 
-#: The request fields a venue module names its exchange under.
-VENUE_KEYS: tuple[str, ...] = (
-    "exchange_id",
-    scrum_surface.EXCHANGE_ID_PARAM,
-    extractor_surface.EXCHANGE_ID_PARAM,
-)
-
-#: The selector of each space a bot table draws its own rows into.
-TABLE_SPACES: tuple[str, ...] = (
-    '[data-part="scrum-table"]',
-    '[data-part="extractor-table"]',
+#: The request fields a news strip press names.
+TICKER_PRESS_PARAMS: tuple[str, ...] = (
+    ticker_surface.ADVANCE_PARAM,
+    ticker_surface.CLICK_PARAM,
+    ticker_surface.HOVER_PARAM,
+    ticker_surface.REFRESH_PARAM,
 )
 
 #: The JS expression naming every module whose global reached the page.
@@ -221,55 +154,25 @@ LOADED_STYLES_JS = "JSON.stringify(window.acervatorPaperTradingPage.styles())"
 DRAWN_ROWS_JS = "JSON.stringify(window.acervatorPaperTradingPage.rows())"
 
 #: The JS expression naming the bot the voting panel is showing.
-SHOWN_BOT_JS = 'window.acervatorPaperIndicatorPanel.field("selected_bot_id")'
-
-#: The scripts every page carries before the modules. Order is load order.
-BASE_SCRIPT_ASSETS: tuple[str, ...] = (
-    "vendor/react.production.min.js",
-    "vendor/react-dom.production.min.js",
-)
-
-#: The panel host, read from ``desktop/renderer`` and inlined.
-SHELL_SCRIPT = "panel_host.js"
-
-#: The global a page carries the name of the module running now under.
-NAME_GLOBAL = "acervatorInlinedModule"
+SHOWN_BOT_JS = 'window.acervatorIndicatorPanel.field("selected_bot_id")'
 
 #: The console line the page writes a bridge ask on.
 ACTION_PREFIX = "acervator-paper:"
 
 #: The four all-bots verbs a SHIFT press on the command bar may name.
-FLEET_VERBS = tuple(pair[1] for pair in venue_surface.live.FLEET_COMMANDS.values())
+FLEET_VERBS = tuple(pair[1] for pair in venue_surface.FLEET_COMMANDS.values())
 
-#: The page ground. Every colour a part paints arrives on its own ``style``
-#: attribute from the payload, so no rule here may set one on a part.
-PAGE_STYLE = (
-    "*{margin:0;padding:0;box-sizing:border-box}"
-    "html,body{height:100%}"
-    "body{background:var(--bg);color:var(--text);"
-    'font:12px/1.4 "Segoe UI","Helvetica Neue",Arial,sans-serif}'
-    f"#{PANEL_ROOT_ID}{{height:100%}}"
-)
+#: The fleet menu's Load Live Fleet button, as ``FleetMenuModel.extra_buttons`` holds it.
+LOAD_LIVE_FLEET_KEY = "load_live_fleet"
+LOAD_LIVE_FLEET_BUTTON = {
+    "key": LOAD_LIVE_FLEET_KEY,
+    "text": tab_surface.LOAD_LIVE_FLEET_TEXT,
+    "tooltip": tab_surface.LOAD_LIVE_FLEET_TOOLTIP,
+}
 
-#: The JS expression naming every module that registered a panel.
-DRAWN_MODULES_JS = "window.acervatorPanelHost.registered().join(',')"
-
-#: The JS expression naming every panel the page refused to draw.
-PANEL_FAULTS_JS = "JSON.stringify(window.acervatorPanelHost.faults())"
-
-_NAMER_SOURCE = """(function (global) {
-  "use strict";
-
-  var host = global.acervatorPanelHost;
-  var real = host.register;
-
-  // Every module is inlined, so document.currentScript names no file.
-  host.register = function (spec, called) {
-    return real(spec, called || global.%(name_global)s || null);
-  };
-})(window);"""
-
-_MARKER_SOURCE = "window.%(name_global)s = %(module)s;"
+#: The Trading Gate Activity lines a paper +Fleet batch writes, Live's own two.
+FLEET_REFUSED_FORMAT = "New Fleet on {venue}: {line}"
+FLEET_SUMMARY_FORMAT = "New Fleet on {venue}: {summary}"
 
 _HOST_SOURCE = """(function (global, doc) {
   "use strict";
@@ -367,16 +270,16 @@ _HOST_SOURCE = """(function (global, doc) {
     return found;
   }
 
-  // paper_exchange_tab.js answers a second ask from the first ask's payload,
-  // so forget() runs before a fresh fleet is seated and drawn.
+  // exchange_tab.js answers a second ask from the first ask's payload, so
+  // forget() runs before a fresh fleet is seated and drawn.
   function hold(venues) {
     VENUES = venues;
-    var venue = global.acervatorPaperExchangeTab;
+    var venue = global.acervatorExchangeTab;
     if (venue && typeof venue.forget === "function") {
       venue.forget();
     }
     seat();
-    var tab = global.acervatorPaperTrading;
+    var tab = global.acervatorTrading;
     return tab && typeof tab.redraw === "function" ? tab.redraw() : 0;
   }
 
@@ -396,7 +299,7 @@ _HOST_SOURCE = """(function (global, doc) {
   function holdModels(fresh) {
     Object.keys(fresh).forEach(function (method) {
       if (method === LOG) {
-        var spool = global.acervatorPaperLog;
+        var spool = global.acervatorLog;
         if (spool && typeof spool.take === "function") {
           spool.take(fresh[method]);
           var whole = JSON.parse(JSON.stringify(fresh[method]));
@@ -409,7 +312,7 @@ _HOST_SOURCE = """(function (global, doc) {
       }
       MODELS[method] = fresh[method];
       if (method === TAB) {
-        var setter = global.acervatorSetPaperTrading;
+        var setter = global.acervatorSetTrading;
         if (typeof setter === "function") {
           setter(fresh[method]);
         }
@@ -420,7 +323,7 @@ _HOST_SOURCE = """(function (global, doc) {
         owner.forget();
       }
     });
-    var tab = global.acervatorPaperTrading;
+    var tab = global.acervatorTrading;
     return tab && typeof tab.redraw === "function" ? tab.redraw() : 0;
   }
 
@@ -447,29 +350,15 @@ _HOST_SOURCE = """(function (global, doc) {
 })(window, document);"""
 
 
-def module_name(asset: str = PANEL_MODULE) -> str:
-    """``asset`` without its ``.js`` suffix, which is the panel's own name."""
-    return asset.rsplit(".", 1)[0]
-
-
-def roster() -> tuple[str, ...]:
-    """Every module the page carries, in load order; ``STYLE_SOURCE_ASSETS``
-    leads, as ``paper_trading_tab.js`` parses every Qt style sheet in its
-    payload with ``header_strip.styleOf``."""
-    return STYLE_SOURCE_ASSETS + CHILD_MODULES + (PANEL_MODULE,)
-
-
 def panel_payload(panel: indicator_panel_surface.IndicatorPanelModel) -> dict:
-    """The voting panel's payload under ``PANEL_METHOD``."""
-    payload = dict(indicator_panel_surface.build_payload(panel))
-    payload["method"] = PANEL_METHOD
-    return payload
+    """The voting panel's payload under ``PANEL_METHOD``, Live's own."""
+    return dict(indicator_panel_surface.build_payload(panel))
 
 
 def log_payload(
     log: status_log_surface.StatusLogModel, asked: Optional[dict] = None
 ) -> dict:
-    """The Trading Gate Activity's payload under ``LOG_METHOD`` after one request, the
+    """The Trading Gate Activity's payload after one request, the
     lines ``log_at`` painted since the last push ahead of this request's batch."""
     request = dict(asked or {})
     paused = request.get("paused")
@@ -496,45 +385,49 @@ def models(
     """The view model of every bridge method the page's modules ask for."""
     return {
         token_surface.METHOD: token_surface.view_model({}),
-        tab_surface.METHOD: state.view_model({}),
+        TAB_METHOD: state.view_model({}),
         LOG_METHOD: log_payload(log, {"whole": True}),
         PANEL_METHOD: panel_payload(panel),
     }
 
 
 class PaperVenue:
-    """One seated venue's three models, which the page draws from; ``update_bots``
-    is ``ExchangeTabReact.update_bots`` forked, and ``answer`` applies one ask
-    from either bot table so a Fire or a Detail on the page reaches its handler."""
+    """One seated venue's Live models over the Paper tab's fleet and ``PaperExchange``; ``answer`` applies one ask from its page."""
 
     def __init__(
         self,
         exchange_id: str,
         exchange_name: str,
+        exchange: Any,
+        asset_class: Any = None,
         status_log: Any = None,
-        on_bot_clicked: Any = None,
-        on_bot_fire: Any = None,
-        on_new_bot: Any = None,
-        on_bot_cmd: Any = None,
-        on_fleet_cmd: Any = None,
-        on_bot_selected: Any = None,
+        on_run: Any = None,
+        **wiring: Any,
     ) -> None:
         self.exchange_id = exchange_id
         self.exchange_name = exchange_name
-        self.screen = venue_surface.screen(
+        self.running = False
+        self._on_run = on_run
+        self.screen = venue_surface.ExchangeTabModel(
             exchange_id,
             exchange_name,
-            status_log,
-            on_bot_clicked=on_bot_clicked,
-            on_bot_fire=on_bot_fire,
-            on_new_bot=on_new_bot,
-            on_bot_cmd=on_bot_cmd,
-            on_fleet_cmd=on_fleet_cmd,
+            on_new_bot=wiring.get("on_new_bot"),
+            on_new_fleet=wiring.get("on_new_fleet"),
+            on_add_exchange=wiring.get("on_add_exchange"),
+            on_bot_clicked=wiring.get("on_bot_clicked"),
+            on_bot_cmd=wiring.get("on_bot_cmd"),
+            on_fleet_cmd=wiring.get("on_fleet_cmd"),
+            on_bot_fire=wiring.get("on_bot_fire"),
+            status_log=status_log,
+            news_ticker_factory=venue_surface.react_news_ticker,
+            pool_reader=exchange.pull_rate_summary,
+            rate_reader=lambda: exchange.calls_per_minute(exchange_id),
+            asset_class=asset_class,
         )
         self.scrum = paper_scrum_surface.PaperBotStatusTableModel(
             on_bot_clicked=self._scrum_detail,
-            on_fire_clicked=on_bot_fire,
-            on_bot_selected=on_bot_selected,
+            on_fire_clicked=wiring.get("on_bot_fire"),
+            on_bot_selected=wiring.get("on_bot_selected"),
         )
         self.scrum.exchange_id = exchange_id
         self.extractor = extractor_surface.ExtractorBotTableModel(
@@ -542,20 +435,25 @@ class PaperVenue:
         )
         self.extractor.exchange_id = exchange_id
 
-    def models(self) -> dict:
-        """The payload of each venue method, under the Paper Trader's names."""
-        extractor = dict(extractor_surface.build_payload(self.extractor))
-        extractor["method"] = EXTRACTOR_METHOD
+    def models(self, news: dict) -> dict:
+        """Live's venue, table and news payloads, the venue's carrying ``PAPER_COMMAND_TOOLTIPS`` and ``run_seat``."""
+        screen = venue_surface.build_view_model(self.screen)
+        screen["command_tooltips"] = dict(venue_surface.PAPER_COMMAND_TOOLTIPS)
+        seat = tab_surface.run_seat(self.running)
+        screen["run_label"] = seat["text"]
+        screen["run_tooltip"] = seat["tooltip"]
+        screen["run_param"] = tab_surface.RUN_PARAM
         return {
-            venue_surface.METHOD: venue_surface.build_view_model(self.screen),
-            SCRUM_METHOD: paper_scrum_surface.build_view_model(self.scrum),
-            EXTRACTOR_METHOD: extractor,
+            VENUE_METHOD: screen,
+            SCRUM_METHOD: scrum_surface.build_view_model(self.scrum),
+            EXTRACTOR_METHOD: dict(extractor_surface.build_payload(self.extractor)),
+            TICKER_METHOD: news,
         }
 
     def update_bots(self, statuses: list) -> None:
         """Route one fleet list to the screen and to both bot tables."""
-        venue_surface.drive(self.screen, {venue_surface.live.STATUSES_PARAM: statuses})
-        paper_scrum_surface.drive(
+        venue_surface.drive(self.screen, {venue_surface.STATUSES_PARAM: statuses})
+        scrum_surface.drive(
             self.scrum,
             {scrum_surface.STATUSES_PARAM: scrum_surface.scrumming_statuses(statuses)},
         )
@@ -570,13 +468,13 @@ class PaperVenue:
         )
 
     def answer(self, method: str, params: dict) -> bool:
-        """Apply one press the page made on this venue's bot tables, its
-        ``+ New Bot``, its command bar or its Privacy Mode; a read ask carrying
-        none of ``TABLE_PRESS_PARAMS``, ``EXTRACTOR_PRESS_ACTIONS`` or
-        ``VENUE_PRESS_PARAMS`` changes nothing."""
-        if method == venue_surface.METHOD:
+        """Apply one press the page made on this venue: a bot table press, an add-block or command-bar press, or Start Run."""
+        if method == VENUE_METHOD:
             if not any(params.get(name) is not None for name in VENUE_PRESS_PARAMS):
                 return False
+            if params.get(tab_surface.RUN_PARAM) and callable(self._on_run):
+                self._on_run()
+                return True
             # The command bar reads screen.scrum_table; the row press reaches
             # self.scrum.
             self.screen.hold_scrum_bot(self.scrum.get_selected_bot_id())
@@ -602,18 +500,21 @@ class PaperVenue:
         if not any(params.get(name) is not None for name in TABLE_PRESS_PARAMS):
             return False
         opened = len(self.scrum.opened_urls)
-        paper_scrum_surface.drive(self.scrum, params)
+        scrum_surface.drive(self.scrum, params)
         for url in self.scrum.opened_urls[opened:]:
             scrum_surface.open_in_browser(url)
         if params.get(scrum_surface.SELECT_BOT_PARAM) is not None:
             self._select_scrum(self.scrum.get_selected_bot_id())
         return True
 
+    def refresh_privacy(self) -> None:
+        """Redraw the venue's privacy button face and the table's privacy dots from the mask register."""
+        self.screen.refresh_privacy_mode_btn_style()
+        self.scrum.refresh_header_dots()
+
     def _row_of(self, table: Any, bot_id: str) -> int:
         ids = list(table.bot_ids)
-        return (
-            ids.index(bot_id) if bot_id in ids else venue_surface.live.NO_SELECTION_ROW
-        )
+        return ids.index(bot_id) if bot_id in ids else venue_surface.NO_SELECTION_ROW
 
     def _scrum_detail(self, bot_id: str) -> None:
         self.screen.select_scrum_row(self._row_of(self.scrum, bot_id))
@@ -626,7 +527,7 @@ class PaperVenue:
     def _select_extractor(self, bot_id: str) -> None:
         """Give the command bar ``bot_id``'s Extractor row and clear ``scrum``."""
         self.scrum.clear_selection()
-        self.scrum.current_row = venue_surface.live.NO_SELECTION_ROW
+        self.scrum.current_row = venue_surface.NO_SELECTION_ROW
         self.screen.select_extractor_row(self._row_of(self.extractor, bot_id))
 
     def _select_scrum(self, bot_id: str) -> None:
@@ -639,54 +540,13 @@ class PaperVenue:
 
 
 def venue_of_ask(method: str, params: dict) -> str:
-    """The exchange one ask names: the venue page keys it ``exchange_id``
-    (``venue_surface.live.EXCHANGE_ID_PARAM``), the Extractor table
-    ``extractor_surface.EXCHANGE_ID_PARAM``, the Scrumming table
-    ``for_exchange`` (``paper_scrum_surface.venue_of``)."""
-    if method == venue_surface.METHOD:
-        return str(params.get(venue_surface.live.EXCHANGE_ID_PARAM) or "")
-    if method == EXTRACTOR_METHOD:
-        return str(params.get(extractor_surface.EXCHANGE_ID_PARAM) or "")
-    return paper_scrum_surface.venue_of(params)
-
-
-def venue_models(venues: Any) -> dict:
-    """Each venue page's own payloads, keyed by the exchange it draws."""
-    found: dict = {}
-    for exchange_id, venue in dict(venues or {}).items():
-        read = getattr(venue, "models", None)
-        if not callable(read):
-            continue
-        held = read()
-        if held:
-            found[str(exchange_id)] = held
-    return found
-
-
-def venue_setters() -> list:
-    """Each venue bridge method beside the setter its own module publishes."""
-    return [
-        [method, VENUE_SETTERS[method]]
-        for method in (SCRUM_METHOD, EXTRACTOR_METHOD, venue_surface.METHOD)
-    ]
-
-
-def module_globals() -> list:
-    """Each module the page carries beside the global it defines when it runs."""
-    return [[name, MODULE_GLOBALS[name]] for name in roster()]
-
-
-def namer_script() -> str:
-    """The shim that hands the panel host the name an inlined module lacks."""
-    return _NAMER_SOURCE % {"name_global": NAME_GLOBAL}
-
-
-def marker_script(asset: str) -> str:
-    """The one statement naming the module whose script tag comes next."""
-    return _MARKER_SOURCE % {
-        "name_global": NAME_GLOBAL,
-        "module": json.dumps(module_name(asset), ensure_ascii=True),
-    }
+    """The exchange one ask names, under any name in ``VENUE_KEYS``."""
+    del method
+    for name in VENUE_KEYS:
+        found = params.get(name)
+        if found:
+            return str(found)
+    return ""
 
 
 def host_script(built: dict, venues: Optional[dict] = None) -> str:
@@ -697,7 +557,7 @@ def host_script(built: dict, venues: Optional[dict] = None) -> str:
         "log": json.dumps(LOG_METHOD, ensure_ascii=True),
         "log_document": json.dumps(LOG_DOCUMENT_FIELD, ensure_ascii=True),
         "log_lines": json.dumps(LOG_LINES_FIELD, ensure_ascii=True),
-        "tab": json.dumps(tab_surface.METHOD, ensure_ascii=True),
+        "tab": json.dumps(TAB_METHOD, ensure_ascii=True),
         "forgets": json.dumps(MODULE_FORGETS, ensure_ascii=True),
         "venues": json.dumps(dict(venues or {}), ensure_ascii=True),
         "setters": json.dumps(venue_setters(), ensure_ascii=True),
@@ -717,7 +577,7 @@ def host_script(built: dict, venues: Optional[dict] = None) -> str:
 def log_request(
     action: str, message: str = "", level: Any = None, kind: Any = None
 ) -> Optional[dict]:
-    """The ``paper_status_log.lines`` request one ``PaperStatusLog`` call makes."""
+    """The ``status_log.lines`` request one Trading Gate Activity call makes."""
     if action == "log":
         return {"messages": [{"message": message, "level": level, "kind": kind}]}
     if action == "force_log":
@@ -764,29 +624,6 @@ def push_script(venues: dict) -> str:
     )
 
 
-def _tag(source: str) -> str:
-    """``source`` wrapped in a script tag of its own."""
-    return "<script>" + source + "</script>"
-
-
-def page_body() -> str:
-    """The page's body: the root, the panel host, React, then every module;
-    ``namer_script`` runs before any module, so a ``register`` call is given
-    the name the module cannot read off its own inlined script tag."""
-    parts = [
-        "<style>" + PAGE_STYLE + "</style>",
-        f'<div id="{PANEL_ROOT_ID}"></div>',
-        _tag(read_renderer_asset(SHELL_SCRIPT)),
-        _tag(namer_script()),
-    ]
-    for name in BASE_SCRIPT_ASSETS:
-        parts.append(_tag(read_asset(name)))
-    for name in roster():
-        parts.append(_tag(marker_script(name)))
-        parts.append(_tag(read_asset(name)))
-    return "".join(parts)
-
-
 def panel_html(built: dict, venues: Optional[dict] = None, theme: object = None) -> str:
     """The whole Paper page as one string, with no network fetch;
     ``STYLE_ASSETS`` is inlined into the page head."""
@@ -815,10 +652,8 @@ if _HAS_WEBENGINE:
                     message[len(indicator_panel_surface.FIT_PREFIX) :]
                 )
 
-    class PaperTradingTabReact(QWidget):
-        """The Paper tab, drawn by ``paper_trading_tab.js`` and its child
-        modules; ``build_panel`` loads the page once, on the first show, and
-        ``add_exchange_tab`` seats one venue whose payloads the page draws."""
+    class PaperTradingTabReact(TabEdgeMixin, QWidget):
+        """The Paper tab, drawn by Live's ``trading_tab.js`` and its child modules over Paper's own models."""
 
         #: Fired by whatever loads a fleet; the venue sub-tabs re-seat on it.
         fleet_changed = Signal()
@@ -846,9 +681,7 @@ if _HAS_WEBENGINE:
             api_log: Optional[APIInteractionLog] = None,
             exchange: Optional[PaperExchange] = None,
         ) -> None:
-            """Hold the fleet source the tab's view models are built from, the
-            API log ``_on_api_event`` listens to, and the ``PaperExchange``
-            recording on it."""
+            """Hold the fleet source, the API log and the ``PaperExchange`` the tab's view models are built from."""
             super().__init__(parent)
             self.setObjectName(ACCESSIBLE_NAME)
             self.setAccessibleName(ACCESSIBLE_NAME)
@@ -876,10 +709,15 @@ if _HAS_WEBENGINE:
             self._models: dict = {}
             self._votes: dict = {}
             self._venues: dict = {}
+            self._authorized: Any = tab_surface.no_authorized
             self._asset_class = class_filter_surface.active()
-            self._state.asset_class = self._asset_class
+            self._state.layer = self._asset_class
             self._venue_models: dict = {}
             self._waiting: dict = {}
+            self._news_started = False
+            self._tab_edges: list = []
+            self._main_tab_height: Optional[float] = None
+            self._main_bar: Any = None
             self._header_anchors: dict = {}
             self._page_ready = False
             self._web: Any = None
@@ -902,6 +740,10 @@ if _HAS_WEBENGINE:
             self._stats_redraw_timer.setSingleShot(True)
             self._stats_redraw_timer.setInterval(tab_surface.STATS_REDRAW_MS)
             self._stats_redraw_timer.timeout.connect(self._redraw_stats)
+            self._pull_rate_timer = QTimer(self)
+            self._pull_rate_timer.setInterval(venue_surface.PULL_RATE_INTERVAL_MS)
+            self._pull_rate_timer.timeout.connect(self._update_pull_rate_lines)
+            self._pull_rate_timer.start()
             # Polls StatusLogModel.health_stats() every 60s on the GUI thread.
             self._activity_log_watchdog_state = WatchdogState()
             self._activity_log_watchdog_timer = QTimer(self)
@@ -940,10 +782,7 @@ if _HAS_WEBENGINE:
             return self._ledger
 
         def aggregate(self) -> dict:
-            """The header strip's figures, ``strip_aggregate`` over the held
-            fleet and the ledger figures the runner last posted through
-            ``run_figures``, with ``zone_figures`` of ``_zone_counts`` and
-            ``fleet_coin_rates``."""
+            """The header strip's figures, ``strip_aggregate`` over the held fleet and the runner's ledger figures, with ``zone_figures`` and ``fleet_coin_rates``."""
             from ...exchange.currency_rate_monitor import COIN_RATES_KEY
             from ...trading.container.aggregation import zone_figures
             from ...trading.zone_phase import counted_symbols
@@ -974,8 +813,7 @@ if _HAS_WEBENGINE:
             return self._runner is not None and self._runner.running()
 
         def fills(self) -> list[PaperTrade]:
-            """Every ``PaperTrade`` the run in flight or last finished handed
-            ``run_trade``, in fill order; empty before the first run."""
+            """Every ``PaperTrade`` the run in flight or last finished handed ``run_trade``, in fill order."""
             return list(self._fills)
 
         def api_log(self) -> APIInteractionLog:
@@ -990,33 +828,25 @@ if _HAS_WEBENGINE:
             """Hand ``exchange()`` the window's signed-in connectors through ``connectors`` and its ``schedule`` that runs a coroutine on the window's loop."""
             self._exchange.set_connector_source(connectors, schedule)
 
+        def set_authorized_source(self, authorized: Any) -> None:
+            """Hand +Exchange ``authorized``, the window's function answering the authorized exchange ids for one class."""
+            self._authorized = authorized
+
         def exchange_count(self) -> int:
             """How many venues ``add_exchange_tab`` has seated; EXCH reads it."""
             return len(self._venues)
 
-        def _way_in(self, action: str) -> None:
-            """Run the corner or card press ``action``: ``_add_exchange`` for
-            Add Exchange, ``_import_live_fleet`` for Import Live Fleet,
-            ``_start_paper_run`` for Start Paper Run with no run up,
-            ``_stop_paper_run`` for the same seat while one is up."""
-            if action == tab_surface.ADD_EXCHANGE_ACTION:
-                self._add_exchange()
-                return
-            if action == tab_surface.IMPORT_LIVE_FLEET_ACTION:
-                self._import_live_fleet()
-                return
-            if action in (tab_surface.START_RUN_ACTION, tab_surface.STOP_RUN_ACTION):
-                if self.run_running():
-                    self._stop_paper_run()
-                elif action == tab_surface.START_RUN_ACTION:
-                    self._start_paper_run()
-                return
-            self.log(f"{action} is not a way in.", "error")
+        def _toggle_run(self) -> None:
+            """Start Run, or Stop Run while a run is up."""
+            if self.run_running():
+                self._stop_paper_run()
+            else:
+                self._start_paper_run()
 
         def _start_paper_run(self) -> None:
-            """Start Paper Run: ``paper_run.start`` over the held fleet, one ``PaperRunner`` on the ``RUN_THREAD_NAME`` thread reading ``_states`` and routing a fold's share over ``wire_manager``, the started line, and the page's run button redrawn Stop.
+            """Start Run: ``paper_run.start`` over the held fleet, one ``PaperRunner`` on the ``RUN_THREAD_NAME`` thread, the started line, and the run button redrawn Stop.
 
-            A fleet holding no record writes ``RUN_NO_BOT_TEXT`` and starts nothing, and each runner line lands at the level the runner names, ``info`` where it names none.
+            A fleet holding no record writes ``RUN_NO_BOT_TEXT`` and starts nothing.
             """
             bots = self._fleet_source.bots()
             if not bots:
@@ -1047,30 +877,29 @@ if _HAS_WEBENGINE:
                 ),
                 "success",
             )
-            self._state.run_running = True
-            self.show_tab({})
+            self._relabel_run(True)
 
         def _stop_paper_run(self) -> None:
-            """Stop Paper Run: ``RUN_STOPPING_TEXT`` and the event the runner
-            reads before each tick; ``run_finished`` follows from the thread."""
+            """Stop Run: ``RUN_STOPPING_TEXT`` and the event the runner reads before each tick; ``run_finished`` follows from the thread."""
             self.log(tab_surface.RUN_STOPPING_TEXT, "warning")
             if self._runner is not None:
                 self._runner.stop()
 
         def _take_paper_run(self, run: PaperRun) -> None:
-            """The runner's end on the GUI thread: the final figures held, the
-            run's wire rows and ledgers written to the paper fleet file,
-            ``run_ended_line`` written and the run button redrawn Start."""
+            """The runner's end on the GUI thread: the final figures held, the run's wires saved, ``run_ended_line`` written and the run button redrawn Start."""
             self._figures = run.figures()
             self._hold_run_wires()
             self.log(tab_surface.run_ended_line(run), "info")
-            self._state.run_running = False
-            self.show_tab({})
+            self._relabel_run(False)
+
+        def _relabel_run(self, running: bool) -> None:
+            """Draw ``run_seat`` of ``running`` on every venue page's run button."""
+            for venue in self._venues.values():
+                venue.running = running
+            self._venue_published()
 
         def _hold_run_wires(self) -> dict:
-            """Take the runner's wire manager onto the fleet through
-            ``hold_wire_manager`` and ``save`` it, so a paper wire and what it
-            carried survive the next launch; answers the row counts held."""
+            """Take the runner's wire manager onto the fleet through ``hold_wire_manager`` and ``save`` it; answers the row counts held."""
             runner = self._runner
             manager = runner.wires if runner is not None else None
             if manager is None:
@@ -1083,11 +912,8 @@ if _HAS_WEBENGINE:
             """Hold the ledger figures the runner posted, what ``aggregate`` reads."""
             self._figures = dict(figures or {})
 
-        # One sentence of the docstring below is overtaken. Quoted whole:
-        #   "Hold one fill the runner posted, in fill order."
-        # The fill also paints ``fill_line`` through ``log_at`` and pushes it.
         def _take_trade(self, trade: PaperTrade) -> None:
-            """Hold one fill the runner posted, in fill order."""
+            """Hold one fill the runner posted, and paint its ``fill_line`` at ``fill_stamp``."""
             self._fills.append(trade)
             self._log.log_at(
                 tab_surface.fill_stamp(trade),
@@ -1098,16 +924,9 @@ if _HAS_WEBENGINE:
             self.show_models({LOG_METHOD: log_payload(self._log)})
 
         def _take_bot_stats(self, snapshot: Any) -> None:
-            """Write one ``BotStatsSnapshot`` into the held record through
-            ``PaperFleetSource.write_stats`` on the GUI thread.
+            """Write one ``BotStatsSnapshot`` into the held record through ``PaperFleetSource.write_stats`` on the GUI thread.
 
-            A ``running`` mark moves the bot through ``PaperBotManager.start``
-            with Live's RUNNING line and redraws the page's rows at once, a
-            ``stopped`` mark moves it through ``PaperBotManager.stop`` with the
-            run's ended line and redraws at once, and every other snapshot arms
-            ``_stats_redraw_timer`` so the rows redraw once per
-            ``STATS_REDRAW_MS``. A snapshot for a record no longer held is
-            dropped. Its ``zone_count`` is held in ``_zone_counts``.
+            A ``running`` or ``stopped`` mark moves the bot through ``PaperBotManager`` and redraws at once; every other snapshot arms ``_stats_redraw_timer``.
             """
             bot_id = str(getattr(snapshot, "bot_id", ""))
             self._zone_counts[bot_id] = getattr(snapshot, "zone_count", None)
@@ -1134,16 +953,14 @@ if _HAS_WEBENGINE:
                 self._stats_redraw_timer.start()
 
         def _redraw_stats(self) -> None:
-            """Push the rows through ``refresh_bots`` and the ``_timing_reading`` of the selected bot, after ``_refresh_states``."""
+            """Push the rows through ``refresh_bots`` and the panel through ``_feed_votes``, after ``_refresh_states``."""
             self._stats_redraw_timer.stop()
             self._refresh_states()
             self.refresh_bots()
-            self._panel.set_timing(self._timing_reading(self._panel.selected_bot_id))
-            self.show_votes(panel_payload(self._panel))
+            self._feed_votes(self._panel.selected_bot_id)
 
         def _read_states(self) -> dict:
-            """The state per held ``bot_id`` as of the last ``_refresh_states``,
-            the map the runner reads on its own thread."""
+            """The state per held ``bot_id`` as of the last ``_refresh_states``, the map the runner reads."""
             return self._states
 
         def _refresh_states(self) -> dict:
@@ -1151,62 +968,181 @@ if _HAS_WEBENGINE:
             self._states = {bot.bot_id: bot.state for bot in self._bot_manager.bots()}
             return self._states
 
-        def _add_exchange(self) -> None:
-            """Add Exchange: seat a venue of the active asset class.
+        def _update_pull_rate_lines(self) -> None:
+            """Rewrite each venue's data pool line from ``PaperExchange.pull_rate_summary`` and push the venues."""
+            if not self._venues:
+                return
+            for venue in self._venues.values():
+                venue.screen.update_pull_rate_label()
+            self._venue_published()
 
-            A class ``asset_class_surface`` reports unserved writes its note
-            and seats nothing, as Live's own Add Exchange refuses; otherwise
-            the stored venues narrowed to that class are offered and the one
-            chosen is imported, which seats its page.
-            """
+        def _news_model(self) -> dict:
+            """The news strip's payload, started against its feeds on the first ask."""
+            if self._news_started:
+                return ticker_surface.view_model({})
+            self._news_started = True
+            from ..react_exchange_tab import bind_news_transport
+
+            bind_news_transport()
+            return ticker_surface.view_model({"start": True})
+
+        def _add_exchange(self) -> None:
+            """+Exchange, one turn later: a page opened inside the page's console callback never finishes loading."""
+            QTimer.singleShot(0, self._choose_venue)
+
+        def _choose_venue(self) -> None:
+            """List ``add_venue_options`` over ``_authorized`` for the active class, hold the chosen venue, and read it once."""
             key = asset_class_surface.normalise(self._asset_class)
             if not asset_class_surface.add_exchange_enabled(key):
                 self.log(asset_class_surface.class_state(key)["note"], "warning")
                 return
-            self._import_live_fleet(key)
-
-        def _import_live_fleet(self, asset_class: Any = None) -> None:
-            """Import Live Fleet: ``exchange_choice`` over the exchanges
-            ``PaperFleetSource.stored_exchanges`` names, ``PaperExchangeChoiceDialog``
-            when it prompts, then ``PaperFleetSource.import_live_fleet`` on the
-            exchange chosen, one Trading Gate Activity line and ``fleet_changed``.
-
-            ``asset_class`` narrows the options to the venues serving that class.
-            """
-            options = self._fleet_source.stored_exchanges()
-            if asset_class is not None:
-                narrowed = class_filter_surface.venues_of_class(options, asset_class)
-                if options and not narrowed:
-                    self.log(tab_surface.no_class_venue_line(asset_class), "warning")
-                    return
-                options = narrowed
+            authorized = list(self._authorized(key))
+            options = tab_surface.add_venue_options(
+                key, self._fleet_source.exchanges(), authorized
+            )
             if not options:
-                self.log(tab_surface.no_stored_bot_line(), "warning")
+                line = tab_surface.empty_choice_line(key, authorized)
+                self.log(line, "warning")
+                logger.info(line)
                 return
-            choice = exchange_choice(options)
-            chosen = choice["chosen"]
-            if choice["prompt"]:
-                dialog = PaperExchangeChoiceDialog(options, self)
-                if dialog.exec() != QDialog.Accepted:
-                    self.log(tab_surface.IMPORT_CANCELLED_TEXT, "warning")
-                    return
-                chosen = dialog.chosen()
-            imported = self._fleet_source.import_live_fleet(chosen)
-            self.log(tab_surface.imported_line(len(imported), chosen), "success")
+            logger.info(tab_surface.offered_line(key, options))
+            dialog = PaperExchangeChoiceDialog(options, self)
+            if dialog.exec() != QDialog.Accepted or not dialog.chosen():
+                self.log(tab_surface.ADD_VENUE_CANCELLED_TEXT, "warning")
+                return
+            chosen = dialog.chosen()
+            self._fleet_source.add_venue(chosen)
+            line = tab_surface.add_venue_line(chosen, self._exchange.route(chosen))
+            self.log(line, "success")
+            logger.info(line)
+            self._sync_exchange_tabs()
+            self._read_added_venue(chosen)
+
+        def _create_fleet(self, exchange_id: str = "") -> None:
+            """+Fleet, one turn later, off the page's console callback."""
+            QTimer.singleShot(0, lambda: self._open_fleet_menu(exchange_id))
+
+        def _open_fleet_menu(self, exchange_id: str = "") -> None:
+            """Live's fleet menu over the paper fleet on ``exchange_id``, with Load Live Fleet beside Create."""
+            from ...trading.bot_presets import PresetStore
+            from ..main_tabs.fleet_menu_surface import FleetMenuModel
+            from ..variant_surface import FLEET_MENU
+
+            store = PresetStore(
+                fleet=lambda: [
+                    self._fleet_source.record_for(bot.bot_id)
+                    for bot in self._fleet_source.bots()
+                ]
+            )
+            model = FleetMenuModel(
+                exchange_id,
+                exchange_display_name({"exchange_id": exchange_id}),
+                asset_class_surface.normalise(self._asset_class),
+                defaults=wizard_surface.stored_defaults(),
+                statuses=self._fleet_source.statuses(),
+                preset_names=store.names(),
+                extra_buttons=[LOAD_LIVE_FLEET_BUTTON],
+            )
+            try:
+                menu_class = surface_class(FLEET_MENU)
+            except Exception as exc:
+                logger.warning(
+                    "React fleet menu did not import, so Qt draws it: %s", exc
+                )
+                from ..fleet_menu import FleetMenuDialog
+
+                menu_class = FleetMenuDialog
+            menu = menu_class(
+                model,
+                self,
+                theme=self._theme,
+                on_create=lambda held: self._make_fleet(held, store),
+                on_extra=self._fleet_extra,
+            )
+            try:
+                menu.exec()
+            finally:
+                menu.deleteLater()
+
+        def _make_fleet(self, menu: Any, store: Any) -> None:
+            """Create on the paper fleet menu: one idle paper bot per checked market the menu's own refusals pass."""
+            from ...exchange.timeframes import available_timeframes
+
+            model = menu.model
+            preset = store.read(model.preset_name())
+            markets = model.begin()
+            offered = available_timeframes(model.exchange_id)
+            for market in markets:
+                refusal = model.market_refusal(market, preset)
+                if not refusal:
+                    try:
+                        bot = self._fleet_source.create(
+                            model.bot_config(market, preset, offered)
+                        )
+                        model.record_made(market, bot.bot_id)
+                        continue
+                    except (ValueError, TypeError, KeyError) as exc:
+                        refusal = f"{type(exc).__name__}: {exc}"
+                model.record_refused(market, refusal)
+                self.log(
+                    FLEET_REFUSED_FORMAT.format(
+                        venue=model.exchange_name, line=model.outcome_lines[-1]
+                    ),
+                    "warning",
+                )
+            model.finish()
+            if model.made:
+                self.fleet_changed.emit()
+            self.log(
+                FLEET_SUMMARY_FORMAT.format(
+                    venue=model.exchange_name, summary=model.status
+                ),
+                "info",
+            )
+            menu.redraw()
+
+        def _fleet_extra(self, menu: Any, key: str) -> None:
+            """Run the fleet menu's extra press ``key``: ``_load_live_fleet`` for ``LOAD_LIVE_FLEET_KEY``."""
+            if key == LOAD_LIVE_FLEET_KEY:
+                self._load_live_fleet()
+                menu.redraw()
+
+        def _load_live_fleet(self) -> dict:
+            """Load Live Fleet: copy every bot of the saved fleet file into Paper, asking where one is when none lies at ``PaperFleetSource.path``.
+
+            One ``load_live_fleet_line`` reaches the Trading Gate Activity and the log, and the file read is never written.
+            """
+            found = self._fleet_source.path()
+            source: Optional[Path] = found if found.exists() else None
+            if source is None:
+                chosen, _kind = QFileDialog.getOpenFileName(
+                    self,
+                    tab_surface.LOAD_PICKER_TITLE,
+                    str(Path.home()),
+                    tab_surface.LOAD_PICKER_FILTER,
+                )
+                if not chosen:
+                    line = tab_surface.load_none_chosen_line(found)
+                    self.log(line, "warning")
+                    logger.warning(line)
+                    return {"path": found, "copied": [], "refused": [], "sealed": False}
+                source = Path(chosen)
+            answer = self._fleet_source.load_live_fleet(source)
+            line = tab_surface.load_live_fleet_line(answer)
+            self.log(line, "success" if answer["copied"] else "warning")
+            logger.info(line)
             self.fleet_changed.emit()
-            self._read_feed(chosen, [bot.symbol for bot in imported])
+            venues: dict = {}
+            for bot in answer["copied"]:
+                venues.setdefault(bot.exchange_id, []).append(bot.symbol)
+            for venue, symbols in sorted(venues.items()):
+                self._read_feed(venue, symbols)
+            return answer
 
         def push_to_paper(self, candidate: Any) -> dict:
-            """Spawn the paper bots one pushed Market Inspector candidate names
-            through ``PaperFleetSource.push_candidate``, and answer its
-            ``{"held", "wires", "wired", "venue", "symbols", "refused"}``.
+            """Spawn the paper bots one pushed Market Inspector candidate names through ``PaperFleetSource.push_candidate``.
 
-            ``candidate`` is the Inspector's ``{"bots", "wires"}`` payload. A
-            refusal writes its own Trading Gate Activity line and spawns nothing; a push
-            that lands writes ``push_spawned_line``, writes ``push_wired_line``
-            when the candidate carried wires, fires ``fleet_changed`` so the
-            venue tables re-seat, and reads the venue feed for the pushed
-            symbols.
+            Answers its ``{"held", "wires", "wired", "venue", "symbols", "refused"}``, and a push that lands redraws the venues and reads the pushed symbols.
             """
             answered = self._fleet_source.push_candidate(candidate)
             refusal = str(answered.get("refused") or "")
@@ -1226,13 +1162,21 @@ if _HAS_WEBENGINE:
             return answered
 
         def _read_feed(self, venue: str, symbols: list) -> None:
-            """Run ``read_fleet`` over ``exchange()`` for ``symbols`` on one
-            ``FEED_THREAD_NAME`` worker thread; its summary crosses ``feedRead``."""
-            if not symbols:
-                return
+            """Run ``read_fleet`` over ``exchange()`` for ``symbols`` through ``_run_feed``."""
+            if symbols:
+                self._run_feed(lambda: read_fleet(self._exchange, venue, symbols))
+
+        def _read_added_venue(self, venue: str) -> None:
+            """Run ``read_venue`` over ``exchange()`` for ``venue`` through ``_run_feed``."""
+            from ...paper.paper_exchange import read_venue
+
+            self._run_feed(lambda: read_venue(self._exchange, venue))
+
+        def _run_feed(self, read: Any) -> None:
+            """Run ``read`` on one ``FEED_THREAD_NAME`` worker thread; its summary crosses ``feedRead``."""
 
             def run() -> None:
-                summary = read_fleet(self._exchange, venue, symbols)
+                summary = read()
                 try:
                     self.feedRead.emit(summary)
                 except RuntimeError:
@@ -1244,13 +1188,13 @@ if _HAS_WEBENGINE:
             ).start()
 
         def _on_feed_read(self, summary: dict) -> None:
-            """Write one ``feed_line`` for ``summary`` on the Trading Gate Activity."""
-            text, level = tab_surface.feed_line(summary)
+            """Write one ``feed_summary_line`` for ``summary`` on the Trading Gate Activity and the log."""
+            text, level = tab_surface.feed_summary_line(summary)
             self.log(text, level)
+            logger.info(text)
 
         def show_models(self, fresh: Any) -> bool:
-            """Hold one payload per bridge method and draw them on the page;
-            a page built later still opens on what the tab last held."""
+            """Hold one payload per bridge method and draw them on the page; a page built later opens on what the tab last held."""
             held = {str(name): body for name, body in dict(fresh or {}).items() if body}
             if not held:
                 return False
@@ -1268,7 +1212,6 @@ if _HAS_WEBENGINE:
             held = dict(payload or {})
             if not held:
                 return False
-            held["method"] = PANEL_METHOD
             self._votes = held
             return self.show_models({PANEL_METHOD: held})
 
@@ -1279,43 +1222,45 @@ if _HAS_WEBENGINE:
             level: Any = None,
             kind: Any = None,
         ):
-            """Apply one ``PaperStatusLog`` call to the tab's log and draw its
-            lines; ``log``, ``force_log``, ``notice``, ``pause`` and ``resume``
-            are the calls ``set_relay`` reports."""
+            """Apply one Trading Gate Activity call to the tab's log and draw its lines."""
             asked = log_request(action, message, level, kind)
             if asked is None:
                 return False
             return self.show_models({LOG_METHOD: log_payload(self._log, asked)})
 
         def show_tab(self, asked: Any = None) -> bool:
-            """Apply ``asked`` to the tab state and draw the tab on the page;
-            ``layer``, ``activity_paused`` and ``api_paused`` persist in the
-            state and ``api_lines`` is spent on the call that carries it."""
-            return self.show_models({tab_surface.METHOD: self._state.view_model(asked)})
+            """Apply ``asked`` to the tab state and draw Live's tab model of it on the page."""
+            return self.show_models({TAB_METHOD: self._state.view_model(asked)})
 
         def add_exchange_tab(self, exchange_id: str, display_name: str) -> None:
             """Seat one venue's models and draw its page in the layer stack."""
             if exchange_id in self._venues:
                 return
-            self._venues[exchange_id] = PaperVenue(
+            layers = live_tab.exchange_layers(exchange_id)
+            venue = PaperVenue(
                 exchange_id,
                 display_name,
-                self,
+                self._exchange,
+                asset_class=layers[0] if layers else self._asset_class,
+                status_log=self,
+                on_run=self._toggle_run,
                 on_bot_clicked=self._on_bot_detail,
                 on_bot_fire=self._on_bot_fire,
                 on_new_bot=self._create_bot,
+                on_new_fleet=self._create_fleet,
+                on_add_exchange=self._add_exchange,
                 on_bot_cmd=self._on_bot_command,
                 on_fleet_cmd=self._global_bot_cmd,
                 on_bot_selected=self._on_bot_row_selected,
             )
+            venue.running = self.run_running()
+            self._venues[exchange_id] = venue
             self._state.seat(exchange_id, display_name)
             self._venue_published()
             self.show_tab({})
 
         def refresh_bots(self) -> int:
-            """Hand every seated venue its rows from ``PaperFleetSource.statuses``,
-            each with its ``_zone_counts`` entry through ``with_counts``, and push
-            the fleet to the page; answers how many rows were handed out."""
+            """Hand every seated venue its rows from ``PaperFleetSource.statuses`` with ``with_counts``, and push the fleet; answers the rows handed out."""
             from ...trading.zone_phase import with_counts
 
             handed = 0
@@ -1328,22 +1273,20 @@ if _HAS_WEBENGINE:
             self._venue_published()
             return handed
 
-        def set_asset_class(self, name) -> tuple:
-            """Hold ``name`` as the class this tab shows and redraw the page.
+        def refresh_privacy_widgets(self) -> None:
+            """Redraw every venue's privacy dots and the rows after the window's Privacy Mode press."""
+            for venue in self._venues.values():
+                venue.refresh_privacy()
+            self.refresh_bots()
+            self._feed_votes()
 
-            The class reaches the page through ``show_tab``, so its Add
-            Exchange seats read the same words the Qt buttons read and
-            ``build_view_model`` names that layer's page in ``current_index``.
-            Answers the rows ``refresh_bots`` kept for ``name`` and the rows
-            ``PaperFleetSource.statuses`` holds in all.
+        def set_asset_class(self, name) -> tuple:
+            """Hold ``name`` as the class this tab shows and redraw the page on that layer.
+
+            Answers the rows ``refresh_bots`` kept for ``name`` and the rows ``PaperFleetSource.statuses`` holds in all.
             """
             self._asset_class = class_filter_surface.normalise(name)
-            self.show_tab(
-                {
-                    "layer": self._asset_class,
-                    tab_surface.ASSET_CLASS_PARAM: self._asset_class,
-                }
-            )
+            self.show_tab({"layer": self._asset_class})
             return (self.refresh_bots(), len(self._fleet_source.statuses()))
 
         def class_venues(self, name: Any = None) -> list:
@@ -1354,52 +1297,50 @@ if _HAS_WEBENGINE:
             return class_filter_surface.venues_of_class(list(self._venues), key)
 
         def refresh_votes(self) -> dict:
-            """Hand the panel model the fleet's statuses, the fleet's own rate
-            snapshot and the selected bot's reading, then draw it on the page."""
+            """Hand the panel model the fleet's statuses, its own rate snapshot and the selected bot's reading, then draw it."""
             statuses = self._fleet_source.statuses()
             self._panel.set_bots(statuses)
             self._panel.set_rates(rate_fields(tab_surface.rate_snapshot(statuses)))
             return self._feed_votes(self._panel.selected_bot_id)
 
         def _on_bot_row_selected(self, bot_id: str) -> str:
-            """Draw the pressed bot on the Paper Trader's own panel model.
-
-            The page's bot table calls this with the bot its own press left
-            selected, which is empty on a second press of one row.
-            """
+            """Draw the pressed bot on the Paper Trader's own panel model; empty on a second press of one row."""
             chosen = self._panel.select_bot(str(bot_id or ""))
             self._feed_votes(chosen)
             return chosen
 
         def _timing_reading(self, bot_id: str) -> Optional[dict]:
-            """``bot_id``'s Timing row reading from ``zone_state_for`` and the ZONE count ``bot_count`` holds."""
-            from ...trading.zone_phase import bot_count
+            """``bot_id``'s Timing row reading from ``zone_state_for``, its ``state_zone_phase`` and its ZONE count."""
+            from ...trading.zone_phase import bot_count, state_zone_phase
 
+            state = tab_surface.zone_state_for(self.run(), bot_id)
             return indicator_panel_surface.timing_reading(
                 bot_id,
-                tab_surface.zone_state_for(self.run(), bot_id),
-                None,
+                state,
+                state_zone_phase(state) if state is not None else None,
                 bot_count(self._fleet_source.statuses(), self._zone_counts, bot_id),
             )
 
         def _feed_votes(self, bot_id: str = "") -> dict:
-            """Apply ``ivp_feed`` for ``bot_id``, or the selected bot, to the panel
-            model, step the bars ``settled_frames`` times as Live's push does,
-            and push the payload through ``show_votes``."""
+            """Draw ``bot_id``'s, or the selected bot's, newest paper check votes on the panel model, else ``ivp_feed``'s cause, and push it."""
             chosen = str(bot_id or self._panel.selected_bot_id or "")
             self._panel.set_timing(self._timing_reading(chosen))
             run = self.run()
-            refusal = run.refusals.get(chosen, "") if run is not None else ""
-            feed = tab_surface.ivp_feed(
-                self._fleet_source.bot_for(chosen) if chosen else None, refusal
-            )
-            cause = str(feed.get("cause") or "")
-            message = (
-                describe_no_data_cause(cause, feed.get("detail"))
-                if cause
-                else str(feed.get("reason") or "")
-            )
-            self._panel.show_no_data(message, cause)
+            bot = self._fleet_source.bot_for(chosen) if chosen else None
+            votes = tab_surface.votes_for(run, bot)
+            if votes and bot is not None:
+                self._panel.set_summary(votes, bot.symbol)
+                feed: dict = {"cause": "", "votes": votes}
+            else:
+                refusal = run.refusals.get(chosen, "") if run is not None else ""
+                feed = tab_surface.ivp_feed(bot, refusal)
+                cause = str(feed.get("cause") or "")
+                message = (
+                    describe_no_data_cause(cause, feed.get("detail"))
+                    if cause
+                    else str(feed.get("reason") or "")
+                )
+                self._panel.show_no_data(message, cause)
             for _frame in range(settled_frames()):
                 self._panel.bars_a.step()
                 self._panel.bars_b.step()
@@ -1411,11 +1352,7 @@ if _HAS_WEBENGINE:
             exchange_id: str = "",
             defaults_override: Optional[dict] = None,
         ) -> None:
-            """Open the wizard one turn later, off the page's console callback.
-
-            A ``QWebEngineView`` opened inside another page's console callback
-            never finishes loading; one turn later it loads.
-            """
+            """Open the wizard one turn later, off the page's console callback."""
             QTimer.singleShot(
                 0, lambda: self._open_bot_wizard(exchange_id, defaults_override)
             )
@@ -1425,14 +1362,9 @@ if _HAS_WEBENGINE:
             exchange_id: str = "",
             defaults_override: Optional[dict] = None,
         ) -> None:
-            """Open the Paper Trader's Bot Creation Wizard over
-            ``seated_exchanges``, the stored defaults, the venues' market
-            table and each venue's ``venue_timeframes``; on Finish hand its config
-            to ``PaperFleetSource.create`` and fire ``fleet_changed``.
+            """Open the Paper Trader's Bot Creation Wizard over the seated venues and hand its config to ``PaperFleetSource.create``.
 
-            The window's ``_create_bot``, forked, with no pre-flight, no
-            ``ScrummingBot`` and no bot manager; ``defaults_override`` merges over
-            the stored defaults.
+            ``defaults_override`` merges over the stored defaults, and no pre-flight, ``ScrummingBot`` or bot manager runs.
             """
             self.show_log_call(
                 "log", wizard_surface.OPENING_FORMAT.format(exchange_id=exchange_id)
@@ -1496,8 +1428,7 @@ if _HAS_WEBENGINE:
             self.fleet_changed.emit()
 
         def _on_bot_fire(self, bot_id: str) -> None:
-            """Manual Fire on a paper bot: ask ``PaperFleetSource`` to ``fire``
-            and log the refusal, as the window logs a failed Fire."""
+            """Manual Fire on a paper bot: ask ``PaperFleetSource`` to ``fire`` and log the refusal."""
             try:
                 self._fleet_source.fire(bot_id)
             except SendRefused as exc:
@@ -1508,19 +1439,15 @@ if _HAS_WEBENGINE:
         def log(
             self, message: str, level: str = "info", kind: str | None = None
         ) -> None:
-            """One Trading Gate Activity line through ``show_log_call``, the ``log`` a
-            venue's ``ExchangeTabModel`` calls on its ``status_log``."""
+            """One Trading Gate Activity line through ``show_log_call``, the ``log`` a venue's ``ExchangeTabModel`` calls."""
             self.show_log_call("log", message, level, kind)
 
         def _notify(self, message: str, level: str) -> None:
-            """Write the window notification's line, ``notification_line``, into
-            the Trading Gate Activity as a notice through ``show_log_call``."""
+            """Write the window notification's line, ``notification_line``, as a notice through ``show_log_call``."""
             self.show_log_call("notice", tab_surface.notification_line(message, level))
 
         def set_activity_paused(self, paused: bool) -> bool:
-            """Pause or resume the tab's log and set the toggle's caption, as
-            the Qt toggle's ``_on_activity_pause_toggled`` does; answers
-            ``_log.paused``."""
+            """Pause or resume the tab's log and set the toggle's caption; answers ``_log.paused``."""
             wanted = bool(paused)
             if wanted != self._log.paused:
                 self.show_log_call("pause" if wanted else "resume")
@@ -1529,23 +1456,18 @@ if _HAS_WEBENGINE:
             return self._log.paused
 
         def set_api_paused(self, paused: bool) -> bool:
-            """Pause or resume the state's ``ApiPauseBuffer`` and set the
-            toggle's caption, as the Qt toggle's ``_on_api_pause_toggled``
-            does; answers the buffer's ``paused``."""
+            """Pause or resume the state's ``ApiPauseBuffer`` and set the toggle's caption; answers its ``paused``."""
             wanted = bool(paused)
             if wanted != self._state.api_buffer.paused:
                 self.show_tab({tab_surface.API_PAUSED_PARAM: wanted})
             return self._state.api_buffer.paused
 
         def _cross_api_event(self, entry: dict) -> None:
-            """The ``api_log()`` listener: emit ``apiEntryLogged``, which Qt
-            queues onto the GUI thread for ``_on_api_event`` from any other thread."""
+            """The ``api_log()`` listener: emit ``apiEntryLogged``, which Qt queues onto the GUI thread."""
             self.apiEntryLogged.emit(entry)
 
         def _on_api_event(self, entry: dict) -> None:
-            """Push one ``api_log()`` entry to the page as Live's block, refusing
-            a call off the GUI thread; ``PaperTradingTabState`` appends it to
-            the pane or holds it while paused."""
+            """Push one ``api_log()`` entry to the page as Live's block, refusing a call off the GUI thread."""
             current = threading.current_thread().name
             if tab_surface.api_event_off_thread(
                 entry, "PaperTradingTabReact._on_api_event", current
@@ -1554,10 +1476,7 @@ if _HAS_WEBENGINE:
             self.show_tab({tab_surface.API_LINES_PARAM: [tab_surface.api_block(entry)]})
 
         def _activity_log_watchdog(self) -> None:
-            """One tick of Live's Trading Gate Activity watchdog over the tab's
-            ``StatusLogModel`` and ``PaperBotManager.bots``: each line
-            ``watchdog_lines`` answers is pushed as a ``force_log`` and written
-            to the file logger."""
+            """One tick of Live's Trading Gate Activity watchdog over the tab's ``StatusLogModel`` and ``PaperBotManager.bots``."""
             try:
                 stats = self._log.health_stats()
             except Exception as exc:  # noqa: BLE001 - Live's watchdog catches all
@@ -1574,11 +1493,10 @@ if _HAS_WEBENGINE:
                 logger.log(logging.ERROR if level == "error" else logging.WARNING, text)
 
         def _on_bot_command(self, bot_id: str, command: str) -> None:
-            """One command-bar press on ``bot_id``: the window's
-            ``_on_bot_command`` forked over ``PaperBotManager``, with no venue
-            connect, Live's Trading Gate Activity lines, Live's sounds and Live's Delete
-            box, and ``fleet_changed`` fired when the state moved or the record
-            left."""
+            """One command-bar press on ``bot_id`` over ``PaperBotManager``, with Live's lines, sounds and Delete box.
+
+            ``fleet_changed`` fires when the state moved or the record left, and no venue is reached.
+            """
             bot = self._bot_manager.get_bot(bot_id)
             if not bot:
                 self.log(f"Bot {bot_id} not found.", "error")
@@ -1654,9 +1572,7 @@ if _HAS_WEBENGINE:
                 self.fleet_changed.emit()
 
         def _global_bot_cmd(self, command: str) -> None:
-            """One SHIFT press on the command bar: the named all-bots verb run
-            over ``PaperBotManager``, which moves a saved state per bot and
-            connects to no venue."""
+            """One SHIFT press on the command bar: the named all-bots verb over ``PaperBotManager``, reaching no venue."""
             if command not in FLEET_VERBS:
                 self.log(f"{command} is not a fleet command.", "error")
                 return
@@ -1675,17 +1591,11 @@ if _HAS_WEBENGINE:
                 self.fleet_changed.emit()
 
         def _on_bot_detail(self, bot_id: str) -> None:
-            """Open ``_open_bot_detail`` on the next event-loop turn, after the
-            page's console callback that carried the press has returned; a
-            ``QWebEngineView`` opened inside another page's console callback
-            never finishes loading."""
+            """Open ``_open_bot_detail`` on the next event-loop turn, after the page's console callback returns."""
             QTimer.singleShot(0, lambda: self._open_bot_detail(bot_id))
 
         def _open_bot_detail(self, bot_id: str) -> None:
-            """Open the Paper Trader's Bot Settings window,
-            ``surface_class(PAPER_BOT_DETAIL)``, for ``bot_id`` over its
-            ``PaperBotView`` and follow Prev and Next over the venue's paper
-            fleet, keeping the geometry and the tab."""
+            """Open the Paper Trader's Bot Settings window for ``bot_id`` over its ``PaperBotView``, following Prev and Next."""
             bot = self._fleet_source.bot_for(bot_id)
             if bot is None:
                 return
@@ -1721,8 +1631,7 @@ if _HAS_WEBENGINE:
                 bot = self._fleet_source.bot_for(target_id) if target_id else None
 
         def _drop_unlisted_exchange_tabs(self, listed: list) -> int:
-            """Take off every venue whose id is not in ``listed``; the page
-            draws the Get Started card again once a layer holds none."""
+            """Take off every venue whose id is not in ``listed``; the page draws the Get Started card again once a layer holds none."""
             kept = set(listed)
             gone = [eid for eid in self._venues if eid not in kept]
             for eid in gone:
@@ -1734,9 +1643,7 @@ if _HAS_WEBENGINE:
             return len(gone)
 
         def _sync_exchange_tabs(self) -> None:
-            """Seat a venue for each exchange the fleet names and drop the rest;
-            the caption is ``exchange_display_name`` over the id, as Live
-            captions an exchange saved with no name."""
+            """Seat a venue for each exchange the fleet names and drop the rest, each captioned ``exchange_display_name``."""
             wanted = [str(eid) for eid in self._fleet_source.exchanges() if eid]
             for eid in wanted:
                 self.add_exchange_tab(eid, exchange_display_name({"exchange_id": eid}))
@@ -1747,10 +1654,7 @@ if _HAS_WEBENGINE:
             self.show_tab({})
 
         def run_action(self, payload: str) -> None:
-            """Answer the corner and card way-ins, the Pause Console and Pause
-            API Log presses, a venue sub-tab press, the panel's ``select_bot``,
-            both bot tables' asks and the venue page's ``+ New Bot``, Privacy
-            Mode and command bar; every other ask is held."""
+            """Answer one ask the page wrote: the tab's pause, +Exchange and sub-tab presses, the log's pause, the panel's ``select_bot``, the news strip, and each venue's presses."""
             try:
                 asked = json.loads(payload)
             except ValueError:
@@ -1759,16 +1663,15 @@ if _HAS_WEBENGINE:
             method = str(asked.get("method") or "")
             params = asked.get("params")
             params = params if isinstance(params, dict) else {}
-            if method == tab_surface.METHOD:
+            if method == TAB_METHOD:
                 wanted = params.get(tab_surface.ACTIVITY_PAUSED_PARAM)
                 if wanted is not None:
                     self.set_activity_paused(bool(wanted))
                 wanted = params.get(tab_surface.API_PAUSED_PARAM)
                 if wanted is not None:
                     self.set_api_paused(bool(wanted))
-                way_in = params.get(tab_surface.WAY_IN_PARAM)
-                if way_in is not None:
-                    self._way_in(str(way_in))
+                if params.get(live_tab.ADD_EXCHANGE_PARAM) is not None:
+                    self._add_exchange()
                 shown = params.get(EXCHANGE_PARAM)
                 if shown is not None:
                     self.show_tab({EXCHANGE_PARAM: str(shown)})
@@ -1784,7 +1687,11 @@ if _HAS_WEBENGINE:
                     str(params.get(tab_surface.BOT_ID_PARAM) or "")
                 )
                 self._feed_votes(chosen)
-            elif method in (SCRUM_METHOD, EXTRACTOR_METHOD, venue_surface.METHOD):
+            elif method == TICKER_METHOD:
+                if any(params.get(name) is not None for name in TICKER_PRESS_PARAMS):
+                    ticker_surface.view_model(params)
+                    self._venue_published()
+            elif method in (SCRUM_METHOD, EXTRACTOR_METHOD, VENUE_METHOD):
                 venue = self._venues.get(venue_of_ask(method, params))
                 if venue is not None and venue.answer(method, params):
                     self._venue_published()
@@ -1802,7 +1709,7 @@ if _HAS_WEBENGINE:
             if self._votes:
                 self._models[PANEL_METHOD] = self._votes
             self._waiting = {}
-            self._venue_models = venue_models(self._venues)
+            self._venue_models = self._read_venues()
             self._web = QWebEngineView(self)
             self._web.setAccessibleName(ACCESSIBLE_NAME)
             self._web.setPage(PaperTradingPage(self))
@@ -1810,42 +1717,23 @@ if _HAS_WEBENGINE:
             self._web.setHtml(panel_html(self._models, self._venue_models, self._theme))
             self._layout.addWidget(self._web, 1)
 
+        def _read_venues(self) -> dict:
+            """Each seated venue's payloads, keyed by the exchange it draws, with one news payload."""
+            news = self._news_model()
+            return {str(eid): venue.models(news) for eid, venue in self._venues.items()}
+
         def _venue_published(self) -> None:
             """Re-read every seated venue and push the fleet to the page."""
-            self._venue_models = venue_models(self._venues)
+            self._venue_models = self._read_venues()
             if self._page_ready and self._web is not None:
                 self._web.page().runJavaScript(push_script(self._venue_models))
 
-        def show_header_anchors(self, anchors: dict) -> bool:
-            """Hold ``anchors``, the TA-IVP header's anchors in window pixels, and run ``_run_header_anchors``."""
-            self._header_anchors = dict(anchors or {})
-            return self._run_header_anchors()
-
-        def _run_panel(self, setter: str, value: Any) -> bool:
-            """Hand ``value`` to the page's voting panel ``setter``, or answer False before the page loads."""
+        def _run(self, script: str) -> bool:
+            """Run ``script`` on the page, or answer False before the page loads."""
             if not (self._page_ready and self._web is not None):
                 return False
-            self._web.page().runJavaScript(
-                indicator_panel_surface.panel_script(
-                    MODULE_GLOBALS["paper_indicator_panel.js"], setter, value
-                )
-            )
+            self._web.page().runJavaScript(script)
             return True
-
-        def _run_header_anchors(self) -> bool:
-            """Hand the page's voting panel ``page_anchors`` of the held anchors."""
-            if self._web is None or not self._header_anchors:
-                return False
-            left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
-            held = indicator_panel_surface.page_anchors(
-                self._header_anchors, left, self._web.zoomFactor()
-            )
-            return self._run_panel("setAnchors", held)
-
-        def fit_selector(self, report: str) -> bool:
-            """Draw the page's Bot selector at ``fitted_text_px`` of one ``FIT_PREFIX`` report."""
-            size = indicator_panel_surface.fitted_text_px(report)
-            return size is not None and self._run_panel("setSelectorPx", size)
 
         def _on_load_finished(self, ok: bool) -> None:
             self._page_ready = bool(ok)
@@ -1854,6 +1742,7 @@ if _HAS_WEBENGINE:
                 return
             self._venue_published()
             self._run_header_anchors()
+            self._run_tab_edges()
             waited = dict(self._waiting)
             self._waiting = {}
             if waited:

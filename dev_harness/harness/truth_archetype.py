@@ -2035,11 +2035,13 @@ _FILL_COUNT = re.compile(
 _FILL_LIMIT_BEFORE = re.compile(
     r"(?:\b(?:more|fewer|less)\s+than|\b(?:over|under|about|around|nearly|almost"
     r"|roughly|approximately|past|beyond|above|below|within|first|last|latest"
-    r"|newest|oldest|top|next|previous)|[~<>\u2248\u2264\u2265])\s*$",
+    r"|newest|oldest|top|next|previous|another|extra|additional|by|lost|loses"
+    r"|gained|gains|added|adds|dropped|drops|removed|removes|missed|misses)"
+    r"|[~<>\u2248\u2264\u2265])\s*$",
     re.IGNORECASE,
 )
 _FILL_LIMIT_AFTER = re.compile(
-    r"^\s*(?:or\s+(?:so|less|under|over)|each|apiece"
+    r"^\s*(?:more|fewer|less|short|or\s+(?:so|less|under|over)|each|apiece"
     r"|a\s+(?:day|call|read|request)|an\s+(?:answer|hour))\b",
     re.IGNORECASE,
 )
@@ -2087,8 +2089,26 @@ _DAY_TEXT = (
     r"(?<![\w,.-])(?:\d{4}-\d{2}-\d{2}"
     rf"|\d{{1,2}}\s+(?-i:(?:{_MONTH}))\b(?:\s+{_YEAR_TEXT})?)"
 )
+_CLOCK_TEXT = r"(?P<hour>\d{1,2}):(?P<minute>\d{2})(?::\d{2})?\s*(?:UTC|GMT)\b"
+_FILL_MOMENTS = (
+    re.compile(
+        r"(?:\b(?:read\s+)?at\s+|\bas\s+of\s+)?"
+        rf"{_CLOCK_TEXT}\s*,?\s*(?:on\s+)?(?P<a>{_DAY_TEXT})",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?:\b(?:read\s+)?on\s+|\bas\s+of\s+)?"
+        rf"(?P<a>{_DAY_TEXT})\s*,?\s*(?:at\s+)?{_CLOCK_TEXT}",
+        re.IGNORECASE,
+    ),
+)
+_DAY_HOURS = 24
+_HOUR_MINUTES = 60
+_HOUR_S = 3600.0
+_MINUTE_S = 60.0
 _FILL_TIME_WORD = re.compile(
-    rf"{_YEAR_TEXT}|(?-i:\b(?:{_MONTH})\b)"
+    rf"{_YEAR_TEXT}|\d{{4}}-\d{{2}}-\d{{2}}|\b\d{{1,2}}:\d{{2}}\b"
+    rf"|(?-i:\b(?:{_MONTH})\b)"
     r"|\b(?:today|tonight|yesterday|tomorrow|ytd|years?|yearly|annual\w*|months?"
     r"|monthly|weeks?|weekly|days?|daily|hours?|hourly|minutes?|seconds?|morning"
     r"|evening|night|since|until|till|through|before|after|between|during|last"
@@ -2105,12 +2125,9 @@ _TRADE_DIR_NAME = "trade"
 class _FillSpan:
     """The `fill_count` start and end a sentence names, and its finding `label`."""
 
-    start_s: float | None
+    start_s: float
     end_s: float
     label: str
-
-
-_YEAR_TO_DATE = _FillSpan(None, math.inf, "over the year to date")
 
 
 @dataclass(frozen=True)
@@ -2158,6 +2175,24 @@ def _day_of(text: str, year: int | None) -> tuple[float, int, str] | None:
     if start is None:
         return None
     return start, held, f"{day} {_MONTH_NAMES[month - 1]} {held}"
+
+
+def _moment_of(found: re.Match[str]) -> tuple[float, int, str] | None:
+    """Return the Unix seconds, year and label of the UTC read moment `found` names."""
+    day = _day_of(found.group("a"), None)
+    hour, minute = int(found.group("hour")), int(found.group("minute"))
+    if day is None or hour >= _DAY_HOURS or minute >= _HOUR_MINUTES:
+        return None
+    at = day[0] + hour * _HOUR_S + minute * _MINUTE_S
+    return at, day[1], f"{hour:02d}:{minute:02d} UTC on {day[2]}"
+
+
+def _ended_at(span: _FillSpan, moment: tuple[float, int, str]) -> _FillSpan:
+    """Return `span` from its own start, ended at `moment`."""
+    at, _year, label = moment
+    return _FillSpan(
+        span.start_s, min(span.end_s, at), f"{span.label}, read at {label}"
+    )
 
 
 def _range_span(found: re.Match[str], _today_s: float) -> _FillSpan | None:
@@ -2215,14 +2250,30 @@ def _year_span(found: re.Match[str], _today_s: float) -> _FillSpan | None:
     return _FillSpan(start, end, f"in {year}")
 
 
+def _record_span() -> _FillSpan:
+    """Return the `_FillSpan` from `RECORD_START_S`, where the trade record opens, onward."""
+    from datetime import UTC, datetime
+
+    from src.exchange.history_store import RECORD_START_S
+
+    opens = datetime.fromtimestamp(RECORD_START_S, UTC)
+    label = f"{opens.day} {_MONTH_NAMES[opens.month - 1]} {opens.year}"
+    return _FillSpan(RECORD_START_S, math.inf, f"over the record from {label}")
+
+
 def _clock_span(found: re.Match[str], today_s: float) -> _FillSpan:
-    """Return the `_FillSpan` of today, yesterday or `_YEAR_TO_DATE` per `found`."""
-    word = found.group(0).lower()
+    """Return the `_FillSpan` of today, yesterday, this year, else `_record_span`."""
+    from datetime import UTC, datetime
+
+    word = " ".join(found.group(0).lower().split())
     if word == "today":
         return _FillSpan(today_s, math.inf, "today")
     if word == "yesterday":
         return _FillSpan(today_s - _DAY_S, today_s, "yesterday")
-    return _YEAR_TO_DATE
+    if word == "this year":
+        year = datetime.fromtimestamp(today_s, UTC).year
+        return _FillSpan(_utc_s(year) or 0.0, math.inf, "this year")
+    return _record_span()
 
 
 _FILL_SPANS: tuple[
@@ -2249,10 +2300,10 @@ _FILL_SPANS: tuple[
         ),
         _since_span,
     ),
-    (re.compile(rf"(?:\bon\s+)?(?P<a>{_DAY_TEXT})", re.IGNORECASE), _day_span),
+    (re.compile(rf"\bon\s+(?P<a>{_DAY_TEXT})", re.IGNORECASE), _day_span),
     (
         re.compile(
-            rf"(?:\b(?:in|during|for)\s+)?(?-i:\b(?P<month>{_MONTH}))\b"
+            rf"(?:\b(?:in|during|for)\s+)?(?<!\d\s)(?-i:\b(?P<month>{_MONTH}))\b"
             rf"\s+(?P<year>{_YEAR_TEXT})",
             re.IGNORECASE,
         ),
@@ -2283,28 +2334,37 @@ def _blank(text: str, start: int, end: int) -> str:
 
 
 def fill_span(text: str, count: re.Match[str], today_s: float) -> _FillSpan | str:
-    """Return the `_FillSpan` of `count` in `text`, or why `T012` reads none."""
+    """Return the `_FillSpan` of `count` in `text` to any read moment, or why not."""
     rest = _blank(text, count.start(), count.end())
+    moments: list[tuple[float, int, str]] = []
+    for moment_text in _FILL_MOMENTS:
+        for found in moment_text.finditer(rest):
+            moment = _moment_of(found)
+            if moment is not None:
+                moments.append(moment)
+                rest = _blank(rest, found.start(), found.end())
+    if len(set(moments)) > 1:
+        return "the sentence names more than one read moment"
+    clock_s = moments[0][0] - moments[0][0] % _DAY_S if moments else today_s
     phrases: list[tuple[int, _FillSpan]] = []
     for pattern, reader in _FILL_SPANS:
         for found in pattern.finditer(rest):
-            span = reader(found, today_s)
+            span = reader(found, clock_s)
             if span is not None:
                 phrases.append((found.start(), span))
                 rest = _blank(rest, found.start(), found.end())
+    if _FILL_TIME_WORD.search(rest):
+        return "the sentence names a time this rule does not read"
+    named = list(dict.fromkeys(span for _, span in phrases))
     after = [
         span
         for start, span in phrases
         if start >= count.end() and not text[count.end() : start].strip()
     ]
-    if after:
-        return after[0]
-    if _FILL_TIME_WORD.search(rest):
-        return "the sentence names a time this rule does not read"
-    named = {span for _, span in phrases}
-    if len(named) > 1:
+    if len(named) > 1 and not after:
         return "the sentence names more than one span, and none follows the count"
-    return named.pop() if named else _YEAR_TO_DATE
+    chosen = after[0] if len(named) > 1 else (named[0] if named else _record_span())
+    return _ended_at(chosen, moments[0]) if moments else chosen
 
 
 def _not_fill_count(text: str, count: re.Match[str], stated: int) -> bool:
@@ -3379,12 +3439,17 @@ class TruthArchetype:
         return (
             "(m) T012 read a fill count only as a whole number, at most two words "
             "and fill or fills, outside code spans, fences, double quotes and "
-            "block quotes, and left out a limit, a year and another noun's count. "
-            "It decides a count with no word between, or venue, stored, recorded, "
-            "booked or total, in a sentence naming no part of the store from its "
-            "word list or the store's own exchanges and bases, over a year, a "
-            "month, a day, a range of days, before or since a year or a day, "
-            "today, yesterday or the year to date. It counts the market_rows of "
+            "block quotes, and left out a limit, a difference, a year and another "
+            "noun's count. It decides a count with no word between, or venue, "
+            "stored, recorded, booked or total, in a sentence naming no part of "
+            "the store from its word list or the store's own exchanges and bases "
+            "and no time word it leaves unread, over a year, a month, a day, a "
+            "range of days, before or since a year or a day, today, yesterday or "
+            "this year, else the record from RECORD_START_S, which no span, YTD, "
+            "the year to date, to date or so far reads, ended at a read moment "
+            "given as a UTC or GMT time of day beside a day with its year. A "
+            "RECORD_START_S that moves moves every such span. It counts the "
+            "market_rows of "
             "each market file under the --history folder, else trade/history "
             "under the log root, with fill_count, so a line read_lines cannot "
             "read is not counted, a row written after the review changes the "

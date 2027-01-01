@@ -543,7 +543,9 @@ def timing_outcome(held: dict) -> Optional[tuple[str, str]]:
 
 
 def timing_words(held: dict) -> tuple[str, str]:
-    """The short words the row draws for ``held``, a zone state's fields with its ``phase``, and the full words its tooltip gives."""
+    """The row's short words for ``held``, and its tooltip words, the phase short where full words pass ``DESCRIPTION_WORD_LIMIT``."""
+    from ..descriptions import DESCRIPTION_WORD_LIMIT
+
     if not held:
         return TIMING_NO_READING_TEXT, TIMING_NO_READING_TEXT
     phase = phases.state_figures(held.get("phase"))
@@ -562,10 +564,11 @@ def timing_words(held: dict) -> tuple[str, str]:
     outcome = timing_outcome(held)
     if outcome is None:
         return short, full
-    return (
-        TIMING_OUTCOME_FORMAT.format(phase=short, outcome=outcome[0]),
-        TIMING_OUTCOME_FORMAT.format(phase=full, outcome=outcome[1]),
-    )
+    said = TIMING_OUTCOME_FORMAT.format(phase=full, outcome=outcome[1])
+    tip = TIMING_FORMAT.format(title=TIMING_TITLE_TEXT, words=said)
+    if len(tip.split()) > DESCRIPTION_WORD_LIMIT:
+        said = TIMING_OUTCOME_FORMAT.format(phase=short, outcome=outcome[1])
+    return TIMING_OUTCOME_FORMAT.format(phase=short, outcome=outcome[0]), said
 
 
 def counted_state(fields: dict, count: Any) -> dict:
@@ -1267,6 +1270,31 @@ def ordered_timeframes(multi_tf_summary: dict) -> list:
         return UNKNOWN_TIMEFRAME_RANK
 
     return sorted(names, key=rank)
+
+
+def timeframe_votes(summary: Any) -> dict:
+    """One timeframe's reading of a ``VotingEngine`` summary, the dict ``timeframe_rows`` reads under its timeframe."""
+    net = float(summary.net_score)
+    return {
+        "bullish": summary.bullish_count,
+        "bearish": summary.bearish_count,
+        "neutral": summary.neutral_count,
+        "net_score": net,
+        "confidence": summary.consensus_confidence,
+        "direction": summary.consensus_direction.name,
+        "signals": [
+            {
+                "indicator": one.indicator,
+                "direction": one.direction.name,
+                "confidence": one.confidence,
+                "details": getattr(one, "details", {}),
+            }
+            for one in summary.signals
+        ],
+        "locks": [],
+        "composite_net": net,
+        "composite_skipped": [],
+    }
 
 
 def timeframe_rows(multi_tf_summary: dict) -> list:

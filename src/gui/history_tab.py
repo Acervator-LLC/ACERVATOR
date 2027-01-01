@@ -68,17 +68,16 @@ def _entry_bucket_key(entry: dict) -> Optional[tuple]:
     return (bot_id, int(ts) // 60)
 
 
-def _bot_rows(rows: list, bot_manager) -> Generator[tuple, None, None]:
-    """Each of ``rows`` with a positive stamp and a ``resolve_bot_id_for_row`` bot, as ``(row, bot_id, stamp)``."""
+def _row_bots(rows: list, bot_manager) -> Generator[tuple, None, None]:
+    """Each of ``rows`` with its ``resolve_bot_id_for_row`` bot, as ``(row, bot_id)``."""
     from src.exchange.history_helpers import resolve_bot_id_for_row
+    from src.exchange.history_store import BOT_KEY, NO_BOT_KEY
 
     bot_ids: dict = {}
     for row in rows:
-        ts = float(row.get("timestamp", 0) or 0)
-        if ts <= 0:
-            continue
         row_identity = (
-            str(row.get("bot_id", "") or ""),
+            bool(row.get(NO_BOT_KEY)),
+            str(row.get(BOT_KEY, "") or ""),
             str(row.get("exchange", "") or ""),
             str(row.get("symbol", "") or ""),
         )
@@ -86,7 +85,14 @@ def _bot_rows(rows: list, bot_manager) -> Generator[tuple, None, None]:
         if bot_id is None:
             bot_id = resolve_bot_id_for_row(bot_manager, row)
             bot_ids[row_identity] = bot_id
-        if bot_id:
+        yield row, bot_id
+
+
+def _bot_rows(rows: list, bot_manager) -> Generator[tuple, None, None]:
+    """Each of ``rows`` with a positive stamp and a ``resolve_bot_id_for_row`` bot, as ``(row, bot_id, stamp)``."""
+    for row, bot_id in _row_bots(rows, bot_manager):
+        ts = float(row.get("timestamp", 0) or 0)
+        if ts > 0 and bot_id:
             yield row, bot_id, ts
 
 
@@ -118,12 +124,26 @@ class JoinWants:
         self.voting_stamps: list = []
         self.gate_held = 0
         self.voting_held = 0
+        self.no_bot_rows = 0
+        self.market_bot_rows = 0
 
     def add(self, rows: list, bot_manager) -> None:
-        """Count each of ``rows`` whose record holds a reading, else add its ``minute_keys`` and stamp for that log."""
-        from src.exchange.history_store import GATE_READING_KEY, VOTING_READING_KEY
+        """Count each of ``rows`` by its bot answer and its record's readings, adding unread rows' ``minute_keys`` and stamps."""
+        from src.exchange.history_store import (
+            BOT_KEY,
+            GATE_READING_KEY,
+            VOTING_READING_KEY,
+        )
 
-        for row, bot_id, ts in _bot_rows(rows, bot_manager):
+        for row, bot_id in _row_bots(rows, bot_manager):
+            if not bot_id:
+                self.no_bot_rows += 1
+                continue
+            if not row.get(BOT_KEY):
+                self.market_bot_rows += 1
+            ts = float(row.get("timestamp", 0) or 0)
+            if ts <= 0:
+                continue
             if row.get(GATE_READING_KEY):
                 self.gate_held += 1
             else:
@@ -213,12 +233,13 @@ def spans_text(spans: list) -> str:
 
 
 def join_line(rows: int, wants: JoinWants, read: dict, wall_s: float) -> str:
-    """The log line of one History read: rows read from fill records and from logs, spans, files and seconds."""
+    """The log line of one History read: rows with no bot, rows no piece names, readings, spans, files and seconds."""
     gate_files = read["gate_files"]
     voting_files = read["voting_files"]
-    no_bot = rows - wants.gate_held - len(wants.gate_stamps)
     return (
-        f"History read {rows} rows, {no_bot} with no bot: gate readings from fill "
+        f"History read {rows} rows, {wants.no_bot_rows} with no bot, "
+        f"{wants.market_bot_rows} that no piece names read as their market's bot: "
+        f"gate readings from fill "
         f"records {wants.gate_held}, from the gate logs {len(wants.gate_stamps)}; "
         f"voting readings from fill records {wants.voting_held}, from the voting "
         f"log {len(wants.voting_stamps)}; gate logs read over "

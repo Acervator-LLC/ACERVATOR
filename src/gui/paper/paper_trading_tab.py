@@ -1,63 +1,14 @@
-"""The Paper tab in Qt: Live's tab body, forked under the Paper Trader's name.
+"""The Paper tab in Qt: Live's tab body over the Paper Trader's fleet, adapter, ledger and logs.
 
-``PaperTradingTab`` is ``TradingTabMixin._build_trading_tab`` from
-``src/gui/main_tabs/trading_tab.py`` as a widget of its own: the exchange layer
-stack, the forked ``PaperIndicatorVotingPanel``, and the Trading Gate Activity and API
-Interaction Log spools, in Live's four splitters at Live's sizes; each layer's
-corner holds ``tab_surface.corner_buttons`` — Add Exchange, Import Live Fleet
-and Start Paper Run, each at least ``ADD_BUTTON_MIN_WIDTH_PX`` wide — and the
-Get Started card holds the same three, each reaching
-``_way_in``. Add Exchange reads its text, its tooltip and whether it can act
-from ``asset_class_surface`` over the active asset class, ``set_asset_class``
-relabels it through ``_retitle_add_exchange``, and its press seats a venue of
-that class through ``_add_exchange``; a class no venue serves draws its note
-and seats nothing. ``add_exchange_tab`` is the window's method of that name, forked,
-and seats a ``PaperExchangeTab``; ``_sync_exchange_tabs`` seats one per
-exchange ``PaperFleetSource.exchanges`` names, at build and on every
-``fleet_changed``, drops the rest as the window's ``_drop_unlisted_exchange_tabs``
-does, and then ``refresh_bots`` hands each venue its rows from
-``PaperFleetSource.statuses`` and ``refresh_votes`` hands the panel the fleet,
-its own rates and the selected bot's ``ivp_feed``; every ``fleet_changed``
-first writes the paper fleet file through ``PaperFleetSource.save``.
-``_start_paper_run`` is the Simulator's ``_start_run`` forked: Start Paper
-Run opens ``paper_run.start`` over the held fleet under ``run_rule`` and
-starts one ``PaperRunner`` on the ``RUN_THREAD_NAME`` thread, which ticks
-every record whose state reads ``running`` over ``exchange()``; while it
-runs the run button reads ``STOP_RUN_TEXT`` and its press reaches
-``_stop_paper_run``, the fork of ``_stop_run``, and ``_take_paper_run`` on
-``run_finished`` writes ``run_ended_line`` and relabels the button; each
-fill crosses on ``run_trade``, each runner line on ``run_line`` and the
-ledger's figures on ``run_figures`` to ``_take_figures``, so ``aggregate``
-reads a snapshot and never the runner's balances. Each ``BotStatsSnapshot``
-crosses on ``bot_stats`` to ``_take_bot_stats``, which writes the held record
-through ``PaperFleetSource.write_stats`` and arms ``_stats_redraw_timer`` at
-``STATS_REDRAW_MS``, so the row's Trades, Current Position Value and Target
-follow a fill; a ``running`` or ``stopped`` mark moves the record through
-``PaperBotManager`` and redraws at once.
-``_import_live_fleet`` puts ``exchange_choice`` over
-``PaperFleetSource.stored_exchanges``, opens ``PaperExchangeChoiceDialog`` when
-it prompts, copies the chosen exchange's records through
-``PaperFleetSource.import_live_fleet`` and fires ``fleet_changed``. A venue's
-``+ New Bot`` reaches ``_create_bot``, which opens ``PaperBotCreationWizard``
-through ``surface_class(PAPER_BOT_WIZARD)`` over
-``paper_bot_wizard_surface.venue_markets`` and hands its config to
-``PaperFleetSource.create``; the command bar's Start, Pause, Stop, Restart and
-Delete reach ``_on_bot_command``,
-the window's handler forked over ``PaperBotManager`` with no venue connect; a
-row's Detail reaches ``_on_bot_detail``, which opens the Paper Trader's Bot
-Settings window through ``surface_class(PAPER_BOT_DETAIL)`` over a
-``PaperBotView``; a row's Fire reaches ``_on_bot_fire``, which logs the
-``SendRefused`` ``PaperFleetSource`` raises. ``aggregate`` is
-``strip_aggregate`` over the held records and ``PaperLedger.figures``, what the
-header strip reads while Paper is in front. The API Interaction Log is written
-by ``_on_api_event``, the window's writer forked over the tab's own
-``APIInteractionLog``, never the process-wide ``get_api_log``; every entry
-reaches it through ``_cross_api_event`` and ``apiEntryLogged``, the window's
-crossing, so a read on a worker thread lands on the GUI thread. The tab holds
-one ``PaperExchange`` over that log, and ``_read_feed`` runs ``read_fleet``
-over it on a worker thread after each Import Live Fleet, one products read and
-one ticker read per record, whose summary ``feedRead`` carries to
-``_on_feed_read`` and one ``feed_line`` on the Trading Gate Activity.
+``PaperTradingTab`` builds Live's layers through ``make_layer`` and
+``make_unlayered_page`` at Live's sizes, seats one ``PaperExchangeTab`` per
+venue on every layer ``exchange_layers`` names, and draws Live's
+``PaperIndicatorVotingPanel`` and ``PaperStatusLog`` subclasses.
++Exchange reaches ``_add_exchange``, +Bot ``_create_bot``, +Fleet
+``_create_fleet`` with Load Live Fleet beside Create, and Start Run
+``_toggle_run``, which opens one ``PaperRunner`` over the held fleet.
+Every venue read goes through ``PaperExchange`` and every write lands in
+``PaperFleetSource``'s paper fleet file alone.
 """
 
 from __future__ import annotations
@@ -65,12 +16,13 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from pathlib import Path
 from typing import Any, Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QDialog,
-    QFrame,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QMessageBox,
@@ -78,7 +30,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSplitter,
     QStackedWidget,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -91,7 +42,6 @@ from ...paper.fleet_source import (
     EXTRACTOR_MODE,
     PaperFleetSource,
     SendRefused,
-    exchange_choice,
     push_spawned_line,
     push_wired_line,
     strip_aggregate,
@@ -101,19 +51,29 @@ from ...paper.paper_bot_view import PaperBotView
 from ...paper.paper_exchange import PaperExchange, read_fleet
 from ...paper.paper_run import PaperRun, PaperRunner, PaperTrade
 from .. import design_system as ds
-from ..color_alpha import rgba
 from ..main_tabs import asset_class_surface as acs
 from ..main_tabs import class_filter_surface
 from ..main_tabs.exchange_tab_surface import FLEET_COMMANDS
 from ..main_tabs.header_strip import HeaderStripMixin
+from ..main_tabs.main_window_surface import NARROWEST_TAB_SPAN_PX
+from ..main_tabs.trading_tab import (
+    LIVE_NOTE_STYLE,
+    MAIN_SPLITTER_NAME,
+    MAIN_SPLITTER_STYLE,
+    make_layer,
+    make_unlayered_page,
+    unlayered_title,
+)
 from ..main_tabs.trading_tab_surface import (
     ACTIVITY_LABEL_TEXT,
     API_LOG_VIEW,
     BOTTOM_SPLITTER_SIZES_PX,
+    LIVE_LEFT_INSET_PX,
+    LIVE_MAIN_SPLITTER_SIZES_PX,
+    LIVE_MARGINS_PX,
+    LIVE_TOP_SPLITTER_SIZES_PX,
     LOG_SPLITTER_SIZES_PX,
-    MAIN_SPLITTER_SIZES_PX,
-    PLACEHOLDER_TAB_TITLE,
-    TOP_SPLITTER_SIZES_PX,
+    PLACEHOLDER_TAB_TOOLTIP,
     WATCHDOG_INTERVAL_MS,
     WATCHDOG_STAT_FAILURE_FORMAT,
     WatchdogState,
@@ -130,22 +90,28 @@ from .paper_exchange_choice import PaperExchangeChoiceDialog
 from .paper_exchange_tab import PaperExchangeTab
 from .paper_indicator_panel import PaperIndicatorVotingPanel
 from .paper_status_log import PaperStatusLog
-from .paper_trading_tab_surface import (
-    notification_line,
-    placeholder_hint_text,
-    placeholder_title_text,
-)
+from .paper_trading_tab_surface import notification_line
 from ..descriptions import TRADING_TAB_DESCRIPTIONS
 from ..tooltips import set_description
 
 logger = logging.getLogger("acervator.gui")
 
-PLACEHOLDER_CARD_BORDER_ALPHA = 68
-
 ACCESSIBLE_NAME = "Paper"
 
 #: The four all-bots verbs a SHIFT press on the command bar may name.
 FLEET_VERBS = tuple(pair[1] for pair in FLEET_COMMANDS.values())
+
+#: The fleet menu's Load Live Fleet button, as ``FleetMenuModel.extra_buttons`` holds it.
+LOAD_LIVE_FLEET_KEY = "load_live_fleet"
+LOAD_LIVE_FLEET_BUTTON = {
+    "key": LOAD_LIVE_FLEET_KEY,
+    "text": tab_surface.LOAD_LIVE_FLEET_TEXT,
+    "tooltip": tab_surface.LOAD_LIVE_FLEET_TOOLTIP,
+}
+
+#: The Trading Gate Activity lines a paper +Fleet batch writes, Live's own two.
+FLEET_REFUSED_FORMAT = "New Fleet on {venue}: {line}"
+FLEET_SUMMARY_FORMAT = "New Fleet on {venue}: {summary}"
 
 
 class PaperTradingTab(QWidget):
@@ -195,10 +161,10 @@ class PaperTradingTab(QWidget):
         self._states: dict = {}
         self._runner: Optional[PaperRunner] = None
         self._fills: list[PaperTrade] = []
-        self._corner_buttons: dict[str, QPushButton] = {}
-        self._card_buttons: dict[str, QPushButton] = {}
-        self._run_buttons: list[QPushButton] = []
         self._add_exchange_buttons: list[QPushButton] = []
+        self._authorized: Any = tab_surface.no_authorized
+        self._exchange_tabs: dict = {}
+        self._tab_edges: list = []
         self._stats_redraw_timer = QTimer(self)
         self._stats_redraw_timer.setSingleShot(True)
         self._stats_redraw_timer.setInterval(tab_surface.STATS_REDRAW_MS)
@@ -284,15 +250,25 @@ class PaperTradingTab(QWidget):
         """Hand ``exchange()`` the window's signed-in connectors through ``connectors`` and its ``schedule`` that runs a coroutine on the window's loop."""
         self._exchange.set_connector_source(connectors, schedule)
 
+    def set_authorized_source(self, authorized: Any) -> None:
+        """Hand +Exchange ``authorized``, the window's function answering the authorized exchange ids for one class."""
+        self._authorized = authorized
+
     def exchange_count(self) -> int:
-        """How many venue sub-tabs ``add_exchange_tab`` has seated; EXCH reads it."""
+        """How many venues ``add_exchange_tab`` has seated; EXCH reads it."""
         return len(self._exchange_tabs)
 
+    def _venue_pages(self) -> list:
+        """Every seated venue page, on every layer."""
+        return [
+            page
+            for held in self._class_layers.values()
+            for page in held["exchange_tabs"].values()
+        ]
+
     def _bot_list_hosts(self) -> list:
-        """Every venue sub-tab that draws a bot list, both layers together."""
-        return list(self._crypto_exchange_tabs.values()) + list(
-            self._stock_exchange_tabs.values()
-        )
+        """Every venue sub-tab that draws a bot list, every layer together."""
+        return self._venue_pages()
 
     def _on_bot_row_selected(self, bot_id: str) -> str:
         """Draw the pressed bot on the Paper Trader's own Voting Panel.
@@ -302,35 +278,50 @@ class PaperTradingTab(QWidget):
         """
         return self._bot_list_link.row_selected(bot_id)
 
-    def corner_buttons(self) -> dict[str, QPushButton]:
-        """The crypto layer's corner buttons, keyed by action."""
-        return dict(self._corner_buttons)
+    def show_tab_edges(self, edges: Any) -> None:
+        """Hold ``edges``, the main tabs' window x edges, for every layer's book and venue page, and seat the vertical bar on them."""
+        self._tab_edges = list(edges or [])
+        for held in self._class_layers.values():
+            held["tabs"].set_tab_edges(self._tab_edges)
+        for page in self._venue_pages():
+            page.set_tab_edges(self._tab_edges)
+        self._seat_bar()
 
-    def card_buttons(self) -> dict[str, QPushButton]:
-        """The crypto layer's Get Started card buttons, keyed by action."""
-        return dict(self._card_buttons)
+    def _seat_bar(self) -> bool:
+        """Move ``_top_splitter``'s bar onto the last of ``_tab_edges`` while shown; answers whether it moved."""
+        splitter = getattr(self, "_top_splitter", None)
+        if splitter is None or not self._tab_edges or not self.isVisible():
+            return False
+        handle = splitter.handle(1)
+        left = handle.mapTo(self.window(), handle.rect().topLeft()).x()
+        shift = int(self._tab_edges[-1]) - left
+        sizes = splitter.sizes()
+        if abs(shift) <= 1 or len(sizes) != 2 or sizes[1] - shift <= 0:
+            return False
+        splitter.setSizes([sizes[0] + shift, sizes[1] - shift])
+        return True
 
-    def _way_in(self, action: str) -> None:
-        """Run the corner or card press ``action``: ``_add_exchange`` for Add
-        Exchange, ``_import_live_fleet`` for Import Live Fleet,
-        ``_start_paper_run`` for Start Paper Run with no run up,
-        ``_stop_paper_run`` for the same seat while one is up."""
-        if action == tab_surface.ADD_EXCHANGE_ACTION:
-            self._add_exchange()
-            return
-        if action == tab_surface.IMPORT_LIVE_FLEET_ACTION:
-            self._import_live_fleet()
-            return
-        if action in (tab_surface.START_RUN_ACTION, tab_surface.STOP_RUN_ACTION):
-            if self.run_running():
-                self._stop_paper_run()
-            elif action == tab_surface.START_RUN_ACTION:
-                self._start_paper_run()
-            return
-        self._status_log.log(f"{action} is not a way in.", "error")
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt name
+        """Seat the vertical bar on the held tab edges each time the tab shows."""
+        super().showEvent(event)
+        self._seat_bar()
+
+    def refresh_privacy_widgets(self) -> None:
+        """Repaint every venue page's privacy dots, the rows and the panel's dot after the window's Privacy Mode press."""
+        for page in self._venue_pages():
+            page.refresh_privacy_dots()
+        self.refresh_bots()
+        self._indicator_panel.refresh_privacy_dot()
+
+    def _toggle_run(self) -> None:
+        """Start Run, or Stop Run while a run is up."""
+        if self.run_running():
+            self._stop_paper_run()
+        else:
+            self._start_paper_run()
 
     def _start_paper_run(self) -> None:
-        """Start Paper Run: ``paper_run.start`` over the held fleet, one ``PaperRunner`` on the ``RUN_THREAD_NAME`` thread reading ``_states`` and routing a fold's share over ``wire_manager``, the started line, and the run button relabelled Stop.
+        """Start Run: ``paper_run.start`` over the held fleet, one ``PaperRunner`` on the ``RUN_THREAD_NAME`` thread reading ``_states`` and routing a fold's share over ``wire_manager``, the started line, and the run button relabelled Stop.
 
         A fleet holding no record writes ``RUN_NO_BOT_TEXT`` and starts nothing, and each runner line lands at the level the runner names, ``info`` where it names none.
         """
@@ -366,7 +357,7 @@ class PaperTradingTab(QWidget):
         self._relabel_run_buttons(True)
 
     def _stop_paper_run(self) -> None:
-        """Stop Paper Run: ``RUN_STOPPING_TEXT`` and the event the runner
+        """Stop Run: ``RUN_STOPPING_TEXT`` and the event the runner
         reads before each tick; ``run_finished`` follows from the thread."""
         self._status_log.log(tab_surface.RUN_STOPPING_TEXT, "warning")
         if self._runner is not None:
@@ -397,11 +388,8 @@ class PaperTradingTab(QWidget):
         """Hold the ledger figures the runner posted, what ``aggregate`` reads."""
         self._figures = dict(figures or {})
 
-    # One sentence of the docstring below is overtaken. Quoted whole:
-    #   "Hold one fill the runner posted, in fill order."
-    # The fill also writes ``fill_line`` through ``log_at`` at ``fill_stamp``.
     def _take_trade(self, trade: PaperTrade) -> None:
-        """Hold one fill the runner posted, in fill order."""
+        """Hold one fill the runner posted, and write its ``fill_line`` at ``fill_stamp``."""
         self._fills.append(trade)
         self._status_log.log_at(
             tab_surface.fill_stamp(trade),
@@ -447,11 +435,11 @@ class PaperTradingTab(QWidget):
             self._stats_redraw_timer.start()
 
     def _redraw_stats(self) -> None:
-        """Redraw the rows through ``refresh_bots`` and the Timing row through ``_show_timing``, after ``_refresh_states``."""
+        """Redraw the rows through ``refresh_bots`` and the panel through ``_feed_votes``, after ``_refresh_states``."""
         self._stats_redraw_timer.stop()
         self._refresh_states()
         self.refresh_bots()
-        self._show_timing(self._indicator_panel.selected_bot_id)
+        self._feed_votes(self._indicator_panel.selected_bot_id)
 
     def _read_states(self) -> dict:
         """The state per held ``bot_id`` as of the last ``_refresh_states``,
@@ -464,66 +452,147 @@ class PaperTradingTab(QWidget):
         return self._states
 
     def _relabel_run_buttons(self, running: bool) -> None:
-        """Give every run button the face ``run_buttons`` names for ``running``:
-        its text and its accessible name."""
-        action, text = tab_surface.run_buttons(running)[1]
-        for button in self._run_buttons:
-            button.setText(text)
-            card = button.accessibleName().endswith("-card")
-            button.setAccessibleName(
-                tab_surface.card_button_name(action)
-                if card
-                else tab_surface.button_name(action)
-            )
+        """Draw ``run_seat`` of ``running`` on every venue page's run button."""
+        for page in self._venue_pages():
+            page.show_run(running)
 
     def _add_exchange(self) -> None:
-        """Add Exchange: seat a venue of the active asset class.
-
-        A class ``asset_class_surface`` reports unserved writes its note and
-        seats nothing, as Live's own Add Exchange refuses; otherwise the
-        stored venues narrowed to that class are offered and the one chosen
-        is imported, which seats its sub-tab.
-        """
+        """+Exchange: list ``add_venue_options`` over ``_authorized`` for the active class, hold the chosen venue, and read it once."""
         key = acs.normalise(self._asset_class)
         if not acs.add_exchange_enabled(key):
             self._status_log.log(acs.class_state(key)["note"], "warning")
             return
-        self._import_live_fleet(key)
-
-    def _import_live_fleet(self, asset_class: Any = None) -> None:
-        """Import Live Fleet: ``exchange_choice`` over the exchanges
-        ``PaperFleetSource.stored_exchanges`` names, ``PaperExchangeChoiceDialog``
-        when it prompts, then ``PaperFleetSource.import_live_fleet`` on the
-        exchange chosen, one Trading Gate Activity line and ``fleet_changed``.
-
-        ``asset_class`` narrows the options to the venues serving that class.
-        """
-        options = self._fleet_source.stored_exchanges()
-        if asset_class is not None:
-            narrowed = class_filter_surface.venues_of_class(options, asset_class)
-            if options and not narrowed:
-                self._status_log.log(
-                    tab_surface.no_class_venue_line(asset_class), "warning"
-                )
-                return
-            options = narrowed
-        if not options:
-            self._status_log.log(tab_surface.no_stored_bot_line(), "warning")
-            return
-        choice = exchange_choice(options)
-        chosen = choice["chosen"]
-        if choice["prompt"]:
-            dialog = PaperExchangeChoiceDialog(options, self)
-            if dialog.exec() != QDialog.Accepted:
-                self._status_log.log(tab_surface.IMPORT_CANCELLED_TEXT, "warning")
-                return
-            chosen = dialog.chosen()
-        imported = self._fleet_source.import_live_fleet(chosen)
-        self._status_log.log(
-            tab_surface.imported_line(len(imported), chosen), "success"
+        authorized = list(self._authorized(key))
+        options = tab_surface.add_venue_options(
+            key, self._fleet_source.exchanges(), authorized
         )
+        if not options:
+            line = tab_surface.empty_choice_line(key, authorized)
+            self._status_log.log(line, "warning")
+            logger.info(line)
+            return
+        logger.info(tab_surface.offered_line(key, options))
+        dialog = PaperExchangeChoiceDialog(options, self)
+        if dialog.exec() != QDialog.Accepted or not dialog.chosen():
+            self._status_log.log(tab_surface.ADD_VENUE_CANCELLED_TEXT, "warning")
+            return
+        chosen = dialog.chosen()
+        self._fleet_source.add_venue(chosen)
+        line = tab_surface.add_venue_line(chosen, self._exchange.route(chosen))
+        self._status_log.log(line, "success")
+        logger.info(line)
+        self._sync_exchange_tabs()
+        self._read_added_venue(chosen)
+
+    def _create_fleet(self, exchange_id: str = "") -> None:
+        """+Fleet: Live's fleet menu over the paper fleet on ``exchange_id``, with Load Live Fleet beside Create."""
+        from ...trading.bot_presets import PresetStore
+        from ..main_tabs.fleet_menu_surface import FleetMenuModel
+        from ..variant_surface import FLEET_MENU
+
+        store = PresetStore(
+            fleet=lambda: [
+                self._fleet_source.record_for(bot.bot_id)
+                for bot in self._fleet_source.bots()
+            ]
+        )
+        model = FleetMenuModel(
+            exchange_id,
+            exchange_display_name({"exchange_id": exchange_id}),
+            acs.normalise(self._asset_class),
+            defaults=wizard_surface.stored_defaults(),
+            statuses=self._fleet_source.statuses(),
+            preset_names=store.names(),
+            extra_buttons=[LOAD_LIVE_FLEET_BUTTON],
+        )
+        try:
+            menu_class = surface_class(FLEET_MENU)
+        except Exception as exc:
+            logger.warning("React fleet menu did not import, so Qt draws it: %s", exc)
+            from ..fleet_menu import FleetMenuDialog
+
+            menu_class = FleetMenuDialog
+        menu_class(
+            model,
+            self,
+            on_create=lambda menu: self._make_fleet(menu, store),
+            on_extra=self._fleet_extra,
+        ).exec()
+
+    def _make_fleet(self, menu: Any, store: Any) -> None:
+        """Create on the paper fleet menu: one idle paper bot per checked market the menu's own refusals pass."""
+        from ...exchange.timeframes import available_timeframes
+
+        model = menu.model
+        preset = store.read(model.preset_name())
+        markets = model.begin()
+        offered = available_timeframes(model.exchange_id)
+        for market in markets:
+            refusal = model.market_refusal(market, preset)
+            if not refusal:
+                try:
+                    bot = self._fleet_source.create(
+                        model.bot_config(market, preset, offered)
+                    )
+                    model.record_made(market, bot.bot_id)
+                    continue
+                except (ValueError, TypeError, KeyError) as exc:
+                    refusal = f"{type(exc).__name__}: {exc}"
+            model.record_refused(market, refusal)
+            self._status_log.log(
+                FLEET_REFUSED_FORMAT.format(
+                    venue=model.exchange_name, line=model.outcome_lines[-1]
+                ),
+                "warning",
+            )
+        model.finish()
+        if model.made:
+            self.fleet_changed.emit()
+        self._status_log.log(
+            FLEET_SUMMARY_FORMAT.format(
+                venue=model.exchange_name, summary=model.status
+            ),
+            "info",
+        )
+        menu.redraw()
+
+    def _fleet_extra(self, menu: Any, key: str) -> None:
+        """Run the fleet menu's extra press ``key``: ``_load_live_fleet`` for ``LOAD_LIVE_FLEET_KEY``."""
+        if key == LOAD_LIVE_FLEET_KEY:
+            self._load_live_fleet()
+            menu.redraw()
+
+    def _load_live_fleet(self) -> dict:
+        """Load Live Fleet: copy every bot of the saved fleet file into Paper, asking where one is when none lies at ``PaperFleetSource.path``.
+
+        One ``load_live_fleet_line`` reaches the Trading Gate Activity and the log, and the file read is never written.
+        """
+        found = self._fleet_source.path()
+        source: Optional[Path] = found if found.exists() else None
+        if source is None:
+            chosen, _kind = QFileDialog.getOpenFileName(
+                self,
+                tab_surface.LOAD_PICKER_TITLE,
+                str(Path.home()),
+                tab_surface.LOAD_PICKER_FILTER,
+            )
+            if not chosen:
+                line = tab_surface.load_none_chosen_line(found)
+                self._status_log.log(line, "warning")
+                logger.warning(line)
+                return {"path": found, "copied": [], "refused": [], "sealed": False}
+            source = Path(chosen)
+        answer = self._fleet_source.load_live_fleet(source)
+        line = tab_surface.load_live_fleet_line(answer)
+        self._status_log.log(line, "success" if answer["copied"] else "warning")
+        logger.info(line)
         self.fleet_changed.emit()
-        self._read_feed(chosen, [bot.symbol for bot in imported])
+        venues: dict = {}
+        for bot in answer["copied"]:
+            venues.setdefault(bot.exchange_id, []).append(bot.symbol)
+        for venue, symbols in sorted(venues.items()):
+            self._read_feed(venue, symbols)
+        return answer
 
     def push_to_paper(self, candidate: Any) -> dict:
         """Spawn the paper bots one pushed Market Inspector candidate names
@@ -554,13 +623,21 @@ class PaperTradingTab(QWidget):
         return answered
 
     def _read_feed(self, venue: str, symbols: list) -> None:
-        """Run ``read_fleet`` over ``exchange()`` for ``symbols`` on one
-        ``FEED_THREAD_NAME`` worker thread; its summary crosses ``feedRead``."""
-        if not symbols:
-            return
+        """Run ``read_fleet`` over ``exchange()`` for ``symbols`` through ``_run_feed``."""
+        if symbols:
+            self._run_feed(lambda: read_fleet(self._exchange, venue, symbols))
+
+    def _read_added_venue(self, venue: str) -> None:
+        """Run ``read_venue`` over ``exchange()`` for ``venue`` through ``_run_feed``."""
+        from ...paper.paper_exchange import read_venue
+
+        self._run_feed(lambda: read_venue(self._exchange, venue))
+
+    def _run_feed(self, read: Any) -> None:
+        """Run ``read`` on one ``FEED_THREAD_NAME`` worker thread; its summary crosses ``feedRead``."""
 
         def run() -> None:
-            summary = read_fleet(self._exchange, venue, symbols)
+            summary = read()
             try:
                 self.feedRead.emit(summary)
             except RuntimeError:
@@ -572,23 +649,25 @@ class PaperTradingTab(QWidget):
         ).start()
 
     def _on_feed_read(self, summary: dict) -> None:
-        """Write one ``feed_line`` for ``summary`` on the Trading Gate Activity."""
-        text, level = tab_surface.feed_line(summary)
+        """Write one ``feed_summary_line`` for ``summary`` on the Trading Gate Activity and the log."""
+        text, level = tab_surface.feed_summary_line(summary)
         self._status_log.log(text, level)
+        logger.info(text)
 
     def show_header_anchors(self, anchors: dict) -> None:
         """Hand ``anchors``, the TA-IVP header's anchors in window pixels, to ``_indicator_panel``."""
         self._indicator_panel.show_header_anchors(anchors)
 
     def _build(self) -> None:
-        from ..main_tabs.trading_tab_surface import CONTAINER_MARGINS_PX
-
+        self.setStyleSheet(LIVE_NOTE_STYLE)
         trading_layout = QVBoxLayout(self)
-        trading_layout.setContentsMargins(*CONTAINER_MARGINS_PX)
+        trading_layout.setContentsMargins(*LIVE_MARGINS_PX)
         trading_layout.setSpacing(2)
 
         # Full-height splitter: exchange tabs + indicators on top, logs on bottom
         main_splitter = QSplitter(Qt.Vertical)
+        main_splitter.setObjectName(MAIN_SPLITTER_NAME)
+        main_splitter.setStyleSheet(MAIN_SPLITTER_STYLE)
         main_splitter.setHandleWidth(5)
         main_splitter.setChildrenCollapsible(False)
 
@@ -596,108 +675,16 @@ class PaperTradingTab(QWidget):
         top_splitter = QSplitter(Qt.Horizontal)
         top_splitter.setHandleWidth(5)
         top_splitter.setChildrenCollapsible(False)
+        self._top_splitter = top_splitter
 
-        # ── Equity exchange IDs (routes to Stock layer) ────────────
-        self._equity_exchange_ids = acs.EQUITY_VENUES
-
-        # ── QStackedWidget: one page per layered class, as Live's ──
         self._trading_stack = QStackedWidget()
+        self._trading_stack.setMinimumWidth(NARROWEST_TAB_SPAN_PX)
 
-        def _make_layer(label_text: str, accent: str) -> tuple:
-            """Build one trading layer — returns (page_widget, tab_widget,
-            exchange_tabs_dict, placeholder_widget)."""
-            page = QWidget()
-            page_layout = QVBoxLayout(page)
-            page_layout.setContentsMargins(0, 0, 0, 0)
-
-            tab_w = QTabWidget()
-            # The layer's corner holds Add Exchange and the two ways in, each
-            # seat read from tab_surface.corner_buttons.
-            corner = QWidget()
-            corner_row = QHBoxLayout(corner)
-            corner_row.setContentsMargins(0, 0, 0, 0)
-            corner_row.setSpacing(2)
-            for seat in tab_surface.corner_buttons(False, self._asset_class):
-                action = seat["action"]
-                way_btn = QPushButton(seat["text"])
-                way_btn.setMinimumWidth(seat["minimum_width_px"])
-                way_btn.setAccessibleName(seat["accessible_name"])
-                set_description(way_btn, seat.get("tooltip", ""))
-                way_btn.setEnabled(bool(seat.get("enabled", True)))
-                way_btn.clicked.connect(
-                    lambda _checked=False, key=action: self._way_in(key)
-                )
-                corner_row.addWidget(way_btn)
-                if label_text == "Crypto":
-                    self._corner_buttons[action] = way_btn
-                if action == tab_surface.START_RUN_ACTION:
-                    self._run_buttons.append(way_btn)
-                if action == tab_surface.ADD_EXCHANGE_ACTION:
-                    self._add_exchange_buttons.append(way_btn)
-            tab_w.setCornerWidget(corner)
-
-            # Empty state placeholder
-            placeholder = QWidget()
-            ph_outer = QVBoxLayout(placeholder)
-            ph_outer.setAlignment(Qt.AlignCenter)
-            ph_card = QFrame()
-            ph_card.setMinimumSize(280, 140)
-            ph_card.setStyleSheet(
-                f"QFrame {{ background: rgba(0,255,204,8); "
-                f"border: 1px solid {rgba(accent, PLACEHOLDER_CARD_BORDER_ALPHA)}; "
-                f"border-radius: 6px; }}"
-            )
-            ph_layout = QVBoxLayout(ph_card)
-            ph_layout.setAlignment(Qt.AlignCenter)
-            ph_layout.setSpacing(12)
-            ph_title = QLabel(placeholder_title_text(label_text))
-            ph_title.setStyleSheet(f"color: {ds.TEXT_INACTIVE}; border: none;")
-            ph_title.setAlignment(Qt.AlignCenter)
-            ph_layout.addWidget(ph_title)
-            # The card's button position holds Add Exchange and the two ways
-            # in, each seat read from tab_surface.placeholder_way_in_buttons.
-            for seat in tab_surface.placeholder_way_in_buttons(
-                accent, False, self._asset_class
-            ):
-                action = seat["action"]
-                ph_add = QPushButton(seat["text"])
-                ph_add.setMinimumSize(*seat["minimum_size_px"])
-                ph_add.setStyleSheet(seat["style_sheet"])
-                ph_add.setAccessibleName(seat["accessible_name"])
-                set_description(ph_add, seat.get("tooltip", ""))
-                ph_add.setEnabled(bool(seat.get("enabled", True)))
-                ph_add.clicked.connect(
-                    lambda _checked=False, key=action: self._way_in(key)
-                )
-                ph_layout.addWidget(ph_add, alignment=Qt.AlignCenter)
-                if label_text == "Crypto":
-                    self._card_buttons[action] = ph_add
-                if action == tab_surface.START_RUN_ACTION:
-                    self._run_buttons.append(ph_add)
-                if action == tab_surface.ADD_EXCHANGE_ACTION:
-                    self._add_exchange_buttons.append(ph_add)
-            ph_hint = QLabel(placeholder_hint_text(label_text))
-            ph_hint.setStyleSheet(
-                f"color: {ds.TEXT_PLACEHOLDER}; font-size: 10px; border: none;"
-            )
-            ph_hint.setAlignment(Qt.AlignCenter)
-            ph_layout.addWidget(ph_hint)
-            ph_outer.addWidget(ph_card, alignment=Qt.AlignCenter)
-            set_description(
-                tab_w,
-                tab_surface.PLACEHOLDER_TAB_TOOLTIP,
-                tab_w.addTab(placeholder, PLACEHOLDER_TAB_TITLE),
-            )
-
-            page_layout.addWidget(tab_w)
-            return page, tab_w, {}, placeholder
-
-        # One layer per declared class, in the order layer_page numbers.
+        # One layer per layered class, in the order layer_page numbers.
         self._class_layers: dict = {}
         for layered in acs.layered_classes():
-            page, bar, store, card = _make_layer(
-                acs.display_name(layered), acs.accent(layered)
-            )
+            page, bar, store, card, ph_add = make_layer(layered, self._add_exchange)
+            self._add_exchange_buttons.append(ph_add)
             self._class_layers[layered] = {
                 "page": page,
                 "tabs": bar,
@@ -705,35 +692,24 @@ class PaperTradingTab(QWidget):
                 "placeholder": card,
             }
             self._trading_stack.addWidget(page)
-
-        self._crypto_tab_widget = self._class_layers["crypto"]["tabs"]
-        self._crypto_placeholder = self._class_layers["crypto"]["placeholder"]
-        self._stock_tab_widget = self._class_layers["stocks"]["tabs"]
-        self._stock_placeholder = self._class_layers["stocks"]["placeholder"]
-
-        self._crypto_exchange_tabs: dict = self._class_layers["crypto"]["exchange_tabs"]
-        self._stock_exchange_tabs: dict = self._class_layers["stocks"]["exchange_tabs"]
-
+        unlayered, self._unlayered_title, self._unlayered_note = make_unlayered_page()
+        self._trading_stack.addWidget(unlayered)
         self._trading_stack.setCurrentIndex(acs.layer_page("crypto"))
-
-        # Legacy alias: points to whichever layer is active
-        self._tab_widget = self._crypto_tab_widget
-        self._exchange_tabs = self._crypto_exchange_tabs
-        self._empty_placeholder = self._crypto_placeholder
 
         top_splitter.addWidget(self._trading_stack)
 
-        # Right panel: the forked voting panel
+        # Right panel: Live's voting panel with Live's sends cut
         self._indicator_panel = PaperIndicatorVotingPanel()
         self._chart = None  # No chart in trading tab
         top_splitter.addWidget(self._indicator_panel)
 
-        top_splitter.setSizes(list(TOP_SPLITTER_SIZES_PX))
+        top_splitter.setSizes(list(LIVE_TOP_SPLITTER_SIZES_PX))
 
         main_splitter.addWidget(top_splitter)
 
         # Bottom section: spool + two symmetrical log panels
         bottom_splitter = QSplitter(Qt.Vertical)
+        bottom_splitter.setContentsMargins(LIVE_LEFT_INSET_PX, 0, 0, 0)
         bottom_splitter.setHandleWidth(5)
         bottom_splitter.setChildrenCollapsible(False)
 
@@ -852,93 +828,76 @@ class PaperTradingTab(QWidget):
         bottom_splitter.setSizes(list(BOTTOM_SPLITTER_SIZES_PX))
         main_splitter.addWidget(bottom_splitter)
 
-        main_splitter.setSizes(list(MAIN_SPLITTER_SIZES_PX))
+        main_splitter.setSizes(list(LIVE_MAIN_SPLITTER_SIZES_PX))
         trading_layout.addWidget(main_splitter)
 
-    def _is_equity_exchange(self, exchange_id: str) -> bool:
-        """Return True if this exchange ID belongs to the stock/equity layer."""
-        return exchange_id.lower() in self._equity_exchange_ids
-
     def add_exchange_tab(self, exchange_id: str, display_name: str) -> None:
-        """Add exchange tab to the correct layer (crypto or stock), and to none for
-        a venue ``exchange_layers`` answers no layer for."""
-        if not exchange_layers(exchange_id):
-            return
-        is_equity = self._is_equity_exchange(exchange_id)
-
-        if is_equity:
-            target_tabs = self._stock_exchange_tabs
-            target_widget = self._stock_tab_widget
-            target_ph_attr = "_stock_placeholder"
-        else:
-            target_tabs = self._crypto_exchange_tabs
-            target_widget = self._crypto_tab_widget
-            target_ph_attr = "_crypto_placeholder"
-
-        if exchange_id in target_tabs:
-            return
-
-        ph = getattr(self, target_ph_attr, None)
-        if ph is not None:
-            idx = target_widget.indexOf(ph)
-            if idx >= 0:
-                target_widget.removeTab(idx)
-
-        tab = PaperExchangeTab(
-            exchange_id,
-            display_name,
-            on_new_bot=self._create_bot,
-            on_bot_clicked=self._on_bot_detail,
-            on_bot_cmd=self._on_bot_command,
-            on_fleet_cmd=self._global_bot_cmd,
-            on_bot_fire=self._on_bot_fire,
-            status_log=self._status_log,
-            on_bot_selected=self._on_bot_row_selected,
-        )
-        set_description(
-            target_widget,
-            venue_tab_tooltip(display_name),
-            target_widget.addTab(tab, display_name),
-        )
-        target_tabs[exchange_id] = tab
-
-        if target_tabs is self._exchange_tabs:
-            self._exchange_tabs[exchange_id] = tab
+        """Seat one ``PaperExchangeTab`` for ``exchange_id`` on every layer ``exchange_layers`` serves it under, as Live seats its venue pages."""
+        wanted = [
+            name
+            for name in exchange_layers(exchange_id)
+            if name in self._class_layers
+            and exchange_id not in self._class_layers[name]["exchange_tabs"]
+        ]
+        for name in wanted:
+            held = self._class_layers[name]
+            book = held["tabs"]
+            placeholder = held["placeholder"]
+            at = book.indexOf(placeholder)
+            if at >= 0:
+                book.removeTab(at)
+            page = PaperExchangeTab(
+                exchange_id,
+                display_name,
+                pool_reader=self._exchange.pull_rate_summary,
+                rate_reader=self._exchange.calls_per_minute,
+                on_run=self._toggle_run,
+                on_new_bot=self._create_bot,
+                on_new_fleet=self._create_fleet,
+                on_add_exchange=self._add_exchange,
+                on_bot_clicked=self._on_bot_detail,
+                on_bot_cmd=self._on_bot_command,
+                on_fleet_cmd=self._global_bot_cmd,
+                on_bot_fire=self._on_bot_fire,
+                status_log=self._status_log,
+                on_bot_selected=self._on_bot_row_selected,
+                asset_class=name,
+            )
+            page.show_run(self.run_running())
+            set_description(
+                book, venue_tab_tooltip(display_name), book.addTab(page, display_name)
+            )
+            held["exchange_tabs"][exchange_id] = page
+            self._exchange_tabs.setdefault(exchange_id, page)
+            if self._tab_edges:
+                page.set_tab_edges(self._tab_edges)
 
     def _drop_unlisted_exchange_tabs(self, listed: list) -> int:
         """Take off every venue sub-tab whose id is not in ``listed``; the
         layer's Get Started page is added back once its bar empties."""
         kept = set(listed)
         dropped = 0
-        layers = (
-            (
-                self._crypto_exchange_tabs,
-                self._crypto_tab_widget,
-                "_crypto_placeholder",
-            ),
-            (
-                self._stock_exchange_tabs,
-                self._stock_tab_widget,
-                "_stock_placeholder",
-            ),
-        )
-        for store, bar, ph_attr in layers:
+        for held in self._class_layers.values():
+            store = held["exchange_tabs"]
+            book = held["tabs"]
             for eid in [one for one in store if one not in kept]:
-                tab = store.pop(eid)
-                self._exchange_tabs.pop(eid, None)
-                at = bar.indexOf(tab)
+                page = store.pop(eid)
+                at = book.indexOf(page)
                 if at >= 0:
-                    bar.removeTab(at)
-                tab.setParent(None)
-                tab.deleteLater()
+                    book.removeTab(at)
+                page.stop_feeds()
+                page.setParent(None)
+                page.deleteLater()
                 dropped += 1
-            ph = getattr(self, ph_attr, None)
-            if ph is not None and not store and bar.indexOf(ph) < 0:
+            placeholder = held["placeholder"]
+            if not store and book.indexOf(placeholder) < 0:
                 set_description(
-                    bar,
-                    tab_surface.PLACEHOLDER_TAB_TOOLTIP,
-                    bar.addTab(ph, PLACEHOLDER_TAB_TITLE),
+                    book,
+                    PLACEHOLDER_TAB_TOOLTIP,
+                    book.addTab(placeholder, "Get Started"),
                 )
+        for eid in [one for one in self._exchange_tabs if one not in kept]:
+            self._exchange_tabs.pop(eid)
         return dropped
 
     def _sync_exchange_tabs(self) -> None:
@@ -960,13 +919,12 @@ class PaperTradingTab(QWidget):
         from ...trading.zone_phase import with_counts
 
         handed = 0
-        for store in (self._crypto_exchange_tabs, self._stock_exchange_tabs):
-            for eid, tab in list(store.items()):
-                statuses = class_filter_surface.bots_of_class(
-                    self._fleet_source.statuses(eid), self._asset_class
-                )
-                tab.update_bots(with_counts(statuses, self._zone_counts))
-                handed += len(statuses)
+        for page in self._venue_pages():
+            statuses = class_filter_surface.bots_of_class(
+                self._fleet_source.statuses(page.exchange_id), self._asset_class
+            )
+            page.update_bots(with_counts(statuses, self._zone_counts))
+            handed += len(statuses)
         return handed
 
     def set_asset_class(self, name) -> tuple:
@@ -981,13 +939,16 @@ class PaperTradingTab(QWidget):
         return (self.refresh_bots(), len(self._fleet_source.statuses()))
 
     def _show_class_layer(self, key: str) -> int:
-        """Put ``_trading_stack`` on the page ``layer_page`` gives ``key``.
+        """Put ``_trading_stack`` on the page ``layer_page`` gives ``key``, writing the unlayered page's title and note for a class with no layer.
 
         Answers the page index on show, or -1 while ``_trading_stack`` is unbuilt.
         """
         stack = getattr(self, "_trading_stack", None)
         if stack is None:
             return -1
+        if key not in self._class_layers:
+            self._unlayered_title.setText(unlayered_title(key))
+            self._unlayered_note.setText(acs.class_state(key)["note"])
         stack.setCurrentIndex(acs.layer_page(key))
         return stack.currentIndex()
 
@@ -999,8 +960,7 @@ class PaperTradingTab(QWidget):
         key = class_filter_surface.normalise(
             self._asset_class if name is None else name
         )
-        seated = list(self._crypto_exchange_tabs) + list(self._stock_exchange_tabs)
-        return class_filter_surface.venues_of_class(seated, key)
+        return class_filter_surface.venues_of_class(list(self._exchange_tabs), key)
 
     def refresh_votes(self) -> dict:
         """Hand the panel the fleet's statuses, the fleet's own rate snapshot
@@ -1016,18 +976,19 @@ class PaperTradingTab(QWidget):
         return self._feed_votes(panel.selected_bot_id)
 
     def _show_timing(self, bot_id: str) -> dict:
-        """Draw ``bot_id``'s Timing row from ``zone_state_for`` and the ZONE count ``bot_count`` holds."""
-        from ...trading.zone_phase import bot_count
+        """Draw ``bot_id``'s Timing row from ``zone_state_for``, its ``state_zone_phase`` and the ZONE count ``bot_count`` holds."""
+        from ...trading.zone_phase import bot_count, state_zone_phase
 
+        state = tab_surface.zone_state_for(self.run(), bot_id)
         return self._indicator_panel.show_timing(
             bot_id,
-            tab_surface.zone_state_for(self.run(), bot_id),
-            bot_count(self._fleet_source.statuses(), self._zone_counts, bot_id),
+            state,
+            phase=state_zone_phase(state) if state is not None else None,
+            count=bot_count(self._fleet_source.statuses(), self._zone_counts, bot_id),
         )
 
     def _feed_votes(self, bot_id: str = "") -> dict:
-        """Draw ``ivp_feed`` for ``bot_id``, or the selected bot, on the panel
-        through ``show_no_data`` with its cause."""
+        """Draw ``bot_id``'s, or the selected bot's, newest paper check votes on the panel, else ``ivp_feed``'s cause through ``show_no_data``."""
         panel = self._indicator_panel
         chosen = str(bot_id or panel.selected_bot_id or "")
         self._show_timing(chosen)
@@ -1035,8 +996,13 @@ class PaperTradingTab(QWidget):
             panel.show_no_data(cause=tab_surface.NO_SELECTION_CAUSE)
             return {"cause": tab_surface.NO_SELECTION_CAUSE}
         run = self.run()
+        bot = self._fleet_source.bot_for(chosen)
+        votes = tab_surface.votes_for(run, bot)
+        if votes and bot is not None:
+            panel.update_data(votes, bot.symbol)
+            return {"cause": "", "votes": votes}
         refusal = run.refusals.get(chosen, "") if run is not None else ""
-        feed = tab_surface.ivp_feed(self._fleet_source.bot_for(chosen), refusal)
+        feed = tab_surface.ivp_feed(bot, refusal)
         panel.show_no_data(
             bot_id=chosen,
             symbol=feed["symbol"],

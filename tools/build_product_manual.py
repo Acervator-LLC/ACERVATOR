@@ -64,15 +64,16 @@ from src.core.io_utils import atomic_write_json
 from src.core.retry import exponential_delay, retry_sync
 from src.core.safe_url import SafeRequest, safe_urlopen
 from src.exchange.history_store import (
+    RECORD_START_S,
     RECORDS_SUFFIX,
     finite,
     read_lines,
 )
 from src.trading import trade_grader
-from src.trading.ata_gate_scan import band_touch
 from src.trading.indicators.bollinger import BollingerBands
 from src.trading.indicators.helpers import _window_has_no_range
 from src.trading.indicators.types import candles_from_raw
+from src.trading.market_cycles import cycle_ends, default_zone_pct, window_points
 from src.trading.order_pairing import (
     DEFAULT_MOTD_PCT,
     FOLD_SCRUM,
@@ -3135,7 +3136,7 @@ EVIDENCE_DIR = REPO_ROOT / "artifacts" / "evidence-input"
 TRANSACTIONS_FOLDER = "transactions"
 TABLETS_DIR = REPO_ROOT / "stone_tablets"
 CANDLE_CACHE_FOLDER = "five_minute_candles"
-BASELINE_DAY = datetime(2026, 4, 12, tzinfo=timezone.utc)
+BASELINE_DAY = datetime.fromtimestamp(RECORD_START_S, tz=timezone.utc)
 LIVE_EVIDENCE_EXPORT_DAY = datetime(2026, 9, 27, tzinfo=timezone.utc).date()
 QUOTE_ASSETS = frozenset({"USD", "USDC"})
 BUY_KINDS = frozenset({"Advanced Trade Buy", "Buy"})
@@ -3623,14 +3624,14 @@ class RecordReading:
 
     store_files: int
     unread_lines: int
-    year: int
-    year_fills: int
     earlier_fills: int
     fills: int
     bases: int
     opened: datetime
     closed: datetime
     window: RecordWindow
+    store_fills: int
+    read_at: datetime
 
 
 @dataclass(frozen=True)
@@ -4181,8 +4182,7 @@ def portfolio_column(chart: PortfolioChart, when: datetime) -> float:
 def portfolio_days(chart: PortfolioChart) -> str:
     """Return ``chart.first_day`` to ``chart.last_day`` as the slides and lines write
     them."""
-    first = long_day(chart.first_day)
-    return f"{first} to {long_day(chart.last_day)} {chart.last_day:%Y}"
+    return f"{long_day(chart.first_day)} to {long_day(chart.last_day)}"
 
 
 def portfolio_closes(
@@ -4638,8 +4638,8 @@ def counted(count: int, one: str, many: str) -> str:
 
 
 def long_day(when: datetime) -> str:
-    """Return ``when`` as a day and a full month name, with no leading zero."""
-    return f"{when:%d %B}".lstrip("0")
+    """Return ``when`` as a day, a full month name and a year, with no leading zero."""
+    return f"{when:%d %B %Y}".lstrip("0")
 
 
 def units_text(value: float) -> str:
@@ -5155,50 +5155,15 @@ def candle_band(candles: Sequence[Candle]) -> list[BandBar]:
     ]
 
 
-TOUCH_UPPER = "upper"
-TOUCH_LOWER = "lower"
-
-
-def touch_sides(candle: Candle, bar: BandBar) -> tuple[str, ...]:
-    """Return the sides of ``bar`` that ``band_touch`` reads on ``candle``, in the order the candle reached them."""
-    at_upper, at_lower = band_touch(candle.close, bar, (candle,))
-    if at_upper != at_lower:
-        return (TOUCH_UPPER,) if at_upper else (TOUCH_LOWER,)
-    if not at_upper:
-        return ()
-    close_upper, close_lower = band_touch(candle.close, bar, ())
-    if close_upper == close_lower:
-        return ()
-    return (TOUCH_LOWER, TOUCH_UPPER) if close_upper else (TOUCH_UPPER, TOUCH_LOWER)
-
-
-def touch_chain(candles: Sequence[Candle], band: Sequence[BandBar]) -> list[str]:
-    """Return the ``touch_sides`` of ``candles`` on ``band`` in time order, each run on one side kept once."""
-    at_open = {bar.start_ms: bar for bar in band}
-    chain: list[str] = []
-    for candle in candles:
-        bar = at_open.get(int(candle.timestamp))
-        if bar is None:
-            continue
-        for side in touch_sides(candle, bar):
-            if not chain or chain[-1] != side:
-                chain.append(side)
-    return chain
-
-
-def chain_cycles(chain: Sequence[str]) -> int:
-    """Return the cycles of three alternating touches in ``chain``, each third touch opening the next."""
-    return max(len(chain) - 1, 0) // 2
-
-
 def market_cycle_count(rows: Sequence[Sequence[float]], fills: Sequence[Fill]) -> int:
-    """Return the ``chain_cycles`` of the ``touch_chain`` across ``fills``' chart window."""
+    """Return how many ``cycle_ends`` the ``window_points`` of ``fills``' chart window
+    hold at ``default_zone_pct``."""
     if not fills:
         return 0
     candles = window_candles(rows, fills)
     start_ms, _ = chart_window(fills)
-    drawn = [candle for candle in candles if candle.timestamp >= start_ms]
-    return chain_cycles(touch_chain(drawn, candle_band(candles)))
+    first = bisect_left([candle.timestamp for candle in candles], start_ms)
+    return len(cycle_ends(window_points(candles, default_zone_pct(), first)))
 
 
 def lacking_spans(
@@ -6263,12 +6228,11 @@ def read_store(history_dir: Path) -> StoreReading:
 
 
 def record_window(now: datetime) -> RecordWindow:
-    """Return the year-to-date ``RecordWindow`` that ends where the UTC day of ``now``
+    """Return the ``RecordWindow`` from ``BASELINE_DAY`` to where the UTC day of ``now``
     starts."""
     day = now.astimezone(timezone.utc)
     ends = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
-    opens = datetime((ends - timedelta(days=1)).year, 1, 1, tzinfo=timezone.utc)
-    return RecordWindow(opens, ends)
+    return RecordWindow(BASELINE_DAY, ends)
 
 
 def record_fills(store: StoreReading, window: RecordWindow) -> list[RecordEntry]:
@@ -6301,9 +6265,10 @@ def record_reading(
 ) -> RecordReading:
     """Return the ``RecordReading`` of ``store`` and the record ``fills``, each count of
     fills from ``fill_count``."""
-    from src.exchange.history_store import fill_count, year_start_s
+    from src.exchange.history_store import fill_count
 
     opens, ends = window.opens.timestamp(), window.ends.timestamp()
+    read_at = now.astimezone(timezone.utc).replace(second=0, microsecond=0)
     charted = [row for market in store.markets for row in market.rows]
     return RecordReading(
         store_files=store.files,
@@ -6314,8 +6279,8 @@ def record_reading(
         opened=min(fill.when for fill in fills),
         closed=max(fill.when for fill in fills),
         window=window,
-        year=now.astimezone(timezone.utc).year,
-        year_fills=fill_count(store.rows, year_start_s(now.timestamp())),
+        store_fills=fill_count(store.rows, opens, read_at.timestamp()),
+        read_at=read_at,
     )
 
 
@@ -6343,10 +6308,10 @@ def read_evidence(
     """Return the record's ``Evidence`` from ``history_dir``, its labels from the
     exports, its pairs at ``motd_pct``, or None."""
     indexed, labels = labelled_exports(evidence_dir)
+    moment = now or datetime.now(timezone.utc)
     store = (
         read_store(history_dir) if history_dir is not None else StoreReading(0, (), 0)
     )
-    moment = now or datetime.now(timezone.utc)
     window = record_window(moment)
     entries = record_fills(store, window)
     fills = [entry.fill for entry in entries]
@@ -6553,8 +6518,9 @@ def _write_live_evidence(
 
 
 def day_label(when: datetime) -> str:
-    """Return ``when`` as the manual writes a window bound, with no leading zero."""
-    return f"{when:%d %b}".lstrip("0")
+    """Return ``when`` as the manual writes a window bound, with its year and no
+    leading zero."""
+    return f"{when:%d %b %Y}".lstrip("0")
 
 
 def base_rows(
@@ -6595,17 +6561,24 @@ def base_rows(
 def _reading_lines(reading: RecordReading) -> list[str]:
     """Return the ``RecordReading`` rows as the measurement table and the record slide
     write them."""
+    start = long_day(reading.window.opens)
     return [
         f"History store market files | {reading.store_files}",
-        f"History store fills in {reading.year} to date | {reading.year_fills:,}",
+        f"History store read at | {moment_words(reading.read_at)}",
+        f"History store fills since {start} | {reading.store_fills:,}",
         f"Fills in the record | {reading.fills:,}",
         f"Charted bases | {reading.bases}",
         f"First fill | {day_label(reading.opened)}",
         f"Last fill | {day_label(reading.closed)}",
         f"The record ends before | {day_label(reading.window.ends)}",
-        f"Store fills before {reading.window.opens.year} | {reading.earlier_fills:,}",
+        f"Store fills before {start} | {reading.earlier_fills:,}",
         f"Store lines no reading reads | {reading.unread_lines}",
     ]
+
+
+def moment_words(when: datetime) -> str:
+    """Return ``when`` as its UTC hour and minute on its ``long_day``."""
+    return f"{when:%H:%M} UTC on {long_day(when)}"
 
 
 def store_line(evidence: Evidence | None, history_dir: Path | None) -> str:
@@ -6616,12 +6589,13 @@ def store_line(evidence: Evidence | None, history_dir: Path | None) -> str:
     if evidence is None:
         return "history store: no fill in the record's window"
     reading = evidence.reading
+    start = long_day(reading.window.opens)
     return (
-        f"history store: {reading.store_files} market files,"
-        f" {reading.year_fills:,} fills in {reading.year} to date,"
-        f" {reading.earlier_fills:,} before {reading.window.opens.year},"
+        f"history store: read at {moment_words(reading.read_at)},"
+        f" {reading.store_files} market files, {reading.store_fills:,} fills since"
+        f" {start}, {reading.earlier_fills:,} before {start},"
         f" {reading.unread_lines} lines unread; the record holds {reading.fills:,}"
-        f" fills and ends before {day_label(reading.window.ends)}"
+        f" fills from {start} and ends before {long_day(reading.window.ends)}"
     )
 
 
@@ -7035,7 +7009,7 @@ def _deck_title(prs: Presentation, source: DeckSource) -> str:
     text_box(
         slide,
         Box(SLIDE_MARGIN, Inches(4.05), BODY_W, Inches(2.0)),
-        "The year's live fills, the average price drawn from them, and the market"
+        "The record's live fills, the average price drawn from them, and the market"
         f" they ran in.\nEvery asset is labelled {labels[0]} to {labels[-1]} and"
         f" named nowhere.\n\n{_deck_window(reading)}",
         size=14,

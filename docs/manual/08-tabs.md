@@ -26,9 +26,9 @@ The Settings dialog opens from the File menu and has its own page, [Settings](08
 
 Code: `src/gui/main_tabs/main_window_surface.py, in FILE_MENU_ITEMS`; `src/gui/settings_dialog.py, in SettingsDialog`; `src/gui/alerts_tab.py, in AlertsTab`
 
-A strategy reaches real money in four steps: the Market Inspector, the Simulator, the Paper Trader and the Live tab. Only the Market Inspector hands a strategy on. The Simulator and the Paper Trader each copy Live's saved bots with Import Live Fleet. [The promotion pipeline](08-tabs/promotion-pipeline.md) draws the chain and shows where a step hands nothing to the next.
+A strategy reaches real money in four steps: the Market Inspector, the Simulator, the Paper Trader and the Live tab. Only the Market Inspector hands a strategy on. The Simulator copies Live's saved bots with Import Live Fleet, and the Paper Trader with Load Live Fleet. [The promotion pipeline](08-tabs/promotion-pipeline.md) draws the chain and shows where a step hands nothing to the next.
 
-Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab`; `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._build_simulator_tab`; `src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._build_paper_trader_tab`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab`; `src/gui/main_window.py, in MainWindow._push_candidate_to_sim`; `src/gui/main_window.py, in MainWindow._push_candidate_to_paper`; `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`; `src/simulator/fleet_source.py, in FleetSource.import_live_fleet`; `src/paper/fleet_source.py, in PaperFleetSource.import_live_fleet`
+Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab`; `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._build_simulator_tab`; `src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._build_paper_trader_tab`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab`; `src/gui/main_window.py, in MainWindow._push_candidate_to_sim`; `src/gui/main_window.py, in MainWindow._push_candidate_to_paper`; `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`; `src/simulator/fleet_source.py, in FleetSource.import_live_fleet`; `src/paper/fleet_source.py, in PaperFleetSource.load_live_fleet`
 
 The sections below follow the order of the tab list in [the manual's parts](04-manual-parts.md). The Main Window comes first.
 
@@ -158,7 +158,7 @@ The React History page declares the width and the wait on its own root, and its 
 
 Code: `src/gui/web/history_panel.js, in TOOLTIP_DELAY_PROPERTY`
 
-A description is at most 20 words, and no kind of control is an exception. Every screen sets its descriptions through one helper. A description over the limit still shows, and the GUI log names it with its word count.
+A description is at most 20 words, and no kind of control is an exception. Every screen sets its descriptions through one helper. A description over the limit still shows. The GUI log names it with its word count once in a launch, the first time a screen sets it.
 
 Code: `src/gui/descriptions.py, in DESCRIPTION_WORD_LIMIT`; `src/gui/tooltips.py, in set_description`
 
@@ -178,9 +178,19 @@ A description built from live values adds each extra line only while the whole t
 
 Code: `src/gui/descriptions.py, in fitted`
 
+A live cause, such as a bot's refusal or a hold, is cut to the words that the rest of the text leaves. Where it is cut, it ends with "…".
+
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in cause_fitted`
+
 | Control | What its description says | Code |
 | --- | --- | --- |
 | The Fire button | The first gates that hold it, by their labels, and a count of the rest. Then a ceiling line and a detonation line, while they fit, the ceiling line first. | `src/gui/main_tabs/bot_status_table_surface.py, in blockers_text` |
+| The Fire button, when the bot refuses a press | MANUAL FIRE WILL NOT ACT, then the bot's refusal, cut to fit. | `src/gui/main_tabs/bot_status_table_surface.py, in manual_fire_noop_tooltip` |
+| The Symbol cell | The mode and the state. During a hold, a HELD line comes first. While a first buy waits, its hold follows, cut to fit. | `src/gui/main_tabs/bot_status_table_surface.py, in symbol_tooltip` |
+| The TA-IVP Timing row | The phase and what the read did. Where the phase's full name and the outcome pass 20 words, the phase takes its short name. | `src/gui/main_tabs/indicator_panel_surface.py, in timing_words` |
+| A History Gates cell | The market and the bot state. Then each side, armed or held by its first three gate labels, with a count of the rest. | `src/exchange/history_helpers.py, in gate_cell_tooltip` |
+| A History Voting cell | The vote counts, the net score, the confidence and the timeframe. Then the strongest indicator and its side. | `src/exchange/history_helpers.py, in voting_cell_tooltip` |
+| A Fold Tranche's projection cells | Why the Surplus grows no Target, first. The Surplus figures and the quote rate follow while they fit. | `src/gui/main_tabs/fold_tranches_tab_surface.py, in projection_cells` |
 | An Extractor Tranche row | The Extractor that holds the lease and the amount leased. Then the alt units and the mark, while they fit. | `src/gui/main_tabs/fold_tokens_surface.py, in extractor_tranche_tooltip` |
 | A Bot Swarm node | The bot's market, state, mode, price, volume, P/L, stage, Growth and bot id. | `src/gui/main_tabs/bot_node_surface.py, in TOOLTIP_FORMAT` |
 | The creation wizard's information button | What a press does. The box it opens holds the asset's full description. | `src/gui/main_tabs/bot_wizard_surface.py, in info_tool_tip` |

@@ -173,6 +173,7 @@ SETTINGS_PRESSES = {
     "self_destruct_btn": "self_destruct",
 }
 FIRE_KEY = "fire-button"
+DELETE_KEY = "delete-button"
 
 #: The bridge this host answers. The Electron shell binds ``window.acervator``
 #: in its own preload, so this source is never a file under ``src/gui/web``.
@@ -390,10 +391,13 @@ def tab_payload(
 
 def press_method(current_tab: str, key: str, name: str) -> str:
     """The view method one press inside ``current_tab`` asks, or ''."""
+    stack = current_tab == surface.TAB_STACK_TRANCHES
     if key == FIRE_KEY:
         if current_tab == surface.TAB_POSITIONS_HELD:
             return "manual_fire_position"
-        return "manual_fire_tranche"
+        return "manual_fire_stack_tranche" if stack else "manual_fire_tranche"
+    if key == DELETE_KEY:
+        return "clear_stack_tranches" if stack else "clear_fold_tranches"
     if current_tab == surface.TAB_FOLD_TRANCHES:
         return FOLD_PRESSES.get(name, "")
     if current_tab == surface.TAB_STACK_TRANCHES:
@@ -684,7 +688,7 @@ def _build() -> dict:
             if not method:
                 return ""
             try:
-                if method == "manual_fire_tranche":
+                if method in ("manual_fire_tranche", "manual_fire_stack_tranche"):
                     getattr(self._bot, method)(int(index or 0))
                 elif method == "manual_fire_position":
                     getattr(self._bot, method)(name)

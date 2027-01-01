@@ -6,7 +6,7 @@
 ``build_page_voting_index`` bucket log entries by ``(bot_id, ts // 60)`` so
 ``lookup_gate_entry`` and ``lookup_voting_entry`` can pick the closest one.
 ``gate_cell_text`` and ``voting_cell_text`` render the cell, ``gate_cell_tooltip``
-returns plain text, and ``voting_cell_tooltip`` and ``grade_tooltip`` return HTML.
+and ``voting_cell_tooltip`` return plain text, and ``grade_tooltip`` returns HTML.
 """
 
 from __future__ import annotations
@@ -412,17 +412,19 @@ async def fetch_all_history_chunked(
 
 
 def resolve_bot_id_for_row(bot_manager: Any, row: dict) -> str:
-    """The id ``row`` holds under ``BOT_KEY``, else the first ``market_of`` bot on its exchange and symbol, else ''."""
-    from .history_store import BOT_KEY
+    """``order_bot`` of ``row``, the first ``market_of`` bot on its exchange and symbol as its market's bot."""
+    from .history_store import order_bot
 
-    booked = str(row.get(BOT_KEY, "") or "")
-    if booked:
-        return booked
     market = (str(row.get("exchange", "") or ""), str(row.get("symbol", "") or ""))
-    for bot in _bots_of(bot_manager):
-        if market_of(bot) == market:
-            return str(getattr(bot, "bot_id", "") or "")
-    return ""
+    first = next(
+        (
+            str(getattr(bot, "bot_id", "") or "")
+            for bot in _bots_of(bot_manager)
+            if market_of(bot) == market
+        ),
+        "",
+    )
+    return order_bot(row, first)
 
 
 def _parse_entry_ts(s: str) -> Optional[float]:
@@ -597,55 +599,57 @@ def _html_escape(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+GATE_NO_RECORD_TOOLTIP = (
+    "No gate record joined this trade: gate logging was off, or it fired on a path "
+    "skipping the gate chain."
+)
+GATE_TIP_HEAD_FORMAT = "{symbol} at trade time"
+GATE_TIP_STATE_FORMAT = ", bot {state}"
+GATE_LABELS_SHOWN = 3
+GATE_MORE_FORMAT = " +{count}"
+GATE_OTHER_LABEL = "other"
+
+
+def one_word(value: Any, empty: str = "") -> str:
+    """``value`` as text with its spaces removed, or ``empty`` where it holds none."""
+    return "".join(str(value or "").split()) or empty
+
+
+def bank_words(bank: str, armed: bool, blockers: list) -> str:
+    """``bank`` ARMED, or held by its first ``GATE_LABELS_SHOWN`` gate labels and a count of the rest."""
+    from ..trading.gate_vocabulary import gate_for_blocker
+
+    if armed:
+        return f"{bank} ARMED."
+    labels: list[str] = []
+    for one in blockers:
+        label = gate_for_blocker(str(one)) or GATE_OTHER_LABEL
+        if label not in labels:
+            labels.append(label)
+    if not labels:
+        return f"{bank} held."
+    shown = ", ".join(labels[:GATE_LABELS_SHOWN])
+    if len(labels) > GATE_LABELS_SHOWN:
+        shown += GATE_MORE_FORMAT.format(count=len(labels) - GATE_LABELS_SHOWN)
+    return f"{bank} held by {shown}."
+
+
 def gate_cell_tooltip(entry: Optional[dict]) -> str:
-    """Plain-text per-trade gate explanation for the Gates column.
-
-    Each line names the symbol and bot state from ``entry``, then SCRUM and
-    FOLD with up to six blockers each.
-    """
+    """The Gates cell's description: the market, the bot state, and each side armed or held by gate labels."""
     if not entry:
-        return (
-            "No gate record joined to this trade.\n\n"
-            "The trade happened; the gate evaluation for it was not "
-            "found in the gate log within the join window. Gate logging "
-            "may not have been running at that time, or the trade fired "
-            "on a path that does not consult the gate chain "
-            "(CARTRIDGE / WIRE_STACK fires bypass it by design)."
-        )
+        return GATE_NO_RECORD_TOOLTIP
     data = entry.get("data") or {}
-    sym = str(data.get("symbol", "") or "?")
-    s_armed = bool(data.get("scrum_armed"))
-    f_armed = bool(data.get("fold_armed"))
-    s_b = list(data.get("scrum_blockers") or [])
-    f_b = list(data.get("fold_blockers") or [])
-
-    # "held" carries a different meaning in TRACK, COOLDOWN and PAUSED.
-    _state = str(data.get("state", "") or "")
-    _ts = str(entry.get("timestamp", "") or "")
-    _head = f"{sym} — gate state captured at trade time"
-    if _state:
-        _head += f"  ·  bot state: {_state}"
-    lines = [_head]
-    if _ts:
-        lines.append(f"recorded {_ts}")
-    lines.append("")
-    lines.append(f"SCRUM (sell high) : {'ARMED' if s_armed else 'held'}")
-    if not s_armed and s_b:
-        for b in s_b[:6]:
-            lines.append(f"    blocked by  {b}")
-    lines.append(f"FOLD  (buy low)   : {'ARMED' if f_armed else 'held'}")
-    if not f_armed and f_b:
-        for b in f_b[:6]:
-            lines.append(f"    blocked by  {b}")
-    if not s_armed and not f_armed and not s_b and not f_b:
-        lines.append("")
-        lines.append("Neither side armed and no blocker was recorded.")
-    lines.append("")
-    lines.append(
-        "Same gate vocabulary as the Simulator's gate row: "
-        "left bank SCRUM, right bank FOLD."
+    head = GATE_TIP_HEAD_FORMAT.format(symbol=one_word(data.get("symbol"), "?"))
+    state = one_word(data.get("state"))
+    if state:
+        head += GATE_TIP_STATE_FORMAT.format(state=state)
+    scrum = bank_words(
+        "SCRUM", bool(data.get("scrum_armed")), list(data.get("scrum_blockers") or [])
     )
-    return "\n".join(lines)
+    fold = bank_words(
+        "FOLD", bool(data.get("fold_armed")), list(data.get("fold_blockers") or [])
+    )
+    return f"{head}: {scrum} {fold}"
 
 
 def voting_cell_text(entry: Optional[dict]) -> str:
@@ -664,23 +668,44 @@ def voting_cell_text(entry: Optional[dict]) -> str:
     return f"{direction} {net:+.2f}"
 
 
-def voting_cell_tooltip(entry: Optional[dict]) -> str:
-    """HTML tooltip for the Voting column, built from the ``panel`` in ``entry``.
+VOTING_NO_SNAPSHOT_TOOLTIP = "No voting.log snapshot within ±60s of trade time."
+VOTING_TIP_FORMAT = (
+    "Vote at trade time{timeframe}: {bullish} bull, {bearish} bear, {neutral} "
+    "neutral; net {net:+.3f}, confidence {conf:.2f}."
+)
+VOTING_TIMEFRAME_FORMAT = ", {timeframe}"
+VOTING_STRONGEST_FORMAT = " Strongest: {name} {direction}."
 
-    It shows the vote counts, ``net_score`` and confidence, then the first 20
-    signals with direction, confidence, weight and timeframe.
-    """
+
+def strongest_signal(signals: list) -> str:
+    """``VOTING_STRONGEST_FORMAT`` over the voting signal with the largest weight times confidence, empty with none."""
+    best, best_score = None, 0.0
+    for one in signals:
+        try:
+            direction = int(one.get("direction", 0) or 0)
+            score = float(one.get("weight", 0) or 0) * float(
+                one.get("confidence", 0) or 0
+            )
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if direction and score > best_score:
+            best, best_score = (one, direction), score
+    if best is None:
+        return ""
+    name = one_word(best[0].get("indicator") or best[0].get("name"), "?")
+    return VOTING_STRONGEST_FORMAT.format(
+        name=name, direction="bull" if best[1] > 0 else "bear"
+    )
+
+
+def voting_cell_tooltip(entry: Optional[dict]) -> str:
+    """The Voting cell's description: the vote counts, net score, confidence and timeframe, then the strongest indicator."""
     if not entry:
-        return "<i>No voting.log snapshot within ±60s of trade time.</i>"
+        return VOTING_NO_SNAPSHOT_TOOLTIP
     data = entry.get("data") or {}
     panel = data.get("panel") or {}
-    parts: list[str] = []
-    ts = _html_escape(str(entry.get("timestamp", "")))
-    parts.append(f"<b>Voting panel at {ts}</b>")
-
-    tf = panel.get("timeframe")
-    if tf:
-        parts.append(f"anchor timeframe: {_html_escape(str(tf))}")
+    timeframe = one_word(panel.get("timeframe"))
+    anchor = VOTING_TIMEFRAME_FORMAT.format(timeframe=timeframe) if timeframe else ""
     try:
         bullish = int(panel.get("bullish_count", 0) or 0)
         bearish = int(panel.get("bearish_count", 0) or 0)
@@ -691,37 +716,15 @@ def voting_cell_tooltip(entry: Optional[dict]) -> str:
         bullish = bearish = neutral = 0
         net = 0.0
         conf = 0.0
-    parts.append(
-        f"votes: <span style='color:#00ff88'>{bullish} bull</span> · "
-        f"<span style='color:#ff5566'>{bearish} bear</span> · "
-        f"{neutral} neutral"
+    said = VOTING_TIP_FORMAT.format(
+        timeframe=anchor,
+        bullish=bullish,
+        bearish=bearish,
+        neutral=neutral,
+        net=net,
+        conf=conf,
     )
-    parts.append(f"net_score: {net:+.3f}   confidence: {conf:.2f}")
-
-    signals = panel.get("signals") or []
-    if signals:
-        parts.append("")
-        parts.append("<b>indicators:</b>")
-        for s in signals[:20]:
-            try:
-                d = int(s.get("direction", 0) or 0)
-                c = float(s.get("confidence", 0) or 0)
-                w = float(s.get("weight", 0) or 0)
-                t = str(s.get("timeframe", "") or "")
-                name = str(s.get("indicator", "") or s.get("name", "") or "?")
-            except (TypeError, ValueError):
-                continue
-            arrow = "↑" if d > 0 else ("↓" if d < 0 else "·")
-            color = "#00ff88" if d > 0 else "#ff5566" if d < 0 else "#888"
-            parts.append(
-                f"  <span style='color:{color}'>{arrow}</span> "
-                f"{_html_escape(name):<24} "
-                f"conf={c:.2f} wt={w:.2f} tf={_html_escape(t)}"
-            )
-        if len(signals) > 20:
-            parts.append(f"  …+{len(signals) - 20} more")
-
-    return "<pre style='margin:0;font-family:monospace'>" + "\n".join(parts) + "</pre>"
+    return said + strongest_signal(list(panel.get("signals") or []))
 
 
 def grade_tooltip(grade: str, grade_context: Optional[dict] = None) -> str:

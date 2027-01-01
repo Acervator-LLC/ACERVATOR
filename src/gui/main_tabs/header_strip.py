@@ -481,13 +481,13 @@ class HeaderStripMixin:
     def _show_unlayered_class(self, key: Any) -> None:
         """Draw the page a class with no trading layer shows."""
         from .asset_class_surface import class_state
+        from .trading_tab import unlayered_title
 
         page = getattr(self, "_unlayered_page", None)
         if page is None:
             return
-        state = class_state(key)
-        self._unlayered_title.setText(f"{state['name']} — no trading layer")
-        self._unlayered_note.setText(state["note"])
+        self._unlayered_title.setText(unlayered_title(key))
+        self._unlayered_note.setText(class_state(key)["note"])
         self._trading_stack.setCurrentWidget(page)
         self._tab_widget = None
         self._exchange_tabs = {}

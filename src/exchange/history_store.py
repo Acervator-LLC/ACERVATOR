@@ -133,6 +133,9 @@ GATE_READING_FIELDS = ("scrum_armed", "fold_armed", "scrum_blockers", "fold_bloc
 GATE_READING_KEY = "gate_reading"
 VOTING_READING_KEY = "voting_reading"
 
+#: The row key ``fill_count`` reads each row's Unix seconds from.
+TIMESTAMP_KEY = "timestamp"
+
 
 def plain_facts(facts: Any) -> Optional[dict]:
     """``facts`` as plain JSON values, None where it is no map or JSON cannot hold it."""
@@ -183,18 +186,16 @@ def finite(value: Any) -> Optional[float]:
     return number if math.isfinite(number) else None
 
 
-def year_start_s(at_s: float) -> float:
-    """Unix seconds at 00:00 UTC on 1 January of the year holding ``at_s``."""
-    year = datetime.fromtimestamp(at_s, tz=timezone.utc).year
-    return datetime(year, 1, 1, tzinfo=timezone.utc).timestamp()
+#: Unix seconds at 00:00 UTC on 12 April 2026, where the trade record opens.
+RECORD_START_S = datetime(2026, 4, 12, tzinfo=timezone.utc).timestamp()
 
 
 def fill_count(
-    rows: Iterable[dict], start_s: Optional[float] = None, end_s: float = math.inf
+    rows: Iterable[dict], start_s: float = RECORD_START_S, end_s: float = math.inf
 ) -> int:
-    """How many ``market_rows`` rows of ``rows`` fall from ``start_s``, else ``year_start_s`` of now, to before ``end_s``."""
-    begin = year_start_s(time.time()) if start_s is None else float(start_s)
-    stamps = (finite(row.get("timestamp")) for row in rows)
+    """How many ``market_rows`` rows of ``rows`` fall from ``start_s``, else ``RECORD_START_S``, to before ``end_s``."""
+    begin = float(start_s)
+    stamps = (finite(row.get(TIMESTAMP_KEY)) for row in rows)
     return sum(1 for at in stamps if at is not None and begin <= at < end_s)
 
 
@@ -211,6 +212,17 @@ def order_key(row: dict) -> tuple:
         str(row.get("id") or ""),
         row.get("timestamp"),
     )
+
+
+#: The market bot a count hands ``order_bot`` where it asks only whether a bot made the order.
+ANY_BOT = "*"
+
+
+def order_bot(row: dict, market_bot: str) -> str:
+    """The bot that made ``row``'s order: none where ``NO_BOT_KEY`` marks it, else its ``BOT_KEY``, else ``market_bot``."""
+    if row.get(NO_BOT_KEY):
+        return OTHER_HOLDER
+    return str(row.get(BOT_KEY) or market_bot)
 
 
 @dataclass(frozen=True)
@@ -231,14 +243,14 @@ class TradeCounts:
 
 
 def trade_counts(rows: Iterable[dict]) -> TradeCounts:
-    """``rows`` as one trade per ``order_key``, every row's ``fill_count``, and each order a row marks ``NO_BOT_KEY``."""
+    """``rows`` as one trade per ``order_key``, every row's ``fill_count``, and each order ``order_bot`` gives no bot."""
     held = list(rows)
     orders: set = set()
     no_bot: set = set()
     for row in held:
         key = order_key(row)
         orders.add(key)
-        if row.get(NO_BOT_KEY):
+        if not order_bot(row, ANY_BOT):
             no_bot.add(key)
     return TradeCounts(len(orders), fill_count(held, 0.0), len(no_bot))
 
@@ -560,13 +572,9 @@ class OrderLine:
 
 
 def row_holder(row: dict, bots: tuple) -> str:
-    """The bot of ``bots`` that booked ``row``, else ``bots[0]`` where ``NO_BOT_KEY`` leaves ``row`` unmarked, else ``OTHER_HOLDER``."""
-    booked = str(row.get(BOT_KEY) or "")
-    if booked:
-        return booked if booked in bots else OTHER_HOLDER
-    if row.get(NO_BOT_KEY) or not bots:
-        return OTHER_HOLDER
-    return str(bots[0])
+    """The bot ``order_bot`` gives ``row`` with ``bots[0]`` as its market's bot, where ``bots`` holds it, else ``OTHER_HOLDER``."""
+    held = order_bot(row, str(bots[0]) if bots else OTHER_HOLDER)
+    return held if held in tuple(str(bot) for bot in bots) else OTHER_HOLDER
 
 
 def order_lines(rows: Iterable[dict], bots: tuple) -> tuple:
@@ -590,7 +598,7 @@ def order_lines(rows: Iterable[dict], bots: tuple) -> tuple:
                 price=cost / units if units > 0 else 0.0,
                 fees=tuple(fees.items()),
                 stamps=tuple(one["timestamp"] for one in held),
-                no_bot=bool(held[0].get(NO_BOT_KEY)),
+                no_bot=not order_bot(held[0], ANY_BOT),
                 holder=row_holder(held[0], bots),
                 rows=tuple(held),
             )
@@ -1044,6 +1052,7 @@ def get_store() -> HistoryStore:
 
 
 __all__ = [
+    "ANY_BOT",
     "BOT_KEY",
     "BUILD_KEY",
     "COMPLETE_KEY",
@@ -1067,6 +1076,7 @@ __all__ = [
     "PIECE_KEY",
     "PLACEMENT_SOURCE",
     "READ_AT_KEY",
+    "RECORD_START_S",
     "SAVED_STATE_FACT_KEYS",
     "SETTINGS_KEY",
     "SETTLE_LAG_S",
@@ -1082,6 +1092,7 @@ __all__ = [
     "line_counts",
     "line_with_facts",
     "market_rows",
+    "order_bot",
     "order_key",
     "order_lines",
     "piece_key",
@@ -1094,5 +1105,4 @@ __all__ = [
     "stats_figure",
     "trade_counts",
     "unread_units",
-    "year_start_s",
 ]

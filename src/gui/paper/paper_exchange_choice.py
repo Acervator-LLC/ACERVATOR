@@ -1,5 +1,4 @@
-"""The exchange chooser Import Live Fleet opens when ``bot_state.json`` names
-more than one exchange, on both Paper hosts, forked from the Simulator's.
+"""The venue chooser +Exchange opens on both Paper hosts, forked from the Simulator's.
 
 ``PaperExchangeChoiceDialog`` is Live's one-question ``QDialog``, the Bot Swarm
 tab's Configure Profit Wire, holding the bot wizard's ``Exchange:`` combo row:

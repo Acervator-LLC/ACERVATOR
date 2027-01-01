@@ -36,7 +36,7 @@ Each build draws its own copy of the tab. The window asks one list of screens fo
 
 Code: `src/gui/variant_surface.py, in surface_class`; `src/gui/paper/paper_trading_tab_surface.py, in HEADING`
 
-The Electron desktop shell asks for the tab's page in one call that holds no fleet. So that page shows no venue, only the Get Started card.
+The Electron desktop shell's bridge answers the tab's method with Live's tab model, which holds no venue. The shell loads no module that draws the Paper tab.
 
 Code: `src/core/desktop_bridge.py, in build_registry`; `src/gui/paper/paper_trading_tab_surface.py, in view_model`
 
@@ -47,6 +47,10 @@ Code: `src/gui/main_window.py, in window_min_w_px`; `src/gui/main_window.py, in 
 The window hands the tab the exchange connections that are signed in. The tab reads prices through them for a Robinhood bot or a broker bot, and it sends nothing through them.
 
 Code: `src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._build_paper_trader_tab`; `src/exchange/public_market.py, in ConnectorMarket`
+
+The window also hands the tab the names of the exchanges that hold an authorized API on this computer, and no other part of Live's settings. +Exchange lists them, as [+Exchange on the Paper tab](#exchange-on-the-paper-tab) says.
+
+Code: `src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._authorized_venues`; `src/exchange/api_access.py, in authorized_venues`
 
 If the tab fails to build, the window writes one warning line to its log. The bar then shows no Paper tab. The header strip, Push to Paper and the sector buttons all treat the tab as absent. The Sim tab is different: when it fails to build, it shows a note that names what went wrong.
 
@@ -63,6 +67,7 @@ def _build_paper_trader_tab(self) -> None:
             lambda: getattr(self, "_exchange_connectors", {}),
             self._schedule_async,
         )
+        self._paper_trader_tab.set_authorized_source(self._authorized_venues)
         self._main_tabs.insertTab(
             PAPER_BUILD_INDEX, self._paper_trader_tab, HEADING
         )
@@ -71,81 +76,100 @@ def _build_paper_trader_tab(self) -> None:
         self._paper_trader_tab = None
 ```
 
-## A copy of Live's tab
+## Live's tab over Paper's data
 
-Both builds of the Paper tab are copies of Live's tab, renamed for Paper. Where the Simulator copied a part of Live and changed only its data, Paper copies the Simulator's copy. The copies keep Live's layout, titles, sizes and colours.
+Both builds of the Paper tab draw Live's own widgets and Live's own web modules. Each part reads the Paper Trader's fleet, adapter, ledger and logs, and never Live's. So the Paper tab draws what Live draws, in Live's places, sizes and colours.
 
 Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab`; `src/gui/paper/paper_react_trading_tab.py, in PaperTradingTabReact`
 
-| Part of the Paper tab | Copied from | Code |
+| Part of the Paper tab | What draws it | Code |
 |---|---|---|
-| The tab, in the Qt build | Live's tab | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab`; `src/gui/variant_surface.py, in _qt_paper_trader` |
-| The tab, in the React build | Live's React tab | `src/gui/paper/paper_react_trading_tab.py, in PaperTradingTabReact`; `src/gui/react_trading_tab.py, in TradingTabReact`; `src/gui/variant_surface.py, in _react_paper_trader` |
-| Each venue page | Live's venue page | `src/gui/paper/paper_exchange_tab.py, in PaperExchangeTab`; `src/gui/widgets/exchange_tab.py, in ExchangeTab` |
+| The layers, the exchange tab row and the Get Started card, in the Qt build | Live's layer builder and Live's exchange tab book | `src/gui/main_tabs/trading_tab.py, in make_layer`; `src/gui/main_tab_book.py, in ExchangeTabBook` |
+| The page of a sector with no trading layer, in the Qt build | Live's page builder | `src/gui/main_tabs/trading_tab.py, in make_unlayered_page` |
+| Each venue page, in the Qt build | Live's venue page, with Paper's tables and readers | `src/gui/paper/paper_exchange_tab.py, in PaperExchangeTab`; `src/gui/widgets/exchange_tab.py, in ExchangeTab` |
 | The Scrumming Bots table | Live's table, with three readings changed | `src/gui/paper/paper_bot_status_table.py, in PaperBotStatusTable`; `src/gui/widgets/bot_status_table.py, in BotStatusTable` |
 | The Extractor Bots table | Live's table | `src/gui/paper/paper_extractor_bot_table.py, in PaperExtractorBotTable`; `src/gui/widgets/extractor_bot_table.py, in ExtractorBotTable` |
-| The Indicator Voting Panel | Live's panel | `src/gui/paper/paper_indicator_panel.py, in PaperIndicatorVotingPanel`; `src/gui/indicator_panel.py, in IndicatorVotingPanel` |
-| The Trading Gate Activity pane | Live's pane | `src/gui/paper/paper_status_log.py, in PaperStatusLog`; `src/gui/widgets/status_log.py, in StatusLog` |
+| The Indicator Voting Panel, in the Qt build | Live's panel, with Live's sends cut | `src/gui/paper/paper_indicator_panel.py, in PaperIndicatorVotingPanel`; `src/gui/indicator_panel.py, in IndicatorVotingPanel` |
+| The Trading Gate Activity pane, in the Qt build | Live's pane, with one more call that takes a fill's own time | `src/gui/paper/paper_status_log.py, in PaperStatusLog`; `src/gui/widgets/status_log.py, in StatusLog` |
+| The whole tab, in the React build | Live's page modules, the tab's frame among them | `src/gui/react_trading_tab.py, in CHILD_MODULES`; `src/gui/react_trading_tab.py, in PANEL_MODULE` |
+| The tab's model, in the React build | Live's tab model, over Paper's venues | `src/gui/paper/paper_trading_tab_surface.py, in build_view_model`; `src/gui/main_tabs/trading_tab_surface.py, in build_view_model` |
+| Each venue's models, in the React build | Live's venue, table and news models | `src/gui/paper/paper_react_trading_tab.py, in PaperVenue` |
 | The Bot Settings window and its tabs | Live's Bot Settings window | `src/gui/paper/paper_bot_detail.py, in PaperBotDetailDialog`; `src/gui/paper/paper_react_bot_detail.py, in dialog_class`; `src/gui/bot_live_settings.py, in BotLiveSettingsDialog` |
 | The exchange chooser | The Simulator's chooser | `src/gui/paper/paper_exchange_choice.py, in PaperExchangeChoiceDialog`; `src/gui/simulator/sim_exchange_choice.py, in SimExchangeChoiceDialog` |
 | The paper fleet | The Simulator's fleet, with one fleet and no run mode | `src/paper/fleet_source.py, in PaperFleetSource`; `src/simulator/fleet_source.py, in FleetSource` |
 | The paper bot manager | The Simulator's bot manager | `src/paper/paper_bot_manager.py, in PaperBotManager`; `src/simulator/sim_bot_manager.py, in SimBotManager` |
-| The React page's seven parts: the tab, the venue page, the panel, the Trading Gate Activity pane, the two bot tables and the table cells | Live's seven React parts | `src/gui/web/paper_trading_tab.js, in renderTab`; `src/gui/web/paper_exchange_tab.js, in renderTab`; `src/gui/web/paper_indicator_panel.js, in renderPanel`; `src/gui/web/paper_status_log.js, in renderLog`; `src/gui/web/paper_bot_status_table.js, in renderTable`; `src/gui/web/paper_extractor_bot_table.js, in renderTable`; `src/gui/web/paper_table_cells.js, in renderCell`; `desktop/renderer/module_manifest.js, in ACERVATOR_MODULES` |
 
 ### What the tab draws
 
-Both builds draw Live's four dividers at Live's sizes. On top, the venue pages sit beside the Indicator Voting Panel. Below, the Trading Gate Activity sits beside the API Interaction Log. Each part carries Live's title.
+Both builds draw Live's four dividers at Live's sizes, and the vertical bar starts where Live's starts. On top, the venue pages sit beside the Indicator Voting Panel. Below, the Trading Gate Activity sits beside the API Interaction Log. Each part carries Live's title.
 
-Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab`; `src/gui/paper/paper_react_trading_tab.py, in PaperTradingTabReact`
+Code: `src/gui/main_tabs/trading_tab_surface.py, in LIVE_TOP_SPLITTER_SIZES_PX`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._build`
+
+The window hands the Paper tab the main tabs' edges, as it hands them to Live. The venue tabs take the main tabs' places, and each list's columns and the command bar line up with the main tabs. In the Qt build, the Paper tab's vertical bar moves onto the edge of Live's bar each time the tab shows.
+
+Code: `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._send_tab_edges`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab.show_tab_edges`; `src/gui/react_trading_tab.py, in TabEdgeMixin.show_tab_edges`
 
 | Part of a venue page | What it does | Code |
 |---|---|---|
-| Privacy Mode | Sits at the left of the page's top row, and hides figures as Live's button does. | `src/gui/paper/paper_exchange_tab.py, in PaperExchangeTab._on_global_privacy_clicked` |
-| The space after Privacy Mode | Stays empty. Live draws its news line there. | `src/gui/paper/paper_exchange_tab.py, in PaperExchangeTab` |
-| + New Bot | Sits at the right of the top row, and opens [the Bot Creation Wizard](#the-bot-creation-wizard). | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._create_bot` |
-| Data pool row | Holds nothing. It keeps the height of Live's row. | `src/gui/paper/paper_exchange_tab.py, in DATA_POOL_ROW_NAME` |
-| Scrumming Bots and Extractor Bots tables | One row for each paper bot on the venue. In the Qt build, each table stays hidden until it has a row. | `src/gui/paper/paper_exchange_tab.py, in PaperExchangeTab` |
+| News line | Live's news line, from the same public news feeds. | `src/gui/crypto_news_ticker.py, in CryptoNewsTicker`; `src/gui/main_tabs/crypto_news_ticker_surface.py, in view_model` |
+| Data pool line | Live's line, read from the Paper Trader's own adapter: its ticker and candle slots, their ages and the share of reads the slots answered. Live's data pool is not read. | `src/paper/paper_exchange.py, in PaperExchange.pull_rate_summary`; `src/gui/main_tabs/exchange_tab_surface.py, in pull_rate_text` |
+| DATA POOL STOPPED line | Shows when Paper made no call to the venue in the last minute and its newest reading is over 60 seconds old. | `src/paper/paper_exchange.py, in PaperExchange.calls_per_minute`; `src/gui/main_tabs/exchange_tab_surface.py, in pool_stopped_words` |
+| API ACCESS REQUIRED line | Stays hidden. Paper holds no key of its own. | `src/gui/main_tabs/exchange_tab_surface.py, in access_wait_words` |
+| +Exchange | Live's button, in Live's place and colour. A press offers the authorized exchanges of the active sector that Paper does not show yet, as [+Exchange](#exchange-on-the-paper-tab) says. | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._add_exchange` |
+| +Bot | Live's button, in Live's place and colour. A press opens [the Bot Creation Wizard](#the-bot-creation-wizard). | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._create_bot` |
+| +Fleet | Live's button, in Live's place and colour. A press opens Live's fleet menu over the paper fleet, with Load Live Fleet, as [+Fleet](#fleet-on-the-paper-tab) says. | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._create_fleet` |
+| Start Run | The one button Live lacks. It sits under +Bot and beside +Fleet, in the add buttons' colour, and reads Stop Run while a run is up. | `src/gui/paper/paper_exchange_tab.py, in PaperExchangeTab._add_seats`; `src/gui/paper/paper_trading_tab_surface.py, in run_seat` |
+| Scrumming Bots and Extractor Bots tables | One row for each paper bot on the venue. In the Qt build, each table stays hidden until it has a row. | `src/gui/widgets/exchange_tab.py, in ExchangeTab.update_bots` |
 | Command bar | Start, Pause, Stop, Restart and Delete, as [the command bar](#the-command-bar) says. | `src/gui/main_tabs/exchange_tab_surface.py, in COMMAND_BUTTONS` |
+
+Live's bots trade under Live's bot manager from the moment Start is pressed. Paper's runner and its paper ledger open together at Start Run, over the fleet held at that moment, so Start Run is the one control Live lacks.
+
+Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._toggle_run`; `src/paper/paper_run.py, in start`
+
+Privacy Mode is the window's one button under the Market Sector square. It shows with Paper in front, as it does with Live, and a press redraws the Paper tab's figures and dots.
+
+Code: `src/gui/main_tabs/privacy_slot.py, in PRIVACY_SLOT_TABS`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab.refresh_privacy_widgets`
 
 The panel draws its header, bars, pillars and figures as [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab) does, in both builds. Every bar takes its colour from one colour scale.
 
-Code: `src/gui/paper/paper_indicator_panel.py, in PaperIndicatorVotingPanel`
+Code: `src/gui/paper/paper_indicator_panel.py, in PaperIndicatorVotingPanel`; `src/gui/indicator_panel.py, in IndicatorVotingPanel`
 
 | Part of the panel | What it does | Code |
 |---|---|---|
 | Title, Bot selector and its privacy dot, rate strip | As on Live's panel. The Bot: label's text is 10 pixels in size. The selector shows its words on one line at 10 pixels, or at 9 pixels where they need the room. | `src/gui/main_tabs/indicator_panel_surface.py, in BOT_LABEL_STYLE_SHEET`; `src/gui/widgets/header_parts.py, in WrappedComboBox._refit` |
 | Header layout | The privacy dot, the Bot: label and the selector sit under the Market Sector square only while the square lies wholly over the header, as on Live's panel. Otherwise the header shares its width out evenly. | `src/gui/main_tabs/indicator_panel_surface.py, in header_spans` |
-| Votes | Draws no votes. For the selected bot, it names why: no bot selected, the bot not running, a bot error, or the reason the run refused the bot's last check. With none of those, it names no price yet, or too few candles. | `src/gui/paper/paper_trading_tab_surface.py, in ivp_feed` |
+| Votes | Draws the votes of the selected bot's newest Paper check, as Live's panel draws a bot's newest tick. | `src/gui/paper/paper_trading_tab_surface.py, in votes_for`; `src/gui/main_tabs/indicator_panel_surface.py, in timeframe_votes` |
+| Votes, before a check | Names why no vote shows: no bot selected, the bot not running, a bot error, or the reason the run refused the bot's last check. With none of those, it names no price yet, or too few candles. | `src/gui/paper/paper_trading_tab_surface.py, in ivp_feed` |
 | Timing row | Names the phase in the strategy's terms, as Live's does, with one bar filled to its printed percent. It reads the state that the selected bot's newest Paper check acted on. Its trade now words and its phase follow the zone count of that check, as the header and the Fire button do. | `src/gui/paper/paper_trading_tab_surface.py, in zone_state_for`; `src/trading/zone_phase.py, in bot_count` |
 | Timing row, after each check | Redraws with the bot rows after each Paper check, so it follows the run with no press on a bot, in both builds. | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._redraw_stats`; `src/gui/paper/paper_react_trading_tab.py, in PaperTradingTabReact._redraw_stats` |
 | Timing row, its distances | Measures from the bot's previous Paper trade. A Paper check sets no Minimum Opposing Trade Distance, so MOTD + BBEx turns green once the Scrumming Interval passes. A touch of the band, the forming candle's wick included, fires or holds as on Live. | `src/simulator/back_test.py, in tape_meter` |
-| Both indicator tables, both confidence bar graphs, the timeframe lock line, the staleness banner | As on Live's panel. | `src/gui/paper/paper_indicator_panel.py, in PaperIndicatorVotingPanel` |
+| Both indicator tables, both confidence bar graphs, the timeframe lock line, the staleness banner | As on Live's panel. | `src/gui/indicator_panel.py, in IndicatorVotingPanel` |
 
 A refused check also writes one line on the Trading Gate Activity. It writes that line again only when the bot's reason changes.
 
 Code: `src/paper/paper_run.py, in PaperRunner.work`; `src/paper/paper_run.py, in REFUSAL_LINE_FORMAT`
 
-### The corner and the Get Started card
+### The Get Started card
 
-The corner where Live puts its add button holds three buttons: Add Exchange, Import Live Fleet and Start Paper Run. Each is as wide as Live's corner button. The Get Started card holds the same three buttons, at the size of Live's card buttons. While a run is up, the third button in each place reads Stop Paper Run.
+The exchange tab row holds no button, as on Live. Until a sector holds a paper venue, its layer shows Live's Get Started card: its heading, its Add Exchange button and its hint. The button runs +Exchange.
 
-Code: `src/gui/paper/paper_trading_tab_surface.py, in corner_buttons`; `src/gui/paper/paper_trading_tab_surface.py, in run_buttons`
+Code: `src/gui/main_tabs/trading_tab.py, in make_layer`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._add_exchange`
 
 ### What the React page asks
 
-The React page draws what the program sends it. The program builds one set of figures for the tab, the Trading Gate Activity, the panel, and each venue's page and two tables. Each press on the page is written to a console line that only the program reads, and the program answers it there.
+The React page loads Live's own page modules, and draws what the program sends it. The program builds one set of figures for the tab, the Trading Gate Activity, the panel, and each venue's page, two tables and news line. Each press on the page is written to a console line that only the program reads, and the program answers it from the Paper tab's own models.
 
-Code: `src/gui/paper/paper_react_trading_tab.py, in PaperVenue`; `src/gui/paper/paper_react_trading_tab.py, in ACTION_PREFIX`
+Code: `src/gui/paper/paper_react_trading_tab.py, in PaperTradingTabReact.run_action`; `src/gui/paper/paper_react_trading_tab.py, in ACTION_PREFIX`
 
 The React page carries Live's two style sheets, `trading_tab.css` and `exchange_tab.css`.
 
-Code: `src/gui/paper/paper_react_trading_tab.py, in STYLE_ASSETS`; `src/gui/react_history_panel.py, in page_html`
+Code: `src/gui/react_trading_tab.py, in STYLE_ASSETS`; `src/gui/react_history_panel.py, in page_html`
 
-### What the copy leaves out
+### What Paper leaves out
 
-The copies hold no live bot manager and no event bus. Each place where Live's code sends something is cut, and nothing stands in for it. That covers the signal checks, the bot selector's event, the API log listener, the watchdog and the TA record.
+The Paper tab holds no live bot manager and no event bus. Its venue page, its panel and its logs send nothing to Live: no signal check, no bot selector event, no stored TA reading and no made-up reading. The watchdog and the API Interaction Log are the tab's own.
 
-Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab`; `src/gui/paper/paper_indicator_panel.py, in PaperIndicatorVotingPanel`
+Code: `src/gui/paper/paper_exchange_tab.py, in PaperExchangeTab._report_signal`; `src/gui/paper/paper_indicator_panel.py, in PaperIndicatorVotingPanel`
 
 The data pool read behind Live's price is cut too. So are the demo readings that Live's panel makes up from a random walk. No part of the Paper tab loads a live bot, Live's bot manager, a credential reader or the ccxt exchange library. The venues' shared market reader makes the ccxt reads.
 
@@ -161,23 +185,41 @@ Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._on_bot_fire`; `sr
 
 ## The paper fleet
 
-### Import Live Fleet
+### Load Live Fleet
 
-Import Live Fleet copies the saved bots of one exchange from the live fleet file into the paper fleet, in both builds. A press reads which exchanges the live fleet file names. With two or more, a chooser asks which one. With one, the press takes it. With none, it writes one line and copies nothing.
+Load Live Fleet sits on the +Fleet menu, beside Create, in both builds. It copies the saved live fleet into the paper fleet.
 
-Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._import_live_fleet`; `src/paper/fleet_source.py, in PaperFleetSource.stored_exchanges`
+Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._load_live_fleet`; `src/gui/paper/paper_react_trading_tab.py, in PaperTradingTabReact._load_live_fleet`
 
-When the live fleet file is sealed and this session holds no key for it, the press finds no bot. A press of Cancel in the chooser writes one line and copies nothing.
+A press looks for the saved fleet file on this computer, the file Live saves. Where no file lies there, a file picker asks where one is. Cancel writes one line that names the path looked at, and copies nothing.
 
-Code: `src/paper/fleet_source.py, in PaperFleetSource.stored_records`; `src/gui/paper/paper_trading_tab_surface.py, in IMPORT_CANCELLED_TEXT`
+Code: `src/core/log_paths.py, in resolve_fleet_path`; `src/gui/paper/paper_trading_tab_surface.py, in LOAD_NONE_CHOSEN_FORMAT`
 
-Each saved bot of the chosen exchange is copied whole, every field of its record, under its own bot id. A paper record with the same id is replaced, and every other paper record stays. The press reads the live fleet file and writes nothing to it.
+Each bot record in the file is copied whole, every field of it, under its own bot id. A paper record with the same id is replaced, and every other paper record stays. A record that names no market is refused with that cause. When the file is sealed and this session holds no key for it, the whole file is refused with the sealed note.
 
-Code: `src/paper/fleet_source.py, in PaperFleetSource.import_live_fleet`
+Code: `src/paper/fleet_source.py, in PaperFleetSource.load_live_fleet`; `src/paper/fleet_source.py, in LOAD_NO_MARKET_CAUSE`
 
-Then the paper fleet file is saved, the venue's page appears, and each table draws one row for each copied bot. One line names the count, the file and the exchange.
+The press reads the file through the one reader of the state file, and writes nothing to it.
 
-Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab.__init__`; `src/gui/paper/paper_trading_tab_surface.py, in IMPORTED_FORMAT`
+Code: `src/core/state_manager.py, in load_state_file`
+
+Then the paper fleet file is saved, a venue page appears for each venue the copied bots name, and each table draws one row for each copied bot. One line names the file read, each bot copied and each bot refused with its cause. The same line goes to the log.
+
+Code: `src/gui/paper/paper_trading_tab_surface.py, in load_live_fleet_line`; `src/gui/paper/paper_trading_tab_surface.py, in LOAD_LINE_FORMAT`
+
+### +Fleet on the Paper tab
+
+The +Fleet menu is Live's fleet menu over the paper fleet. It holds Base Currency, Target Balance, Hedging, Preset, the "Show targeted assets" box and the matrix, in Live's order. Its matrix leaves out each asset a paper Scrumming bot already trades.
+
+Code: `src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._create_fleet`
+
+Create takes the checked markets one at a time, through the menu's own refusals. Each market that passes becomes one idle paper bot. A refused market is named and skipped. Paper reads no venue for the batch, so no pre-flight check runs.
+
+Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._make_fleet`; `src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.market_refusal`
+
+The menu draws Load Live Fleet only where its model offers it, and only the Paper tab's model does. The Presets are the ones Live saves, read and never written.
+
+Code: `src/gui/main_tabs/fleet_menu_surface.py, in EXTRA_PARAM`; `src/trading/bot_presets.py, in PresetStore`
 
 ### The paper fleet file
 
@@ -213,7 +255,7 @@ Code: `src/paper/fleet_source.py, in PaperFleetSource.remove`
 
 ### A loaded bot reads IDLE
 
-Import Live Fleet sets each copied record to idle, whatever the live file saved. A record loaded from the paper fleet file reads idle too. Live and the Simulator restore their bots the same way.
+Load Live Fleet sets each copied record to idle, whatever the live file saved. A record loaded from the paper fleet file reads idle too. Live and the Simulator restore their bots the same way.
 
 Code: `src/paper/fleet_source.py, in loaded_idle`
 
@@ -313,7 +355,7 @@ Finish hands the wizard's settings to the paper fleet. The new record takes the 
 
 Code: `src/paper/fleet_source.py, in PaperFleetSource.create`; `src/paper/fleet_source.py, in wizard_record`
 
-A made bot works as a copied bot does, and the command bar starts and stops it the same way. So the wizard is a second way into the paper fleet, beside Import Live Fleet.
+A made bot works as a copied bot does, and the command bar starts and stops it the same way. So the wizard is a way into the paper fleet, beside +Fleet and Load Live Fleet.
 
 Code: `src/paper/fleet_source.py, in PaperFleetSource.create`; `src/paper/paper_bot_manager.py, in PaperBotManager`
 
@@ -339,7 +381,7 @@ Code: `src/gui/main_window.py, in MainWindow._push_candidate_to_paper`; `src/gui
 
 ### The venue and timeframe a pushed bot takes
 
-Paper has no run mode, and a push adds none. A pushed bot is idle, like a bot the wizard makes. Start Paper Run then works it against its venue's own prices. Paper reads the venue live, so a push needs no Stone Tablet.
+Paper has no run mode, and a push adds none. A pushed bot is idle, like a bot the wizard makes. Start Run then works it against its venue's own prices. Paper reads the venue live, so a push needs no Stone Tablet.
 
 Code: `src/paper/fleet_source.py, in PaperFleetSource.push_candidate`
 
@@ -402,9 +444,13 @@ Code: `src/exchange/public_market.py, in public_market`
 | Robinhood and each broker | Through the connection the window holds signed in for that venue. With none signed in, the read is refused and the refusal says so. | `src/exchange/public_market.py, in ConnectorMarket` |
 | A venue no reader serves | Refuses every read. No other venue answers for it. | `src/exchange/public_market.py, in UnreadMarket` |
 
+Paper never signs in a venue itself, so it opens no second session beside Live's. Each reader names how it reads, and the adapter answers that name for each venue.
+
+Code: `src/exchange/public_market.py, in PUBLIC_ROUTE`; `src/paper/paper_exchange.py, in PaperExchange.route`
+
 ### What the adapter answers
 
-The adapter answers seven reads. Four bring market data: the venue's products, prices, one market's ticker, and candles. Three serve the adapter itself: whether the venue publishes candles, its count of calls, and the connections it reads through.
+The adapter answers ten reads. Four bring market data: the venue's products, prices, one market's ticker, and candles. Six serve the adapter itself: the connections it reads through, how it reads each venue, whether the venue publishes candles, its count of calls, its calls in the last minute, and its slot summary.
 
 Code: `src/paper/paper_exchange.py, in READ_NAMES`
 
@@ -483,19 +529,19 @@ A read runs in the background, never on the screen's own worker. Each block wait
 
 Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._cross_api_event`
 
-### Import Live Fleet reads the venue once
+### Load Live Fleet reads each venue once
 
-After Import Live Fleet copies the records, the tab reads the copied venue once in the background. It reads the products once, then one ticker for each copied record. Each read lands on the pane as it finishes, and the screen never waits on one. Push to Paper reads the venue the same way for the pushed markets.
+After Load Live Fleet copies the records, the tab reads each venue the copied records name once, in the background. It reads the venue's products once, then one ticker for each copied record on it. Each read lands on the pane as it finishes, and the screen never waits on one. Push to Paper reads the venue the same way for the pushed markets.
 
-Code: `src/paper/paper_exchange.py, in read_fleet`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab.push_to_paper`
+Code: `src/paper/paper_exchange.py, in read_fleet`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._load_live_fleet`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab.push_to_paper`
 
-When the reads end, one line lands on the Trading Gate Activity. It counts the products the venue trades and how many of the fleet's products are among them. It also counts the tickers that answered and the calls it took. It names any fleet product the venue does not trade. When the venue gave no product list, the line says so.
+When the reads end, one line lands on the Trading Gate Activity and in the program's log. It counts the products the venue trades and how many of the fleet's products are among them. It also counts the tickers that answered and the calls it took. It names any fleet product the venue does not trade. When the venue gave no product list, the line says so.
 
 Code: `src/gui/paper/paper_trading_tab_surface.py, in feed_line`; `src/gui/paper/paper_trading_tab_surface.py, in FEED_LINE_FORMAT`
 
 ### Every write name is refused
 
-The adapter refuses every name outside its seven reads. It refuses before it looks the name up, so placing, cancelling or any other write has no way in. A read added to the adapter later, without a place on that list, is refused too.
+The adapter refuses every name outside its ten reads. It refuses before it looks the name up, so placing, cancelling or any other write has no way in. A read added to the adapter later, without a place on that list, is refused too.
 
 Code: `src/paper/paper_exchange.py, in PaperExchange.__getattribute__`
 
@@ -509,9 +555,9 @@ def __getattribute__(self, name: str):
 
 ## The paper run
 
-### Start Paper Run and Stop Paper Run
+### Start Run and Stop Run
 
-Start Paper Run opens a run over the held fleet, and starts one runner in the background. It writes the started line, and the button turns to Stop Paper Run in the corner and on the Get Started card. A fleet with no record writes one line and starts nothing.
+Start Run opens a run over the held fleet, and starts one runner in the background. It writes the started line, and the button reads Stop Run on every venue page. A fleet with no record writes one line and starts nothing.
 
 Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._start_paper_run`; `src/gui/paper/paper_trading_tab_surface.py, in RUN_STARTED_FORMAT`
 
@@ -519,11 +565,11 @@ While the run is up, a press on the same button writes the stopping line and tel
 
 Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._stop_paper_run`; `src/gui/paper/paper_react_trading_tab.py, in PaperTradingTabReact._stop_paper_run`; `src/paper/paper_run.py, in PaperRunner.stop`
 
-Then the tab keeps the final figures, and saves the run's wires to the paper fleet file. It writes the ended line, and the button turns back to Start Paper Run. The balances, the ledger and the trades stay readable after the end.
+Then the tab keeps the final figures, and saves the run's wires to the paper fleet file. It writes the ended line, and the button reads Start Run again. The balances, the ledger and the trades stay readable after the end.
 
 Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._take_paper_run`; `src/paper/paper_run.py, in stop`
 
-The command bar moves one record's state, and the runner reads that state on each pass. Start Paper Run starts the runner whatever the records read. So a bot you start on the bar during a run is checked from the next pass.
+The command bar moves one record's state, and the runner reads that state on each pass. Start Run starts the runner whatever the records read. So a bot you start on the bar during a run is checked from the next pass.
 
 Code: `src/paper/paper_run.py, in PaperRunner.advance`
 
@@ -709,7 +755,7 @@ Code: `src/gui/paper/paper_fold_tranches_tab.py, in PaperFoldTranchesTabMixin`
 
 ## The paper ledger
 
-The fake balance is one figure for the whole fleet, not one figure for each bot. Each press of Start Paper Run builds the ledger from the fleet it is given. So both opening figures change on the next press, never during a run. Five paper bots with a $200 target open Paper Spendable at $1000 and Paper Locked at $1000.
+The fake balance is one figure for the whole fleet, not one figure for each bot. Each press of Start Run builds the ledger from the fleet it is given. So both opening figures change on the next press, never during a run. Five paper bots with a $200 target open Paper Spendable at $1000 and Paper Locked at $1000.
 
 Code: `src/paper/fake_balance.py, in opening_ledger`; `src/paper/paper_run.py, in start`
 
@@ -811,9 +857,9 @@ Code: `src/paper/paper_wire.py, in PaperWireManager._park_credit`
 
 ### Live's table with Paper's readings
 
-The Scrumming Bots table is Live's table with three Paper readings. The row's price is the row's own price. The Target A15 and Target A14 cells use the fleet's own rates. A column sort orders by those two readings. The React table relates to Live's React table the same way.
+The Scrumming Bots table is Live's table with three Paper readings. The row's price is the row's own price. The Target A15 and Target A14 cells use the fleet's own rates. A column sort orders by those two readings. The React page draws Live's own table module over Live's table model, with the same three readings.
 
-Code: `src/gui/paper/paper_bot_status_table.py, in PaperBotStatusTable`; `src/gui/web/paper_bot_status_table.js, in renderTable`
+Code: `src/gui/paper/paper_bot_status_table.py, in PaperBotStatusTable`; `src/gui/paper/paper_bot_status_table_surface.py, in PaperBotStatusTableModel`; `src/gui/web/bot_status_table.js, in renderTable`
 
 A heading press sorts the table, and the captions and privacy dots draw as [Live's bot tables](../06-trading-tab.md#the-bot-tables) do, in both builds. The sort reads the row's own figures, never Live's price pool. With no paper bot, the header draws and a heading press changes nothing.
 
@@ -827,7 +873,7 @@ Code: `src/paper/fleet_source.py, in row_status`
 
 The table's first column is Asset, in both builds. Where the logo library keeps a file for the asset, the cell draws that image at 32 pixels and holds no text. Where it keeps none, the cell shows the asset's ticker.
 
-Code: `src/gui/web/paper_bot_status_table.js, in AssetLogo`; `src/gui/main_tabs/bot_status_table_surface.py, in COLUMN_LABELS`
+Code: `src/gui/web/bot_status_table.js, in AssetLogo`; `src/gui/main_tabs/bot_status_table_surface.py, in COLUMN_LABELS`
 
 Where the asset list knows the asset's organisation, a press on the cell opens its web page. Neither build fetches anything while a row draws.
 
@@ -835,7 +881,7 @@ Code: `src/gui/main_tabs/bot_status_table_surface.py, in open_in_browser`
 
 The page checks the figures it is given, and lists any cell field that is missing. So a cell that loses its fields is reported, never drawn as a blank square.
 
-Code: `src/gui/web/paper_bot_status_table.js, in CELL_FIELDS`
+Code: `src/gui/web/bot_status_table.js, in CELL_FIELDS`
 
 ### A row press moves the Paper panel
 
@@ -861,17 +907,54 @@ The window keeps the one active class, and the settings file keeps it for the ne
 
 Code: `src/gui/main_tabs/class_filter_tab.py, in ClassFilterTabMixin._apply_asset_class`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab.set_asset_class`
 
-Add Exchange, the first button of [the corner and the Get Started card](#the-corner-and-the-get-started-card), reads the active class. Its words, its mouse-over and whether it works all come from one place. So the Qt button and the React button cannot differ.
+The Get Started card's Add Exchange button reads the active class, as on Live. Its words come from the one label rule that Live's card reads.
 
-Code: `src/gui/paper/paper_trading_tab_surface.py, in add_exchange_seat`; `src/gui/main_tabs/asset_class_surface.py, in add_exchange_label`
+Code: `src/gui/main_tabs/trading_tab.py, in make_layer`; `src/gui/main_tabs/asset_class_surface.py, in add_exchange_label`
 
-For a class with no venue, the button names that state, its mouse-over names what is missing, and a press is refused. It never offers another class's venues.
+### +Exchange on the Paper tab
 
-Code: `src/gui/main_tabs/asset_class_surface.py, in add_exchange_enabled`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._add_exchange`
++Exchange, and the card's Add Exchange button, add a paper page for one venue of the active class, in both builds. For a class that no venue serves, a press writes that class's note and adds nothing. It never offers another class's venues.
 
-Paper never opens Live's venue settings. A venue page shows on Paper once the paper fleet holds a bot on that venue. So the press imports the live fleet, over the venues of the active class that the live fleet file names. When the file names no venue of that class, one line names the file and the class.
+Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._add_exchange`; `src/gui/main_tabs/asset_class_surface.py, in add_exchange_enabled`
 
-Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._import_live_fleet`; `src/gui/paper/paper_trading_tab_surface.py, in no_class_venue_line`
+A chooser lists each exchange of the class that Live holds as authorized on this computer and that has no paper page yet. The program's log names the exchanges that each press lists.
+
+Code: `src/gui/paper/paper_trading_tab_surface.py, in add_venue_options`; `src/gui/paper/paper_trading_tab_surface.py, in OFFERED_FORMAT`
+
+An exchange is authorized when Settings holds its entry with every key field that a Live Start reads. That is the rule of [a bot whose exchange has no keys](../06-trading-tab.md#a-bot-whose-exchange-has-no-keys). Live's Start and Paper's list read that one rule over the one list of saved exchanges. The rule checks that each field holds a value, and it decrypts nothing.
+
+Code: `src/exchange/api_access.py, in authorized_venues`; `src/exchange/api_access.py, in api_access_required`
+
+```python
+def authorized_venues(settings: Any, sector: Any = "") -> list[str]:
+    """Each ``list_exchanges`` id ``api_access_required`` passes on ``sector``, sorted; none while ``settings`` is None."""
+    if settings is None:
+        return []
+    listed = {str(one.get("exchange_id") or "") for one in settings.list_exchanges()}
+    return sorted(
+        eid for eid in listed - {""} if not api_access_required(settings, eid, sector)
+    )
+```
+
+When no exchange of the class is authorized, the chooser does not open. One line says so, and says to save the exchange and its API keys in Settings. When each authorized exchange already has a page, one line says so. Cancel writes one line and adds nothing.
+
+Code: `src/gui/paper/paper_trading_tab_surface.py, in empty_choice_line`; `src/gui/paper/paper_trading_tab_surface.py, in NO_AUTHORIZED_FORMAT`
+
+The chosen venue gets an empty page, and +Bot and +Fleet on that page make paper bots on it. The press asks for no key and never opens Live's venue settings. The paper fleet keeps the venue for this session only. After a restart, a venue shows once the paper fleet holds a bot on it.
+
+Code: `src/paper/fleet_source.py, in PaperFleetSource.add_venue`; `src/paper/fleet_source.py, in PaperFleetSource.exchanges`
+
+The line the add writes names how Paper reads the venue: its public market data, a ccxt connection that holds no key, or the connection Live holds signed in for it. The line also says that Paper sends the venue no order. It goes to the Trading Gate Activity and to the program's log.
+
+Code: `src/gui/paper/paper_trading_tab_surface.py, in ROUTE_LINES`; `src/paper/paper_exchange.py, in PaperExchange.route`
+
+Then the tab reads the venue once, in the background. It reads the venue's products, then the ticker and the 5m candles of one product, the first one the venue gave a price for. When the reads end, one Feed line gives the count of products, the last price and the count of candles, or names what did not answer. The line goes to the Trading Gate Activity and to the log.
+
+Code: `src/paper/paper_exchange.py, in read_venue`; `src/gui/paper/paper_trading_tab_surface.py, in venue_feed_line`
+
+Start Run then fills each paper bot's orders on this computer, at the prices its own venue answers. A sale fills at the ticker's best bid and a buy at its best ask, as [the fill price and the fee](#the-fill-price-and-the-fee) says.
+
+Code: `src/paper/paper_run.py, in apply_scrum`; `src/paper/paper_run.py, in apply_fold`
 
 The broker venues that go to the stock layer come from one list of venue names, as on the Live tab.
 
@@ -901,7 +984,7 @@ Code: `src/gui/main_tabs/asset_class_surface.py, in retired_onto`
 
 No sector replaces, hides or turns off the Paper tab. A sector where Paper holds no venue draws the same page, with its Get Started card, and the card's Add Exchange button names the sector.
 
-Code: `src/gui/paper/paper_trading_tab_surface.py, in add_exchange_seat`
+Code: `src/gui/main_tabs/trading_tab.py, in make_layer`
 
 While the tab keeps no row of the active sector, a note shows at the top of its page. It reads No Crypto paper bot to show, with that sector's name.
 

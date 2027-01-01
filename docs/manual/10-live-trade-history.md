@@ -40,9 +40,17 @@ Code: `tools/build_product_manual.py, in read_store`; `tools/build_product_manua
 
 ### The window of the record
 
-The record runs from the start of the year to the start of the day on which the build runs, in UTC. So the store's fills from earlier years stay out, and the build prints how many there are.
+The record runs from 12 April 2026 to the start of the day on which the build runs, in UTC. It runs across years, and nothing restarts on 1 January. The store's fills from before 12 April 2026 stay out, and the build prints how many there are.
 
-Code: `tools/build_product_manual.py, in record_window`; `tools/build_product_manual.py, in record_reading`
+Code: `src/exchange/history_store.py, in RECORD_START_S`; `tools/build_product_manual.py, in record_window`; `tools/build_product_manual.py, in record_reading`
+
+The record's start is held in one place, beside the store's one fill count. The build, the Simulator's YTD reader and the Truth Archetype all read it from there.
+
+Code: `src/exchange/history_store.py, in RECORD_START_S`; `tools/build_product_manual.py, in BASELINE_DAY`
+
+Each day that the build prints carries its year. So a span that crosses 1 January reads in order.
+
+Code: `tools/build_product_manual.py, in day_label`; `tools/build_product_manual.py, in long_day`
 
 The fills of the day on which the build runs stay out until that day ends. So two builds on one day draw the same charts.
 
@@ -58,9 +66,9 @@ Every count of fills the build prints comes from the store's one fill count, `fi
 
 Code: `src/exchange/history_store.py, in fill_count`; `tools/build_product_manual.py, in record_reading`
 
-The line that starts "history store:" states the market files, the store's fills in the year to date, its fills from the years before the record, and the lines no reader reads. It then states the fills in the record and the day the record ends before. The year to date runs to the moment the build reads the store, so it holds the fills of the build's own day.
+The line that starts "history store:" states the minute, in UTC, at which the build reads the store, and the market files. It then states the store's fills from 12 April 2026 to that minute, its fills from before 12 April 2026, and the lines no reader reads. Last, it states the fills in the record and the day the record ends before. The count to that minute holds the fills of the build's own day up to that minute. So the Truth Archetype, given that minute, counts the same fills.
 
-Code: `tools/build_product_manual.py, in store_line`; `src/exchange/history_store.py, in year_start_s`
+Code: `tools/build_product_manual.py, in store_line`; `tools/build_product_manual.py, in record_reading`; `src/exchange/history_store.py, in RECORD_START_S`
 
 The `--measure` flag prints the same line before the measurement table. So the count can be read without a PDF build.
 
@@ -574,60 +582,59 @@ Code: `tools/build_product_manual.py, in bound_reading`
 
 ## The market cycle count
 
-One market cycle is three touches of the Bollinger band that take turns: lower, upper, lower, or upper, lower, upper. The third touch ends that cycle and opens the next one. So one chain of touches holds one cycle after another.
+One market cycle is three points on the Bollinger band that take turns: lower, upper, lower, or upper, lower, upper. The third point ends that cycle and opens the next one. So one chain of points holds one cycle after another.
 
-Code: `tools/build_product_manual.py, in market_cycle_count`; `tools/build_product_manual.py, in chain_cycles`
+Code: `tools/build_product_manual.py, in market_cycle_count`; `src/trading/market_cycles.py, in cycle_ends`
 
-With an order at each touch, a cycle reads Fold, Scrum, Fold from the lower line. From the upper line, it reads Scrum, Fold, Scrum.
+With an order at each point, a cycle reads Fold, Scrum, Fold from the lower band. From the upper band, it reads Scrum, Fold, Scrum.
 
 Code: `tools/build_product_manual.py, in market_cycle_count`
 
-A candle touches a band line when its close sits within a small margin of the line. It also touches when its wick reaches the line, or comes within a small margin of it. The margins are the two that the bot's own tick reads around each line.
+The build counts cycles by the rule that the Charts tab and the header read. So the manual and the platform give one cycle count for one market, candle size and span. [The Charts tab](08-tabs/asset-charts.md) draws the same cycles in its Cycle Map box.
 
-Code: `src/trading/ata_gate_scan.py, in band_touch`
+Code: `src/trading/market_cycles.py, in window_points`; `src/gui/native_chart.py, in ChartPainter._read_cycles`
 
-Each base's page counts its market cycles across its chart window. The count uses the five-minute candles and the band that the price panel draws. The pair panel's title gives the count beside the pair counts.
+A candle touches the upper band when its high reaches the band or comes within the zone of it. It touches the lower band when its low reaches the lower band or comes within the zone of it. The zone is the default BB Tolerance, 1% of price. The Charts tab takes the same zone for a market with no bot, and the build reads no saved bot setting.
 
-Code: `tools/build_product_manual.py, in market_cycle_count`; `tools/build_product_manual.py, in _draw_pairs`
+Code: `src/trading/market_cycles.py, in zone_contacts`; `src/trading/market_cycles.py, in default_zone_pct`
+
+Each base's page counts its market cycles across its chart window. The count uses the five-minute candles that the price panel draws. Its band is a Bollinger band of period 20 and width 2, the same figures as the price panel's band. The pair panel's title gives the count beside the pair counts.
+
+Code: `tools/build_product_manual.py, in market_cycle_count`; `src/trading/market_cycles.py, in BAND`; `tools/build_product_manual.py, in _draw_pairs`
 
 The table gives the rules of the count.
 
-Code: `tools/build_product_manual.py, in touch_chain`; `tools/build_product_manual.py, in touch_sides`
+Code: `src/trading/market_cycles.py, in zone_contacts`; `src/trading/market_cycles.py, in zigzag_points`
 
 | Rule | Code |
 | --- | --- |
-| Touches on one side in a row count as one touch, so the touches take turns. | `tools/build_product_manual.py, in touch_chain` |
-| A candle whose close reaches both lines gives no touch. | `tools/build_product_manual.py, in touch_sides` |
-| A candle whose wicks reach both lines while its close reaches neither gives no touch. | `tools/build_product_manual.py, in touch_sides` |
-| A candle whose close reaches one line and whose wick reaches the other gives two touches, the wick's line first. | `tools/build_product_manual.py, in touch_sides` |
-| A candle with no band gives no touch, and the chain goes on past it. | `tools/build_product_manual.py, in touch_chain` |
-| A band with a line at zero gives no touch. | `src/trading/ata_gate_scan.py, in band_touch` |
-| A chain of n touches holds (n - 1) / 2 cycles, rounded down. | `tools/build_product_manual.py, in chain_cycles` |
+| A run of touches on one band makes one point, at its first candle, so the points take turns. | `src/trading/market_cycles.py, in zigzag_points` |
+| A candle that touches both bands gives no touch. | `src/trading/indicators/bb_proximity.py, in candle_band` |
+| A candle with no band gives no touch, and the chain goes on past it. | `src/trading/market_cycles.py, in contact` |
+| A band whose upper line is not above its lower line gives no touch. | `src/trading/market_cycles.py, in contact` |
+| A band over 20 equal closes gives no touch. | `src/trading/market_cycles.py, in contact` |
+| A touch before the chart window makes no point. | `src/trading/market_cycles.py, in window_points` |
+| A chain of n points holds (n - 1) / 2 cycles, rounded down. | `src/trading/market_cycles.py, in cycle_ends` |
 
 The next table shows how these rules count the candles of a chart.
 
-Code: `tools/build_product_manual.py, in touch_chain`; `tools/build_product_manual.py, in chain_cycles`
+Code: `src/trading/market_cycles.py, in zigzag_points`; `src/trading/market_cycles.py, in cycle_ends`
 
-| Candles in time order | Touches | Cycles | Code |
+| Candles in time order | Points | Cycles | Code |
 | --- | ---: | ---: | --- |
 | no candle | 0 | 0 | `tools/build_product_manual.py, in market_cycle_count` |
-| three candles at no line | 0 | 0 | `tools/build_product_manual.py, in touch_sides` |
-| lower, lower, lower | 1 | 0 | `tools/build_product_manual.py, in touch_chain` |
-| lower, upper | 2 | 0 | `tools/build_product_manual.py, in chain_cycles` |
-| lower, upper, lower | 3 | 1 | `tools/build_product_manual.py, in chain_cycles` |
-| upper, lower, upper | 3 | 1 | `tools/build_product_manual.py, in chain_cycles` |
-| lower, fifty uppers, lower | 3 | 1 | `tools/build_product_manual.py, in touch_chain` |
-| lower, upper, lower, upper | 4 | 1 | `tools/build_product_manual.py, in chain_cycles` |
-| lower, upper, lower, upper, lower | 5 | 2 | `tools/build_product_manual.py, in chain_cycles` |
-| lower, two at no line, upper, one at no line, lower | 3 | 1 | `tools/build_product_manual.py, in touch_chain` |
-| lower, an upper candle with no band, lower | 1 | 0 | `tools/build_product_manual.py, in touch_chain` |
-| lower, an upper candle with no band, upper, lower | 3 | 1 | `tools/build_product_manual.py, in touch_chain` |
-| lower, an upper candle on a band with a line at zero, lower | 1 | 0 | `src/trading/ata_gate_scan.py, in band_touch` |
-| lower, a close on both lines, lower | 1 | 0 | `tools/build_product_manual.py, in touch_sides` |
-| lower, wicks on both lines and a close on neither, lower | 1 | 0 | `tools/build_product_manual.py, in touch_sides` |
-| lower, a close on the upper line with a wick on the lower, lower | 3 | 1 | `tools/build_product_manual.py, in touch_sides` |
-| upper, a close on the upper line with a wick on the lower, lower | 4 | 1 | `tools/build_product_manual.py, in touch_sides` |
-| lower, a close on the lower line with a wick on the upper, upper | 4 | 1 | `tools/build_product_manual.py, in touch_sides` |
+| three candles at neither band | 0 | 0 | `src/trading/indicators/bb_proximity.py, in candle_band` |
+| lower, lower, lower | 1 | 0 | `src/trading/market_cycles.py, in zigzag_points` |
+| lower, upper | 2 | 0 | `src/trading/market_cycles.py, in cycle_ends` |
+| lower, upper, lower | 3 | 1 | `src/trading/market_cycles.py, in cycle_ends` |
+| upper, lower, upper | 3 | 1 | `src/trading/market_cycles.py, in cycle_ends` |
+| lower, fifty uppers, lower | 3 | 1 | `src/trading/market_cycles.py, in zigzag_points` |
+| lower, upper, lower, upper | 4 | 1 | `src/trading/market_cycles.py, in cycle_ends` |
+| lower, upper, lower, upper, lower | 5 | 2 | `src/trading/market_cycles.py, in cycle_ends` |
+| lower, two at neither band, upper, one at neither band, lower | 3 | 1 | `src/trading/market_cycles.py, in zigzag_points` |
+| lower, an upper candle with no band, lower | 1 | 0 | `src/trading/market_cycles.py, in contact` |
+| lower, an upper candle with no band, upper, lower | 3 | 1 | `src/trading/market_cycles.py, in contact` |
+| lower, a candle at both bands, lower | 1 | 0 | `src/trading/indicators/bb_proximity.py, in candle_band` |
 
 ## The measurement table
 
@@ -643,7 +650,7 @@ Code: `tools/build_product_manual.py, in measurement_lines`
 | --- | --- |
 | The line that starts "history store:" | `tools/build_product_manual.py, in store_line` |
 | The count of exports read | `tools/build_product_manual.py, in measurement_lines` |
-| The record's reading: the store's market files, the store's fills in the year to date, the fills in the record, the charted bases, the first and last fill, the day the record ends before, the store's fills from earlier years, and the store's lines that no reader reads | `tools/build_product_manual.py, in _reading_lines`; `tools/build_product_manual.py, in record_reading` |
+| The record's reading: the store's market files, the minute the build read the store, the store's fills from 12 April 2026 to that minute, the fills in the record, the charted bases, the first and last fill, the day the record ends before, the store's fills from before 12 April 2026, and the store's lines that no reader reads | `tools/build_product_manual.py, in _reading_lines`; `tools/build_product_manual.py, in record_reading` |
 | One row per base: its fills, buys and sells, its first and final buy VWAP, their ratio as an index, and its window | `tools/build_product_manual.py, in base_rows`; `tools/build_product_manual.py, in measurement_lines` |
 | One row per base: its buys and sells, its buy and sell VWAP, and their ratio | `tools/build_product_manual.py, in measurement_lines` |
 | The pairs against the lower of buys and sells, as [Pairs against the lower of buys and sells](#pairs-against-the-lower-of-buys-and-sells) sets out | `tools/build_product_manual.py, in bound_lines` |
@@ -718,9 +725,9 @@ Code: `tools/build_product_manual.py, in deck_frame_faults`; `tools/build_produc
 
 ### The dates and the second deck
 
-The dates on the title slide run from the baseline day that the build holds to the last fill of the record.
+The dates on the title slide run from the record's start, 12 April 2026, to the last fill of the record.
 
-Code: `tools/build_product_manual.py, in _deck_title`; `tools/build_product_manual.py, in BASELINE_DAY`
+Code: `tools/build_product_manual.py, in _deck_title`; `tools/build_product_manual.py, in BASELINE_DAY`; `src/exchange/history_store.py, in RECORD_START_S`
 
 With `--operator-deck` and a path, the build writes a second deck. It adds each base's pair dollars after the base's page. The build refuses a path inside the repository, so no dollar figure of your account reaches the repository.
 
@@ -746,7 +753,7 @@ The build prints how many active target assets it drew and the smallest differen
 
 Code: `tools/build_product_manual.py, in perspective_picture`; `tools/build_product_manual.py, in label_faults`
 
-The build reads the newest picture in the `portfolio` folder of the evidence folder. The chart's line runs from 12 April to the day in the picture's file name, and each day takes the same width. Each price line spans the height of the chart's line over those days, so it shows direction, not dollars. A price line breaks over each day for which the record holds no close. The picture stays in the evidence folder, so the tracked deck and this manual never carry it.
+The build reads the newest picture in the `portfolio` folder of the evidence folder. The chart's line runs from 12 April 2026 to the day in the picture's file name, and each day takes the same width. Each price line spans the height of the chart's line over those days, so it shows direction, not dollars. A price line breaks over each day for which the record holds no close. The picture stays in the evidence folder, so the tracked deck and this manual never carry it.
 
 Code: `tools/build_product_manual.py, in read_portfolio`; `tools/build_product_manual.py, in portfolio_column`; `tools/build_product_manual.py, in trace_path`
 
@@ -768,7 +775,7 @@ Under each base's chart, on its slide in both decks and on its page below, the b
 
 Code: `tools/build_product_manual.py, in hodl_statement`; `tools/build_product_manual.py, in page_statements`
 
-HODL starts from the base's first buy from 12 April, fee included, and makes no Scrum or Fold. It puts in the same money on the same dates as the bot's Target Balance. A raise buys its dollars at the recorded close of the reading where it changes, and a cut sells them. Each buy after the first pays the bot's own buy fee rate: the fees the bot's buys paid in the record over the dollars they bought. The build values both sides at the base's last recorded candle close up to the record's last day, and his deck names that day.
+HODL starts from the base's first buy from 12 April 2026, fee included, and makes no Scrum or Fold. It puts in the same money on the same dates as the bot's Target Balance. A raise buys its dollars at the recorded close of the reading where it changes, and a cut sells them. Each buy after the first pays the bot's own buy fee rate: the fees the bot's buys paid in the record over the dollars they bought. The build values both sides at the base's last recorded candle close up to the record's last day, and his deck names that day.
 
 Code: `tools/build_product_manual.py, in hodl_money_in`; `tools/build_product_manual.py, in buy_fee_rate`
 

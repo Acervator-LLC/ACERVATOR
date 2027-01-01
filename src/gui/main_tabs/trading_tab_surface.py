@@ -241,11 +241,7 @@ def press_fields() -> dict:
             scrum_surface.DETAIL_PARAM,
             scrum_surface.VIEW_BAND_PARAM,
         ],
-        venue_surface.METHOD: [
-            venue_surface.COMMAND_PARAM,
-            venue_surface.NEW_BOT_PARAM,
-            venue_surface.ADD_EXCHANGE_PARAM,
-        ],
+        venue_surface.METHOD: list(venue_surface.PRESS_PARAMS),
         extractor_surface.METHOD: [extractor_surface.ACTION_PARAM],
         ticker_surface.METHOD: [
             ticker_surface.ADVANCE_PARAM,

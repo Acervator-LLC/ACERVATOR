@@ -750,6 +750,7 @@ def _build() -> dict:
             self._box_waiters: list = []
             self._fold_filter = ""
             self._fold_drawn: list = []
+            self._stack_drawn: list = []
             self._phantom_steps: list = []
             self._read_phantom_timeframes()
             self._built = True
@@ -825,6 +826,7 @@ def _build() -> dict:
                 "phantom_bots_tab_surface": self._shape_phantom_tab,
             }
             tabs: dict = {}
+            self._stack_drawn = list(getattr(self._bot, "_stack_tranches", []) or [])
             for name, part, _api, module_name in TAB_PLAN:
                 if self._tabs.indexOf(name) < 0:
                     continue
@@ -978,6 +980,24 @@ def _build() -> dict:
                 return getattr(self, CLEAR_HANDLERS[page][int(asked["index"])])
             if key == "fire-button" and page == "positions-held-page":
                 return partial(self._on_fire_position, str(name))
+            if (
+                key in ("fire-button", "delete-button")
+                and page == "stack-tranches-page"
+            ):
+                number = int(asked["number"])
+                handler = (
+                    self._on_fire_stack_tranche_clicked
+                    if key == "fire-button"
+                    else self._on_delete_stack_tranche_clicked
+                )
+                return partial(handler, self._stack_drawn[number - 1], number)
+            if key == "delete-button":
+                number = int(asked["number"])
+                return partial(
+                    self._on_delete_fold_tranche_clicked,
+                    self._fold_drawn[number - 1],
+                    number,
+                )
             if key == "fire-button":
                 number = int(asked["number"])
                 return partial(

@@ -45,12 +45,14 @@ if _HAS_QT:
             theme: object = None,
             on_create: Optional[Callable[[Any], None]] = None,
             on_close: Optional[Callable[[Any], None]] = None,
+            on_extra: Optional[Callable[[Any, str], None]] = None,
         ) -> None:
             super().__init__(parent)
             del theme
             self.model = model
             self.on_create = on_create
             self.on_close = on_close
+            self.on_extra = on_extra
             self._matrix_boxes: dict = {}
             self.setWindowTitle(surface.WINDOW_TITLE)
             self.setAccessibleName(surface.WINDOW_TITLE)
@@ -109,6 +111,15 @@ if _HAS_QT:
             layout.addWidget(self._outcomes)
 
             buttons = QHBoxLayout()
+            for extra in model.extra_buttons:
+                pressed = QPushButton(str(extra.get("text") or ""))
+                set_description(pressed, str(extra.get("tooltip") or ""))
+                pressed.clicked.connect(
+                    lambda _checked=False, key=str(extra.get("key") or ""): (
+                        self._extra_clicked(key)
+                    )
+                )
+                buttons.addWidget(pressed)
             buttons.addStretch(1)
             self._create = QPushButton(surface.CREATE_TEXT)
             set_description(self._create, surface.CREATE_TOOLTIP)
@@ -242,6 +253,12 @@ if _HAS_QT:
 
         def _close_clicked(self) -> None:
             self.reject()
+
+        def _extra_clicked(self, key: str) -> None:
+            """Record ``key`` through ``surface.drive`` and hand it to ``on_extra``."""
+            surface.drive(self.model, {surface.EXTRA_PARAM: key})
+            if self.on_extra is not None:
+                self.on_extra(self, key)
 
         def done(self, code: int) -> None:
             """Mark ``model`` closed and run ``on_close`` once, then close with ``code``."""

@@ -552,6 +552,10 @@ An order with no piece line is named for a bot when every record that ties it na
 
 Code: `src/trading/older_fill_bots.py, in write_once`
 
+The step's launch line counts the orders that stay unnamed. It also names how many of them History reads as made by no bot, and how many as made by the bot of their market. Both counts come from the one function that gives the Bot column its bot.
+
+Code: `src/trading/older_fill_bots.py, in unnamed_orders`; `src/trading/older_fill_bots.py, in counts_line`
+
 The step appends one piece line for each fill of a named order. The line holds the bot, the order, the fill's units, price, fee in dollars and time, and the units its order had filled by then. It also names the kinds of record that tied it. The step changes no existing line, and a market's file takes no piece for an order that already holds one.
 
 Code: `src/trading/older_fill_bots.py, in named_pieces`; `src/exchange/history_store.py, in HistoryStore.add_named_pieces`
@@ -591,16 +595,19 @@ One function counts the fills in this record. Each count of fills that the platf
 
 Code: `src/exchange/history_store.py, in fill_count`
 
-A fill is one row of the record: a venue fill, or the part of a booked piece that no venue fill of its order holds yet. The function counts the rows whose time is in a span. When the caller gives no start, the span starts at 00:00 UTC on 1 January of this year. A row with no time falls in no span. The function keeps no count, so each figure is counted again each time it is read.
+A fill is one row of the record: a venue fill, or the part of a booked piece that no venue fill of its order holds yet. The function counts the rows whose time is in a span. When the caller gives no start, the span starts where the record opens, at 00:00 UTC on 12 April 2026, and runs across years. A row with no time falls in no span. The function keeps no count, so each figure is counted again each time it is read.
 
-Code: `src/exchange/history_store.py, in market_rows`; `src/exchange/history_store.py, in year_start_s`
+Code: `src/exchange/history_store.py, in market_rows`; `src/exchange/history_store.py, in RECORD_START_S`
 
 ```python
+RECORD_START_S = datetime(2026, 4, 12, tzinfo=timezone.utc).timestamp()
+
+
 def fill_count(
-    rows: Iterable[dict], start_s: Optional[float] = None, end_s: float = math.inf
+    rows: Iterable[dict], start_s: float = RECORD_START_S, end_s: float = math.inf
 ) -> int:
-    begin = year_start_s(time.time()) if start_s is None else float(start_s)
-    stamps = (finite(row.get("timestamp")) for row in rows)
+    begin = float(start_s)
+    stamps = (finite(row.get(TIMESTAMP_KEY)) for row in rows)
     return sum(1 for at in stamps if at is not None and begin <= at < end_s)
 ```
 
@@ -613,9 +620,9 @@ The table gives each figure and the span it counts.
 | TRADES / FILLS PER DAY | From 00:00 today on this computer's clock | `src/exchange/history_store.py, in line_counts` |
 | The fills of one order in the Exchanges window | That order, from the History start date | `src/gui/main_tabs/venue_tree_surface.py, in order_cells` |
 | History's summary line and page counter | The From and To dates and the filters | `src/exchange/history_read_contract.py, in summary_text`; `src/exchange/history_read_contract.py, in page_label` |
-| The Validation run's first line | This year | `src/simulator/ytd_trade_source.py, in YtdTradeSource.named_span` |
-| The Generate From YTD line of the Sim tab | This year | `src/simulator/ytd_trade_source.py, in YtdTradeSource.recorded_bots` |
-| The manual build's history store line | This year, the years before, and the record's window | `tools/build_product_manual.py, in record_reading` |
+| The Validation run's first line | From 12 April 2026 | `src/simulator/ytd_trade_source.py, in YtdTradeSource.named_span` |
+| The Generate From YTD line of the Sim tab | From 12 April 2026 | `src/simulator/ytd_trade_source.py, in YtdTradeSource.recorded_bots` |
+| The manual build's history store line | From 12 April 2026 to the minute the build reads the store, before 12 April 2026, and the record's window | `tools/build_product_manual.py, in record_reading` |
 
 ### The trading variables log
 
@@ -687,13 +694,20 @@ Each order goes to one bot of its market, on its exchange. A piece line gives th
 
 Code: `src/exchange/history_store.py, in market_rows`; `src/exchange/history_store.py, in row_holder`
 
+The window takes each order's bot from the one function the Bot column reads, with the market's first bot as the bot of its market. An order whose bot is not one of the market's bots goes to Other orders.
+
+Code: `src/exchange/history_store.py, in order_bot`; `src/exchange/history_store.py, in row_holder`
+
 ```python
-booked = str(row.get(BOT_KEY) or "")
-if booked:
-    return booked if booked in bots else OTHER_HOLDER
-if row.get(NO_BOT_KEY) or not bots:
-    return OTHER_HOLDER
-return str(bots[0])
+def order_bot(row: dict, market_bot: str) -> str:
+    if row.get(NO_BOT_KEY):
+        return OTHER_HOLDER
+    return str(row.get(BOT_KEY) or market_bot)
+
+
+def row_holder(row: dict, bots: tuple) -> str:
+    held = order_bot(row, str(bots[0]) if bots else OTHER_HOLDER)
+    return held if held in tuple(str(bot) for bot in bots) else OTHER_HOLDER
 ```
 
 The counters panel counts its trades and fills from the same lines. So the bot rows and the Other orders row add up to the panel. Each line keeps its rows, and the one fill count counts them.
@@ -931,13 +945,21 @@ The rows are always newest first, and nothing sorts them again.
 
 Code: `src/exchange/history_read_contract.py, in ROW_ORDER`
 
-The Bot column names the bot that booked the order. Before a market's first stored piece, an order on a market that a bot trades on the order's own exchange reads as that bot's. A piece written at launch for an older fill names its order's bot here too.
+One function gives each row the bot that made its order. It gives no bot where the History store marks the order as made by no bot. Else it gives the bot that booked the order. Else it gives the first bot that trades the order's market on the order's own exchange.
 
-Code: `src/exchange/history_store.py, in market_rows`; `src/exchange/history_helpers.py, in resolve_bot_id_for_row`
+Code: `src/exchange/history_store.py, in order_bot`; `src/exchange/history_helpers.py, in resolve_bot_id_for_row`
 
-A bot that trades the same market on another exchange is never named. Every other order reads "no bot". A named bot shows as its target coin and the last four characters of its id.
+The store marks an order as made by no bot when no bot booked it and it comes after the market's first booked piece. It also marks an order that no bot booked on a market that no bot of the fleet trades. So before a market's first booked piece, an order that no bot booked reads as the bot that trades its market. A piece written at launch for an older fill names its order's bot here too.
+
+Code: `src/exchange/history_store.py, in market_rows`
+
+The Bot column reads "no bot" where the function gives no bot. A bot that trades the same market on another exchange is never named. A named bot shows as its target coin and the last four characters of its id.
 
 Code: `src/exchange/history_read_contract.py, in row_bot_label`
+
+Every surface that shows whether a row has a bot reads the same function. These are the History read line, the Bot column, Export CSV, the Gates and Voting cells, and the trades no bot made on the summary line. They also include the Other orders of the Exchanges window, the bot of the Trade Calculator and the first line of a Simulator Validation run. So at one read, each surface names the same rows with no bot, in both builds.
+
+Code: `src/gui/history_tab.py, in JoinWants`; `src/exchange/history_store.py, in trade_counts`; `src/exchange/history_store.py, in row_holder`; `src/trading/trade_calculator.py, in bot_for`; `src/simulator/ytd_trade_source.py, in YtdTradeSource.named_span`
 
 The table draws those values and works none of them out. A cost, a grade, a colour or a gate light on screen is always the answer the read contract builds. So no second copy of History grows behind the table.
 
@@ -1007,7 +1029,7 @@ Code: `src/exchange/history_helpers.py, in grade_tooltip`
 
 ## Gate analysis
 
-Each trade joins to its bot's nearest gate entry. The join reads the bot that booked the trade. Where no bot booked it, the join reads the bot that trades its market on its own exchange.
+Each trade joins to its bot's nearest gate entry. The join reads the bot that the one function gives the row, as [Where the cell values come from](#where-the-cell-values-come-from) says. A row with no bot joins no gate entry, because a gate entry is the state of the bot that placed the order.
 
 Code: `src/exchange/history_helpers.py, in lookup_gate_entry`; `src/exchange/history_helpers.py, in resolve_bot_id_for_row`
 
@@ -1102,7 +1124,7 @@ Each fill a bot places from now on holds both readings. So the read stops at the
 
 Code: `src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin._tick_facts`; `src/exchange/history_store.py, in history_readings`
 
-Each read writes one line to the program's log, starting "History read". It names the rows, the rows read from fill records and from each log, the times read, the files opened and the seconds the read took.
+Each read writes one line to the program's log, starting "History read". It names the rows and the rows with no bot, which are the rows the Bot column draws as "no bot". It names the rows that no piece names and that read as the bot of their market. Then it names the rows read from fill records and from each log, the times read, the files opened and the seconds the read took.
 
 Code: `src/gui/history_tab.py, in join_line`; `src/gui/history_tab.py, in HistoryTab._on_join_indexes_ready`
 

@@ -1,22 +1,13 @@
-"""The Paper tab's page view model, forked from ``trading_tab_surface``.
+"""The Paper tab's page view model and its Trading Gate Activity lines.
 
-``build_view_model`` is Live's ``trading_tab_surface.build_view_model`` under
-``METHOD``, with each layer's corner holding ``corner_buttons``, Import Live
-Fleet and Start Paper Run at least ``live.ADD_BUTTON_MIN_WIDTH_PX`` wide in
-place of the add button, and the Get Started card carrying the same two under
-``placeholder_title_text`` and ``placeholder_hint_text``; the watchdog and the
-API-log listener are not carried in the payload. ``PaperTradingTabState`` owns
-the ``ApiPauseBuffer`` and ``ApiLogPane`` the React host reads and the venues
-it has seated and ``run_running``, which turns the run button's face to
-``STOP_RUN_BUTTON`` through ``run_buttons``; ``imported_line``,
-``no_stored_bot_line``, ``run_started_line`` and ``run_ended_line`` are the
-Trading Gate Activity lines both hosts write, ``running_bot_ids`` names the
-records the runner ticks, and
-``exchange_choice_options`` and ``exchange_prompt_text`` what
-``PaperExchangeChoiceDialog`` lists. ``rate_snapshot`` feeds the voting panel's
-rate strip, ``watchdog_lines`` is the Trading Gate Activity watchdog's tick over the
-paper bots, and ``api_block`` and ``api_event_off_thread`` are the two halves
-of Live's ``_on_api_event`` both hosts run over their own ``APIInteractionLog``.
+``build_view_model`` is Live's ``trading_tab_surface.build_view_model`` over the
+Paper tab's own venues and pane objects, which ``PaperTradingTabState`` holds
+between the React host's asks, so ``trading_tab.js`` draws Paper's page as Live's.
+``run_seat`` is the face of Start Run, the one button Live lacks, which sits in
+the add block's fourth cell beside +Fleet.
+``load_live_fleet_line``, ``add_venue_line``, ``run_started_line``,
+``run_ended_line``, ``api_block`` and ``watchdog_lines`` are what both hosts
+write over their own logs, and ``votes_for`` and ``ivp_feed`` feed the panel.
 """
 
 from __future__ import annotations
@@ -28,11 +19,15 @@ from typing import Any, Optional
 
 from ...core.event_bus import LINE_KIND_TRADE
 from ...core.log_paths import get_log_root
+from ...exchange.public_market import (
+    CONNECTOR_ROUTE,
+    KEYLESS_ROUTE,
+    PUBLIC_ROUTE,
+    UNREAD_ROUTE,
+)
 from ...paper import paper_run
-from ...paper.fleet_source import BOT_STATE_NAME
 from ...simulator.back_test import FOLD, SCRUM
 from ...trading.container.config import BotState
-from ..main_tabs import simulator_tab_surface as sim
 from ..main_tabs import trading_tab_surface as live
 from ..main_tabs.status_log_surface import (
     TIMESTAMP_FORMAT,
@@ -52,43 +47,74 @@ ISSUE = 19
 
 TAB_TITLE = HEADING
 
-ADD_EXCHANGE_ACTION = "add_exchange"
-IMPORT_LIVE_FLEET_ACTION = "import_live_fleet"
 START_RUN_ACTION = "start_paper_run"
 STOP_RUN_ACTION = "stop_paper_run"
 
-IMPORT_LIVE_FLEET_TEXT = "Import Live Fleet"
-START_RUN_TEXT = "Start Paper Run"
-STOP_RUN_TEXT = "Stop Paper Run"
+START_RUN_TEXT = "Start Run"
+STOP_RUN_TEXT = "Stop Run"
 
-#: The description each way-in and run button carries, keyed by its action.
+#: The description the run button carries, keyed by its action.
 RUN_TOOLTIPS = {
-    IMPORT_LIVE_FLEET_ACTION: (
-        "Copies one exchange's live bots into the Paper Trader. The live fleet is "
-        "only read."
-    ),
     START_RUN_ACTION: (
-        "Starts the paper run, which ticks every running paper bot. No order "
-        "reaches an exchange."
+        "Starts the paper run over every paper bot held now and opens the paper "
+        "ledger. No order reaches an exchange."
     ),
     STOP_RUN_ACTION: "Stops the paper run. The paper bots keep their records.",
 }
 
-#: The two corner buttons, in order, each ``(action, text)`` and at least
-#: ``live.ADD_BUTTON_MIN_WIDTH_PX`` wide.
-CORNER_BUTTONS = (
-    (IMPORT_LIVE_FLEET_ACTION, IMPORT_LIVE_FLEET_TEXT),
-    (START_RUN_ACTION, START_RUN_TEXT),
+#: The venue page's ask a press of the run button carries.
+RUN_PARAM = "paper_run"
+
+#: The worker thread one Start Run starts, ``paper_run.RUN_THREAD_NAME``.
+RUN_THREAD_NAME = paper_run.RUN_THREAD_NAME
+
+#: The fleet menu's Load Live Fleet button: its words and its description.
+LOAD_LIVE_FLEET_TEXT = "Load Live Fleet"
+LOAD_LIVE_FLEET_TOOLTIP = (
+    "Copies each saved fleet bot into Paper, idle, reading the file only. If it is "
+    "missing, a picker asks where."
 )
 
-#: The Trading Gate Activity line a class whose stored fleet names no venue writes.
-NO_CLASS_VENUE_FORMAT = "{file} names no {name} venue to add."
+#: The file picker's title, and the file kinds it lists.
+LOAD_PICKER_TITLE = "Load Live Fleet: choose a saved fleet file"
+LOAD_PICKER_FILTER = "Saved fleet file (*.json);;All files (*)"
 
-#: The second button's face while a run is up: the same seat, Stop.
-STOP_RUN_BUTTON = (STOP_RUN_ACTION, STOP_RUN_TEXT)
+#: The Trading Gate Activity lines one Load Live Fleet writes.
+LOAD_LINE_FORMAT = "Load Live Fleet read {file}: copied {count} bot(s): {copied}."
+LOAD_REFUSED_FORMAT = " Refused {count}: {causes}."
+LOAD_NONE_CHOSEN_FORMAT = (
+    "Load Live Fleet: no saved fleet file at {file}, and none was chosen; "
+    "nothing was copied."
+)
 
-#: The worker thread one Start Paper Run starts, ``paper_run.RUN_THREAD_NAME``.
-RUN_THREAD_NAME = paper_run.RUN_THREAD_NAME
+#: The Trading Gate Activity lines +Exchange writes.
+ADD_VENUE_FORMAT = (
+    "+Exchange: {name} now has a paper page. {route} Paper sends it no order."
+)
+NO_VENUE_LEFT_FORMAT = (
+    "+Exchange: every authorized {name} {noun} already has a paper page."
+)
+NO_AUTHORIZED_FORMAT = (
+    "+Exchange: this computer holds no authorized API for {article} {name} {noun}. "
+    "Save the {noun} and its API keys in Settings."
+)
+OFFERED_FORMAT = (
+    "+Exchange lists {venues}: each authorized {name} {noun} with no paper page."
+)
+ADD_VENUE_CANCELLED_TEXT = "+Exchange cancelled."
+
+#: How Paper reads a venue, by the ``route`` of the venue's ``public_market`` reader.
+ROUTE_LINES = {
+    PUBLIC_ROUTE: "Paper reads its public market data, which needs no key.",
+    KEYLESS_ROUTE: (
+        "Paper reads its market data through a ccxt connection that holds no key."
+    ),
+    CONNECTOR_ROUTE: (
+        "Paper reads its market data through the connection Live holds signed in "
+        "for it, and holds no key of its own."
+    ),
+    UNREAD_ROUTE: "No reader serves it, so each read is refused.",
+}
 
 
 def button_name(action: str) -> str:
@@ -96,16 +122,16 @@ def button_name(action: str) -> str:
     return "paper-" + str(action).replace("_", "-")
 
 
-def run_buttons(running: bool = False) -> tuple:
-    """``CORNER_BUTTONS`` with the second seat reading ``STOP_RUN_BUTTON``
-    while ``running``."""
-    if not running:
-        return CORNER_BUTTONS
-    return (CORNER_BUTTONS[0], STOP_RUN_BUTTON)
+def run_seat(running: bool = False) -> dict:
+    """The run button's face: ``STOP_RUN_TEXT`` while ``running``, else ``START_RUN_TEXT``."""
+    action = STOP_RUN_ACTION if running else START_RUN_ACTION
+    return {
+        "action": action,
+        "text": STOP_RUN_TEXT if running else START_RUN_TEXT,
+        "tooltip": RUN_TOOLTIPS[action],
+        "accessible_name": button_name(action),
+    }
 
-
-#: The way-in ask a corner or card press writes on the page's console line.
-WAY_IN_PARAM = "way_in"
 
 #: The request fields the React host reads beside Live's.
 LOG_PAUSED_PARAM = "paused"
@@ -129,22 +155,8 @@ THREAD_VIOLATION_LINE_FORMAT = (
     "action={action} - REFUSED to avoid Qt qFatal\n"
 )
 
-ACTIONS = {
-    "layer.corner_button.clicked": "way_in",
-    "layer.placeholder_way_in_button.clicked": "way_in",
-    "activity_pause_button.toggled": "toggle_activity_pause",
-    "api_pause_button.toggled": "toggle_api_pause",
-    "watchdog_timer.timeout": "run_activity_log_watchdog",
-}
-
-#: The Trading Gate Activity lines Import Live Fleet writes on both hosts.
-IMPORTED_FORMAT = "Imported {count} bot(s) from {file} on {exchange}."
-NO_STORED_BOT_FORMAT = "{file} holds no bot to import."
-IMPORT_CANCELLED_TEXT = "Import Live Fleet cancelled."
-
-#: The Trading Gate Activity lines the paper run writes: at Start Paper Run, at a
-#: fleet holding no record, at a venue with no cited unit rule, at Stop
-#: Paper Run, and when the runner ends.
+#: The Trading Gate Activity lines the paper run writes: at Start Run, at a
+#: fleet holding no record, at Stop Run, and when the runner ends.
 RUN_STARTED_FORMAT = (
     "Paper run started: {running} of {held} paper bot(s) running, fleet target "
     "${target:,.2f} opens Paper Spendable and Paper Locked, unbounded; a tick "
@@ -197,11 +209,16 @@ FILL_LINE_FORMAT = (
 #: The role a fill's ``side`` names, read from the table ``ROLE_GLYPHS`` keys on.
 FILL_ROLES = {SCRUM: SIDE_ROLES[SELL_SIDE], FOLD: SIDE_ROLES[BUY_SIDE]}
 
-#: The exchange chooser: Live's one-question dialog holding the bot wizard's
+#: The +Exchange chooser: Live's one-question dialog holding the bot wizard's
 #: ``Exchange:`` row, at the dialog width Live gives Configure Profit Wire.
-EXCHANGE_CHOICE_TITLE = IMPORT_LIVE_FLEET_TEXT
+EXCHANGE_CHOICE_TITLE = "+Exchange: add a paper venue"
 EXCHANGE_CHOICE_ROW_LABEL = "Exchange:"
 EXCHANGE_CHOICE_MIN_WIDTH_PX = 350
+EXCHANGE_PROMPT_FORMAT = (
+    "Choose the venue Paper adds a page for. Each venue listed holds an "
+    "authorized API on this computer. Paper holds no key and sends no order. "
+    "Venues: {options}"
+)
 
 
 def config_writer(fleet_source: Any, bot_id: str, changed: Any) -> Any:
@@ -214,134 +231,6 @@ def config_writer(fleet_source: Any, bot_id: str, changed: Any) -> Any:
         return stored
 
     return write
-
-
-def card_button_name(action: str) -> str:
-    """The accessible name of the Get Started card's button that sends ``action``."""
-    return button_name(action) + "-card"
-
-
-def add_exchange_seat(asset_class: Any = None) -> dict:
-    """The Add Exchange button's text, tooltip and enabled mark for one class.
-
-    ``asset_class_surface`` owns all three, so Paper's button reads the words
-    Live's reads and a class no venue serves names that state here too.
-    """
-    from ..main_tabs import asset_class_surface as acs
-
-    key = acs.normalise(asset_class)
-    return {
-        "action": ADD_EXCHANGE_ACTION,
-        "text": acs.add_exchange_label(key),
-        "tooltip": acs.add_exchange_tooltip(key),
-        "enabled": acs.add_exchange_enabled(key),
-    }
-
-
-def corner_buttons(running: bool = False, asset_class: Any = None) -> list:
-    """The corner buttons as the page draws them: Add Exchange for
-    ``asset_class`` then ``run_buttons`` over ``running``, each at
-    ``live.ADD_BUTTON_MIN_WIDTH_PX``."""
-    seats = [
-        {
-            **add_exchange_seat(asset_class),
-            "accessible_name": button_name(ADD_EXCHANGE_ACTION),
-        }
-    ]
-    seats += [
-        {
-            "action": action,
-            "text": text,
-            "tooltip": RUN_TOOLTIPS[action],
-            "accessible_name": button_name(action),
-        }
-        for action, text in run_buttons(running)
-    ]
-    for seat in seats:
-        seat["minimum_width_px"] = live.ADD_BUTTON_MIN_WIDTH_PX
-        seat["corner_widget"] = True
-    return seats
-
-
-def placeholder_way_in_buttons(
-    accent: Any, running: bool = False, asset_class: Any = None
-) -> list:
-    """The card's buttons at Live's card-button size and sheet: Add Exchange
-    for ``asset_class`` then ``run_buttons`` over ``running``."""
-    seats = [
-        {
-            **add_exchange_seat(asset_class),
-            "accessible_name": card_button_name(ADD_EXCHANGE_ACTION),
-        }
-    ]
-    seats += [
-        {
-            "action": action,
-            "text": text,
-            "tooltip": RUN_TOOLTIPS[action],
-            "accessible_name": card_button_name(action),
-        }
-        for action, text in run_buttons(running)
-    ]
-    for seat in seats:
-        seat["minimum_size_px"] = list(live.PLACEHOLDER_ADD_MIN_SIZE_PX)
-        seat["style_sheet"] = live.placeholder_add_style(accent)
-        seat["align"] = "center"
-    return seats
-
-
-PLACEHOLDER_TAB_TOOLTIP = (
-    "Shown until a fleet is loaded. Its buttons add an exchange, import the live "
-    "fleet or start a run."
-)
-
-
-def placeholder_title_text(label: Any) -> str:
-    """The Get Started card's heading for one layer: the first step is a fleet."""
-    return f"No {label} Fleet Loaded"
-
-
-def placeholder_hint_text(label: Any) -> str:
-    """The line under the Get Started card's buttons for one layer."""
-    return f"Import the live {label} fleet to begin a paper run"
-
-
-PLACEHOLDER_ORDER = ["title", "way_in_buttons", "hint"]
-
-
-def layer_card(
-    key: Any,
-    exchanges: Any = None,
-    current: Any = None,
-    running: bool = False,
-    asset_class: Any = None,
-) -> dict:
-    """Live's ``layer_card`` with ``corner_buttons`` in place of ``add_button``
-    and the Get Started card asking for a fleet under ``PLACEHOLDER_ORDER``,
-    the run button reading Stop while ``running`` and the Add Exchange seat
-    reading ``asset_class``."""
-    card = live.layer_card(key, exchanges, current)
-    card["corner_buttons"] = corner_buttons(running, asset_class)
-    del card["add_button"]
-    placeholder = card["placeholder"]
-    placeholder["order"] = list(PLACEHOLDER_ORDER)
-    placeholder["title"]["text"] = placeholder_title_text(card["label"])
-    placeholder["hint"]["text"] = placeholder_hint_text(card["label"])
-    placeholder["way_in_buttons"] = placeholder_way_in_buttons(
-        card["accent"], running, asset_class
-    )
-    del placeholder["add_button"]
-    return card
-
-
-def no_class_venue_line(asset_class: Any) -> str:
-    """The Trading Gate Activity line for a stored fleet naming no venue of one
-    class."""
-    from ..main_tabs import asset_class_surface as acs
-
-    return NO_CLASS_VENUE_FORMAT.format(
-        file=BOT_STATE_NAME, name=acs.display_name(asset_class)
-    )
 
 
 def exchange_choice_options(exchanges: Any) -> list:
@@ -359,28 +248,84 @@ def exchange_choice_options(exchanges: Any) -> list:
 
 
 def exchange_prompt_text(options: Any) -> str:
-    """The chooser's line, ``sim.EXCHANGE_PROMPT_FORMAT`` over the ids in
-    ``options``."""
-    return sim.EXCHANGE_PROMPT_FORMAT.format(
-        options=", ".join(str(one) for one in options)
+    """The chooser's line, ``EXCHANGE_PROMPT_FORMAT`` over the ids in ``options``."""
+    return EXCHANGE_PROMPT_FORMAT.format(options=", ".join(str(one) for one in options))
+
+
+def no_authorized(_sector: Any = "") -> list:
+    """No authorized exchange, the source a Paper tab holds until ``set_authorized_source`` hands the window's."""
+    return []
+
+
+def add_venue_options(asset_class: Any, seated: Any, authorized: Any) -> list:
+    """The venues ``venues_for_class`` names for ``asset_class`` that ``authorized`` holds, less ``seated``, sorted."""
+    from ..main_tabs import asset_class_surface as acs
+
+    offered = {str(one) for one in authorized or ()}
+    offered -= {str(one) for one in seated or ()}
+    return sorted(
+        str(one) for one in acs.venues_for_class(asset_class) if str(one) in offered
     )
 
 
-def imported_line(count: int, exchange_id: Any) -> str:
-    """The Trading Gate Activity line for ``count`` records copied from
-    ``BOT_STATE_NAME`` on ``exchange_id``."""
-    return IMPORTED_FORMAT.format(
-        count=int(count), file=BOT_STATE_NAME, exchange=exchange_id
+def offered_line(asset_class: Any, options: Any) -> str:
+    """The log line naming the venues a +Exchange press offers for ``asset_class``."""
+    from ..main_tabs import asset_class_surface as acs
+
+    key = acs.normalise(asset_class)
+    return OFFERED_FORMAT.format(
+        venues=", ".join(
+            live.exchange_display_name({"exchange_id": str(one)}) for one in options
+        ),
+        name=acs.display_name(key),
+        noun=acs.venue_noun(key),
     )
 
 
-def no_stored_bot_line() -> str:
-    """The Trading Gate Activity line for a ``BOT_STATE_NAME`` naming no bot."""
-    return NO_STORED_BOT_FORMAT.format(file=BOT_STATE_NAME)
+def add_venue_line(exchange_id: Any, route: Any) -> str:
+    """The Trading Gate Activity line +Exchange writes for ``exchange_id``, with ``ROUTE_LINES`` of ``route``."""
+    return ADD_VENUE_FORMAT.format(
+        name=live.exchange_display_name({"exchange_id": str(exchange_id)}),
+        route=ROUTE_LINES.get(str(route), ROUTE_LINES[UNREAD_ROUTE]),
+    )
+
+
+def empty_choice_line(asset_class: Any, authorized: Any) -> str:
+    """The +Exchange line for an empty ``add_venue_options``: ``NO_AUTHORIZED_FORMAT``, or ``NO_VENUE_LEFT_FORMAT`` once one is authorized."""
+    from ..main_tabs import asset_class_surface as acs
+
+    key = acs.normalise(asset_class)
+    name = acs.display_name(key)
+    noun = acs.venue_noun(key)
+    served = {str(one) for one in acs.venues_for_class(key)}
+    if served & {str(one) for one in authorized or ()}:
+        return NO_VENUE_LEFT_FORMAT.format(name=name, noun=noun)
+    return NO_AUTHORIZED_FORMAT.format(article=acs.article(name), name=name, noun=noun)
+
+
+def load_live_fleet_line(answer: dict) -> str:
+    """The one line a Load Live Fleet writes: the file read, each bot copied, and each bot refused with its cause."""
+    copied = list(answer.get("copied") or [])
+    refused = list(answer.get("refused") or [])
+    named = ", ".join(f"{bot.bot_id} ({bot.symbol})" for bot in copied) or "none"
+    line = LOAD_LINE_FORMAT.format(
+        file=answer.get("path"), count=len(copied), copied=named
+    )
+    if refused:
+        causes = "; ".join(
+            f"{bot_id}: {cause}" if bot_id else str(cause) for bot_id, cause in refused
+        )
+        line += LOAD_REFUSED_FORMAT.format(count=len(refused), causes=causes)
+    return line
+
+
+def load_none_chosen_line(path: Any) -> str:
+    """The line a Load Live Fleet writes when no file lies at ``path`` and the picker is cancelled."""
+    return LOAD_NONE_CHOSEN_FORMAT.format(file=path)
 
 
 def run_started_line(held: int, running: int, target_usd: float) -> str:
-    """The Trading Gate Activity line Start Paper Run writes, ``RUN_STARTED_FORMAT``
+    """The Trading Gate Activity line Start Run writes, ``RUN_STARTED_FORMAT``
     over the ``held`` records, the ``running`` ones, the fleet ``target_usd``,
     ``paper_run.TICK_INTERVAL_S``, ``RUN_THREAD_NAME`` and ``paper_run.TAKER_FEE_PCT``.
     """
@@ -523,6 +468,60 @@ def feed_line(summary: dict) -> tuple[str, str]:
     return text, ("warning" if short else "info")
 
 
+#: The line one ``read_venue`` writes, and the parts that name what did not answer.
+VENUE_FEED_FORMAT = (
+    "Feed: {exchange} answered {products} product(s); {symbol} answered {price} "
+    "and {candles}."
+)
+VENUE_NO_PRODUCTS_FORMAT = (
+    "Feed: {exchange} answered no product list, so no price or candle was read. "
+    "The API Interaction Log names the cause."
+)
+VENUE_PRICE_FORMAT = "a last price of {price}"
+VENUE_NO_PRICE_TEXT = "no last price"
+VENUE_CANDLES_FORMAT = "{count} {timeframe} candle(s)"
+VENUE_NO_CANDLE_READ_TEXT = "no candle, because the venue publishes no candle read"
+
+
+def venue_feed_line(summary: dict) -> tuple[str, str]:
+    """The line and level for one ``read_venue`` ``summary``, ``warning`` unless a price and candles answered."""
+    from ...core.fmt import fmt_price_coerced
+
+    exchange = live.exchange_display_name(
+        {"exchange_id": str(summary.get("exchange") or "")}
+    )
+    if not summary.get("products"):
+        return VENUE_NO_PRODUCTS_FORMAT.format(exchange=exchange), "warning"
+    last = summary.get("last")
+    count = int(summary.get("candles") or 0)
+    candles = (
+        VENUE_CANDLES_FORMAT.format(count=count, timeframe=summary.get("timeframe"))
+        if summary.get("publishes_candles")
+        else VENUE_NO_CANDLE_READ_TEXT
+    )
+    text = VENUE_FEED_FORMAT.format(
+        exchange=exchange,
+        products=summary.get("products"),
+        symbol=summary.get("symbol"),
+        price=(
+            VENUE_PRICE_FORMAT.format(price=fmt_price_coerced(last))
+            if last
+            else VENUE_NO_PRICE_TEXT
+        ),
+        candles=candles,
+    )
+    return text, ("info" if last and count else "warning")
+
+
+def feed_summary_line(summary: dict) -> tuple[str, str]:
+    """The line and level for one feed ``summary``: ``venue_feed_line`` for ``read_venue``, else ``feed_line``."""
+    from ...paper.paper_exchange import VENUE_READ
+
+    if summary.get("read") == VENUE_READ:
+        return venue_feed_line(summary)
+    return feed_line(summary)
+
+
 #: The prefix ``_NotifyStub.notify`` puts on the line it writes.
 NOTIFICATION_PREFIX = "[notification] "
 
@@ -593,79 +592,33 @@ def build_view_model(
     activity_paused: bool = False,
     api_buffer: Optional[live.ApiPauseBuffer] = None,
     api_pane: Optional[live.ApiLogPane] = None,
+    watchdog: Optional[live.WatchdogState] = None,
     exchanges: Any = None,
     current_exchange: Any = None,
-    run_running: bool = False,
-    asset_class: Any = None,
 ) -> dict:
-    """Return the whole Paper tab state as one serialisable dict; ``layer``
-    names the stack page on show, ``exchanges`` the venues seated,
-    ``run_running`` whether the run button reads Stop and ``asset_class`` the
-    class the Add Exchange seat reads."""
-    key = live.layer_named(layer)
-    order = live.layer_order()
-    buffer = live.ApiPauseBuffer() if api_buffer is None else api_buffer
-    pane = live.ApiLogPane() if api_pane is None else api_pane
-    routed = live.layer_exchanges(exchanges)
-    return {
-        "tab_title": TAB_TITLE,
-        "container": dict(live.CONTAINER),
-        "main_splitter": dict(live.MAIN_SPLITTER),
-        "top_splitter": dict(live.TOP_SPLITTER),
-        "bottom_splitter": dict(live.BOTTOM_SPLITTER),
-        "log_splitter": dict(live.LOG_SPLITTER),
-        "equity_exchange_ids": list(live.EQUITY_EXCHANGE_IDS),
-        "trading_stack": {
-            "pages": list(order),
-            "current_index": order.index(key),
-        },
-        "layers": [
-            layer_card(name, routed[name], current_exchange, run_running, asset_class)
-            for name in order
-        ],
-        "alias_layer": live.ALIAS_LAYER,
-        "chart_present": live.CHART_PRESENT,
-        "activity_pane": {
-            "layout": dict(live.ACTIVITY_PANE_LAYOUT),
-            "header_row": dict(live.HEADER_ROW_LAYOUT),
-            "header_row_order": list(live.HEADER_ROW_ORDER),
-            "label": {
-                "text": live.ACTIVITY_LABEL_TEXT,
-                "style_sheet": live.PANE_LABEL_STYLE,
-            },
-            "pause_button": live.activity_pause_button(activity_paused),
-            "status_log": dict(live.STATUS_LOG),
-        },
-        "api_pane": {
-            "layout": dict(live.API_PANE_LAYOUT),
-            "header_row": dict(live.HEADER_ROW_LAYOUT),
-            "header_row_order": list(live.HEADER_ROW_ORDER),
-            "label": {
-                "text": live.API_LABEL_TEXT,
-                "style_sheet": live.PANE_LABEL_STYLE,
-            },
-            "pause_button": live.api_pause_button(buffer.paused),
-            "pause_buffer": buffer.as_dict(),
-            "log_view": {**live.API_LOG_VIEW, **pane.as_dict()},
-        },
-        "actions": dict(ACTIONS),
-    }
+    """Live's ``trading_tab_surface.build_view_model`` over the Paper tab's own ``exchanges`` and pane objects."""
+    return live.build_view_model(
+        layer=layer,
+        activity_paused=activity_paused,
+        api_buffer=api_buffer,
+        api_pane=api_pane,
+        watchdog=watchdog,
+        exchanges=exchanges,
+        current_exchange=current_exchange,
+    )
 
 
 class PaperTradingTabState:
-    """The page state the React host owns between asks: ``api_buffer`` and
-    ``api_pane`` persist across ``view_model`` calls, which reads the fields
-    Live's handler reads, and ``exchanges`` holds the venues ``seat`` recorded."""
+    """The page state the React host owns between asks: ``api_buffer``, ``api_pane`` and ``watchdog`` persist, and ``exchanges`` holds the venues ``seat`` recorded."""
 
     def __init__(self) -> None:
         self.api_buffer = live.ApiPauseBuffer()
         self.api_pane = live.ApiLogPane()
+        self.watchdog = live.WatchdogState()
         self.layer = "crypto"
         self.activity_paused = False
         self.exchanges: list = []
         self.current_exchange = ""
-        self.run_running = False
-        self.asset_class = ""
 
     def seat(self, exchange_id: str, display_name: str) -> None:
         """Record one venue for the layer stack to draw."""
@@ -701,29 +654,23 @@ class PaperTradingTabState:
             self.layer = str(asked.get("layer"))
         if asked.get(live.EXCHANGE_PARAM) is not None:
             self.current_exchange = str(asked.get(live.EXCHANGE_PARAM))
-        if asked.get(ASSET_CLASS_PARAM) is not None:
-            self.asset_class = str(asked.get(ASSET_CLASS_PARAM))
         return build_view_model(
             layer=self.layer,
             activity_paused=self.activity_paused,
             api_buffer=self.api_buffer,
             api_pane=self.api_pane,
+            watchdog=self.watchdog,
             exchanges=self.exchanges,
             current_exchange=self.current_exchange,
-            run_running=self.run_running,
-            asset_class=self.asset_class,
         )
 
 
 def view_model(params: dict) -> dict:
-    """Bridge handler for ``METHOD``: ``build_view_model`` over ``layer`` and
-    ``activity_paused`` in ``params``, one call holding no host, so no venue
-    is seated, no run is up and the Get Started card shows."""
+    """Bridge handler for ``METHOD``: ``build_view_model`` over ``layer`` and ``activity_paused`` in ``params``, with no venue seated."""
     asked = params if isinstance(params, dict) else {}
     return build_view_model(
         layer=str(asked.get("layer") or "crypto"),
         activity_paused=bool(asked.get(ACTIVITY_PAUSED_PARAM, False)),
-        asset_class=asked.get(ASSET_CLASS_PARAM),
     )
 
 
@@ -763,6 +710,20 @@ def zone_state_for(run: Any, bot_id: Any) -> Any:
     if not isinstance(held, dict):
         return None
     return held.get(str(bot_id or ""))
+
+
+def votes_for(run: Any, bot: Any) -> dict:
+    """The panel's timeframe map for ``bot``: ``timeframe_votes`` of its newest ``PaperRun.summaries`` entry, empty with none."""
+    from ..main_tabs.indicator_panel_surface import timeframe_votes
+
+    held = getattr(run, "summaries", None)
+    if bot is None or not isinstance(held, dict):
+        return {}
+    summary = held.get(str(bot.bot_id))
+    if summary is None:
+        return {}
+    timeframe = str(bot.ta_timeframe or getattr(summary, "timeframe", "") or "1h")
+    return {timeframe: timeframe_votes(summary)}
 
 
 def ivp_feed(bot: Any, refusal: str = "") -> dict:

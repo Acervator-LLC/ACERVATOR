@@ -163,10 +163,8 @@ INDICATOR_BAR = Bar(
     name="TA-IVP indicator bar",
     hosts=(
         "src/gui/indicator_panel.py, in ConfidenceBarsWidget",
-        "src/gui/paper/paper_indicator_panel.py, in ConfidenceBarsWidget",
         "src/gui/simulator/sim_indicator_panel.py, in ConfidenceBarsWidget",
         "src/gui/web/indicator_panel.js, in Bar",
-        "src/gui/web/paper_indicator_panel.js, in Bar",
         "src/gui/web/sim_indicator_panel.js, in Bar",
         "src/gui/main_tabs/indicator_panel_surface.py, in indicator_cell_colors",
     ),
@@ -179,10 +177,8 @@ NET_PILLAR = Bar(
     name="TA-IVP Net pillar",
     hosts=(
         "src/gui/indicator_panel.py, in CollatedPillarsWidget",
-        "src/gui/paper/paper_indicator_panel.py, in CollatedPillarsWidget",
         "src/gui/simulator/sim_indicator_panel.py, in CollatedPillarsWidget",
         "src/gui/web/indicator_panel.js, in Pillar",
-        "src/gui/web/paper_indicator_panel.js, in Pillar",
         "src/gui/web/sim_indicator_panel.js, in Pillar",
         "src/gui/main_tabs/indicator_panel_surface.py, in net_cell",
     ),
@@ -222,7 +218,6 @@ CONF_CELL_BAR = Bar(
     hosts=(
         "src/gui/widgets/conf_cell_bar.py, in paint_conf_cell",
         "src/gui/web/indicator_panel.js, in confBar",
-        "src/gui/web/paper_indicator_panel.js, in confBar",
         "src/gui/web/sim_indicator_panel.js, in confBar",
         "src/gui/main_tabs/indicator_panel_surface.py, in conf_bar",
     ),
@@ -247,7 +242,6 @@ TIMING_BAR = Bar(
     hosts=(
         "src/gui/widgets/zone_timing_row.py, in ZoneTimingRow",
         "src/gui/web/indicator_panel.js, in TimingRow",
-        "src/gui/web/paper_indicator_panel.js, in TimingRow",
         "src/gui/web/sim_indicator_panel.js, in TimingRow",
     ),
     value="src/trading/zone_phase.py, in zone_phase: the named phase's share",

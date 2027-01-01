@@ -44,19 +44,33 @@ from .live_feed_source import (
 #: Every name ``PaperExchange`` answers. ``__getattribute__`` refuses the rest.
 READ_NAMES = (
     "set_connector_source",
+    "route",
     "publishes_candles",
     "products",
     "prices",
     "ticker",
     "candles",
     "calls",
+    "calls_per_minute",
+    "pull_rate_summary",
 )
+
+#: The span ``calls_per_minute`` counts a venue's calls over, in seconds.
+CALL_RATE_SPAN_S = 60.0
 
 DAILY_TIMEFRAME = "1d"
 WEEKLY_TIMEFRAME = "1w"
 
+#: The timeframe ``candles`` reads when none is named.
+DEFAULT_CANDLE_TIMEFRAME = "5m"
+
 #: Bars one candle read covers when none is named, ``VOTE_CANDLES``.
 WINDOW_CANDLES = VOTE_CANDLES
+
+#: The ``read`` key ``read_venue`` writes, which ``feed_line`` tells from a ``read_fleet`` summary.
+VENUE_READ = "venue"
+VENUE_READ_FEEDS = "the Paper tab's line naming what a venue added on +Exchange answers"
+VENUE_READ_CAUSE = "a venue was added on +Exchange"
 
 #: The action words Live's connector records for the reads ``live_feed_source`` does not name.
 FETCH_TICKERS_ACTION = "FETCH_TICKERS"
@@ -142,8 +156,62 @@ class PaperExchange:
         self._last_call_mono: dict[str, float] = {}
         self._cache_lock = threading.Lock()
         self._calls = 0
+        self._call_times: dict[str, list[float]] = {}
         self._tickers: dict[tuple[str, str], TickerEntry] = {}
         self._candles: dict[tuple[str, str, str], CacheEntry] = {}
+        self._hits = {"ticker": 0, "ohlcv": 0}
+        self._fetches = {"ticker": 0, "ohlcv": 0}
+
+    def calls_per_minute(self, venue: str) -> float:
+        """How many calls ``venue`` took in the last ``CALL_RATE_SPAN_S`` seconds."""
+        floor = time.monotonic() - CALL_RATE_SPAN_S
+        with self._cache_lock:
+            held = [
+                one
+                for one in self._call_times.get(str(venue or ""), ())
+                if one >= floor
+            ]
+            self._call_times[str(venue or "")] = held
+        return float(len(held))
+
+    def pull_rate_summary(self) -> dict:
+        """The ``MarketDataPool.pull_rate_summary`` keys over this adapter's own ticker and candle slots."""
+        now = time.time()
+        with self._cache_lock:
+            tickers = list(self._tickers.values())
+            candles = list(self._candles.values())
+            hits = dict(self._hits)
+            fetches = dict(self._fetches)
+        ages = [(one.age_seconds, one.is_stale) for one in tickers if one.read_at]
+        ages += [
+            (now - one.fetch_time, now - one.fetch_time > one.ttl_seconds)
+            for one in candles
+            if one.fetch_time > 0
+        ]
+        spans = [age for age, _stale in ages]
+        return {
+            "wedged_locks_cleared": 0,
+            "next_pull_s": None,
+            "freshest_age_s": min(spans) if spans else None,
+            "oldest_age_s": max(spans) if spans else None,
+            "fetched_slots": len(ages),
+            "stale_slots": sum(1 for _age, stale in ages if stale),
+            "ticker_slots": len(tickers),
+            "ohlcv_slots": len(candles),
+            "balance_slots": 0,
+            "ticker_hits": hits["ticker"],
+            "ohlcv_hits": hits["ohlcv"],
+            "balance_hits": 0,
+            "ticker_fetches": fetches["ticker"],
+            "ohlcv_fetches": fetches["ohlcv"],
+            "balance_fetches": 0,
+            "candle_waits": "",
+        }
+
+    def _count(self, bag: dict, kind: str) -> None:
+        """Add one to ``bag[kind]`` under ``_cache_lock``."""
+        with self._cache_lock:
+            bag[kind] += 1
 
     def set_connector_source(
         self, connectors: Callable[[], dict], schedule: Callable[[Any], Any]
@@ -163,6 +231,10 @@ class PaperExchange:
                 self._readers[venue] = held
                 self._pace_locks.setdefault(venue, threading.Lock())
             return held
+
+    def route(self, venue: str) -> str:
+        """The ``route`` of ``venue``'s reader: public, keyless, connector or unread."""
+        return str(self._reader(str(venue or "")).route)
 
     def publishes_candles(self, venue: str) -> bool:
         """Whether ``venue``'s reader publishes a candle read of its own."""
@@ -214,9 +286,11 @@ class PaperExchange:
         with self._cache_lock:
             held = self._tickers.get(key)
         if held is not None and not held.is_stale:
+            self._count(self._hits, "ticker")
             return self._ticker_view(symbol, held)
         from ..exchange.api_logger import why_now
 
+        self._count(self._fetches, "ticker")
         reason = why_now(TICKER_REASON_FORMAT.format(symbol=symbol))
         read = self._reader(named).ticker_read(str(symbol))
         call = self._call(named, read, FETCH_TICKER_ACTION, reason, TICKER_DATA_USAGE)
@@ -314,7 +388,7 @@ class PaperExchange:
         self,
         venue: str,
         symbol: str,
-        timeframe: str = "5m",
+        timeframe: str = DEFAULT_CANDLE_TIMEFRAME,
         count: int = WINDOW_CANDLES,
         since_ms: Optional[int] = None,
     ) -> list[list[float]]:
@@ -341,7 +415,9 @@ class PaperExchange:
         with self._cache_lock:
             held = self._candles.get(key)
         if held is not None and held.can_serve(bars):
+            self._count(self._hits, "ohlcv")
             return list(held.candles[-bars:])
+        self._count(self._fetches, "ohlcv")
         asked_at = time.time()
         because = (
             held.why_asked(bars, asked_at)
@@ -514,6 +590,8 @@ class PaperExchange:
         with pace:
             self._wait(venue, interval)
             self._calls += 1
+            with self._cache_lock:
+                self._call_times.setdefault(venue, []).append(time.monotonic())
             call = self._run(read, interval)
             self._last_call_mono[venue] = time.monotonic()
             if call.status != TOO_MANY_REQUESTS:
@@ -533,6 +611,8 @@ class PaperExchange:
             time.sleep(call.waited_ms / 1000)
             self._wait(venue, interval)
             self._calls += 1
+            with self._cache_lock:
+                self._call_times.setdefault(venue, []).append(time.monotonic())
             call = self._run(read, interval)
             self._last_call_mono[venue] = time.monotonic()
             return call
@@ -613,15 +693,48 @@ def read_fleet(exchange: PaperExchange, venue: str, symbols: Sequence[str]) -> d
     }
 
 
+def feed_symbol(products: Sequence[Product]) -> str:
+    """The first of ``products`` the venue priced, else the first, else ``""``."""
+    priced = [one for one in products if one.price]
+    chosen = (priced or list(products))[:1]
+    return chosen[0].symbol if chosen else ""
+
+
+def read_venue(exchange: PaperExchange, venue: str) -> dict:
+    """One ``products`` read of ``venue``, then one ``ticker`` and one ``candles`` read of its ``feed_symbol``."""
+    from ..exchange.api_logger import asked_because
+
+    named = str(venue or "")
+    with asked_because(VENUE_READ_FEEDS, VENUE_READ_CAUSE):
+        products = exchange.products(named)
+        symbol = feed_symbol(products)
+        ticker = exchange.ticker(named, symbol) if symbol else None
+        rows = exchange.candles(named, symbol) if symbol else []
+    return {
+        "read": VENUE_READ,
+        "exchange": named,
+        "products": len(products),
+        "symbol": symbol,
+        "last": (ticker or {}).get("last"),
+        "candles": len(rows),
+        "timeframe": DEFAULT_CANDLE_TIMEFRAME,
+        "publishes_candles": exchange.publishes_candles(named),
+    }
+
+
 __all__ = [
     "FETCH_MARKETS_ACTION",
     "FETCH_OHLCV_ACTION",
     "FETCH_TICKER_ACTION",
     "FETCH_TICKERS_ACTION",
+    "DEFAULT_CANDLE_TIMEFRAME",
     "READ_NAMES",
+    "VENUE_READ",
     "WEEKLY_TIMEFRAME",
     "PaperExchange",
     "bar_seconds",
+    "feed_symbol",
     "read_fleet",
+    "read_venue",
     "weekly_rows",
 ]

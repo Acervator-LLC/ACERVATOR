@@ -4,7 +4,7 @@ Reference. One chart for each of the 3 Python modules in `src/`, read as [Progra
 
 ### src/__init__.py
 
-Imported by 292. Imports 1.
+Imported by 294. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -17,6 +17,7 @@ flowchart LR
     n_dev_harness_harness_check_release_readiness_py["dev_harness/harness/check_release_readiness.py"] --> n_src___init___py
     n_dev_harness_harness_decision_diff_py["dev_harness/harness/decision_diff.py"] --> n_src___init___py
     n_dev_harness_harness_gui_archetype_py["dev_harness/harness/gui_archetype.py"] --> n_src___init___py
+    n_dev_harness_harness_truth_archetype_py["dev_harness/harness/truth_archetype.py"] --> n_src___init___py
     n_main_py["main.py"] --> n_src___init___py
     n_quarantine_src_trading_bot_manager_start_all_py["quarantine/src/trading/bot_manager_start_all.py"] --> n_src___init___py
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src___init___py
@@ -121,9 +122,7 @@ flowchart LR
     n_src_gui_paper_paper_bot_detail_py["src/gui/paper/paper_bot_detail.py"] --> n_src___init___py
     n_src_gui_paper_paper_bot_swarm_tab_py["src/gui/paper/paper_bot_swarm_tab.py"] --> n_src___init___py
     n_src_gui_paper_paper_bot_wizard_py["src/gui/paper/paper_bot_wizard.py"] --> n_src___init___py
-    n_src_gui_paper_paper_exchange_tab_py["src/gui/paper/paper_exchange_tab.py"] --> n_src___init___py
     n_src_gui_paper_paper_fold_tranches_tab_py["src/gui/paper/paper_fold_tranches_tab.py"] --> n_src___init___py
-    n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src___init___py
     n_src_gui_paper_paper_market_inspector_tab_py["src/gui/paper/paper_market_inspector_tab.py"] --> n_src___init___py
     n_src_gui_paper_paper_phantom_bots_tab_py["src/gui/paper/paper_phantom_bots_tab.py"] --> n_src___init___py
     n_src_gui_paper_paper_positions_held_tab_py["src/gui/paper/paper_positions_held_tab.py"] --> n_src___init___py
@@ -203,7 +202,6 @@ flowchart LR
     n_src_simulator_clone_exchange_credential_state_py["src/simulator/clone/exchange/credential_state.py"] --> n_src___init___py
     n_src_simulator_clone_exchange_currency_rate_monitor_py["src/simulator/clone/exchange/currency_rate_monitor.py"] --> n_src___init___py
     n_src_simulator_clone_exchange_data_pool_py["src/simulator/clone/exchange/data_pool.py"] --> n_src___init___py
-    n_src_simulator_clone_exchange_fetch_stall_py["src/simulator/clone/exchange/fetch_stall.py"] --> n_src___init___py
     n_src_simulator_clone_exchange_fill_history_py["src/simulator/clone/exchange/fill_history.py"] --> n_src___init___py
     n_src_simulator_clone_exchange_fleet_clock_py["src/simulator/clone/exchange/fleet_clock.py"] --> n_src___init___py
     n_src_simulator_clone_exchange_history_helpers_py["src/simulator/clone/exchange/history_helpers.py"] --> n_src___init___py
@@ -227,6 +225,7 @@ flowchart LR
     n_src_simulator_clone_trading_candle_feed_py["src/simulator/clone/trading/candle_feed.py"] --> n_src___init___py
     n_src_simulator_clone_trading_capital_reservation_py["src/simulator/clone/trading/capital_reservation.py"] --> n_src___init___py
     n_src_simulator_clone_trading_container_aggregation_py["src/simulator/clone/trading/container/aggregation.py"] --> n_src___init___py
+    n_src_simulator_clone_trading_container_restore_py["src/simulator/clone/trading/container/restore.py"] --> n_src___init___py
     n_src_simulator_clone_trading_extractor_bot_py["src/simulator/clone/trading/extractor_bot.py"] --> n_src___init___py
     n_src_simulator_clone_trading_indicators_types_py["src/simulator/clone/trading/indicators/types.py"] --> n_src___init___py
     n_src_simulator_clone_trading_live_log_reader_py["src/simulator/clone/trading/live_log_reader.py"] --> n_src___init___py
@@ -254,6 +253,7 @@ flowchart LR
     n_src_simulator_clone_trading_ta_engine_py["src/simulator/clone/trading/ta_engine.py"] --> n_src___init___py
     n_src_simulator_clone_trading_trade_grader_py["src/simulator/clone/trading/trade_grader.py"] --> n_src___init___py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src___init___py
+    n_src_simulator_directed_back_test_py["src/simulator/directed_back_test.py"] --> n_src___init___py
     n_src_simulator_frozen_run_hook_py["src/simulator/frozen_run_hook.py"] --> n_src___init___py
     n_src_simulator_market_rules_reader_py["src/simulator/market_rules_reader.py"] --> n_src___init___py
     n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src___init___py
@@ -264,6 +264,7 @@ flowchart LR
     n_src_trading_ata_spm_send_py["src/trading/ata_spm_send.py"] --> n_src___init___py
     n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"] --> n_src___init___py
     n_src_trading_ata_venue_folders_py["src/trading/ata_venue_folders.py"] --> n_src___init___py
+    n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src___init___py
     n_src_trading_container_restore_py["src/trading/container/restore.py"] --> n_src___init___py
     n_src_trading_live_log_reader_py["src/trading/live_log_reader.py"] --> n_src___init___py
     n_src_trading_live_monitor_py["src/trading/live_monitor.py"] --> n_src___init___py
@@ -294,6 +295,7 @@ flowchart LR
     n_unreached_gui_init_wizard_py["unreached/gui/init_wizard.py"] --> n_src___init___py
     n_unreached_gui_launcher_py["unreached/gui/launcher.py"] --> n_src___init___py
     n_unreached_gui_live_bot_window_py["unreached/gui/live_bot_window.py"] --> n_src___init___py
+    n_unreached_gui_paper_paper_exchange_tab_surface_py["unreached/gui/paper/paper_exchange_tab_surface.py"] --> n_src___init___py
     n_unreached_gui_react_crypto_news_ticker_py["unreached/gui/react_crypto_news_ticker.py"] --> n_src___init___py
     n_unreached_gui_react_simulator_tab_py["unreached/gui/react_simulator_tab.py"] --> n_src___init___py
     n_unreached_gui_react_status_log_py["unreached/gui/react_status_log.py"] --> n_src___init___py

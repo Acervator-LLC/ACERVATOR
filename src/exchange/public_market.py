@@ -60,6 +60,12 @@ NO_CONNECTOR_FORMAT = (
 NO_LOOP_TEXT = "no event loop runs the connector's read"
 NO_PUBLIC_READ_FORMAT = "{venue!r} offers no public market read"
 
+#: The ``route`` each reader class carries: how its reads reach the venue.
+PUBLIC_ROUTE = "public"
+KEYLESS_ROUTE = "keyless"
+CONNECTOR_ROUTE = "connector"
+UNREAD_ROUTE = "unread"
+
 
 class VenueRefused(Exception):
     """A read the venue refused: ``status`` its HTTP status, ``NO_ANSWER`` with no answer, and ``retry_after_s`` where it named one."""
@@ -179,6 +185,7 @@ def product_row(raw: dict) -> Optional[Product]:
 class CoinbaseMarket:
     """Coinbase Advanced Trade's public market endpoints under ``MARKET_BASE_URL``, which carry no key and no signature."""
 
+    route = PUBLIC_ROUTE
     timeframes: tuple[str, ...] = tuple(GRANULARITY)
     max_candles: Optional[int] = MAX_CANDLES
     publishes_candles = True
@@ -359,6 +366,8 @@ def ccxt_ticker(symbol: str, raw: Any) -> Ticker:
 class CcxtMarket:
     """One ccxt venue id's public reads through the instance ``public_exchange`` builds with no key."""
 
+    route = KEYLESS_ROUTE
+
     def __init__(
         self, venue: str, build: Callable[[str], Any] = public_exchange
     ) -> None:
@@ -493,6 +502,7 @@ class CcxtMarket:
 class ConnectorMarket:
     """A broker's or Robinhood's reads through the connector ``connectors`` holds signed in for the venue, run by ``schedule``."""
 
+    route = CONNECTOR_ROUTE
     timeframes: tuple[str, ...] = ()
     max_candles: Optional[int] = None
     publishes_candles = True
@@ -614,6 +624,7 @@ class ConnectorMarket:
 class UnreadMarket:
     """A venue id no record serves: every read raises ``VenueRefused`` naming the id, and no other venue answers for it."""
 
+    route = UNREAD_ROUTE
     timeframes: tuple[str, ...] = ()
     max_candles: Optional[int] = None
     publishes_candles = False
@@ -1029,14 +1040,18 @@ def public_market(
 
 
 __all__ = [
+    "CONNECTOR_ROUTE",
     "CONTRACT_CCXT_IDS",
     "GRANULARITY",
+    "KEYLESS_ROUTE",
     "MARKET_BASE_URL",
     "MAX_CANDLES",
     "NO_ANSWER",
     "PUBLIC_EXCHANGE",
     "PUBLIC_MARKETS",
+    "PUBLIC_ROUTE",
     "TOO_MANY_REQUESTS",
+    "UNREAD_ROUTE",
     "CcxtMarket",
     "CoinbaseMarket",
     "ConnectorMarket",

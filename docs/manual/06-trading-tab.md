@@ -1261,11 +1261,11 @@ The Electron shell draws the same layer from the same cells. A press there redra
 
 Code: `src/gui/main_tabs/header_strip_surface.py, in mode_card`; `src/gui/web/header_strip.js, in ArrowCell`
 
-The Privacy Mode button sits under the square, level with the main tabs, and spans the square's width. It shows while the Live tab is shown, so it hides on the Charts tab. A press hides every registered field, or shows them all again when all are hidden. The button reads Privacy: On only when all are hidden, and Privacy: Off otherwise. Its mouse-over starts with Privacy Mode.
+The Privacy Mode button sits under the square, level with the main tabs, and spans the square's width. It shows while the Live tab or the Paper tab is shown, so it hides on the Charts tab. A press hides every registered field, or shows them all again when all are hidden. The button reads Privacy: On only when all are hidden, and Privacy: Off otherwise. Its mouse-over starts with Privacy Mode.
 
 Code: `src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._on_privacy_slot_pressed`; `src/gui/main_tabs/exchange_tab_surface.py, in privacy_slot_label`
 
-The button is 27 pixels tall in both builds. Both builds place it from the square's edges, centred in the height of the main tab row. In the Qt build, the row is the tab bar, and the button's margins come from the bar's top and height. In the React build, the row is the tab strip of the bar page, and the button sits at half its height. The window hands the square's edges to the tab row, and shows the button only on the Live tab:
+The button is 27 pixels tall in both builds. Both builds place it from the square's edges, centred in the height of the main tab row. In the Qt build, the row is the tab bar, and the button's margins come from the bar's top and height. In the React build, the row is the tab strip of the bar page, and the button sits at half its height. The window hands the square's edges to the tab row, and shows the button only on the Live and Paper tabs:
 
 Code: `src/gui/main_tab_book.py, in PrivacySlot._fit`; `src/gui/web/main_window.js, in PrivacyButton`; `src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin`
 
@@ -1282,8 +1282,8 @@ Code: `src/gui/main_tab_book.py, in PrivacySlot._fit`; `src/gui/web/main_window.
                 show(anchors)
 
     def _show_privacy_slot(self, tab_name: str) -> None:
-        """Show the Privacy Mode button while ``tab_name`` is ``LIVE_TAB``, and hide it otherwise."""
-        self._main_tabs.set_privacy_shown(tab_name == LIVE_TAB)
+        """Show the Privacy Mode button while ``tab_name`` is one of ``PRIVACY_SLOT_TABS``, and hide it otherwise."""
+        self._main_tabs.set_privacy_shown(tab_name in PRIVACY_SLOT_TABS)
 ```
 
 ### The tab row
@@ -1358,9 +1358,9 @@ The two button rows share the height of the news line's row and the data pool li
 
 Code: `src/gui/widgets/exchange_tab.py, in ExchangeTab._place_add_buttons`; `src/gui/widgets/exchange_tab.py, in ExchangeTab._place_to_edges`
 
-A press on +Fleet opens the fleet menu on that exchange. [The fleet menu](#the-fleet-menu) describes it.
+A press on +Fleet opens the fleet menu on that exchange, in both builds. [The fleet menu](#the-fleet-menu) describes it. The React page hands the press to the program through one list of venue presses, which the Paper tab reads too.
 
-Code: `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet`
+Code: `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet`; `src/gui/main_tabs/exchange_tab_surface.py, in PRESS_PARAMS`; `src/gui/react_exchange_tab.py, in ExchangeTabReact.new_fleet`
 
 The table lists the controls and lines on an exchange page.
 
@@ -1368,7 +1368,7 @@ Code: `src/gui/widgets/exchange_tab.py, in ExchangeTab`; `src/gui/react_exchange
 
 | Control | What it does | Code |
 | --- | --- | --- |
-| Get Started tab | Shows until the class has an exchange. It holds a heading that says no exchange is set up, an Add Exchange button and a hint. | `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
+| Get Started tab | Shows until the class has an exchange. It holds a heading that says no exchange is set up, an Add Exchange button and a hint. The Paper tab builds the same card. | `src/gui/main_tabs/trading_tab.py, in make_layer`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
 | +Exchange | Sits under the next-to-last main tab, left of +Bot, in the Market Sector's colour. A press opens Settings on the Exchanges page. The button is grey when no exchange the platform supports serves the class. | `src/gui/main_window.py, in MainWindow._add_exchange`; `src/gui/main_tabs/asset_class_surface.py, in add_exchange_enabled` |
 | Exchange sub-tabs | One page for each stored exchange, on every class layer the exchange serves. The tabs follow the stored exchange list, and they change when a Settings window closes. A press shows that exchange's page. | `src/gui/main_window.py, in MainWindow._sync_exchange_tabs`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._show_exchange_tab` |
 | A page for an exchange a saved bot names | Comes even when Settings does not list the exchange. It comes at the next redraw: when the 5-second fleet block lands, or every 2 seconds while no block lands. | `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/gui/main_window.py, in MainWindow._setup_refresh_timer` |
@@ -1696,8 +1696,12 @@ Code: `src/gui/main_tabs/bot_status_table_surface.py, in symbol_tooltip`; `src/g
 
 ```python
 held = held_tooltip(tooltip, status)
-line = first_buy_line(first_buy_hold_of(status))
-return held + TOOLTIP_LINE_GAP + line if line else held
+words = first_buy_hold_of(status)
+if not words:
+    return held
+left = DESCRIPTION_WORD_LIMIT - len(held.split())
+line = cause_fitted(FIRST_BUY_LINE_FORMAT, words, budget=left)
+return fitted(held, TOOLTIP_LINE_GAP + line)
 ```
 
 The table lists what each Extractor column shows.
@@ -3214,7 +3218,8 @@ Code: `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settin
 | Tab | What it holds | Code |
 | --- | --- | --- |
 | Status | Read-only figures, taken when the window opens. Realised profit and loss comes from the exchange, and reads "— (refresh pending)" until the first read. After that read, the tab also shows unrealised profit and loss, the average entry price, the total cost and the fees paid, each once it holds a figure. Then it shows Total Trades / Fills, Active Buys, Active Sells, Current Price, Uptime in seconds, and Last Error when there is one. | `src/gui/live_settings/status_tab.py, in StatusTabMixin._create_status_tab` |
-| Fold Tranches | The queued Fold Tranches and their counters. Fire buys one tranche with that tranche's own sale dollars, and skips the vote and Target Delta gates. Fire refuses while price has not reached the tranche's rebuy price, because a fill there would not pay that tranche. Press it again once price reaches it. While the hard breaker holds, Fire refuses and leaves the tranche as it is. Press it again after the reset. On a price past its age limit, Fire refuses the same way. Press it again once a fresh price is in. On a paused bot, Fire still buys, and the tranche's Stack Tranches do not open. Each Clear button asks first and places no order. | `src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`; `src/trading/scrumming_bot.py, in ScrummingBot._refuse_tranche_fire` |
+| Fold Tranches | The queued Fold Tranches and their counters. Fire buys one tranche with that tranche's own sale dollars, and skips the vote and Target Delta gates. Fire refuses while price has not reached the tranche's rebuy price, because a fill there would not pay that tranche. Press it again once price reaches it. While the hard breaker holds, Fire refuses and leaves the tranche as it is. Press it again after the reset. On a price past its age limit, Fire refuses the same way. Press it again once a fresh price is in. On a paused bot, Fire still buys, and the tranche's Stack Tranches do not open. Each Clear button asks first and places no order. Delete clears that one tranche the way Clear Fold Tranches does, and asks first. | `src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`; `src/trading/scrumming_bot.py, in ScrummingBot._refuse_tranche_fire`; `src/gui/live_settings/fold_tranches_tab.py, in FoldTranchesTabMixin._clear_fold_tranches` |
+| Fold Tranches: Units, Status | Units shows the units assigned to the tranche. Status reads Reached with the percent price sits under the rebuy price, or Needs with the fall still needed. | `src/gui/main_tabs/fold_tranches_tab_surface.py, in units_cell`; `src/gui/main_tabs/fold_tranches_tab_surface.py, in status_cell` |
 | Fold Tranches: the dollars column | Each Fold Tranche's dollars at the bot's dollar rate, with the wire credits fed into it. This is the figure that the Fold Tranche Budget and FOLD TRANCHES add up. A bot priced in another quote currency still lists dollars, never the quote figure. A Fold Tranche whose dollars cannot be read shows a dash. | `src/gui/main_tabs/fold_tranches_tab_surface.py, in fold_dollar_cell`; `src/gui/main_tabs/fold_tranches_tab_surface.py, in COLUMNS` |
 | Fold Tranches: Projected Accumulation | The tokens that the fold paying a Fold Tranche gains at the Minimum Opposing Trade Distance, after the buy fee, held to Max Growth Per Cycle. Three kinds of row show 0: a Standing Tranche, a row whose Min rebuy $ sits at or above the venue VWAP, and each row of a bot with no venue VWAP read. Their mouse-over says which. A row with no figure shows a dash, and its mouse-over says why. | `src/gui/main_tabs/fold_tranches_tab_surface.py, in fold_projected_accumulation` |
 | Fold Tranches: Surplus, Re-zero $, Cap room | Surplus is what the tranche keeps after it re-zeroes its units at Re-zero $, buy fee included. Re-zero $ is the tranche's rebuy price at the distance the bot re-zeroes at, which is the plain Minimum Opposing Trade Distance. If the tranche's dollars cannot buy its units back there, the row shows the lower price where they can. Cap room is the room Max Growth Per Cycle leaves this cycle. On a row below the venue VWAP, Projected Accumulation is the smaller of Surplus and Cap room, divided by Re-zero $ times one plus the buy fee. Each figure works from the value the row shows, so you can check the sum by hand. | `src/gui/main_tabs/fold_tranches_tab_surface.py, in held_projection` |
@@ -3226,10 +3231,13 @@ Code: `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settin
 | Fold Tranches: Order, Filter | Order sets the row order. Filter hides the rows that do not match. | `src/gui/live_settings/fold_chrome.py, in build_fold_row_controls` |
 | Fold Tranches: Arbiter button | Flips one label on an Extractor tranche, and moves no money. | `src/gui/live_settings/fold_tranches_tab.py, in FoldTranchesTabMixin._on_arbiter_toggle_clicked` |
 | Stack Tranches | The Stack Tranches and their counters. Clear keeps a tranche that holds an open order. Clear Lifetime Counters asks first. | `src/trading/scrumming_bot.py, in ScrummingBot.clear_stack_tranches` |
+| Stack Tranches: buckets | The Stack-Tranche Cycle Health box shows the Fold, Stack and Total Tranche Budgets, the same rows the Fold Tranches tab shows. Then it shows an Extractor Credits row, which states that none is held, because no part of the program holds one yet. | `src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_budget_rows` |
+| Stack Tranches: Fire | Sells the tranche's open units at market, held to the units above the Target Balance less this bot's open sales. Fire refuses while price sits under the tranche's price, while the hard breaker holds, on a price past its age limit, and while New Trading Rule 1 holds a sale. A refused Fire writes one MANUAL STACK FIRE REFUSED line. | `src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_stack_tranche` |
+| Stack Tranches: Delete | Clears that one tranche the way Clear Stack Tranches does, and asks first. It places no order. A tranche that holds an open order keeps its Delete off. | `src/gui/live_settings/stack_tranches_tab.py, in StackTranchesTabMixin._clear_stack_tranches` |
 | Stack Tranches: Projected Accumulation | The tokens a Stack Tranche's sale gains, when its dollars buy the units back at its price less the Minimum Opposing Trade Distance, after both fees, held to Max Growth Per Cycle. This column comes after Age. A cancelled Stack Tranche and a Shadow Tranche show a dash, and the mouse-over says why. | `src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_projected_accumulation` |
-| Stack Tranches: the table | Each Stack Tranche is one row of a table drawn like the Fold Tranches table. It has the same header, row height, row colour, border and centred cells, in both builds. The columns are #, Target Price, Size, a dollars column, Mode, Status, Fill Price, Age, Projected Accumulation and Re-zero $. The dollars column holds the Stack Tranche's dollars at the bot's dollar rate. That is its unfilled units at its Target Price, with those of each order joined to it. It reads $0.0000 once the tranche is filled or cancelled. Re-zero $ is the Stack Tranche's sale price, less the distance the bot re-zeroes at. A Stack Tranche row shows no Surplus, Cap room or Wire Credits. The Status cell shows filled in green and cancelled in light red. | `src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_table`; `src/gui/main_tabs/stack_tranches_tab_surface.py, in STACK_COLUMNS` |
+| Stack Tranches: the table | Each Stack Tranche is one row of a table drawn like the Fold Tranches table. It has the same header, row height, row colour, border and centred cells, in both builds. The columns are #, Target Price, Size, a dollars column, Mode, Status, Fill Price, Age, Projected Accumulation, Re-zero $, Fire and Delete. The dollars column holds the Stack Tranche's dollars at the bot's dollar rate. That is its unfilled units at its Target Price, with those of each order joined to it. It reads $0.0000 once the tranche is filled or cancelled. Re-zero $ is the Stack Tranche's sale price, less the distance the bot re-zeroes at. A Stack Tranche row shows no Surplus, Cap room or Wire Credits. The Status cell shows filled in green and cancelled in light red. | `src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_table`; `src/gui/main_tabs/stack_tranches_tab_surface.py, in STACK_COLUMNS` |
 | Stack Tranches: Shadow Tranches | A summary row, and one detail row for each Shadow Tranche the bot holds. | `src/gui/main_tabs/stack_tranches_tab_surface.py, in compose_shadow_rows` |
-| Fold Tranches, Stack Tranches: layout | Every field of a tranche row sits centred, in a column as wide as its widest text. On both builds, the window opens wide enough to show a whole tranche row, up to the width of the screen. | `src/gui/main_tabs/bot_live_settings_surface.py, in page_open_width_px` |
+| Fold Tranches, Stack Tranches: layout | Every field of a tranche row sits centred, in a column as wide as its widest text. A column name breaks onto more lines at its spaces where its cells are narrower than the name. On both builds, the window opens wide enough to show a whole tranche row, up to the width of the screen. | `src/gui/main_tabs/bot_live_settings_surface.py, in page_open_width_px`; `src/gui/main_tabs/fold_tranches_tab_surface.py, in header_lines`; `src/gui/live_settings/fold_chrome.py, in fit_tranche_headers` |
 | Bot Swarm | Read-only: the wires, the lifetime totals, the pending credits and the recent transfers. You change wires on the main Swarm tab. | `src/gui/live_settings/bot_swarm_tab.py, in BotSwarmTabMixin._create_bot_swarm_tab` |
 | Market Inspector | Read-only: this bot's card from the Market Inspector's last scan. | `src/gui/main_tabs/market_inspector_tab_surface.py, in per_bot_view` |
 | Phantom Bots | Three controls that wait for Apply, and the phantoms' state. A running phantom keeps its timeframe until the bot restarts. | `src/trading/scrumming_bot.py, in ScrummingBot.update_phantom_config` |

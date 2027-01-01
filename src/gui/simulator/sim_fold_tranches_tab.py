@@ -81,9 +81,11 @@ from ..live_settings.fold_tokens import (
 from ..live_settings.fold_chrome import (
     _TrancheRowBorderDelegate,
     build_fold_row_controls,
+    fit_tranche_headers,
     fold_sort_order,
     install_budget_rows,
     install_despawn_rows,
+    tranche_row_button,
 )
 from ..descriptions import FOLD_TRANCHES_TAB_DESCRIPTIONS
 from ..tooltips import set_description
@@ -107,14 +109,32 @@ class SimFoldTranchesTabMixin:
     _wrap_scrollable: Callable[..., Any]
 
     def _on_clear_fold_tranches(self: SimBotDetailDialog) -> None:
-        """Discard the fold tranches ``fold_surface.clear_fold_figures`` counts, after confirming."""
+        """Run ``_clear_fold_tranches`` over the whole queue, the Clear Fold Tranches button's press."""
+        self._clear_fold_tranches()
+
+    def _on_delete_fold_tranche_clicked(
+        self: SimBotDetailDialog, tranche: dict, number: int
+    ) -> None:
+        """Run ``_clear_fold_tranches`` over ``tranche`` alone, the press of row ``number``'s delete button."""
+        self._clear_fold_tranches(tranche, number)
+
+    def _clear_fold_tranches(
+        self: SimBotDetailDialog, only: Any = None, number: Any = None
+    ) -> None:
+        """Discard the fold tranches ``fold_surface.clear_fold_figures`` counts, or ``only`` alone, after confirming."""
         from PySide6.QtWidgets import QMessageBox
 
         bot = self._bot
-        count, usd, units = fold_surface.clear_fold_figures(bot)
+        count, usd, units = fold_surface.clear_fold_figures(bot, only)
         if not count:
             QMessageBox.information(
-                self, "Clear fold tranches", fold_surface.NO_FOLD_TRANCHES_TEXT
+                self,
+                "Clear fold tranches",
+                (
+                    fold_surface.NO_FOLD_TRANCHES_TEXT
+                    if only is None
+                    else fold_surface.DELETE_NOT_CLEARABLE_FORMAT.format(number=number)
+                ),
             )
             return
         if not hasattr(bot, "clear_fold_tranches"):
@@ -143,7 +163,7 @@ class SimFoldTranchesTabMixin:
             return
 
         try:
-            report = bot.clear_fold_tranches(reason="operator (GUI)")
+            report = bot.clear_fold_tranches(reason="operator (GUI)", only=only)
         except Exception as exc:
             logger.exception("clear_fold_tranches failed: %s", exc)
             QMessageBox.critical(
@@ -747,7 +767,7 @@ class SimFoldTranchesTabMixin:
             FOLD_SCRUM_SELLS_TOOLTIP,
         )
 
-        install_budget_rows(sf, self._bot)
+        install_budget_rows(sf, fold_surface.budget_rows(self._bot))
 
         install_health_row(
             sf, "Oldest tranche age:", QLabel(oldest_str), FOLD_OLDEST_AGE_TOOLTIP
@@ -1058,34 +1078,15 @@ class SimFoldTranchesTabMixin:
                     set_description(mr_item, _rebuy[1])
                 table.setItem(row, fold_surface.MIN_REBUY_COLUMN_INDEX, mr_item)
 
-                _status_at = fold_surface.STATUS_COLUMN_INDEX
-                if _otd_pct is None:
-                    table.setItem(row, _status_at, QTableWidgetItem("—"))
-                elif cur_price > 0 and ref_v is not None and ref_v > 0 and _otd_pct > 0:
-                    _status = status_cell(cur_price, ref_v, _otd_pct, _restore)
-                    si_status = QTableWidgetItem(_status[0])
+                # status_cell is the one declaration of this cell; the React
+                # page draws the same call's answer.
+                _status = status_cell(cur_price, ref_v, _otd_pct, _restore)
+                si_status = QTableWidgetItem(_status[0])
+                if _status[1] is not fold_surface.NO_CELL_COLOR:
                     si_status.setForeground(QColor(_status[1]))
-                    set_description(
-                        si_status, FOLD_TRANCHES_TAB_DESCRIPTIONS["si_status"]
-                    )
-                    table.setItem(row, _status_at, si_status)
-                elif cur_price > 0 and ref_v is not None and ref_v > 0:
-                    # OTD == 0: no per-tranche threshold; shows
-                    # ref-relative status instead.
-                    ref_diff_pct = (cur_price - ref_v) / ref_v * 100.0
-                    below_ref = cur_price < ref_v
-                    status_str = (
-                        f"Below ref ({ref_diff_pct:+.2f}%)"
-                        if below_ref
-                        else f"Above ref ({ref_diff_pct:+.2f}%)"
-                    )
-                    si_status = QTableWidgetItem(status_str)
-                    si_status.setForeground(
-                        QColor(ds.SUCCESS if below_ref else ds.FOLD_RATIO_AMBER)
-                    )
-                    table.setItem(row, _status_at, si_status)
-                else:
-                    table.setItem(row, _status_at, QTableWidgetItem("—"))
+                if _status[2] is not None:
+                    set_description(si_status, _status[2])
+                table.setItem(row, fold_surface.STATUS_COLUMN_INDEX, si_status)
 
                 # The Source label names the action that CREATED
                 # this row, not what a fold-back removes it with.
@@ -1123,6 +1124,23 @@ class SimFoldTranchesTabMixin:
                 )
                 table.setCellWidget(row, fold_surface.FIRE_COLUMN_INDEX, fire_btn)
 
+                _deletable = fold_surface.fold_delete_allowed(t)
+                delete_btn = tranche_row_button(
+                    fold_surface.DELETE_COLUMN_HEADER,
+                    (
+                        fold_surface.DELETE_BUTTON_TOOLTIP
+                        if _deletable
+                        else fold_surface.DELETE_KEPT_TOOLTIP
+                    ),
+                    _deletable,
+                )
+                delete_btn.clicked.connect(
+                    lambda _checked=False, tr=_captured, shown=_captured_number: self._on_delete_fold_tranche_clicked(
+                        tr, shown
+                    )
+                )
+                table.setCellWidget(row, fold_surface.DELETE_COLUMN_INDEX, delete_btn)
+
                 arb_na = QTableWidgetItem(ARBITER_NOT_APPLICABLE)
                 set_description(arb_na, FOLD_TRANCHES_TAB_DESCRIPTIONS["arb_na"])
                 table.setItem(row, ARBITER_COLUMN_INDEX, arb_na)
@@ -1148,6 +1166,14 @@ class SimFoldTranchesTabMixin:
                 _harvested.append(_cells)
             self._fold_row_texts = _harvested
 
+            fit_tranche_headers(table)
+            table.setFixedHeight(
+                fold_table_max_height_px(
+                    len(tranches) + len(ext_rows),
+                    table.horizontalHeader().sizeHint().height(),
+                    _chrome_px,
+                )
+            )
             # Set before the layout first activates, so the tab's
             # own size hint carries the table's full row width.
             table.setMinimumWidth(fold_table_natural_width_px(table))
