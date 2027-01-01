@@ -125,7 +125,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_bot_wizard.py
 
-Imported by 1. Imports 15.
+Imported by 1. Imports 16.
 
 ```mermaid
 flowchart LR
@@ -141,6 +141,7 @@ flowchart LR
     n_src_gui_simulator_sim_bot_wizard_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_simulator_sim_bot_wizard_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]
     n_src_gui_simulator_sim_bot_wizard_py --> n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"]
+    n_src_gui_simulator_sim_bot_wizard_py --> n_src_gui_pick_grid_py["src/gui/pick_grid.py"]
     n_src_gui_simulator_sim_bot_wizard_py --> n_src_gui_qt_safe_events_py["src/gui/qt_safe_events.py"]
     n_src_gui_simulator_sim_bot_wizard_py --> n_src_gui_read_timeframe_combo_py["src/gui/read_timeframe_combo.py"]
     n_src_gui_simulator_sim_bot_wizard_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
@@ -466,7 +467,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_react_trading_tab.py
 
-Imported by 1. Imports 51.
+Imported by 1. Imports 52.
 
 ```mermaid
 flowchart LR
@@ -509,6 +510,7 @@ flowchart LR
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_portfolios_py["src/simulator/portfolios.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_read_only_connector_py["src/simulator/read_only_connector.py"]
+    n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_run_feed_py["src/simulator/run_feed.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_run_process_py["src/simulator/run_process.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_sim_api_log_py["src/simulator/sim_api_log.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_sim_bot_manager_py["src/simulator/sim_bot_manager.py"]
@@ -607,7 +609,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_trading_tab.py
 
-Imported by 1. Imports 50.
+Imported by 1. Imports 51.
 
 ```mermaid
 flowchart LR
@@ -649,6 +651,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_portfolios_py["src/simulator/portfolios.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_read_only_connector_py["src/simulator/read_only_connector.py"]
+    n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_run_feed_py["src/simulator/run_feed.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_run_process_py["src/simulator/run_process.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_sim_api_log_py["src/simulator/sim_api_log.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_sim_bot_manager_py["src/simulator/sim_bot_manager.py"]

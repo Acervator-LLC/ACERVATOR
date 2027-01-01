@@ -1,4 +1,4 @@
-"""One bot's variant, and the variant each rule, option and message belongs to."""
+"""One bot's variant, the variants each sector offers, and the variant each rule, option and message belongs to."""
 
 from __future__ import annotations
 
@@ -6,7 +6,14 @@ import logging
 from typing import Any, Optional
 
 from .scrumming.sizing import (
+    CLASS_COMMODITIES,
+    CLASS_CRYPTO,
+    CLASS_FOREX,
+    CLASS_FUTURES_PERPS,
+    CLASS_INDICES,
+    CLASS_STOCKS,
     REFERENCE_SCRUM_EXCESS_USD,
+    SECTOR_VARIANTS,
     VARIANT_WHOLE_UNIT,
     VARIANTS_BUILT,
     QuoteRate,
@@ -29,6 +36,15 @@ SCRUMMING_VARIANTS = VARIANTS_BUILT
 
 #: Every variant a bot of either kind trades as.
 EVERY_VARIANT = SCRUMMING_VARIANTS | {VARIANT_EXTRACTOR}
+
+#: The sectors an Extractor trades in: its pool currencies are crypto coins.
+EXTRACTOR_SECTORS = frozenset({CLASS_CRYPTO})
+
+#: The sectors offering ``VARIANT_WHOLE_UNIT``: each holds a ``WHOLE_UNITS`` row
+#: in ``sizing.CITED_UNIT_RULES``, and Crypto's spot orders take fractions.
+WHOLE_UNIT_SECTORS = frozenset(
+    {CLASS_STOCKS, CLASS_COMMODITIES, CLASS_FOREX, CLASS_INDICES, CLASS_FUTURES_PERPS}
+)
 
 #: Whole Unit Scrumming's own rules and its one option.
 SINGLE_UNIT_TOLERANCE = "the Single Unit Tolerance"
@@ -61,6 +77,30 @@ CROSSOVER_REFUSED_FORMAT = (
     "VARIANT CROSSOVER REFUSED: %s belongs to %s and reached a %s bot%s; "
     "it is not applied"
 )
+
+
+def sector_offers(sector: Any) -> tuple[str, ...]:
+    """Every variant ``sector`` offers, in the order Create Bot lists them.
+
+    The ``SECTOR_VARIANTS`` variant first, then ``VARIANT_WHOLE_UNIT`` in
+    ``WHOLE_UNIT_SECTORS`` and ``VARIANT_EXTRACTOR`` in ``EXTRACTOR_SECTORS``;
+    empty for a sector ``SECTOR_VARIANTS`` holds no row for.
+    """
+    named = str(sector or "")
+    held = SECTOR_VARIANTS.get(named)
+    if held is None:
+        return ()
+    offered = [held]
+    if named in WHOLE_UNIT_SECTORS:
+        offered.append(VARIANT_WHOLE_UNIT)
+    if named in EXTRACTOR_SECTORS:
+        offered.append(VARIANT_EXTRACTOR)
+    return tuple(offered)
+
+
+def offered_in(variant: Any, sector: Any) -> bool:
+    """True while ``sector_offers`` of ``sector`` holds ``variant``."""
+    return str(variant) in sector_offers(sector)
 
 
 def bot_variant(

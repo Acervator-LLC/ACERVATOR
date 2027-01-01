@@ -124,11 +124,13 @@ Code: `src/gui/main_tabs/exchange_tab_surface.py, in ADD_BOT_LABEL`
 
 After Scrumming / Accumulation is selected, next we are presented with Exchange, Base Currency, and Target Asset options.
 
+Now: the page asks in grids: Exchange, Sector, Sub-sector, Base Currency and Target Asset. The Exchange grid holds only the venues whose API is active. The [Select Asset Pair page](#select-asset-pair-page) explains each grid.
+
 Exchange - A privately and federally licensed financial platform that allows API interfacing for remote or automated trade execution.
 
 Base Currency - This will be a National Currency, Stable Coin, or High Volume Crypto (BTC, ETH, BNB) for which multiple trading pairs are available on the selected exchange.
 
-Now: the list also offers a currency that the exchange quotes in only one market. The Base Currency row of [Select Asset Pair page](#select-asset-pair-page) explains it.
+Now: the grid also offers a currency that the exchange quotes in only one market. The Base Currency grid of [Select Asset Pair page](#select-asset-pair-page) explains it.
 
 Code: `src/gui/main_tabs/bot_wizard_surface.py, in base_items_for`
 
@@ -2815,19 +2817,53 @@ Code: `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/bot_wizard.p
 
 | Class | What it offers | Code |
 | --- | --- | --- |
-| Crypto | Two rows: Crypto Scrumming, ticked, and Base Currency Extractor (Multi-Target). | `src/gui/main_tabs/bot_wizard_surface.py, in mode_offer` |
-| Stock, Commodities, Forex, Indices, Futures / Perps | One ticked row: that class's own Scrumming option. The Extractor is not offered. | `src/gui/main_tabs/bot_wizard_surface.py, in mode_offer`; `src/gui/main_tabs/bot_wizard_surface.py, in EXTRACTOR_SECTORS` |
+| Crypto | Two rows: Scrumming, ticked, and Base Currency Extractor (Multi-Target). | `src/gui/main_tabs/bot_wizard_surface.py, in mode_offer` |
+| Stock, Commodities, Forex, Indices, Futures / Perps | One ticked row: that class's own Scrumming variant, such as Stock Scrumming. The Extractor is not offered. | `src/gui/main_tabs/bot_wizard_surface.py, in mode_offer`; `src/trading/bot_variants.py, in EXTRACTOR_SECTORS` |
+| Every class | A line under the Scrumming row lists each Scrumming variant the class offers. Crypto lists Scrumming alone. Each of the other five lists its own variant, then Whole Unit Scrumming. | `src/gui/main_tabs/bot_wizard_surface.py, in variants_line` |
+
+A variant comes from the order rules of its class, and it stays in that class. One function names the variants each class offers. The Trading Mode page and the Select Asset Pair page read it in Live, Paper and the Simulator, in both builds.
+
+Code: `src/trading/bot_variants.py, in sector_offers`
+
+```python
+named = str(sector or "")
+held = SECTOR_VARIANTS.get(named)
+if held is None:
+    return ()
+offered = [held]
+if named in WHOLE_UNIT_SECTORS:
+    offered.append(VARIANT_WHOLE_UNIT)
+if named in EXTRACTOR_SECTORS:
+    offered.append(VARIANT_EXTRACTOR)
+return tuple(offered)
+```
+
+Whole Unit Scrumming is offered in the five classes that have a venue whose published order rule takes whole units only. Crypto does not offer it. The Paper and Simulator pages open on the class the square of their own tab holds. If you press another class on the Select Asset Pair page and then press Back, the Trading Mode page lists the variants of that class.
+
+Code: `src/trading/bot_variants.py, in WHOLE_UNIT_SECTORS`; `src/gui/pick_grid.py, in SectorModePage.offer`
 
 ### Select Asset Pair page
 
-| Row | What it does | Code |
+The page asks in grids, one under the other: Exchange, Sector, Sub-sector, Base Currency and Target Asset. Each grid draws its entries as the Exchange Status grid of the Settings window draws its venues. Each row holds four buttons, and each page holds 16. While a grid fills more than one page, a Page 1 of 2 button shows under it. A press on that button shows the next page, and a press on the last page shows the first again. One function lays out every grid, the Exchange Status grid among them. The Qt pages keep each pick in a drop-down that they do not show, as the Settings window keeps its venue list, and draw the grids from it.
+
+Code: `src/gui/main_tabs/settings_dialog_surface.py, in grid_cells`; `src/gui/main_tabs/bot_wizard_surface.py, in asset_grid`; `src/gui/pick_grid.py, in PickGrid`
+
+```python
+held = max(int(count or 0), 0)
+first = venue_page_offset(page, grid_page_count(held))
+shown = min(VENUE_PAGE_HOLDS, max(held - first, 0))
+return tuple((first + at, venue_cell(at, shown)) for at in range(shown))
+```
+
+| Grid | What it does | Code |
 | --- | --- | --- |
-| Sub-sector | This row is the page's first row for a sector with groups: Stock, Forex, Commodities and Crypto. It shows on the Live, Paper and Sim tabs, in both builds. It offers All sub-sectors, then the groups of the sector. It opens on the group pressed in the square, so Target Asset already lists only that group's markets. With no group pressed, it opens on All sub-sectors. A pick keeps in Target Asset only the markets of that group. A stock the Stocks list does not hold shows under All sub-sectors only. When no stock is filed yet, the Live page reads the Stocks list away from the window's thread, and lists the markets again when the read is done. | `src/gui/main_tabs/bot_wizard_surface.py, in sub_sector_items`; `src/gui/main_tabs/bot_wizard_surface.py, in sub_sector_pick`; `src/gui/main_tabs/bot_wizard_surface.py, in markets_in_sub_sector`; `src/gui/bot_wizard.py, in _sub_sector_box` |
-| Exchange | Lists the stored venues that serve the class. When you pick one, the page lists the markets [the market record](#the-market-record) holds for that venue in that class. It does this in both builds, and it asks the venue nothing. The Qt build reads the record away from the window's thread. Its status line says what it waits for, and Next waits until the rows arrive. | `src/gui/main_window.py, in MainWindow._matching_exchanges`; `src/gui/bot_wizard.py, in AssetSelectionPage._fetch_markets`; `src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows` |
-| No venue picked | +Bot refuses before the wizard opens when no stored venue serves the class. So only the Electron shell's bridge can ask for a wizard with no venue. Then the page's checks say that no venue is named, and read no venue's rules. Finish refuses. | `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/main_tabs/bot_wizard_surface.py, in unnamed_venue_reason` |
+| Exchange | Lists the stored venues that serve the class, and only those whose API is active. A venue is active while the venue answered its last authenticated call, the state the Exchange Status grid colours green. The grid changes with no press when a venue connects or drops, because the page follows the file that records each venue's state. If the picked venue drops, the page moves to the first active venue. With no active venue, the grid says so. When you press a venue, the page lists the markets [the market record](#the-market-record) holds for that venue in that class. It does this in both builds, and it asks the venue nothing. The Qt build reads the record away from the window's thread. Its status line says what it waits for, and Next waits until the rows arrive. | `src/gui/main_tabs/bot_wizard_surface.py, in exchange_grid_entries`; `src/gui/main_tabs/bot_wizard_surface.py, in venue_active`; `src/gui/pick_grid.py, in VenueStateWatch`; `src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows` |
+| Sector | Lists the classes the picked venue serves, and opens on the class the square holds. A press lists the markets of that class, and the bot is saved under it. Live reads the markets of each class from the market record. | `src/gui/main_tabs/bot_wizard_surface.py, in sector_grid_entries`; `src/gui/pick_grid.py, in PickGridsMixin._set_sector`; `src/gui/react_bot_wizard.py, in BotWizardReactDialog.markets_for` |
+| Sub-sector | This grid shows for a sector with groups: Stock, Forex, Commodities and Crypto. It shows on the Live, Paper and Sim tabs, in both builds. It offers All sub-sectors, then the groups of the sector. It opens on the group pressed in the square, so Target Asset already lists only that group's markets. With no group pressed, it opens on All sub-sectors. A press keeps in Target Asset only the markets of that group. A stock the Stocks list does not hold shows under All sub-sectors only. When no stock is filed yet, the Live page reads the Stocks list away from the window's thread, and lists the markets again when the read is done. | `src/gui/main_tabs/bot_wizard_surface.py, in sub_sector_items`; `src/gui/main_tabs/bot_wizard_surface.py, in sub_sector_pick`; `src/gui/main_tabs/bot_wizard_surface.py, in markets_in_sub_sector`; `src/gui/pick_grid.py, in PickGridsMixin._refill_sub_sector` |
+| No venue picked | +Bot refuses before the wizard opens when no stored venue serves the class. So only the Electron shell's bridge can ask for a wizard with no venue, and a wizard whose venues have all dropped holds none either. Then the page's checks say that no venue is named, and read no venue's rules. Finish refuses. | `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/main_tabs/bot_wizard_surface.py, in unnamed_venue_reason` |
 | Base Currency | Lists seven fixed currencies first. Then it lists every other currency that the venue quotes a market in, even a currency with only one market. It opens on a currency the venue quotes. | `src/gui/main_tabs/bot_wizard_surface.py, in base_items_for`; `src/gui/main_tabs/bot_wizard_surface.py, in opening_base_index` |
-| Target Asset | Lists the markets quoted in that base currency, in the record's symbol order. A market the venue's record refuses, or one in a sector with no built variant, says so and says why. The list reads no price. When you pick a market, the page reads that market's price once, and the dollar rate of its quote once. If they leave the market with no built variant, its entry then says why, and the status line counts it. | `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets`; `src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows`; `src/gui/main_tabs/bot_wizard_surface.py, in market_reason`; `src/gui/main_tabs/bot_wizard_surface.py, in picked_reads` |
-| Bot Variant | Shows when you pick a market. It names the variant the market trades under, at its price and at the Target Balance and Opposing Trade Interval of the Trading Parameters page. A spot market that steps in parts of a unit shows its class's variant, the name the Trading Mode page shows. For a market that no built variant fits, the row shows the reason instead, and Finish names the same reason. With no price read, the row names no variant and says why. | `src/gui/main_tabs/bot_wizard_surface.py, in variant_line`; `src/gui/bot_wizard.py, in AssetSelectionPage.write_picked`; `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.read_variant_line` |
+| Target Asset | Lists the markets quoted in that base currency, each button named for its market and drawn with its coin's logo in the Qt build. A market the venue's record refuses, one in a sector with no built variant, or one whose variant its class does not offer takes the error colour, and its mouse-over says why. The list reads no price. When you press a market, the page reads that market's price once, and the dollar rate of its quote once. If they leave the market with no built variant, or with a variant its class does not offer, the Bot Variant row says why, and the status line counts it. | `src/gui/main_tabs/bot_wizard_surface.py, in target_grid_entries`; `src/gui/main_tabs/bot_wizard_surface.py, in market_reason`; `src/gui/main_tabs/bot_wizard_surface.py, in offer_reason`; `src/gui/main_tabs/bot_wizard_surface.py, in picked_reads` |
+| Bot Variant | Shows when you pick a market. It names the variant the market trades under, at its price and at the Target Balance and Opposing Trade Interval of the Trading Parameters page. A spot market that steps in parts of a unit shows its class's variant, the name the Trading Mode page shows. For a market that no built variant fits, or whose variant its class does not offer, the row shows the reason instead, and Finish names the same reason. With no price read, the row names no variant and says why. | `src/gui/main_tabs/bot_wizard_surface.py, in variant_line`; `src/gui/bot_wizard.py, in AssetSelectionPage.write_picked`; `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.read_variant_line` |
 | Information button | The Qt build opens the asset's description. The React build always answers that no description is available. | `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.show_info` |
 | Status line | Counts the pairs, and counts the pairs that cannot carry a bot. | `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets` |
 
@@ -2860,7 +2896,7 @@ if quote:
     rate, _unread = picked_price(venue, rate_symbol(quote), connectors, schedule)
 ```
 
-Each market has a bot variant. It is the Scrumming variant of the market's class, such as Crypto Scrumming on the Crypto tab. Whole Unit Scrumming takes its place only on a market whose size step is one unit or more. There, it takes its place only while the smallest whole-unit order costs more than the bot's interval share. That share is the Opposing Trade Interval percent of the Target Balance. A dated contract, and a market that publishes its own order sizes, take the same test. The venue's minimum order cost never picks the variant. A spot market that steps in parts of a unit always keeps its class's variant.
+Each market has a bot variant. It is the Scrumming variant of the market's class, such as Scrumming on the Crypto tab. Whole Unit Scrumming takes its place only on a market whose size step is one unit or more. There, it takes its place only while the smallest whole-unit order costs more than the bot's interval share. That share is the Opposing Trade Interval percent of the Target Balance. A dated contract, and a market that publishes its own order sizes, take the same test. The venue's minimum order cost never picks the variant. A spot market that steps in parts of a unit always keeps its class's variant.
 
 Code: `src/trading/scrumming/sizing.py, in smallest_whole_order_over_excess`
 
@@ -2873,6 +2909,10 @@ return (
     and unit_usd > excess_usd
 )
 ```
+
+Create Bot makes a bot only on a market whose variant its class offers, as the [Trading Mode page](#trading-mode-page) lists them. A Crypto market that would take Whole Unit Scrumming is refused, and the Bot Variant row and Finish say why. A bot already saved keeps the variant that each of its orders reads.
+
+Code: `src/gui/main_tabs/bot_wizard_surface.py, in offer_reason`
 
 On a contract market, the venue counts its smallest order in contracts. The program multiplies that count by the contract size, the units one contract stands for, and then by the price. So a contract that costs more than the interval share takes Whole Unit Scrumming, and one that costs less keeps its class's variant. Every reading of the smallest order takes this one figure: the variant, the tradeable answer and the floors that size an order.
 

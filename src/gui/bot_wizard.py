@@ -29,7 +29,6 @@ try:
         QSpinBox,
         QDoubleSpinBox,
         QCheckBox,
-        QRadioButton,
         QGroupBox,
         QPushButton,
         QScrollArea,
@@ -110,29 +109,6 @@ def _target_entered(box, page) -> None:
     """Take the dash off ``box`` and tell ``page`` its Finish button may light."""
     box.setSpecialValueText("")
     page.completeChanged.emit()
-
-
-def _sub_sector_box(form, sector, on_change) -> Optional["QComboBox"]:
-    """Add the Sub-sector row ``sub_sector_items`` fills for ``sector`` to ``form``, open on ``opening_sub_sector_index``."""
-    from .main_tabs.bot_wizard_surface import (
-        ROW_LABELS,
-        SUB_SECTOR_COMBO,
-        TOOL_TIPS,
-        opening_sub_sector_index,
-        sub_sector_items,
-    )
-
-    items = sub_sector_items(sector)
-    if not items:
-        return None
-    box = QComboBox()
-    for label, value in items:
-        box.addItem(label, value)
-    box.setCurrentIndex(opening_sub_sector_index(sector))
-    box.currentIndexChanged.connect(on_change)
-    set_description(box, TOOL_TIPS[SUB_SECTOR_COMBO])
-    form.addRow(ROW_LABELS[SUB_SECTOR_COMBO], box)
-    return box
 
 
 def _picked_group(box) -> str:
@@ -247,22 +223,66 @@ def _draw_landed(page, exchange_id: str) -> None:
 
 if _HAS_QT:
 
+    from .pick_grid import PickGridsMixin, SectorModePage, VenueStateWatch
+
     PAGE_ASSET = 0
     PAGE_MODE = 1
     PAGE_PARAMS = 2
     PAGE_PHANTOM = 3
     PAGE_EXTRACTOR_POOL = 4
 
-    class AssetSelectionPage(QWizardPage):
+    def _grid_column(page) -> QVBoxLayout:
+        """The column of ``page``'s scroll area its grids and rows sit in."""
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea(page)
+        scroll.setWidgetResizable(True)
+        body = QWidget()
+        body.setAccessibleName(page.accessibleName())
+        column = QVBoxLayout(body)
+        scroll.setWidget(body)
+        outer.addWidget(scroll)
+        return column
+
+    def _info_button(page) -> QPushButton:
+        """The ℹ button opening ``page._show_info`` for the picked asset."""
+        press = QPushButton(" ℹ ")
+        press.setAccessibleName("Asset information")
+        press.setStyleSheet(
+            f"color: {ds.FOLD_SOURCE_MANUAL}; font-weight: bold; "
+            f"border: 1px solid {ds.FOLD_SOURCE_MANUAL}; "
+            "border-radius: 10px; padding: 2px 6px; margin-left: 4px; "
+            "max-width: 28px;"
+        )
+        press.clicked.connect(page._show_info)
+        return press
+
+    def _target_model(page) -> QComboBox:
+        """The hidden Target Asset drop-down of ``page``, holding each market's coin icon at 20 pixels."""
+        box = QComboBox(page)
+        box.setVisible(False)
+        box.setIconSize(QSize(20, 20))
+        box.currentIndexChanged.connect(page._update_info)
+        return box
+
+    class AssetSelectionPage(PickGridsMixin, QWizardPage):
         def __init__(
             self, exchanges: list[dict], parent=None, sector: str = "", figures=None
         ):
+            """Draw the ``ASSET_GRIDS`` over hidden drop-downs, the exchanges held to those ``_venue_states`` holds active."""
             super().__init__(parent)
             self.setAccessibleName("Asset Selection Page")
             self.setTitle("Select Asset Pair")
             self.setSubTitle("Choose the exchange and trading pair.")
             self._exchanges = exchanges
-            from .main_tabs.bot_wizard_surface import normalise_sector
+            from .main_tabs.bot_wizard_surface import (
+                INFO_ROW_LABEL,
+                ROW_LABELS,
+                VARIANT_ROW,
+                active_index,
+                live_venue_states,
+                normalise_sector,
+            )
 
             self._sector = normalise_sector(sector)
             self._figures = figures
@@ -271,48 +291,34 @@ if _HAS_QT:
             self._price_waits: dict = {}
             self._target_rows: list = []
             self._target_labels: list = []
-            form = QFormLayout(self)
-            self._form = form
-
-            self._sub_sector: Optional[QComboBox] = None
+            column = _grid_column(self)
             self._sub_sector_wait = None
-            self._build_sub_sector_row(form)
+            self._build_sub_sector()
 
-            self._exchange = QComboBox()
+            self._venue_states = live_venue_states()
+            self._exchange = QComboBox(self)
+            self._exchange.setVisible(False)
             for exch in exchanges:
                 eid = _market_text(exch.get("exchange_id"))
                 self._exchange.addItem(exch.get("display_name", eid), eid)
+            self._exchange.setCurrentIndex(
+                active_index(self._combo_items(self._exchange), 0, self._venue_states)
+            )
             self._exchange.currentIndexChanged.connect(self._on_exchange_changed)
-            set_description(self._exchange, BOT_WIZARD_DESCRIPTIONS["exchange"])
-            form.addRow("Exchange:", self._exchange)
+            self._venue_watch = VenueStateWatch(self._venue_states_changed, self)
 
-            self._base = QComboBox()
+            self._base = QComboBox(self)
+            self._base.setVisible(False)
             self._base.addItems(_base_labels([]))
             self._base.currentIndexChanged.connect(self._filter_assets)
-            set_description(self._base, BOT_WIZARD_DESCRIPTIONS["base"])
-            form.addRow("Base Currency:", self._base)
 
-            target_row = QHBoxLayout()
-            self._target = QComboBox()
-            self._target.setMinimumWidth(400)
-            self._target.setIconSize(QSize(20, 20))
-            self._target.currentIndexChanged.connect(self._update_info)
-            self._target.activated.connect(self._on_target_picked)
-            set_description(self._target, BOT_WIZARD_DESCRIPTIONS["target"])
-            target_row.addWidget(self._target, stretch=1)
-            self._info_btn = QPushButton(" ℹ ")
-            self._info_btn.setStyleSheet(
-                f"color: {ds.FOLD_SOURCE_MANUAL}; font-weight: bold; "
-                f"border: 1px solid {ds.FOLD_SOURCE_MANUAL}; "
-                "border-radius: 10px; padding: 2px 6px; margin-left: 4px; "
-                "max-width: 28px;"
-            )
-            self._info_btn.clicked.connect(self._show_info)
-            target_row.addWidget(self._info_btn)
-            form.addRow("Target Asset:", target_row)
+            self._target = _target_model(self)
+            self._info_btn = _info_button(self)
+            self._build_grids(column)
 
-            from .main_tabs.bot_wizard_surface import ROW_LABELS, VARIANT_ROW
-
+            form = QFormLayout()
+            self._form = form
+            form.addRow(INFO_ROW_LABEL, self._info_btn)
             self._variant = QLabel("")
             self._variant.setWordWrap(True)
             self._variant.setObjectName(VARIANT_ROW)
@@ -322,6 +328,8 @@ if _HAS_QT:
             self._status = QLabel("")
             self._status.setWordWrap(True)
             form.addRow(self._status)
+            column.addLayout(form)
+            column.addStretch()
             self._markets_cache: dict = {}
             self._market_waits: dict = {}
             self._target_symbols: list = []
@@ -343,16 +351,44 @@ if _HAS_QT:
                     )
             except Exception as _desc_exc:  # noqa: BLE001 - asset cache best-effort
                 logger.debug("asset description cache failed: %s", _desc_exc)
+            self._draw_grids()
             if exchanges:
                 self._on_exchange_changed()
 
-        def _build_sub_sector_row(self, form) -> None:
-            """Open ``form`` on ``_sub_sector_box``, then start ``read_sub_sectors`` while ``groups_unread`` holds."""
+        def _build_sub_sector(self) -> None:
+            """Lay out ``_sub_sector`` through ``_refill_sub_sector``, then start ``read_sub_sectors`` while ``groups_unread`` holds."""
             from .main_tabs.class_filter_surface import groups_unread
 
-            self._sub_sector = _sub_sector_box(form, self._sector, self._filter_assets)
+            self._refill_sub_sector()
             if self._sub_sector is not None and groups_unread(self._sector):
                 self._read_sub_sectors()
+
+        def _sector_changed(self) -> None:
+            """End the market loads on their way, drop the rows read for the last sector, and load ``_sector``'s rows."""
+            for wait in self._market_waits.values():
+                wait.end()
+            self._market_waits = {}
+            self._markets_cache = {}
+            self._build_sub_sector()
+            self._on_exchange_changed()
+
+        def _target_grid(self, tint: str) -> tuple:
+            """The Target Asset entries: each market's ``market_name``, its ``_target_labels`` line and ``_target_reasons``."""
+            from .main_tabs.bot_wizard_surface import market_name, target_grid_entries
+
+            listed = [
+                row for row in self._target_rows if _market_text(row.get("symbol"))
+            ]
+            if not listed:
+                absence = self._target_labels[0] if self._target_labels else None
+                return [], absence
+            names = [market_name(row) for row in listed]
+            return (
+                target_grid_entries(
+                    names, self._target_labels, self._target_reasons, tint
+                ),
+                None,
+            )
 
         def _read_sub_sectors(self) -> None:
             """Run ``read_sub_sectors`` off the window's thread; ``_filter_assets`` draws again when it lands."""
@@ -386,17 +422,21 @@ if _HAS_QT:
             return _picked_group(self._sub_sector)
 
         def _on_exchange_changed(self):
+            """Load the picked venue's rows for ``_sector``; with no venue, list the absence ``_filter_assets`` names."""
             eid = self._exchange.currentData()
             if not eid:
+                self._filter_assets()
                 return
             if _markets_on_way(self, eid):
                 self._status.setText(self._market_waits[eid].on_way_line())
+                self._draw_grids()
                 return
             self._status.setText(f"Loading from {eid.capitalize()}...")
             self._status.repaint()
             safe_process_events("legacy processEvents site")
             if eid not in self._markets_cache:
                 _load_markets(self, eid, f"Loading from {eid.capitalize()}")
+                self._draw_grids()
                 return
             self._draw_markets(eid)
 
@@ -577,7 +617,7 @@ if _HAS_QT:
             return row if isinstance(row, dict) else {}
 
         def write_picked(self) -> None:
-            """Rewrite the shown entry, the status line and the variant row through ``rules_reason`` and ``variant_line``."""
+            """Rewrite the shown entry, the status line, the variant row and ``_draw_grids`` through ``rules_reason`` and ``variant_line``."""
             from .main_tabs.bot_wizard_surface import (
                 MARKET_PRICE_KEY,
                 UNTRADEABLE_LABEL_FORMAT,
@@ -591,6 +631,7 @@ if _HAS_QT:
             if not _market_text(row.get("symbol")):
                 self._variant.setText("")
                 self._form.setRowVisible(self._variant, False)
+                self._draw_grids()
                 return
             at = self._target.currentIndex()
             eid = self._exchange.currentData()
@@ -612,10 +653,7 @@ if _HAS_QT:
             line = variant_line(rules, row, self._sector, eid, balance, interval)
             self._variant.setText(line)
             self._form.setRowVisible(self._variant, bool(line))
-
-        def _on_target_picked(self, _at: int) -> None:
-            """Run ``read_picked`` for the entry the operator chose."""
-            self.read_picked()
+            self._draw_grids()
 
         def read_picked(self) -> None:
             """Run ``write_picked``, then ask ``picked_reads`` once for a shown row holding no price and no note."""
@@ -742,101 +780,10 @@ if _HAS_QT:
                 "sizing_mode": self.target_unit_rule(),
             }
 
-    class ModeSelectionPage(QWizardPage):
+    class ModeSelectionPage(SectorModePage):
         def __init__(self, parent=None, sector: str = ""):
-            """The wizard's first page, offering the engines ``sector`` serves.
-
-            The Scrumming row carries the sector's own variant name, read from
-            ``bot_wizard_surface.mode_offer``, and the Extractor row shows on
-            the sectors that surface names. A row the sector does not offer is
-            hidden with its description, and a sector whose variant is unbuilt
-            draws ``mode_refusal`` and completes no page.
-            """
-            super().__init__(parent)
-            self.setAccessibleName("Mode Selection Page")
-            from .main_tabs.bot_wizard_surface import (
-                EXTRACTOR_MODE,
-                SCRUMMING_MODE,
-                mode_offer,
-                mode_refusal,
-                normalise_sector,
-            )
-
-            self.setTitle("Trading Mode")
-            self.setSubTitle("Select the trading engine for this bot.")
-            self._sector = normalise_sector(sector)
-            self._offer = mode_offer(self._sector)
-            scrum_text = self._offer[SCRUMMING_MODE]
-            ext_text = self._offer[EXTRACTOR_MODE]
-            layout = QVBoxLayout(self)
-            self._scrumming = QRadioButton(scrum_text)
-            set_description(self._scrumming, BOT_WIZARD_DESCRIPTIONS["scrumming"])
-            self._scrumming.setChecked(bool(scrum_text))
-            sd = QLabel(
-                "The core trading engine. Uses 12-indicator TA voting to optimize "
-                "scrum-fold cycles relative to a Target Balance. Supports multi-timeframe "
-                "Phantom Bot coordination, Landing Strip detection, MR Inspector "
-                "Boosted Fold, and Smart Wire cross-compounding."
-            )
-            sd.setWordWrap(True)
-            sd.setProperty("muted", True)
-            layout.addWidget(self._scrumming)
-            layout.addWidget(sd)
-            self._scrumming.setVisible(bool(scrum_text))
-            sd.setVisible(bool(scrum_text))
-
-            self._extractor = QRadioButton(ext_text)
-            set_description(self._extractor, BOT_WIZARD_DESCRIPTIONS["extractor"])
-            ed = QLabel(
-                "Grows a base-currency pool by extracting volatility from "
-                "top-N */<base> alt pairs. Fires small artillery rounds into "
-                "bearish alt signals; closes on bullish signals only if the "
-                "exit nets MORE base units than it started with (double-layer "
-                "valuation). Multi-pair by design — no spawn cascades, no "
-                "phantoms. Per-position Manual Fire in the bot's detail "
-                "dialog (Positions Held tab)."
-            )
-            ed.setWordWrap(True)
-            ed.setProperty("muted", True)
-            layout.addWidget(self._extractor)
-            layout.addWidget(ed)
-            self._extractor.setVisible(bool(ext_text))
-            ed.setVisible(bool(ext_text))
-            self._extractor.setChecked(bool(ext_text) and not scrum_text)
-
-            self._refusal = QLabel(mode_refusal(self._sector))
-            self._refusal.setWordWrap(True)
-            self._refusal.setObjectName("mode_refusal")
-            layout.addWidget(self._refusal)
-            self._refusal.setVisible(bool(self._refusal.text()))
-            layout.addStretch()
-
-        def is_grid(self):
-            return False  # Grid Bot deprecated
-
-        def variant(self) -> str:
-            """The Scrumming variant this page offers, empty where it offers
-            none. ``sizing.sector_variant`` names the same variant for the
-            sector the built bot carries."""
-            from .main_tabs.bot_wizard_surface import SCRUMMING_MODE
-
-            return self._offer[SCRUMMING_MODE]
-
-        def offers_an_engine(self) -> bool:
-            """True while the page offers at least one engine for its sector."""
-            return any(self._offer.values())
-
-        def isComplete(self) -> bool:
-            """False while the page offers no engine, so Next refuses a page
-            carrying a refusal and no choice."""
-            return self.offers_an_engine()
-
-        def is_extractor(self) -> bool:
-            """Return True when the operator selected the Extractor
-            radio. Consumed by TradingParamsPage.set_mode() to swap
-            the form's visible widgets, and by BotCreationWizard.nextId()
-            + get_config() to route the wizard properly."""
-            return self._extractor.isChecked()
+            """The wizard's first page for ``sector``, laid out by ``SectorModePage``."""
+            super().__init__(sector, "Mode Selection Page", parent)
 
     class ExtractorPoolPage(QWizardPage):
         # The asset the pool accumulates into. Alts trade against it.
@@ -2126,6 +2073,9 @@ if _HAS_QT:
             self._asset_page.set_exchange_source(connectors, schedule)
 
         def _on_page_changed(self, page_id):
+            """Re-offer the mode page for the asset page's sector, rewrite the pick, or lay out the next page for ``page_id``."""
+            if page_id == PAGE_MODE:
+                self._mode_page.offer(self._asset_page._sector)
             if page_id == PAGE_ASSET:
                 self._asset_page.write_picked()
             if page_id == PAGE_PARAMS:

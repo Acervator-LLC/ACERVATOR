@@ -31,6 +31,7 @@ from ...simulator.fleet_source import (
     aggregate_stats,
 )
 from ...simulator.portfolios import PORTFOLIOS
+from ...simulator.run_feed import CHART_CANDLES
 from ...simulator.tablet_source import TabletSource, tablet_key
 from ...trading.candle_feed import VOTE_CANDLES
 from ...trading.scrumming.sizing import opposing_trade_distances
@@ -64,6 +65,9 @@ BATTERY_TABLET_ROOT = RA_STONE_TABLETS_DIR
 
 #: The tablet rows every voter but the Z-Score reads, a live read's ``VOTE_CANDLES``.
 WINDOW_CANDLES = VOTE_CANDLES
+
+#: The rows the Replay chart reads, the most candles a run sends the tab of one market.
+CHART_ROWS = CHART_CANDLES
 
 #: Below this the voting engine has too few candles for its own formulae.
 MIN_CANDLES = MIN_CANDLES_FOR_TA
@@ -1064,8 +1068,14 @@ def replay_figures(
     }
 
 
-#: The tablet rows the Replay chart reads, up to the shown bot's run time where one is held.
-CHART_ROWS = 300
+def run_candles_of(run_candles: Optional[dict], entry: Any) -> list:
+    """The candles ``run_candles`` holds for ``entry``'s market at ``NATIVE_TIMEFRAME``; empty with none or no entry."""
+    from ...simulator.run_feed import candles_key
+
+    if not run_candles or entry is None or entry.timeframe != NATIVE_TIMEFRAME:
+        return []
+    return list(run_candles.get(candles_key(entry.exchange_id, entry.asset), ()))
+
 
 #: The playback's refusal while a run's candle leaves too few candles of the tablet on show.
 RUN_SHORT_FORMAT = (
@@ -1082,6 +1092,7 @@ def replay_feed(
     last_bot_id: str = "",
     selected_bot_id: str = "",
     clocks: Optional[dict] = None,
+    run_candles: Optional[dict] = None,
 ) -> dict:
     """The two windows' payloads for the item ``key`` names: ``vwap_payload``
     and ``playback_payload`` over ``window_of`` the tablet, empty with no
@@ -1090,6 +1101,8 @@ def replay_feed(
     timeframe and ``figures`` reading ``replay_figures`` over the same fills
     with ``improvement_for`` the bot's run in ``outcome``. With ``clocks``
     naming the shown bot, the window ends at that bot's run candle.
+    Where ``run_candles_of`` finds a run's candles of the entry's market,
+    the windows read them in place of the tablet's.
     ``zone_pct`` is the shown bot's BB Tolerance, None with no bot."""
     entry = source.entry_for(key) if key else None
     bot = (
@@ -1098,7 +1111,9 @@ def replay_feed(
         else None
     )
     clock_ms = (clocks or {}).get(bot.bot_id) if bot is not None else None
-    reached = rows_until(source.candles(entry), clock_ms) if entry is not None else []
+    held = run_candles_of(run_candles, entry)
+    read = held or (source.candles(entry) if entry is not None else [])
+    reached = rows_until(read, clock_ms) if entry is not None else []
     candles = window_of(reached)
     refusal = ""
     if entry is None:

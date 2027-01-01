@@ -1,4 +1,4 @@
-"""``RunVotes``, ``CopyFill`` and ``CopyStats``: a run's votes, fills and bot figures, sent from its process to the Sim tab."""
+"""``RunVotes``, ``CopyFill``, ``CopyStats`` and ``RunCandles``: a run's votes, fills, bot figures and candles, sent to the Sim tab."""
 
 from __future__ import annotations
 
@@ -13,9 +13,33 @@ from .clone.core.emit_contracts import FILL_SELL, FillShapeError, read_settled_f
 VOTES = "votes"
 #: The message kind that carries one ``CopyFill``.
 COPY_FILL = "copy_fill"
+#: The message kind that carries one ``RunCandles``.
+RUN_CANDLES = "run_candles"
 #: The kinds a worker sends that its run's process passes on to the tab unchanged.
-FEED_KINDS = (VOTES, COPY_FILL)
+FEED_KINDS = (VOTES, COPY_FILL, RUN_CANDLES)
 MS_PER_S = 1000
+#: The most candles of one market a shown path's worker sends and the Sim tab's Replay chart holds.
+CHART_CANDLES = 300
+
+
+@dataclass(frozen=True)
+class RunCandles:
+    """One market's ``rows`` closed since its last send, taken from the venue market its copy bots read."""
+
+    exchange_id: str
+    asset: str
+    symbol: str
+    rows: tuple = ()
+
+
+def candles_key(exchange_id: str, asset: str) -> tuple[str, str]:
+    """The key the Sim tab holds one market's run candles under: ``exchange_id`` and ``asset`` in capitals."""
+    return str(exchange_id), str(asset).upper()
+
+
+def held_candles(held: Any, candles: RunCandles) -> list:
+    """``held`` with ``candles.rows`` after it, the newest ``CHART_CANDLES`` of them."""
+    return [*held, *(list(row) for row in candles.rows)][-CHART_CANDLES:]
 
 
 @dataclass(frozen=True)

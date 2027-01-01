@@ -38,10 +38,13 @@ OVERTAKEN, quoted whole:
 > **Press Accumulation Trading (Scrumming), then Next.**
 
 True today: press the row the page shows. It is named after the layer New Bot was
-pressed on. On the Crypto layer it reads Crypto Scrumming. On the other five it
+pressed on. On the Crypto layer it reads Scrumming. On the other five it
 reads Stock Scrumming, Commodity Scrumming, Forex Scrumming, Index Scrumming or
 Futures Scrumming. It is the same engine under every one of those names, and the
-name says which sector's published rules it sizes orders under.
+name says which sector's published rules it sizes orders under. A line under the
+row lists each variant the layer offers. On the other five layers the line adds
+Whole Unit Scrumming, which a pair that trades only whole units takes once one
+unit costs more than the bot's interval share. The Crypto layer does not offer it.
 
 OVERTAKEN, quoted whole:
 
@@ -53,5 +56,5 @@ shows on Crypto and nowhere else. The bot still keeps the engine picked here, an
 the wizard still asks once.
 
 `src/gui/main_tabs/bot_wizard_surface.py`, in `mode_offer`, decides the rows one
-layer draws. `EXTRACTOR_SECTORS` in the same file names the one layer the
-Extractor reaches.
+layer draws. `src/trading/bot_variants.py`, in `sector_offers`, names the variants
+each layer offers, the Extractor on the Crypto layer alone.

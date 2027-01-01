@@ -351,9 +351,10 @@ def run_handlers(
     failed_line: Callable[[str], str],
     votes: Callable[[Any], Any],
     copy_fill: Callable[[Any], Any],
+    candles: Optional[Callable[[Any], Any]] = None,
 ) -> dict[str, Callable[..., Any]]:
-    """The handlers of a Validation or Back Test ``RunProcess``; ``held["wires"]`` takes the ``WireRows`` sent back."""
-    from .run_feed import COPY_FILL, VOTES
+    """The handlers of a Validation or Back Test ``RunProcess``; ``held["wires"]`` takes the ``WireRows`` sent back, and ``candles`` each ``RunCandles``."""
+    from .run_feed import COPY_FILL, RUN_CANDLES, VOTES
 
     def done(outcome: Any, wires: Any) -> None:
         held["wires"] = wires
@@ -365,7 +366,7 @@ def run_handlers(
         line(failed_line(text), "error")
         finished(None)
 
-    return {
+    handlers: dict[str, Callable[..., Any]] = {
         LINE: line,
         TRADE: trade,
         STATS: stats,
@@ -375,6 +376,9 @@ def run_handlers(
         FAILED: broke,
         LOST: broke,
     }
+    if candles is not None:
+        handlers[RUN_CANDLES] = candles
+    return handlers
 
 
 def battery_handlers(

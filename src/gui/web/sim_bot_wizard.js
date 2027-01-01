@@ -189,7 +189,6 @@
   var INFO_TOOL_TIP = "info_tool_tip";
   var INFO_BOX = "info_box";
   var INFO_BUTTON_STYLE = "info_button_style";
-  var TARGET_MINIMUM_WIDTH_PX = "target_minimum_width_px";
   var ALT_ITEMS = "alt_items";
   var ALT_LIST_MINIMUM_HEIGHT_PX = "alt_list_minimum_height_px";
   var ALT_LIST_ACCESSIBLE_NAME = "alt_list_accessible_name";
@@ -251,7 +250,6 @@
   ];
 
   var EXCHANGE_ROW = "exchange";
-  var TARGET_TIP = "target";
   var POOL_EXCHANGE_TIP = "pool_exchange";
   var EXCHANGE_STEP = "exchange_index";
   var POOL_EXCHANGE_STEP = "pool_exchange_index";
@@ -309,8 +307,6 @@
   var CHECK_TEXT_PART = "field-check-text";
   var STATUS_PART = "page-status";
   var NOTE_PART = "page-note";
-  var TARGET_PART = "target-combo";
-  var TARGET_ICON_PART = "target-icon";
   var OPTION_PART = "field-option";
   var INFO_BUTTON_PART = "info-button";
   var INFO_BOX_PART = "info-box";
@@ -329,6 +325,9 @@
   var WALK_STEP_PART = "walk-step";
   var REFUSAL_PART = "refusal-line";
   var MODE_NOTE_PART = "mode-note";
+  var OFFERED = "offered";
+  var MODE_REFUSAL_NAME = "mode_refusal";
+  var VARIANTS_LINE = "variants_line";
 
   var PART_ATTR = "data-part";
   var NAME_ATTR = "data-name";
@@ -1317,34 +1316,165 @@
     });
   }
 
-  function AssetBody(props) {
-    var pieces = [];
-    props.rows.forEach(function (one) {
-      pieces.push(one);
+  // The grids the asset page draws, each one `asset_grid` answer.
+  var GRIDS = "grids";
+  var GRID_NAME = "name";
+  var GRID_HEADING = "heading";
+  var GRID_NOTE = "note";
+  var GRID_CELLS = "cells";
+  var GRID_PAGES = "pages";
+  var GRID_LINES = "lines";
+  var CELL_TEXT = "text";
+  var CELL_VALUE = "value";
+  var CELL_TOOLTIP = "tooltip";
+  var CELL_CHECKED = "checked";
+  var CELL_SHEET = "style_sheet";
+  var CELL_ROW = "row";
+  var CELL_COLUMN = "grid_column";
+  var CELL_SPAN = "column_span";
+  var CELL_COLUMNS = "columns";
+  var PAGES_SHOWN = "shown";
+  var PAGES_NEXT = "next";
+  var PAGES_TEXT = "text";
+  var PAGES_TOOLTIP = "tooltip";
+  var PAGES_SHEET = "style_sheet";
+  var PICK_GRID_PART = "pick-grid";
+  var PICK_HEADING_PART = "pick-grid-heading";
+  var PICK_CELLS_PART = "pick-grid-cells";
+  var PICK_CELL_PART = "pick-grid-cell";
+  var PICK_NOTE_PART = "pick-grid-note";
+  var PICK_PAGES_PART = "pick-grid-pages";
+  var CHECKED_STATE = ":checked";
+  var GRID_DISPLAY = "grid";
+  var TRACK_OPEN = "repeat(";
+  var TRACK_EVEN = ", minmax(0, 1fr))";
+  var SPAN_MARK = " / span ";
+  var LINE_UNIT = "lh";
+
+  // The accent Qt fills a checked segment with, read off its own sheet.
+  function checkedStyle(sheet) {
+    var found = {};
+    stateRules(sheet).forEach(function (rule) {
+      if (String(rule.selector).indexOf(CHECKED_STATE) < ZERO) {
+        return;
+      }
+      var fill = styleOf(rule.body);
+      Object.keys(fill).forEach(function (property) {
+        found[property] = fill[property];
+      });
     });
-    var targetBody = { key: TARGET_PART };
-    targetBody[PART_ATTR] = TARGET_PART;
-    targetBody[INDEX_ATTR] = text(props.targetIndex);
-    targetBody[COUNT_ATTR] = String(props.items.length);
-    targetBody[VALUE_ATTR] = text(props.targetData);
-    targetBody.style = { minWidth: length(props.minimumWidth) };
-    targetBody.title = label(toolTip(TARGET_TIP));
-    targetBody.value = String(numberOr(props.targetIndex, ZERO));
-    targetBody.onChange = function (event) {
-      if (props.onTarget) {
-        props.onTarget(Number(event.target.value));
+    return found;
+  }
+
+  // A grid row, column or span arrives as a whole number and never a token.
+  function gridPlace(value) {
+    var read = Number(value);
+    return read === read && read >= ZERO ? Math.floor(read) : ZERO;
+  }
+
+  // One cell of a grid: the Sector button skin its accent gives, placed at the
+  // row and column `grid_cells` gave it.
+  function GridCell(props) {
+    var one = props.entry;
+    var style = styleOf(one[CELL_SHEET]);
+    if (one[CELL_CHECKED] === true) {
+      var fill = checkedStyle(one[CELL_SHEET]);
+      Object.keys(fill).forEach(function (property) {
+        style[property] = fill[property];
+      });
+    }
+    style.width = FULL;
+    style.minHeight = text(props.lines) + LINE_UNIT;
+    var cell = {};
+    cell[PART_ATTR] = PICK_CELL_PART;
+    cell[INDEX_ATTR] = text(one[CELL_VALUE]);
+    cell.style = {
+      gridRow: text(gridPlace(one[CELL_ROW]) + STEP),
+      gridColumn:
+        text(gridPlace(one[CELL_COLUMN]) + STEP) +
+        SPAN_MARK +
+        text(Math.max(gridPlace(one[CELL_SPAN]), STEP))
+    };
+    var pressBody = { type: BUTTON_TAG, style: style };
+    pressBody[NAME_ATTR] = text(props.grid);
+    pressBody[CHECKED_ATTR] = String(one[CELL_CHECKED] === true);
+    pressBody.title = label(one[CELL_TOOLTIP]);
+    pressBody[ARIA_LABEL] = label(one[CELL_TEXT]);
+    pressBody.onClick = function () {
+      if (props.onPick) {
+        props.onPick(props.grid, one[CELL_VALUE]);
       }
     };
-    var options = props.items.map(function (one, at) {
-      return optionAt(at, text(one[ZERO]));
+    return element(DIV_TAG, cell, element(BUTTON_TAG, pressBody, text(one[CELL_TEXT])));
+  }
+
+  // One Create Bot grid: its heading, one page of cells `columns` across, its
+  // note while it holds no cell, and its pages button past one page.
+  function PickGrid(props) {
+    var grid = props.grid;
+    var name = text(grid[GRID_NAME]);
+    var cells = listField(grid, GRID_CELLS);
+    var pages = objectField(grid, GRID_PAGES);
+    var columns = cells.length ? Math.max(gridPlace(cells[ZERO][CELL_COLUMNS]), STEP) : STEP;
+    var body = {};
+    body[PART_ATTR] = PICK_GRID_PART;
+    body[NAME_ATTR] = name;
+    body[COUNT_ATTR] = String(cells.length);
+    body.style = { display: FLEX, flexDirection: COLUMN_DIRECTION };
+    var heading = { key: PICK_HEADING_PART };
+    heading[PART_ATTR] = PICK_HEADING_PART;
+    var array = { key: PICK_CELLS_PART };
+    array[PART_ATTR] = PICK_CELLS_PART;
+    array[ARIA_LABEL] = label(grid[GRID_HEADING]);
+    array.hidden = !cells.length;
+    array.style = {
+      display: GRID_DISPLAY,
+      gridTemplateColumns: TRACK_OPEN + text(columns) + TRACK_EVEN
+    };
+    var note = { key: PICK_NOTE_PART };
+    note[PART_ATTR] = PICK_NOTE_PART;
+    note.hidden = label(grid[GRID_NOTE]) === undefined;
+    note.style = noteStyle(true);
+    var pagesBody = { key: PICK_PAGES_PART, type: BUTTON_TAG, style: styleOf(pages[PAGES_SHEET]) };
+    pagesBody[PART_ATTR] = PICK_PAGES_PART;
+    pagesBody[NAME_ATTR] = name;
+    pagesBody[INDEX_ATTR] = text(pages[PAGES_NEXT]);
+    pagesBody.title = label(pages[PAGES_TOOLTIP]);
+    pagesBody.hidden = pages[PAGES_SHOWN] !== true;
+    pagesBody.onClick = function () {
+      if (props.onPage) {
+        props.onPage(name, pages[PAGES_NEXT]);
+      }
+    };
+    return element(DIV_TAG, body, [
+      element(DIV_TAG, heading, text(grid[GRID_HEADING])),
+      element(
+        DIV_TAG,
+        array,
+        cells.map(function (one, at) {
+          return element(GridCell, {
+            key: String(at),
+            entry: one,
+            grid: name,
+            lines: grid[GRID_LINES],
+            onPick: props.onPick
+          });
+        })
+      ),
+      element(DIV_TAG, note, text(grid[GRID_NOTE])),
+      element(BUTTON_TAG, pagesBody, text(pages[PAGES_TEXT]))
+    ]);
+  }
+
+  function AssetBody(props) {
+    var pieces = props.grids.map(function (one) {
+      return element(PickGrid, {
+        key: text(one[GRID_NAME]),
+        grid: one,
+        onPick: props.onGrid,
+        onPage: props.onGridPage
+      });
     });
-    pieces.push(element(SELECT_TAG, targetBody, options));
-    // Qt paints the lettered circle from a hue on a nought-to-360 wheel.
-    var hueBody = { key: TARGET_ICON_PART };
-    hueBody[PART_ATTR] = TARGET_ICON_PART;
-    hueBody[VALUE_ATTR] = text(props.hues[numberOr(props.targetIndex, ZERO)]);
-    hueBody[COUNT_ATTR] = String(props.hues.length);
-    pieces.push(element(SPAN_TAG, hueBody, EMPTY));
     var infoBody = { key: INFO_BUTTON_PART, type: BUTTON_TAG };
     infoBody[PART_ATTR] = INFO_BUTTON_PART;
     infoBody.title = label(props.infoTip);
@@ -1580,9 +1710,15 @@
     var handlers = copyOf(wired);
     handlers.page = name === POOL_PAGE_NAME ? POOL_PAGE : ASSET_PAGE;
     handlers.venueTip = name === POOL_PAGE_NAME ? POOL_EXCHANGE_TIP : EXCHANGE_ROW;
-    var rows = pageRows(name).map(function (one) {
-      return rowFor(one, handlers);
-    });
+    // The mode page draws a radio only for an engine its sector offers, which
+    // is the row the surface filled a radio text for.
+    var rows = pageRows(name)
+      .filter(function (one) {
+        return name !== MODE_PAGE_NAME || label(radioText(one)) !== undefined;
+      })
+      .map(function (one) {
+        return rowFor(one, handlers);
+      });
     var groups = pageGroups(name).map(function (one) {
       return element(FieldGroup, {
         key: one,
@@ -1598,18 +1734,14 @@
     var phantom = bag(PHANTOM_PAGE);
     if (name === ASSET_PAGE_NAME) {
       return AssetBody({
-        rows: rows,
-        items: targetItems(),
-        targetIndex: asset[TARGET_INDEX],
-        targetData: asset[TARGET_DATA],
-        hues: targetHues(),
-        minimumWidth: asset[TARGET_MINIMUM_WIDTH_PX],
+        grids: listField(asset, GRIDS),
         status: asset[STATUS],
         infoTip: asset[INFO_TOOL_TIP],
         infoBox: asset[INFO_BOX],
         infoStyle: asset[INFO_BUTTON_STYLE],
         infoText: buttonText(INFO_KEY),
-        onTarget: handlers.onTarget,
+        onGrid: handlers.onGrid,
+        onGridPage: handlers.onGridPage,
         onInfo: handlers.onInfo
       });
     }
@@ -1639,7 +1771,7 @@
       });
     }
     if (name === MODE_PAGE_NAME) {
-      listField(bag(MODES), NAMES).forEach(function (one) {
+      listField(bag(MODES), OFFERED).forEach(function (one) {
         rows.push(
           element(Note, {
             key: one + DESCRIPTION_SUFFIX,
@@ -1652,6 +1784,30 @@
           })
         );
       });
+      if (label(bag(MODES)[VARIANTS_LINE]) !== undefined) {
+        rows.push(
+          element(Note, {
+            key: VARIANTS_LINE,
+            part: MODE_NOTE_PART,
+            name: VARIANTS_LINE,
+            value: bag(MODES)[VARIANTS_LINE],
+            muted: true,
+            wrapped: true
+          })
+        );
+      }
+      if (label(bag(MODES)[REFUSAL]) !== undefined) {
+        rows.push(
+          element(Note, {
+            key: MODE_REFUSAL_NAME,
+            part: MODE_NOTE_PART,
+            name: MODE_REFUSAL_NAME,
+            value: bag(MODES)[REFUSAL],
+            muted: false,
+            wrapped: true
+          })
+        );
+      }
       return rows;
     }
     return rows.concat(groups);
@@ -1862,6 +2018,62 @@
       then(at);
     }
     return press(String(at), step);
+  }
+
+  // A grid press names the grid it came from and the value its cell carries.
+  var EXCHANGE_GRID = "exchange";
+  var SECTOR_GRID = "sector";
+  var GROUP_GRID = "sub_sector";
+  var BASE_GRID = "base";
+  var TARGET_GRID = "target";
+  var ASSET_SECTOR_STEP = "asset_sector";
+  var GRID_PAGES_STEP = "grid_pages";
+
+  // A press on the exchange or the sector grid makes stale every pick and page
+  // of the grids under it, so those steps are dropped before it is sent.
+  function forgetBelow(name) {
+    var combos = heldSteps[COMBO_INDEXES];
+    var pages = heldSteps[GRID_PAGES_STEP];
+    var stale = name === SECTOR_GRID ? [GROUP_GRID, BASE_GRID, TARGET_GRID] : [BASE_GRID, TARGET_GRID];
+    delete heldSteps[TARGET_INDEX];
+    stale.forEach(function (one) {
+      if (isPlainObject(combos)) {
+        delete combos[one];
+      }
+      if (isPlainObject(pages)) {
+        delete pages[one];
+      }
+    });
+  }
+
+  function pressGrid(name, value, then) {
+    var step = {};
+    if (name === EXCHANGE_GRID) {
+      forgetBelow(name);
+      step[EXCHANGE_STEP] = value;
+    } else if (name === SECTOR_GRID) {
+      forgetBelow(name);
+      step[ASSET_SECTOR_STEP] = value;
+    } else if (name === TARGET_GRID) {
+      step[TARGET_INDEX] = value;
+    } else {
+      step[COMBO_INDEXES] = {};
+      step[COMBO_INDEXES][name] = value;
+    }
+    if (then) {
+      then(name, value);
+    }
+    return press(name, step);
+  }
+
+  function pressGridPage(name, page, then) {
+    var step = {};
+    step[GRID_PAGES_STEP] = {};
+    step[GRID_PAGES_STEP][name] = page;
+    if (then) {
+      then(name, page);
+    }
+    return press(name, step);
   }
 
   function pressButton(step, then) {
@@ -2157,6 +2369,12 @@
       onTarget: function (at) {
         pressTarget(at, wired.onTarget);
       },
+      onGrid: function (name, value) {
+        pressGrid(name, value, wired.onGrid);
+      },
+      onGridPage: function (name, page) {
+        pressGridPage(name, page, wired.onGridPage);
+      },
       onVenue: function (page, at) {
         pressVenue(page, at, wired.onVenue);
       },
@@ -2289,6 +2507,9 @@
     pressText: pressText,
     pressTimeframe: pressTimeframe,
     pressTarget: pressTarget,
+    pressGrid: pressGrid,
+    pressGridPage: pressGridPage,
+    PickGrid: PickGrid,
     pressVenue: pressVenue,
     pressButton: pressButton,
     pressWalk: pressWalk,

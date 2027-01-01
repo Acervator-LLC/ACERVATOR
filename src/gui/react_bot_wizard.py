@@ -270,7 +270,12 @@ if _HAS_WEBENGINE:
             self._schedule: Any = None
             self._price_waits: dict = {}
             self._picked_index: Any = None
+            self._venue_states: dict = surface.live_venue_states()
+            self._sector_markets: dict = {}
             self._payload = self.model()
+            from .pick_grid import VenueStateWatch
+
+            self._venue_watch = VenueStateWatch(self.venue_states_changed, self)
 
             self.setAccessibleName(ACCESSIBLE_NAME)
             self.setAccessibleDescription(surface.ACCESSIBLE_DESCRIPTION)
@@ -338,7 +343,8 @@ if _HAS_WEBENGINE:
             asset = self._payload.get("asset_page") or {}
             symbol = str(asset.get("target_symbol") or "")
             venue = str((asset.get("config") or {}).get(surface.EXCHANGE_ID_KEY) or "")
-            rows = (self._markets or {}).get(venue) or []
+            sector = surface.normalise_sector(asset.get("sector") or self._sector)
+            rows = self.markets_for(sector).get(venue) or []
             row = next(
                 (one for one in rows if one.get(surface.MARKET_SYMBOL_KEY) == symbol),
                 None,
@@ -388,12 +394,44 @@ if _HAS_WEBENGINE:
             and the sector are put in around the steps the page sends.
             """
             asked = dict(steps or {})
+            sector = surface.normalise_sector(
+                asked.pop("asset_sector", None) or self._sector
+            )
             asked.setdefault("exchanges", self._exchanges)
             asked.setdefault("defaults", self._defaults)
-            asked.setdefault("markets", self._markets)
+            asked.setdefault("markets", self.markets_for(sector))
             asked.setdefault("timeframes", self._timeframes)
-            asked.setdefault("sector", self._sector)
-            return surface.view_model(asked, variant_row=True, sub_sector_row=True)
+            asked.setdefault("sector", sector)
+            asked.setdefault("venue_states", self._venue_states)
+            return surface.view_model(
+                asked, variant_row=True, sub_sector_row=True, reads_record=True
+            )
+
+        def markets_for(self, sector: str) -> dict:
+            """The market rows held for ``sector``: the handed rows for ``_sector``, else each venue's ``recorded_market_rows`` read once."""
+            held = self._sector_markets.setdefault(sector, {})
+            if sector == self._sector and not held:
+                held.update(self._markets or {})
+            for one in self._exchanges or []:
+                venue = str((one or {}).get(surface.EXCHANGE_ID_KEY) or "")
+                if venue and venue not in held:
+                    held[venue] = surface.recorded_market_rows(venue, sector)
+            return held
+
+        def venue_states_changed(self, states: dict) -> bool:
+            """Take ``states`` and ``redraw`` once the venues ``venue_active`` holds among ``_exchanges`` move."""
+            venues = [
+                str((one or {}).get(surface.EXCHANGE_ID_KEY) or "")
+                for one in (self._exchanges or [])
+            ]
+            before = [
+                one for one in venues if surface.venue_active(one, self._venue_states)
+            ]
+            after = [one for one in venues if surface.venue_active(one, states)]
+            self._venue_states = states
+            if before == after:
+                return False
+            return self.redraw()
 
         def payload(self) -> dict:
             """The payload the page was last drawn from."""
