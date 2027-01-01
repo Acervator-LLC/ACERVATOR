@@ -169,7 +169,7 @@ FOLD_TRANCHES_TAB_DESCRIPTIONS = {
     "clear_btn": "Discards every queued fold tranche. Places no order. Holdings, cost basis and target balance stay. The next SCRUM makes more.",
     "counters_btn": "Zeroes the four fold-tranche lifetime counters. Places no order and removes no tranche. It clears the record, not the holdings.",
     "fire_btn": "Folds this tranche back now. Bypasses TA, OTD and Target-Delta gates. Smart Ceiling still applies. The bot must be RUNNING.",
-    "si_status": "The price gate only. Price-OK means the tranche's OTD threshold would pass. A fold still needs TA and ceiling room.",
+    "si_status": "The price gate only. Reached means price met the rebuy price; a minus is the fall still needed.",
     "wire_btn": "Releases this bot's parked Smart Wire credits. No order and no transfer: the cash returns to ordinary spendable balance.",
 }
 

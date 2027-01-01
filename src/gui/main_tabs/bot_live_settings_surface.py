@@ -76,14 +76,24 @@ def page_text_width_px(text: Any, font: str, measure: TextMeasure) -> float:
 
 
 def tranche_table_page_px(table: Any, measure: TextMeasure) -> float:
-    """A Fold or Stack Tranches table's page width, each column as wide as its widest text."""
+    """A Fold or Stack Tranches table's page width, each column its widest cell or its name's ``header_lines``."""
+    from .fold_tranches_tab_surface import HEADER_LINE_JOIN, header_lines
+
     if not isinstance(table, dict) or table.get("shown") is not True:
         return 0.0
     rows = [list(row) for row in table.get("rows") or ()]
-    buttons = (table.get("fire_column"), table.get("arbiter_column"))
+    buttons = (
+        table.get("fire_column"),
+        table.get("delete_column"),
+        table.get("arbiter_column"),
+    )
+
+    def head_px(words: str) -> float:
+        return page_text_width_px(words, PAGE_FONT_HEAD, measure)
+
     total = 0.0
     for at, name in enumerate(table.get("columns") or ()):
-        widest = page_text_width_px(name, PAGE_FONT_HEAD, measure)
+        widest = 0.0
         for row in rows:
             text = row[at] if at < len(row) else ""
             if at in buttons:
@@ -91,6 +101,8 @@ def tranche_table_page_px(table: Any, measure: TextMeasure) -> float:
                 widest = max(widest, drawn + PAGE_BUTTON_CHROME_W_PX)
             else:
                 widest = max(widest, page_text_width_px(text, PAGE_FONT_CELL, measure))
+        lines = header_lines(name, widest, head_px).split(HEADER_LINE_JOIN)
+        widest = max([widest, *[head_px(line) for line in lines]])
         total += math.ceil(widest) + PAGE_CELL_PADDING_W_PX
     return total
 

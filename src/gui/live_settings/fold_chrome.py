@@ -17,11 +17,13 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QPushButton,
     QStyleOptionViewItem,
     QStyledItemDelegate,
+    QTableWidget,
 )
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 
 from .. import design_system as ds
 from .fold_tokens import (
@@ -37,6 +39,11 @@ from .fold_tokens import (
 )
 from ..main_tabs.fold_chrome_surface import (
     DESPAWN_ROW_TOOLTIP as _DESPAWN_ROW_TOOLTIP,
+)
+from ..main_tabs.fold_tranches_tab_surface import (
+    HEADER_LINE_JOIN,
+    fire_button_style,
+    header_lines,
 )
 from ..tooltips import set_description
 
@@ -268,15 +275,47 @@ def install_despawn_rows(
     return armed
 
 
-def install_budget_rows(form: QFormLayout, bot: object) -> None:
-    """Add each ``budget_rows`` row of ``bot`` to ``form`` as a ``QLabel`` through ``install_health_row``."""
-    from ..main_tabs.fold_tranches_tab_surface import budget_rows
-
-    for label_text, text, style, tooltip in budget_rows(bot):
+def install_budget_rows(form: QFormLayout, rows: list) -> None:
+    """Add each ``[label, text, style, tooltip]`` of ``rows`` to ``form`` as a ``QLabel`` through ``install_health_row``."""
+    for label_text, text, style, tooltip in rows:
         value = QLabel(text)
         if style:
             value.setStyleSheet(style)
         install_health_row(form, label_text, value, tooltip)
+
+
+#: The side padding, in pixels, a tranche table's header draws around its text.
+TRANCHE_HEADER_PAD_X_PX = 3
+
+#: The header padding of a tranche table, matching a cell's.
+TRANCHE_HEADER_STYLE = (
+    f"QHeaderView::section {{ padding: 4px {TRANCHE_HEADER_PAD_X_PX}px; }}"
+)
+
+
+def tranche_row_button(words: str, tooltip: str, enabled: bool = True) -> QPushButton:
+    """A tranche row's ``QPushButton`` of ``words`` in ``fire_button_style``, on or off by ``enabled``."""
+    button = QPushButton(words)
+    set_description(button, tooltip)
+    button.setStyleSheet(fire_button_style())
+    button.setEnabled(bool(enabled))
+    return button
+
+
+def fit_tranche_headers(table: QTableWidget) -> None:
+    """Break each ``table`` header name by ``header_lines`` to the width ``sizeHintForColumn`` gives its cells."""
+    header = table.horizontalHeader()
+    header.setStyleSheet(TRANCHE_HEADER_STYLE)
+    font = QFont(header.font())
+    font.setBold(True)
+    metrics = QFontMetrics(font)
+    for column in range(table.columnCount()):
+        item = table.horizontalHeaderItem(column)
+        if item is None:
+            continue
+        name = item.text().replace(HEADER_LINE_JOIN, " ")
+        room = table.sizeHintForColumn(column) - 2 * TRANCHE_HEADER_PAD_X_PX
+        item.setText(header_lines(name, room, metrics.horizontalAdvance))
 
 
 def fold_sort_order(dialog: BotLiveSettingsDialog) -> str:

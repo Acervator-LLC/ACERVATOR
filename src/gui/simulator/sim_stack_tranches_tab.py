@@ -176,15 +176,60 @@ class SimStackTranchesTabMixin:
         return lines
 
     def _on_clear_stack_tranches(self: SimBotDetailDialog) -> None:
-        """Confirm, then call ``bot.clear_stack_tranches``.
+        """Run ``_clear_stack_tranches`` over every Stack Tranche, the Clear Stack Tranches button's press."""
+        self._clear_stack_tranches()
+
+    def _on_delete_stack_tranche_clicked(
+        self: SimBotDetailDialog, rung: dict, number: int
+    ) -> None:
+        """Run ``_clear_stack_tranches`` over ``rung`` alone, the press of row ``number``'s delete button."""
+        self._clear_stack_tranches(rung, number)
+
+    def _on_fire_stack_tranche_clicked(
+        self: SimBotDetailDialog, rung: dict, number: int
+    ) -> None:
+        """Ask ``manual_fire_stack_tranche`` of ``_bot`` for ``rung``, and show the refusal it raises."""
+        from PySide6.QtWidgets import QMessageBox
+
+        from ..main_tabs.stack_tranches_tab_surface import (
+            STACK_FIRE_REFUSED_TITLE,
+            STACK_FIRE_RESULT_FORMAT,
+        )
+
+        tranches = list(getattr(self._bot, "_stack_tranches", []) or [])
+        idx = next((at for at, one in enumerate(tranches) if one is rung), number - 1)
+        try:
+            self._bot.manual_fire_stack_tranche(idx)
+        except Exception as exc:
+            QMessageBox.warning(
+                self,
+                STACK_FIRE_REFUSED_TITLE,
+                STACK_FIRE_RESULT_FORMAT.format(number=number, reason=exc),
+            )
+
+    def _clear_stack_tranches(
+        self: SimBotDetailDialog, only: Any = None, number: Any = None
+    ) -> None:
+        """Confirm, then call ``bot.clear_stack_tranches`` over every Stack Tranche, or ``only`` alone.
 
         A pending tranche carrying an ``order_id`` is kept, and the
         confirm box states that count.
         """
         from PySide6.QtWidgets import QMessageBox
 
+        from ..main_tabs.stack_tranches_tab_surface import STACK_TRANCHE_GONE_FORMAT
+
         bot = self._bot
         tranches = list(getattr(bot, "_stack_tranches", []) or [])
+        if only is not None:
+            tranches = [_t for _t in tranches if _t is only]
+            if not tranches:
+                QMessageBox.information(
+                    self,
+                    "Clear stack tranches",
+                    STACK_TRANCHE_GONE_FORMAT.format(number=number),
+                )
+                return
         _live = [
             _t
             for _t in tranches
@@ -242,7 +287,7 @@ class SimStackTranchesTabMixin:
             return
 
         try:
-            report = bot.clear_stack_tranches(reason="operator (GUI)")
+            report = bot.clear_stack_tranches(reason="operator (GUI)", only=only)
         except Exception as exc:
             logger.exception("clear_stack_tranches failed: %s", exc)
             QMessageBox.critical(
@@ -416,9 +461,13 @@ class SimStackTranchesTabMixin:
         else:
             filled_ratio_str = f"{self.NO_VALUE}  (no stacks opened yet)"
 
+        from ..live_settings.fold_chrome import install_budget_rows
+        from ..main_tabs.stack_tranches_tab_surface import stack_budget_rows
+
         sf.addRow("Pending tranches:", QLabel(str(len(pending))))
         sf.addRow("Filled tranches:", QLabel(str(len(filled))))
         sf.addRow("Cancelled tranches:", QLabel(str(len(cancelled))))
+        install_budget_rows(sf, stack_budget_rows(self._bot))
 
         pending_size_str = f"{pending_size_total:,.6f} base units"
         if pending_size_unreadable:
@@ -547,14 +596,20 @@ class SimStackTranchesTabMixin:
 
         from PySide6.QtWidgets import QHeaderView, QTableWidget
 
-        from ..live_settings.fold_chrome import _TrancheRowBorderDelegate
+        from ..live_settings.fold_chrome import (
+            _TrancheRowBorderDelegate,
+            fit_tranche_headers,
+        )
         from ..live_settings.fold_tokens import (
             configure_tranche_row_numbers,
             fold_table_chrome_px,
             fold_table_max_height_px,
             fold_table_natural_width_px,
         )
-        from ..live_settings.stack_tranches_tab import fill_stack_table
+        from ..live_settings.stack_tranches_tab import (
+            fill_stack_table,
+            install_stack_row_buttons,
+        )
         from ..main_tabs.fold_tranches_tab_surface import MINIMUM_SECTION_PX
         from ..main_tabs.stack_tranches_tab_surface import (
             STACK_COLUMN_TOOLTIPS,
@@ -576,13 +631,6 @@ class SimStackTranchesTabMixin:
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         table.horizontalHeader().setMinimumSectionSize(MINIMUM_SECTION_PX)
         table.setRowCount(len(detail.rows))
-        table.setFixedHeight(
-            fold_table_max_height_px(
-                len(detail.rows),
-                table.horizontalHeader().sizeHint().height(),
-                fold_table_chrome_px(table),
-            )
-        )
         table.setAlternatingRowColors(True)
         table.setEditTriggers(QTableWidget.NoEditTriggers)
         # Held on self: setItemDelegate does not take ownership of the delegate.
@@ -591,6 +639,21 @@ class SimStackTranchesTabMixin:
         configure_tranche_row_numbers(table)
         table.setShowGrid(False)
         fill_stack_table(table, detail)
+        install_stack_row_buttons(
+            table,
+            detail,
+            tranches,
+            self._on_fire_stack_tranche_clicked,
+            self._on_delete_stack_tranche_clicked,
+        )
+        fit_tranche_headers(table)
+        table.setFixedHeight(
+            fold_table_max_height_px(
+                len(detail.rows),
+                table.horizontalHeader().sizeHint().height(),
+                fold_table_chrome_px(table),
+            )
+        )
         table.setMinimumWidth(fold_table_natural_width_px(table))
         dg.addWidget(table)
 

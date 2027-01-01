@@ -614,8 +614,8 @@ class FoldTrancheAccountingMixin:
                 _readable.append(_t)
         return _readable
 
-    def clear_fold_tranches(self, reason: str = "operator") -> dict:
-        """Discard each ``clearable_fold_tranches`` entry of the queue. Trades nothing.
+    def clear_fold_tranches(self, reason: str = "operator", only: Any = None) -> dict:
+        """Discard each ``clearable_fold_tranches`` entry of the queue, or of ``only`` alone where named. Trades nothing.
 
         Leaves holdings, `_main_lots`, `_target_balance`,
         `_anchor_target_balance` and `_pending_wire_credits` alone.
@@ -627,8 +627,11 @@ class FoldTrancheAccountingMixin:
         """
         from ..tranche_budget import bot_fold_budget, budget_text
 
-        tranches = clearable_fold_tranches(self._fold_tranches)
-        kept = [t for t in (self._fold_tranches or []) if is_shadow(t)]
+        queue = list(self._fold_tranches or [])
+        chosen = queue if only is None else [t for t in queue if t is only]
+        tranches = clearable_fold_tranches(chosen)
+        shadows = [t for t in chosen if is_shadow(t)]
+        kept = [t for t in queue if all(t is not one for one in tranches)]
         report = {
             "bot_id": self.bot_id,
             "symbol": getattr(self.config, "symbol", ""),
@@ -640,8 +643,8 @@ class FoldTrancheAccountingMixin:
             ),
             "reason": str(reason),
         }
-        if kept:
-            report["shadow_kept"] = len(kept)
+        if shadows:
+            report["shadow_kept"] = len(shadows)
         if not tranches:
             return report
 
@@ -675,8 +678,8 @@ class FoldTrancheAccountingMixin:
                     f"placed; holdings and target balance are "
                     f"unchanged.{_warn}"
                     + (
-                        f" {len(kept)} tranche(s) marked for a shadow stay queued."
-                        if kept
+                        f" {len(shadows)} tranche(s) marked for a shadow stay queued."
+                        if shadows
                         else ""
                     )
                 ),
