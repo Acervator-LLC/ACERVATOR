@@ -38,6 +38,7 @@
   var SUMMARY_GROUP = "summary_group";
   var SUMMARY_ROWS = "summary_rows";
   var SUMMARY_STYLES = "summary_styles";
+  var SUMMARY_TOOLTIPS = "summary_tooltips";
   var TAB_LABEL = "tab_label";
   var TABLE = "table";
   var TEXTS = "texts";
@@ -83,6 +84,7 @@
     SUMMARY_GROUP,
     SUMMARY_ROWS,
     SUMMARY_STYLES,
+    SUMMARY_TOOLTIPS,
     TAB_LABEL,
     TABLE,
     TEXTS,
@@ -128,6 +130,7 @@
     SIGNALS,
     SUMMARY_ROWS,
     SUMMARY_STYLES,
+    SUMMARY_TOOLTIPS,
     THREADS,
     TIMER_DELAYS_MS
   ];
@@ -135,6 +138,8 @@
   // The two wired names as a list, because a bag key order is the only other order.
   var CLEAR_CLICKED = "clear_button.clicked";
   var COUNTERS_CLICKED = "counters_button.clicked";
+  var FIRE_CLICKED = "fire_button.clicked";
+  var DELETE_CLICKED = "delete_button.clicked";
   var ACTION_NAMES = [CLEAR_CLICKED, COUNTERS_CLICKED];
   var BUTTON_PLAN = [
     [CLEAR_BUTTON, CLEAR_CLICKED],
@@ -166,6 +171,15 @@
   var ROW_BORDERS = "row_borders";
   var ROW_HEIGHT_PX = "row_height_px";
   var ROW_COUNT = "row_count";
+  var FIRE_COLUMN = "fire_column";
+  var DELETE_COLUMN = "delete_column";
+  var NUMBERS = "numbers";
+  var FIRE_ENABLED = "fire_enabled";
+  var DELETE_ENABLED = "delete_enabled";
+  var FIRE_BUTTON = "fire_button";
+  var DELETE_BUTTON = "delete_button";
+  var KEPT_TOOLTIP = "kept_tooltip";
+  var INSET_PX = "inset_px";
   var SPACING_PX = "spacing_px";
   var MARGINS_SET = "margins_set";
   var CONFIGURED_BY_HOST = "configured_by_host";
@@ -221,6 +235,8 @@
   var SUMMARY_VALUE_PART = "summary-value";
   var CLEAR_BUTTONS_PART = "clear-buttons";
   var CLEAR_BUTTON_PART = "clear-button";
+  var FIRE_BUTTON_PART = "fire-button";
+  var DELETE_BUTTON_PART = "delete-button";
   var EMPTY_NOTE_PART = "empty-note";
   var TRANCHE_PANEL_PART = "tranche-panel";
   var TABLE_TITLE_PART = "table-title";
@@ -248,6 +264,7 @@
   var INDEX_ATTR = "data-index";
   var COLUMN_ATTR = "data-column";
   var ROW_ATTR = "data-row";
+  var NUMBER_ATTR = "data-number";
   var COUNT_ATTR = "data-count";
   var ENABLED_ATTR = "data-enabled";
   var ACTION_ATTR = "data-action";
@@ -285,8 +302,9 @@
   var COLLAPSE = "collapse";
   var SOLID = "solid";
   var NOWRAP = "nowrap";
+  var NORMAL = "normal";
   var CENTER = "center";
-  var MAX_CONTENT = "max-content";
+  var MIN_CONTENT = "min-content";
   var PRE = "pre";
   var PRE_WRAP = "pre-wrap";
 
@@ -800,7 +818,8 @@
     var sheet = summaryStyle(props.at);
     var rowProps = {
       className: TAB_CLASS,
-      style: { display: FLEX }
+      style: { display: FLEX },
+      title: label(listField(model(), SUMMARY_TOOLTIPS)[props.at])
     };
     rowProps[PART_ATTR] = SUMMARY_ROW_PART;
     rowProps[KEY_ATTR] = text(name);
@@ -903,7 +922,7 @@
   function HeaderCell(props) {
     var headProps = {
       className: TAB_CLASS,
-      style: { whiteSpace: NOWRAP, textAlign: CENTER },
+      style: { whiteSpace: NORMAL, textAlign: CENTER },
       title: label(columnTooltip(props.at))
     };
     headProps[PART_ATTR] = HEADER_CELL_PART;
@@ -911,6 +930,67 @@
     headProps[KEY_ATTR] = text(props.name);
     headProps[ARIA_LABEL] = label(props.name);
     return element(HEAD_CELL_TAG, headProps, text(props.name));
+  }
+
+  // A Stack row's Fire or delete button, drawn off where its tranche cannot take the press.
+  function RowButton(props) {
+    var bag = objectField(tableBag(), props.field);
+    var style = styleOf(bag[STYLE_SHEET]);
+    style.marginTop = length(bag[INSET_PX]);
+    style.marginBottom = length(bag[INSET_PX]);
+    var buttonProps = {
+      className: TAB_CLASS,
+      style: style,
+      type: BUTTON_TYPE,
+      title: label(props.enabled ? bag[TOOLTIP] : bag[KEPT_TOOLTIP]),
+      disabled: !props.enabled,
+      onClick: function () {
+        press(props.name, props.number);
+      }
+    };
+    buttonProps[PART_ATTR] = props.part;
+    buttonProps[NUMBER_ATTR] = text(props.number);
+    buttonProps[ROW_ATTR] = text(props.at);
+    buttonProps[ENABLED_ATTR] = String(props.enabled);
+    buttonProps[ARIA_LABEL] = label(props.words);
+    return element(BUTTON_TAG, buttonProps, text(props.words));
+  }
+
+  // The Fire and Delete cells of a Stack Tranche row carry a button; a Shadow row's do not.
+  function cellChild(at, column) {
+    var table = tableBag();
+    var number = listField(table, NUMBERS)[at];
+    var plan = [
+      {
+        column: FIRE_COLUMN,
+        field: FIRE_BUTTON,
+        part: FIRE_BUTTON_PART,
+        name: FIRE_CLICKED,
+        enabled: FIRE_ENABLED
+      },
+      {
+        column: DELETE_COLUMN,
+        field: DELETE_BUTTON,
+        part: DELETE_BUTTON_PART,
+        name: DELETE_CLICKED,
+        enabled: DELETE_ENABLED
+      }
+    ];
+    var drawn = null;
+    plan.forEach(function (one) {
+      if (number !== null && number !== undefined && column === table[one.column]) {
+        drawn = element(RowButton, {
+          at: at,
+          number: number,
+          field: one.field,
+          part: one.part,
+          name: one.name,
+          words: columns()[column],
+          enabled: listField(table, one.enabled)[at] === true
+        });
+      }
+    });
+    return drawn === null ? text(rowCells(at)[column]) : drawn;
   }
 
   function TrancheCell(props) {
@@ -932,7 +1012,7 @@
     cellProps[COLUMN_ATTR] = text(column);
     cellProps[KEY_ATTR] = text(columns()[column]);
     cellProps[PAINTED_ATTR] = String(value !== noCellColour() && value !== undefined);
-    return element(CELL_TAG, cellProps, text(rowCells(at)[column]));
+    return element(CELL_TAG, cellProps, cellChild(at, column));
   }
 
   function TrancheRow(props) {
@@ -983,7 +1063,7 @@
     bodyProps[COUNT_ATTR] = text(table[ROW_COUNT]);
     var tableProps = {
       className: TAB_CLASS,
-      style: { tableLayout: AUTO, width: MAX_CONTENT, borderCollapse: COLLAPSE }
+      style: { tableLayout: AUTO, width: MIN_CONTENT, borderCollapse: COLLAPSE }
     };
     tableProps[PART_ATTR] = TABLE_PART;
     return element(

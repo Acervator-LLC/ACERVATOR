@@ -1043,15 +1043,37 @@ return (
 
 #### The Tranches tabs
 
-The Fold Tranches table draws every Fold Tranche, each row with its own Fire button, none hidden, and its row count is the Fold Tranches plus the Extractor rows (`src/gui/live_settings/fold_tranches_tab.py, in FoldTranchesTabMixin._create_fold_tranches_tab`). The # column is the Fold Tranche's place in the queue, and the Fire button quotes that number back. The table's own row header is hidden on the Live, Paper and Simulator screens (`src/gui/live_settings/fold_tokens.py, in configure_tranche_row_numbers`).
+The Fold Tranches table draws every Fold Tranche, each row with its own Fire and Delete buttons, none hidden, and its row count is the Fold Tranches plus the Extractor rows (`src/gui/live_settings/fold_tranches_tab.py, in FoldTranchesTabMixin._create_fold_tranches_tab`). The # column is the Fold Tranche's place in the queue, and the Fire and Delete buttons quote that number back. The table's own row header is hidden on the Live, Paper and Simulator screens (`src/gui/live_settings/fold_tokens.py, in configure_tranche_row_numbers`).
 
-Every figure the table draws from a saved Fold Tranche passes one admission rule, a finite whole or decimal number. A true-or-false value, a not-a-number, an endless value, text, and a whole number too large to hold draw an em dash, never a quantity, a price or an age. The Extractor row reads its Age, Units and marked value through that rule, and its tooltip reads the leased amount and the alt holding the same way (`src/gui/main_tabs/fold_tranches_tab_surface.py, in extractor_row_cells`). The Units cell reads a Fold Tranche's units against the units its sale sold, and its mouse-over names the sale and both amounts (`src/gui/main_tabs/fold_tranches_tab_surface.py, in units_cell`).
+Every figure the table draws from a saved Fold Tranche passes one admission rule, a finite whole or decimal number. A true-or-false value, a not-a-number, an endless value, text, and a whole number too large to hold draw an em dash, never a quantity, a price or an age. The Extractor row reads its Age, Units and marked value through that rule, and its tooltip reads the leased amount and the alt holding the same way (`src/gui/main_tabs/fold_tranches_tab_surface.py, in extractor_row_cells`). The Units cell shows the units assigned to the Fold Tranche, and its mouse-over names the sale that opened it and the units that sale sold (`src/gui/main_tabs/fold_tranches_tab_surface.py, in units_cell`).
 
 The Clear fold tranches confirmation counts only the Fold Tranches the Clear removes, and states their dollars and units, so a marked Fold Tranche that stays queued is in none of the three (`src/gui/main_tabs/fold_tranches_tab_surface.py, in clear_fold_figures`). A total shows only when every Fold Tranche it counts is readable, else an em dash, and a missing key counts as nothing. With none to remove, the press shows a note instead of the question (`src/gui/main_tabs/fold_tranches_tab_surface.py, in NO_FOLD_TRANCHES_TEXT`).
 
 The box after the Clear states the dollars it discarded, read the same way, so a marked Fold Tranche that stays queued stays out of that figure. The confirmation also warns while the bot holds pooled Smart Wire credit. The Clear leaves that credit in the pool for the next Fold Tranche below the venue VWAP. A credit that cannot be read counts as a credit present and keeps the warning and the Clear Wire control, and a credit of nothing draws no warning (`src/gui/main_tabs/fold_tranches_tab_surface.py, in parked_credit_stands`).
 
+A row's Delete button runs the same Clear on that one Fold Tranche. It asks the same question for that tranche, moves the same discarded count and writes the same FOLD TRANCHES CLEARED line. A Fold Tranche marked for a Shadow Tranche draws its Delete button off, because the Clear keeps it. Merge, despawn and clear stay the only three ways a tranche leaves the queue.
+
+Code: `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin.clear_fold_tranches`; `src/gui/live_settings/fold_tranches_tab.py, in FoldTranchesTabMixin._clear_fold_tranches`; `src/gui/main_tabs/fold_tranches_tab_surface.py, in fold_delete_allowed`
+
+The Stack Tranches table gives each Stack Tranche row a Fire button and a Delete button; a Shadow Tranche row carries neither. Its Delete runs Clear Stack Tranches on that one Stack Tranche, with the same question, the same discarded count and the same STACK TRANCHES CLEARED line. A Stack Tranche that holds a venue order draws its Delete button off, because the Clear keeps it.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.clear_stack_tranches`; `src/gui/live_settings/stack_tranches_tab.py, in StackTranchesTabMixin._clear_stack_tranches`; `src/gui/live_settings/stack_tranches_tab.py, in install_stack_row_buttons`
+
+A Stack Tranche's Fire sells that tranche's open units now, at market. It takes the Fold Fire's press checks in the same order: the hard breaker, the age of the price, and New Trading Rule 1 on the Scrum side. It is refused while price sits under the Stack Tranche's price, because a sale there would not spend it, and while the tranche holds no open units or a venue order. It then takes the Manual Fire sale's own steps. It reads the venue's balance, holds the sale to the units above the Target Balance less this bot's open sales, checks the spread, and sends through the one order door that refuses any sale past the Target Balance. So no Stack Fire takes the held units below the Target Balance. Where those steps leave nothing to sell, one MANUAL STACK FIRE REFUSED line names why. The sale books as a Manual Fire sale does, opens its Fold Tranches, and spends that one Stack Tranche by the units it sold.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_stack_tranche`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._send_manual_sale`; `src/trading/scrumming_bot.py, in ScrummingBot._spend_fired_rung`
+
+`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`
+
+```python
+units = self._trade_room_units(price)
+if cap_units is not None:
+    units = min(units, max(0.0, cap_units))
+```
+
 Each Fold Tranches tab draws three budgets from the bot's tranches. The Fold Tranche Budget adds each Fold Tranche's dollars as its row lists them, the wire credits fed into it included. The Stack Tranche Budget adds each Stack Tranche's dollars as its row in the Stack Tranches tab lists them: its unfilled units while it is pending, with those of each pending order joined to it, at its own price, and nothing once it is filled or cancelled. The Total Tranche Budget adds the two as shown, to the cent. A row and its budget read one function per side, at the bot's dollar rate, and the stored Wire Credits and Standing Profits count in none of them (`src/trading/tranche_budget.py, in fold_tranche_usd`, `src/trading/tranche_budget.py, in stack_tranche_usd`).
+
+The Stack Tranches tab's Stack-Tranche Cycle Health box draws the same three budgets from the same rows, then an Extractor Credits row. No part of the program holds an Extractor Credit yet, so that row states that none is held, and that an Extractor's exit adds its coin to the Target Balance. It shows no figure. The box has no Wire Credits, Surplus past the Cap Room or Standing Profits row, because those belong to the Fold side (`src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_budget_rows`).
 
 A tranche whose dollars cannot be read shows a dash in its row. Each budget adds every other tranche and names that one in its mouse-over, in both builds. The system log names the tranches the fleet read leaves out each time that list changes, and says when every tranche reads again (`src/trading/tranche_budget.py, in log_unread_change`).
 
@@ -1248,7 +1270,7 @@ def fold_rebuy_price(sell_ref_price: float, otd_pct: float) -> float:
 
 #### What the row's guide and percentage mean
 
-The Status cell states the move the live price must make to reach the guide, so the figure carries a minus while the price sits above it. With a $100 Sell ref and a distance of 1.60%, a price of $110 reads Need price ≤ OTD (-10.55%) and a price of $90 reads Price-OK (+9.33% vs OTD). The Min rebuy tooltip names both prices the guide sits between: *A guide, not a trigger: sell ref $100.00000000 less 1.60% is $98.40000000. A fold-back still needs TA.*
+The Status cell states the move the live price must make to reach the guide, so the figure carries a minus while the price sits above it. With a $100 Sell ref and a distance of 1.60%, a price of $110 reads Needs -10.55% and a price of $90 reads Reached +9.33%. The Min rebuy tooltip names both prices the guide sits between: *A guide, not a trigger: sell ref $100.00000000 less 1.60% is $98.40000000. A fold-back still needs TA.*
 
 Each row's guide and status read the bot's one distance, so a Fold Tranche with Wire Credits shows the same price as one without, and one short of dollars shows the lower price at which its own dollars restore its units (`src/gui/main_tabs/fold_tranches_tab_surface.py, in rebuy_guide`). The Live, Paper and Simulator panels and both React pages draw the Min rebuy and Status cells from this one module, and the page model derives the factor from the percentage.
 

@@ -1883,6 +1883,157 @@ class ScrummingBot(
         )
         return {"applied": False, "reason": f"{hold}. {tail}"}
 
+    async def manual_fire_stack_tranche(self, tranche_index: int) -> dict:
+        """Sell Stack Tranche ``tranche_index``'s open units through ``_send_manual_sale``, held to ``_trade_room_units``."""
+        from .container.press_outcome import PRESS_BOOKERS, PRESS_FILLED, PRESS_SENT
+        from .gate_vocabulary import RULE_ONE_PRESS_AGAIN
+        from .scrumming.execution import STACK_FIRE_REFUSAL_HEAD
+        from .scrumming.sizing import SIDE_SELL, TRANCHE_REACH_PRESS_AGAIN
+        from .stack_math import holds_live_order, rung_open_units
+        from .vote_boost import SCRUM_SIDE
+
+        _watch = self.exit_watch(press=True)
+        _hold = self.order_refusal(_watch)
+        if _hold:
+            return self._refuse_stack_fire(_watch, _hold)
+        if not isinstance(tranche_index, int):
+            try:
+                tranche_index = int(tranche_index)
+            except (TypeError, ValueError):
+                return {
+                    "applied": False,
+                    "reason": f"tranche_index must be int; got {tranche_index!r}",
+                }
+        try:
+            ticker = await self._get_ticker(self.config.symbol)
+        except Exception as exc:
+            return {
+                "applied": False,
+                "reason": f"ticker fetch failed: {type(exc).__name__}: {exc}",
+            }
+        price = getattr(ticker, "last", 0) or 0
+        if not price or price <= 0:
+            return {"applied": False, "reason": "no valid price"}
+        await self._refresh_quote_to_usd()
+        _watch.reads = self.price_reads(ticker)
+        _hold = self.order_refusal(_watch)
+        if _hold:
+            return self._refuse_stack_fire(_watch, _hold)
+
+        _rule_one = self._rule_one_refusal(SCRUM_SIDE, price)
+        if _rule_one:
+            _held = f"{_rule_one}. {RULE_ONE_PRESS_AGAIN}"
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=f"MANUAL STACK FIRE HELD: {_held}.",
+            )
+            return {"applied": False, "reason": _held}
+
+        if not (0 <= tranche_index < len(self._stack_tranches)):
+            return {
+                "applied": False,
+                "reason": (
+                    f"invalid tranche_index {tranche_index} "
+                    f"(have {len(self._stack_tranches)} Stack Tranches)"
+                ),
+            }
+        rung = self._stack_tranches[tranche_index]
+        number = tranche_index + 1
+        if holds_live_order(rung):
+            return self._refuse_stack_fire(
+                _watch,
+                f"Stack Tranche #{number} holds a venue order, which a read cancels "
+                f"before any sale spends it",
+            )
+        units = rung_open_units(rung)
+        if units <= 0.0:
+            return self._refuse_stack_fire(
+                _watch,
+                f"Stack Tranche #{number} reads {rung.get('status', 'unknown')} and "
+                f"holds no open units",
+            )
+        rung_price = as_finite_float(rung.get("price"))
+        if rung_price is None or rung_price <= 0.0 or price < rung_price:
+            reach = (
+                "cannot be read"
+                if rung_price is None or rung_price <= 0.0
+                else f"is ${rung_price:.8f} and price ${price:.8f} has not reached it"
+            )
+            return self._refuse_stack_fire(
+                _watch,
+                f"Stack Tranche #{number}'s price {reach}, so a sale now would not "
+                f"spend it",
+                TRANCHE_REACH_PRESS_AGAIN,
+            )
+        _resting = self._resting_order_for(*PRESS_BOOKERS)
+        if _resting is not None:
+            return self._refuse_stack_fire(_watch, self.hold_press(_resting))
+        _covering = self.press_covering_order(False, price)
+        if _covering is not None:
+            return self._refuse_stack_fire(_watch, self.hold_press(_covering))
+
+        venue_units = await self._press_venue_units(
+            price, f"SELL of Stack Tranche #{number}", True
+        )
+        if venue_units is None:
+            return {"applied": False, "reason": self._press_words()}
+        rules = await self._get_market_rules(self.config.symbol)
+        sell_amount, refusal = self._manual_sale_plan(price, rules, units)
+        if refusal:
+            self._refuse_manual_fire(
+                SIDE_SELL, refusal, sell_amount, price, STACK_FIRE_REFUSAL_HEAD
+            )
+            return {"applied": False, "reason": refusal}
+
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"MANUAL STACK FIRE: operator requested the sale of Stack Tranche "
+                f"#{number} ({units:.8f} open units at ${rung_price:.8f}) at current "
+                f"${price:.8f}. Bypasses the TA and Target Delta gates; the units "
+                f"above the Target bound it."
+            ),
+        )
+        before = getattr(self, "_press_outcome", None)
+        await self._send_manual_sale(
+            price,
+            sell_amount,
+            _watch,
+            venue_units,
+            f"MANUAL STACK FIRE: Stack Tranche #{number}",
+            stack_rung=[rung.get("index"), rung.get("opened_ts")],
+        )
+        outcome = getattr(self, "_press_outcome", None)
+        if outcome is None or outcome is before:
+            return {"applied": False, "reason": "the sale recorded no outcome"}
+        return {
+            "applied": outcome.kind == PRESS_FILLED,
+            "placed": outcome.kind == PRESS_SENT,
+            "reason": outcome.words,
+        }
+
+    def _press_words(self) -> str:
+        """The newest ``_press_outcome``'s words, else an empty string."""
+        outcome = getattr(self, "_press_outcome", None)
+        return "" if outcome is None else str(outcome.words)
+
+    def _refuse_stack_fire(self, watch: OrderWatch, hold: str, tail: str = "") -> dict:
+        """Write one ``STACK_FIRE_REFUSAL_HEAD`` line naming ``hold`` and ``tail`` and return ``applied`` False."""
+        from .scrumming.execution import STACK_FIRE_REFUSAL_HEAD
+
+        watch.refusal = hold
+        tail = tail or watch.press_again()
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"{STACK_FIRE_REFUSAL_HEAD}: {hold}. Stack Tranche unchanged. {tail}."
+            ),
+        )
+        return {"applied": False, "reason": f"{hold}. {tail}"}
+
     def _audit_next_tick(self) -> None:
         """Bring ``tick``'s periodic ``_reconcile_holdings`` to the next tick, ahead of
         every decision that tick takes."""
@@ -5114,8 +5265,8 @@ class ScrummingBot(
         self._shadow_regime = regime
         return regime
 
-    def clear_stack_tranches(self, reason: str = "operator") -> dict:
-        """Discard this bot's pending Stack tranches, trading nothing.
+    def clear_stack_tranches(self, reason: str = "operator", only: Any = None) -> dict:
+        """Discard this bot's pending Stack tranches, or ``only`` alone where named, trading nothing.
 
         Kept:
             A tranche ``holds_live_order`` reads holds a resting LIMIT SELL,
@@ -5132,9 +5283,10 @@ class ScrummingBot(
         """
         from .stack_math import holds_live_order
 
+        _all = list(self._stack_tranches or [])
         _keep: list[dict] = []
         _drop: list[dict] = []
-        for _t in list(self._stack_tranches or []):
+        for _t in _all if only is None else [t for t in _all if t is only]:
             if holds_live_order(_t):
                 _keep.append(_t)
             else:
@@ -5162,7 +5314,7 @@ class ScrummingBot(
         if not _drop:
             return report
 
-        self._stack_tranches = _keep
+        self._stack_tranches = [t for t in _all if all(t is not one for one in _drop)]
         self._stack_discarded = (
             int(as_finite_float(getattr(self, "_stack_discarded", 0)) or 0.0)
             + report["count"]
@@ -6273,13 +6425,20 @@ class ScrummingBot(
             opened_event_ids=(),
         )
 
-    def _spend_rungs_by_sale(self, units: float, price: float) -> tuple[str, ...]:
-        """Book the ``units`` a sale at ``price`` spends of each Stack Tranche ``sale_rung_spend`` names; answer their event ids."""
+    def _spend_rungs_by_sale(
+        self,
+        units: float,
+        price: float,
+        rungs: Optional[list] = None,
+        spender: str = "THE SCRUM",
+    ) -> tuple[str, ...]:
+        """Book the ``units`` a sale at ``price`` spends of each ``rungs`` Stack Tranche ``sale_rung_spend`` names; answer their event ids."""
         from .scrumming.sizing import record_event_ids
         from .stack_math import STACK_FILLED_KEY, rung_open_units, sale_rung_spend
 
         spent = []
-        for rung, take in sale_rung_spend(self._stack_tranches, units, price):
+        pool = self._stack_tranches if rungs is None else rungs
+        for rung, take in sale_rung_spend(pool, units, price):
             if take <= 0.0:
                 continue
             held = as_finite_float(rung.get(STACK_FILLED_KEY)) or 0.0
@@ -6293,13 +6452,53 @@ class ScrummingBot(
                 "bot.log",
                 bot_id=self.bot_id,
                 message=(
-                    f"STACK TRANCHE {rung.get('index')} SPENT BY THE SCRUM @ "
+                    f"STACK TRANCHE {rung.get('index')} SPENT BY {spender} @ "
                     f"${float(price):.8f}: {take:.6f} of its "
                     f"{as_finite_float(rung.get('size')) or 0.0:.6f} units, "
                     f"{rung[STACK_FILLED_KEY]:.6f} spent, {rung.get('status')}."
                 ),
             )
         return record_event_ids(spent)
+
+    def _spend_fired_rung(
+        self, identity: Any, units: float, price: float
+    ) -> tuple[str, ...]:
+        """Spend the Stack Tranche ``identity`` names by the ``units`` its Fire sold at ``price``, through ``_spend_rungs_by_sale``."""
+        from .stack_math import STACK_FILLED_KEY
+
+        named = list(identity) if isinstance(identity, (list, tuple)) else []
+        rung = next(
+            (
+                one
+                for one in self._stack_tranches
+                if isinstance(one, dict)
+                and [one.get("index"), one.get("opened_ts")] == named
+            ),
+            None,
+        )
+        if rung is None:
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    "STACK TRANCHE FIRE FOUND NO TRANCHE: the Stack Tranche this "
+                    "Fire named is gone, so the sale spends none."
+                ),
+            )
+            return ()
+        held = as_finite_float(rung.get(STACK_FILLED_KEY)) or 0.0
+        spent = self._spend_rungs_by_sale(units, price, [rung], "ITS FIRE")
+        if (as_finite_float(rung.get(STACK_FILLED_KEY)) or 0.0) <= held:
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"STACK TRANCHE FIRE NOT REACHED: the fill at ${float(price):.8f} "
+                    f"sits under Stack Tranche {rung.get('index')}'s price, so it "
+                    f"stays pending and the sale spends none of it."
+                ),
+            )
+        return spent
 
     def _take_filled_units_off_lots(self, filled_units: float) -> int:
         """Take ``filled_units`` off ``_main_lots``, highest ``initial_buy_price``

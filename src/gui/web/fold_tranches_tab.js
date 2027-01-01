@@ -206,6 +206,11 @@
   var SHOWN = "shown";
   var TABLE_TITLE = "title";
   var FIRE_COLUMN = "fire_column";
+  var DELETE_COLUMN = "delete_column";
+  var DELETE_ENABLED = "delete_enabled";
+  var DELETE_BUTTON = "delete_button";
+  var KEPT_TOOLTIP = "kept_tooltip";
+  var DELETE_CLICKED = "delete_button.clicked";
   var ARBITER_COLUMN = "arbiter_column";
   var ROW_HEIGHT_PX = "row_height_px";
   var VISIBLE_ROWS = "visible_rows";
@@ -298,6 +303,7 @@
   var TRANCHE_ROW_PART = "tranche-row";
   var TRANCHE_CELL_PART = "tranche-cell";
   var FIRE_BUTTON_PART = "fire-button";
+  var DELETE_BUTTON_PART = "delete-button";
   var ARBITER_BUTTON_PART = "arbiter-button";
   var CONTROLS_SPACE_PART = "row-controls-space";
   var MESSAGE_BOX_PART = "message-box";
@@ -366,7 +372,7 @@
   var NORMAL = "normal";
   var AUTO = "auto";
   var CENTER = "center";
-  var MAX_CONTENT = "max-content";
+  var MIN_CONTENT = "min-content";
 
   var ZERO = Number(EMPTY);
   var STEP = Number(true);
@@ -1065,7 +1071,7 @@
   function HeaderCell(props) {
     var headProps = {
       className: TAB_CLASS,
-      style: { whiteSpace: NOWRAP, textAlign: CENTER },
+      style: { whiteSpace: NORMAL, textAlign: CENTER },
       title: label(columnTooltip(props.at))
     };
     headProps[PART_ATTR] = HEADER_CELL_PART;
@@ -1100,6 +1106,30 @@
     return element(BUTTON_TAG, buttonProps, text(props.words));
   }
 
+  // A fold row's delete button, drawn off where the clear keeps its tranche.
+  function DeleteButton(props) {
+    var bag = objectField(tableBag(), DELETE_BUTTON);
+    var style = styleOf(bag[STYLE_SHEET]);
+    style.marginTop = length(bag[INSET_PX]);
+    style.marginBottom = length(bag[INSET_PX]);
+    var buttonProps = {
+      className: TAB_CLASS,
+      style: style,
+      type: BUTTON_TYPE,
+      title: label(props.enabled ? bag[TOOLTIP] : bag[KEPT_TOOLTIP]),
+      disabled: !props.enabled,
+      onClick: function () {
+        press(DELETE_CLICKED, props.number);
+      }
+    };
+    buttonProps[PART_ATTR] = DELETE_BUTTON_PART;
+    buttonProps[NUMBER_ATTR] = text(props.number);
+    buttonProps[ROW_ATTR] = text(props.at);
+    buttonProps[ENABLED_ATTR] = String(props.enabled);
+    buttonProps[ARIA_LABEL] = label(props.words);
+    return element(BUTTON_TAG, buttonProps, text(props.words));
+  }
+
   function ArbiterButton(props) {
     var arbiter = objectField(model(), ARBITER_BUTTON);
     var identity = Array.isArray(props.identity) ? props.identity : [];
@@ -1124,8 +1154,8 @@
     return element(BUTTON_TAG, buttonProps, text(props.words));
   }
 
-  // The Fire column carries a button on a fold row, the Arbiter column on an
-  // Extractor row.
+  // The Fire and Delete columns carry a button on a fold row, the Arbiter
+  // column on an Extractor row.
   function cellChild(props) {
     var table = tableBag();
     var at = props.at;
@@ -1136,6 +1166,14 @@
         number: fireNumberFor(at),
         words: columns()[column],
         onFire: props.onFire
+      });
+    }
+    if (!isExtractorRow(at) && column === table[DELETE_COLUMN]) {
+      return element(DeleteButton, {
+        at: at,
+        number: fireNumberFor(at),
+        words: columns()[column],
+        enabled: listField(table, DELETE_ENABLED)[at] === true
       });
     }
     if (isExtractorRow(at) && column === table[ARBITER_COLUMN]) {
@@ -1251,7 +1289,7 @@
     bodyProps[COUNT_ATTR] = text(table[ROW_COUNT]);
     var tableProps = {
       className: TAB_CLASS,
-      style: { tableLayout: AUTO, width: MAX_CONTENT, borderCollapse: COLLAPSE }
+      style: { tableLayout: AUTO, width: MIN_CONTENT, borderCollapse: COLLAPSE }
     };
     tableProps[PART_ATTR] = TABLE_PART;
     tableProps[GRID_ATTR] = text(table[SHOW_GRID]);
