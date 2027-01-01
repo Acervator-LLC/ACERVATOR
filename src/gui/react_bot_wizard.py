@@ -394,7 +394,9 @@ if _HAS_WEBENGINE:
             and the sector are put in around the steps the page sends.
             """
             asked = dict(steps or {})
-            sector = surface.normalise_sector(asked.pop("asset_sector", None) or self._sector)
+            sector = surface.normalise_sector(
+                asked.pop("asset_sector", None) or self._sector
+            )
             asked.setdefault("exchanges", self._exchanges)
             asked.setdefault("defaults", self._defaults)
             asked.setdefault("markets", self.markets_for(sector))
@@ -422,7 +424,9 @@ if _HAS_WEBENGINE:
                 str((one or {}).get(surface.EXCHANGE_ID_KEY) or "")
                 for one in (self._exchanges or [])
             ]
-            before = [one for one in venues if surface.venue_active(one, self._venue_states)]
+            before = [
+                one for one in venues if surface.venue_active(one, self._venue_states)
+            ]
             after = [one for one in venues if surface.venue_active(one, states)]
             self._venue_states = states
             if before == after:

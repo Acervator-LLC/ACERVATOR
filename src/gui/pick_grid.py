@@ -200,9 +200,7 @@ def refused(wizard: QWidget, reason: str) -> bool:
 
 def active_venues(items: list, states: Optional[dict]) -> list:
     """The venue ids among ``items`` pairs that ``bot_wizard_surface.venue_active`` holds under ``states``."""
-    return [
-        str(one[1]) for one in items if surface.venue_active(str(one[1]), states)
-    ]
+    return [str(one[1]) for one in items if surface.venue_active(str(one[1]), states)]
 
 
 class PickGridsMixin:
@@ -426,7 +424,9 @@ class SectorModePage(QWizardPage):
         self._variants.setVisible(bool(self._variants.text()))
         self._refusal.setText(surface.mode_refusal(self._sector))
         self._refusal.setVisible(bool(self._refusal.text()))
-        self._extractor.setChecked(kept_extractor or (bool(ext_text) and not scrum_text))
+        self._extractor.setChecked(
+            kept_extractor or (bool(ext_text) and not scrum_text)
+        )
         self._scrumming.setChecked(bool(scrum_text) and not self._extractor.isChecked())
         self.completeChanged.emit()
 

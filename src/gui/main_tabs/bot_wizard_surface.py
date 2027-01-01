@@ -1893,7 +1893,9 @@ def sector_grid_entries(venue: Any, current: Any) -> list:
     found = []
     for one in keys:
         name = acs.display_name(one)
-        found.append([name, one, SECTOR_GRID_TOOLTIP.format(name=name), acs.accent(one)])
+        found.append(
+            [name, one, SECTOR_GRID_TOOLTIP.format(name=name), acs.accent(one)]
+        )
     return found
 
 
@@ -1916,7 +1918,11 @@ def target_grid_entries(names: Any, labels: Any, reasons: Any, accent: Any) -> l
     for at, name in enumerate(readable_list(names) or []):
         line = str(held_labels[at]) if at < len(held_labels) else str(name)
         reason = str(held_reasons[at] or EMPTY_TEXT) if at < len(held_reasons) else ""
-        tip = UNTRADEABLE_LABEL_FORMAT.format(label=line, reason=reason) if reason else line
+        tip = (
+            UNTRADEABLE_LABEL_FORMAT.format(label=line, reason=reason)
+            if reason
+            else line
+        )
         found.append([str(name), at, tip, ds.ERROR if reason else accent])
     return found
 
@@ -2975,7 +2981,9 @@ class BotWizardModel:
             held.append(
                 asset_grid(
                     GROUP_GRID,
-                    listed_grid_entries(self.sub_sector_items, tint, SUB_SECTOR_TOOLTIP),
+                    listed_grid_entries(
+                        self.sub_sector_items, tint, SUB_SECTOR_TOOLTIP
+                    ),
                     self.combo_indexes[SUB_SECTOR_COMBO],
                     pages.get(GROUP_GRID),
                     tint,

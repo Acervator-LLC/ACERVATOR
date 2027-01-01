@@ -341,9 +341,17 @@ The wizard lists the venues that have a page on the tab, the venue whose + New B
 
 Code: `src/gui/main_tabs/bot_wizard_surface.py, in asked_venue_first`; `src/gui/paper/paper_bot_wizard_surface.py, in venue_markets`
 
-For a sector with groups, the asset page opens on Live's Sub-sector row, in both builds. It offers the groups of the sector active in the square, and it opens on the group pressed there. See [Live's row](../06-trading-tab.md#select-asset-pair-page).
+The asset page asks in Live's grids, in both builds: Exchange, Sector, Sub-sector, Base Currency and Target Asset. Each grid pages as the Exchange Status grid does. The Exchange grid holds the venues that have a page on the tab, because each of those is a venue the tab reads. The Sector grid opens on the class active in the square. For another class, the page lists no market, because the tab reads its venues for the active class alone. See [Live's page](../06-trading-tab.md#select-asset-pair-page).
 
-Code: `src/gui/paper/paper_bot_wizard.py, in PaperAssetSelectionPage`; `src/gui/paper/paper_bot_wizard_surface.py, in view_model`
+Code: `src/gui/paper/paper_bot_wizard.py, in PaperAssetSelectionPage`; `src/gui/pick_grid.py, in PickGridsMixin`
+
+For a sector with groups, the Sub-sector grid offers the groups of the sector active in the square, and it opens on the group pressed there, in both builds.
+
+Code: `src/gui/paper/paper_bot_wizard_surface.py, in view_model`
+
+The mode page offers the variants of the class active in the square, as Live's does, and lists them under the Scrumming row. Finish refuses a market whose variant its class does not offer, and names why. See [Live's Trading Mode page](../06-trading-tab.md#trading-mode-page).
+
+Code: `src/gui/paper/paper_bot_wizard.py, in PaperModeSelectionPage`; `src/gui/paper/paper_bot_wizard.py, in PaperAssetSelectionPage.target_reason`
 
 A product shows its last price where its venue gives one, and no volume. The price is in the pair's own quote currency: two decimal places at one unit or more, else up to eight with trailing zeros cut. A product the venue priced at nothing shows no price.
 
