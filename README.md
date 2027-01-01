@@ -1421,8 +1421,8 @@ and Paper.
 The Simulator runs three modes. Validation snaps each recorded YTD trade onto
 the Stone Tablet candle whose period holds it, reruns the shipped scrum and
 fold chains there, and reports how many of the nineteen gate lights read the
-same as the recorded ones. Back Test runs each bot of one exchange on the
-Simulator's own copy of Live's bots over the Stone Tablets. Portfolio Battery
+same as the recorded ones. Back Test walks a bot over a Stone Tablet tape
+through those same chains, keeping units, cash and tranches. Portfolio Battery
 walks every symbol of the 35 portfolios over its RA-StoneTablet and reports
 each run against buy and hold.
 
