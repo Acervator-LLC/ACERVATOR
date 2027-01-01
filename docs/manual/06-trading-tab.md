@@ -1265,7 +1265,7 @@ A market's group comes from its sector's own source. A stock takes the group tha
 
 Code: `src/trading/sector_groups.py, in forex_group`; `src/trading/sector_groups.py, in commodity_group`; `src/trading/sector_groups.py, in crypto_tags`
 
-A press on a group filters the tabs again, as a sector press does. Each tab that follows the sector then keeps only the bots and trades whose market is in that group. The bot lists, Swarm, Charts, the header figures, Paper, Sim and History follow the group. The Inspector's next scan of the sector walks only the markets of that group. A tab with nothing to show names the group in its note. A press on the sector again shows every group, and the red arrow does too. A press on a blue arrow changes the page and keeps the group.
+A press on a group filters the tabs again, as a sector press does. Each tab that follows the sector then keeps only the bots and trades whose market is in that group. The bot lists, Swarm, Charts, the header figures, Paper, Sim and History follow the group. The Inspector's scans follow its own Sector and Sub-sector buttons, so a group press here does not narrow them. A tab with nothing to show names the group in its note. A press on the sector again shows every group, and the red arrow does too. A press on a blue arrow changes the page and keeps the group.
 
 Code: `src/gui/main_tabs/class_filter_tab.py, in ClassFilterTabMixin.select_class_group`; `src/gui/main_tabs/class_filter_surface.py, in rows_in_group`; `src/gui/main_tabs/class_filter_surface.py, in in_group`
 

@@ -124,9 +124,6 @@ from .main_tabs.market_inspector_surface import sector_entry as _sector_entry
 from .main_tabs.market_inspector_surface import (
     ATA_ROW_SPACING_PX,
     CHECKED_BUTTON_STYLE,
-    CLASS_BOX_PART,
-    CLASS_BOX_TOOLTIP,
-    CLASS_BOX_WIDTH_PX,
     SCAN_NOW_LABEL,
     SCAN_NOW_TOOLTIP,
     SCAN_NOW_WIDTH_PX,
@@ -235,7 +232,6 @@ try:
         QLabel,
         QPushButton,
         QGroupBox,
-        QComboBox,
         QLineEdit,
         QSplitter,
         QSizePolicy,
@@ -299,14 +295,14 @@ FOLLOW_UP_UNREAD_LOG = "ATA-SPM confirmation read of %s %s was not judged: %s"
 FOLLOW_UP_TICK_MS = 1000
 #: The clock ``_follow_connected_venues`` runs on: one read a second.
 VENUE_FOLLOW_MS = 1000
-#: What ``_follow_connected_venues`` writes: the box's venue, then each connected one.
-VENUE_FOLLOWED_LOG = "Inspector Exchange box names %s; connected venues: %s"
-#: The connected venues ``VENUE_FOLLOWED_LOG`` names while none is connected.
+#: What ``_follow_connected_venues`` writes: the venues a scan reads, then each connected one.
+VENUE_FOLLOWED_LOG = "ATA-SPM scans read venues: %s; connected venues: %s"
+#: The venues ``VENUE_FOLLOWED_LOG`` and ``PRESS_VENUE_FORMAT`` name while none is read.
 NO_CONNECTED_VENUE_TEXT = "none"
-#: A Scan Now or Scan All press line with the venue ``_venue_named`` answers.
-PRESS_VENUE_FORMAT = "{line}; venue {venue}"
-#: What ``_start_fetch`` writes when ``_venue_named`` gives no reads.
-REFRESH_NO_VENUE_LOG = "market inspector refresh read nothing: venue=%s"
+#: A Scan Now or Scan All press line with every venue ``_press_venues`` names.
+PRESS_VENUE_FORMAT = "{line}; venues {venues}"
+#: What ``_start_fetch`` writes when no connected venue lists crypto markets.
+REFRESH_NO_VENUE_LOG = "market inspector refresh read nothing: connected venues: %s"
 #: Post Selected, Post All and a Full Auto release run here, one thread per
 #: press; the window-drawing thread takes the records through ``handOffDone``.
 HAND_OFF_THREAD_NAME = "ata-smp-hand-off"
@@ -571,14 +567,16 @@ if _HAS_QT:
             self.position_label = QLabel(POSITION_EMPTY_TEXT)
             self.position_label.setStyleSheet(POSITION_STYLE)
             row.addWidget(self.position_label)
-            row.addStretch()
-            # The running scan's counter, at the row's right end just above
-            # the entry; empty while no scan runs.
+            # The running scan's counter takes the row from the position to
+            # the right edge and wraps there; hidden while no scan runs.
             self.counter_label = QLabel("")
             self.counter_label.setStyleSheet(POSITION_STYLE)
             self.counter_label.setAccessibleName(COUNTER_PART)
+            self.counter_label.setWordWrap(True)
+            self.counter_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
             self.counter_label.setVisible(False)
-            row.addWidget(self.counter_label)
+            row.addWidget(self.counter_label, 1)
+            row.addStretch()
             root.addLayout(row)
 
             self.entry = _ZoneEntry()
@@ -982,9 +980,7 @@ if _HAS_QT:
             self.handOffDone.connect(self._take_hand_off)
             #: The pace one Scan Now or Scan All walk reads through, made new each press.
             self._scan_pace = None
-            #: The venue the Exchange box names, empty for none.
-            self._scan_venue = ""
-            #: The ``_connected_venues`` the Exchange box last followed.
+            #: The ``_connected_venues`` a scan reads, held still while a read runs.
             self._venues_seen: tuple = ()
             #: Whether the tile region drew a tile at the last redraw.
             self._tiles_drawn = False
@@ -1191,16 +1187,17 @@ if _HAS_QT:
                     group.setFixedHeight(usable * share // total)
 
         def _build_ata_row(self) -> "QVBoxLayout":
-            """The sector line, the timeframe buttons, then Scan Now and Settings.
+            """The Sector toggles, the ticker line, the timeframe buttons, then Scan Now and Settings.
 
-            Three lines rather than one, so every control stays inside the
-            zone's width. The four buttons belong to the sector on screen,
-            which is what ``_ata_board.boxes`` answers. The Timeframe title,
-            its grid and the scan line sit in a left column; the confirmation
-            timer tiles take the region right of them.
+            Each line stays inside the zone's width. The four buttons belong
+            to the sector on screen, which is what ``_ata_board.boxes``
+            answers. The Timeframe title, its grid and the scan line sit in a
+            left column; the confirmation timer tiles take the region right of
+            them.
             """
             column = QVBoxLayout()
             column.setSpacing(ATA_ROW_SPACING_PX)
+            column.addWidget(self._build_sector_toggles())
             column.addLayout(self._build_ticker_line())
             column.addWidget(self._build_ticker_note())
             block = QHBoxLayout()
@@ -1228,8 +1225,94 @@ if _HAS_QT:
             column.addLayout(block)
             return column
 
+        def _build_sector_toggles(self) -> "QWidget":
+            """The Sector toggle row under the zone's title, its cells broken at the row's width."""
+            from .main_tabs.market_inspector_surface import SECTOR_TOGGLES_NAME
+
+            self._toggle_row = PaneWidthPage(
+                self._relay_sector_toggles, SECTOR_TOGGLES_NAME
+            )
+            self._toggle_grid = QGridLayout(self._toggle_row)
+            self._toggle_grid.setContentsMargins(0, 0, 0, 0)
+            self._toggle_grid.setSpacing(SETTINGS_ROW_SPACING_PX)
+            self._toggle_cells: list = []
+            self._render_sector_toggles()
+            return self._toggle_row
+
+        def _render_sector_toggles(self) -> None:
+            """Draw each ``sector_toggles`` cell of the board: a checkable button lit while selected, or the arrow pair."""
+            from .main_tabs.market_inspector_surface import sector_toggles
+
+            grid = getattr(self, "_toggle_grid", None)
+            if grid is None:
+                return
+            for one in self._toggle_cells:
+                grid.removeWidget(one)
+                one.deleteLater()
+            self._toggle_cells = [
+                self._toggle_cell(one)
+                for one in sector_toggles(self._ata_board)["cells"]
+            ]
+            self._relay_sector_toggles(self._toggle_row.width())
+
+        def _toggle_cell(self, cell: dict) -> "QWidget":
+            """One toggle row cell: a Sector or Sub-sector button, or the arrow pair that pages and leaves a layer."""
+            from .main_tabs.asset_class_surface import ARROW_BACK
+            from .main_tabs.market_inspector_surface import TOGGLE_ARROW_PART
+
+            if cell["part"] == TOGGLE_ARROW_PART:
+                pair = QWidget()
+                pair.setAccessibleName(TOGGLE_ARROW_PART)
+                pair.setFixedSize(ASSET_CATEGORY_WIDTH_PX, PUSH_BUTTON_HEIGHT_PX)
+                line = QHBoxLayout(pair)
+                line.setContentsMargins(0, 0, 0, 0)
+                line.setSpacing(0)
+                for arrow in cell["arrows"]:
+                    button = QPushButton(arrow["text"])
+                    button.setStyleSheet(arrow["style_sheet"])
+                    button.setEnabled(bool(arrow["enabled"]))
+                    button.setFixedHeight(PUSH_BUTTON_HEIGHT_PX)
+                    set_description(button, arrow["tooltip"])
+                    held = ARROW_BACK if arrow["role"] == ARROW_BACK else arrow["page"]
+                    button.clicked.connect(
+                        lambda _checked, value=held: self._on_toggle_pressed(
+                            TOGGLE_ARROW_PART, value
+                        )
+                    )
+                    line.addWidget(button, 1)
+                return pair
+            button = QPushButton(cell["text"])
+            button.setCheckable(True)
+            button.setChecked(bool(cell["lit"]))
+            button.setStyleSheet(CHECKED_BUTTON_STYLE)
+            button.setFixedSize(ASSET_CATEGORY_WIDTH_PX, PUSH_BUTTON_HEIGHT_PX)
+            button.setAccessibleName(f"{cell['part']} {cell['value']}")
+            set_description(button, cell["tooltip"])
+            button.clicked.connect(
+                lambda _checked, part=cell["part"], value=cell["value"]: (
+                    self._on_toggle_pressed(part, value)
+                )
+            )
+            return button
+
+        def _relay_sector_toggles(self, available: int) -> None:
+            """Break the toggle row at the count ``columns_for`` gives ``available``, as a Level 1 group breaks."""
+            grid = getattr(self, "_toggle_grid", None)
+            if grid is not None:
+                self._relay_grid(
+                    grid, self._toggle_cells, ASSET_CATEGORY_WIDTH_PX, available
+                )
+
+        def _on_toggle_pressed(self, part: Any, value: Any) -> None:
+            """Run one toggle row press through ``toggle_press``, then redraw the row, the boxes and the zones."""
+            from .main_tabs.market_inspector_surface import toggle_press
+
+            if toggle_press(self._ata_board, part, value):
+                self._render_ata_row()
+                self._render_left_modules()
+
         def _build_ticker_line(self) -> "QHBoxLayout":
-            """The ticker field, which takes the slack, and its sector menu."""
+            """The ticker field, which takes the whole line."""
             line = QHBoxLayout()
             line.setSpacing(ATA_ROW_SPACING_PX)
             self._ticker_edit = QLineEdit()
@@ -1249,28 +1332,6 @@ if _HAS_QT:
             self._ticker_edit.setCompleter(matches)
             self._ticker_edit.textChanged.connect(self._on_ticker_typed)
             line.addWidget(self._ticker_edit)
-
-            self._class_box = QComboBox()
-            set_description(self._class_box, CLASS_BOX_TOOLTIP)
-            self._class_box.setAccessibleName(CLASS_BOX_PART)
-            self._class_box.setFixedSize(CLASS_BOX_WIDTH_PX, FIELD_HEIGHT_PX)
-            self._class_box.addItems(list(ata_spm.ASSET_CLASSES))
-            self._class_box.currentTextChanged.connect(self._on_class_changed)
-            line.addWidget(self._class_box)
-
-            from .main_tabs.market_inspector_surface import (
-                VENUE_BOX_PART,
-                VENUE_BOX_TOOLTIP,
-                VENUE_BOX_WIDTH_PX,
-            )
-
-            self._venue_box = QComboBox()
-            set_description(self._venue_box, VENUE_BOX_TOOLTIP)
-            self._venue_box.setAccessibleName(VENUE_BOX_PART)
-            self._venue_box.setFixedSize(VENUE_BOX_WIDTH_PX, FIELD_HEIGHT_PX)
-            self._fill_venue_box()
-            self._venue_box.currentTextChanged.connect(self._on_venue_changed)
-            line.addWidget(self._venue_box)
             return line
 
         def _build_ticker_note(self) -> "QLabel":
@@ -1293,10 +1354,14 @@ if _HAS_QT:
             ``ticker_offers`` and ``ticker_note`` read the lists already in the
             process, so no venue is asked for a symbol.
             """
+            from .main_tabs.market_inspector_surface import ticker_reads
+
             asset_class = self._ata_board.asset_class
             self._ticker_model.clear()
             offered = ticker_offers(
-                self._ticker_edit.text(), asset_class, self._venue_reads_now()
+                self._ticker_edit.text(),
+                asset_class,
+                ticker_reads(self._scan_connectors()),
             )
             for symbol, _class_name, offer in offered.rows:
                 item = QStandardItem(offer)
@@ -1330,7 +1395,7 @@ if _HAS_QT:
                 set_description(
                     button, TIMEFRAME_BOX_TOOLTIP_FORMAT.format(label=label)
                 )
-                # The key is read at the press: the class box moves the four
+                # The key is read at the press: the class shown moves the four
                 # rows, and the button at this position keeps its place.
                 button.clicked.connect(
                     lambda _checked, position=at: self._on_timeframe_box(position)
@@ -1386,7 +1451,7 @@ if _HAS_QT:
             """Level 1: one button per push target, one per asset class, the settings.
 
             A venue button opens that venue's Level 1A page and a category
-            button sets the class ``SectorBoard`` scans.
+            button lights or darkens its Sector, as the zone's toggle does.
             """
             page = PaneWidthPage(self._relay_accounts_page, SM_ACCOUNTS_TITLE)
             column = QVBoxLayout(page)
@@ -1694,10 +1759,10 @@ if _HAS_QT:
             self._render_ata_row()
 
         def _on_category_pressed(self, name: str) -> None:
-            """Set the asset class ``SectorBoard`` scans and redraw."""
-            self._ata_board.set_class(self._ata_at(), name)
-            self._render_ata_row()
-            self._render_left_modules()
+            """Light or darken the Sector ``name`` names, as its toggle on the zone does."""
+            from .main_tabs.market_inspector_surface import SECTOR_TOGGLE_PART
+
+            self._on_toggle_pressed(SECTOR_TOGGLE_PART, name)
 
         def _clear_credential_boxes(self, target: str) -> None:
             """Empty one push target's boxes without reporting the change.
@@ -1777,8 +1842,9 @@ if _HAS_QT:
                     set_description(
                         button, VENUE_TOOLTIP_FORMAT.format(target=name, state=state)
                     )
+            lit = self._ata_board.lit_classes()
             for name, button in self._category_buttons.items():
-                button.setChecked(name == self._ata_board.asset_class)
+                button.setChecked(name in lit)
             self._render_credential_page()
             for key, _label in SETTING_ROWS:
                 field = self._setting_edits.get(key)
@@ -1800,7 +1866,7 @@ if _HAS_QT:
             Only the open target's rows stay visible, so the page carries the
             fields that venue's own documentation names and no others.
             """
-            page = _settings_page_view(self._push_board, self._ata_board.asset_class)
+            page = _settings_page_view(self._push_board, self._ata_board.lit_classes())
             held = page["credential"]
             target = str(held["target"])
             self._settings_page.setCurrentIndex(1 if target else 0)
@@ -1975,13 +2041,6 @@ if _HAS_QT:
             """The zone index the ATA-SPM stepper is showing."""
             return self._zone_at.get(ATA_SPM_MODULE, 0)
 
-        def _on_class_changed(self, name: str) -> None:
-            """Take the sector chosen, refill the Exchange box, redraw the four
-            boxes and re-offer tickers."""
-            self._ata_board.set_class(self._ata_at(), name)
-            self._fill_venue_box()
-            self._render_ata_row()
-
         def _on_timeframe_toggled(self, key: str) -> None:
             """Tick or untick one box on the sector shown, and redraw it."""
             self._ata_board.toggle_timeframe(self._ata_at(), key)
@@ -2004,8 +2063,10 @@ if _HAS_QT:
             settings = self._push_board.settings
             target = ata_spm.hits_target(settings.hits_per_scan)
             ticked = board.ticked_at(at)
+            lit = board.lit_classes()
             context = {
-                "asset_class": board.asset_class,
+                "asset_class": ata_spm.TIMEFRAME_LIST_JOIN.join(lit),
+                "sectors": board.lit_text(at),
                 "ticker": board.text,
                 "timeframes": list(ticked),
                 "hit_target": target,
@@ -2019,11 +2080,7 @@ if _HAS_QT:
             self._say(
                 self._press_line(
                     ata_spm.SCAN_PRESSED_TEXT.format(
-                        asset_class=board.asset_class,
-                        timeframes=ata_spm.TIMEFRAME_LIST_JOIN.join(
-                            ata_spm.timeframe_label(one) for one in ticked
-                        )
-                        or ata_spm.NO_TIMEFRAME_LIST_TEXT,
+                        sectors=board.lit_text(at),
                         ticker=board.text,
                         hits=target,
                     )
@@ -2032,7 +2089,7 @@ if _HAS_QT:
             self._scan_refusals = {}
             self._chimed_hits = NO_HITS_CHIMED
             self._ata_board.progress = ata_spm.ScanProgress(
-                asset_class=board.asset_class,
+                asset_class=lit[0] if lit and not board.text else board.asset_class,
                 read=ata_spm.NO_MARKETS_READ,
                 total=ata_spm.NO_MARKETS_READ,
                 hits=0,
@@ -2076,8 +2133,11 @@ if _HAS_QT:
             ``scanFinished`` crossing as a Scan Now press; the walk stops at
             no hit count and its reads are paced by ``_paced_candles``.
             """
+            board = self._ata_board
+            lit = board.lit_classes()
             context = {
-                "asset_class": ata_spm.TIMEFRAME_LIST_JOIN.join(ata_spm.ASSET_CLASSES),
+                "asset_class": ata_spm.TIMEFRAME_LIST_JOIN.join(lit),
+                "sectors": board.lit_names(),
                 "ticker": "",
                 "timeframes": [],
                 "hit_target": ata_spm.NO_HIT_TARGET,
@@ -2091,21 +2151,19 @@ if _HAS_QT:
                 return
             self._say(
                 self._press_line(
-                    ata_spm.SCAN_ALL_PRESSED_TEXT.format(
-                        classes=ata_spm.TIMEFRAME_LIST_JOIN.join(ata_spm.ASSET_CLASSES)
-                    )
+                    ata_spm.SCAN_ALL_PRESSED_TEXT.format(sectors=board.lit_names())
                 )
             )
             settings = self._push_board.settings
             self._scan_refusals = {}
             self._chimed_hits = NO_HITS_CHIMED
-            self._ata_board.progress = ata_spm.ScanProgress(
-                asset_class=ata_spm.ASSET_CLASSES[0],
+            board.progress = ata_spm.ScanProgress(
+                asset_class=lit[0] if lit else board.asset_class,
                 read=ata_spm.NO_MARKETS_READ,
                 total=ata_spm.NO_MARKETS_READ,
                 hits=0,
                 at=1,
-                sectors=len(ata_spm.ASSET_CLASSES),
+                sectors=max(len(lit), 1),
             )
             self._set_scan_busy(True)
             from ..exchange.api_logger import caused_context
@@ -2138,15 +2196,19 @@ if _HAS_QT:
                 expected=ATA_SCAN_THREAD_NAME,
                 context={
                     "asset_class": ata_spm.TIMEFRAME_LIST_JOIN.join(
-                        ata_spm.ASSET_CLASSES
+                        self._ata_board.lit_classes()
                     ),
                     "sectors_held": len(self._ata_board.sectors),
                     "walk_all": True,
                 },
             )
+            from .main_tabs.market_inspector_surface import markets_in_group, scan_reads
+
             self._scan_pace = ata_asset_maps.scan_all_pace(
-                self._scan_venue, self._say_hold
+                tuple(scan_reads(self._scan_connectors())), self._say_hold
             )
+            from .main_tabs.asset_class_surface import class_groups
+
             injected = self._ata_class_source
             class_source = (
                 self._paced_class_markets
@@ -2162,6 +2224,8 @@ if _HAS_QT:
                     class_source,
                     self._on_scan_progress,
                     self._history_source(),
+                    markets_in_group,
+                    class_groups,
                 )
             except Exception as exc:  # noqa: BLE001 - the scan runs off-thread
                 logger.exception("ATA-SPM scan all failed: %s", exc)
@@ -2169,11 +2233,23 @@ if _HAS_QT:
                 return
             self.scanFinished.emit(answered)
 
+        def _symbol_reads(self, symbol) -> dict:
+            """The ``symbol_reads`` one scanned symbol's candles come through, on ``_scan_connectors``."""
+            from .main_tabs.market_inspector_surface import symbol_reads
+
+            return symbol_reads(symbol, self._scan_connectors())
+
+        def _read_host(self, symbol) -> str:
+            """The venue one scanned symbol's read is paced under: its listing's, else its first read's."""
+            return ata_asset_maps.host_of(
+                symbol, next(iter(self._symbol_reads(symbol)), "")
+            )
+
         def _paced_candles(self, symbol, timeframe) -> list:
             """``_read_candles`` through ``_scan_pace``: the host's gap before the
             read, and one more read after the hold a 429 leaves."""
             source = self._ata_candle_source
-            host = ata_asset_maps.host_of(symbol, self._scan_venue)
+            host = self._read_host(symbol)
 
             def read() -> tuple:
                 if source is not None and source != self._scanned_candles:
@@ -2191,14 +2267,14 @@ if _HAS_QT:
 
         def _paced_history(self, symbol, timeframe, before_s) -> list:
             """``sector_candle_read`` before ``before_s`` through ``_scan_pace``, as ``_paced_candles`` reads the call's candles."""
-            host = ata_asset_maps.host_of(symbol, self._scan_venue)
+            host = self._read_host(symbol)
 
             def read() -> tuple:
                 return sector_candle_read(
                     None,
                     symbol,
                     timeframe,
-                    self._venue_reads_now(),
+                    self._symbol_reads(symbol),
                     "",
                     float(before_s),
                 )
@@ -2272,12 +2348,16 @@ if _HAS_QT:
                 actual=thread_name,
                 expected=ATA_SCAN_THREAD_NAME,
                 context={
-                    "asset_class": self._ata_board.asset_class,
+                    "asset_class": ata_spm.TIMEFRAME_LIST_JOIN.join(
+                        self._ata_board.lit_classes()
+                    ),
                     "sectors_held": len(self._ata_board.sectors),
                 },
             )
+            from .main_tabs.market_inspector_surface import markets_in_group, scan_reads
+
             self._scan_pace = ata_asset_maps.scan_now_pace(
-                self._scan_venue, self._say_hold
+                tuple(scan_reads(self._scan_connectors())), self._say_hold
             )
             try:
                 answered = self._ata_board.compute(
@@ -2291,6 +2371,7 @@ if _HAS_QT:
                     at,
                     self._on_scan_progress,
                     self._history_source(),
+                    markets_in_group,
                 )
             except Exception as exc:  # noqa: BLE001 - the scan runs off-thread
                 logger.exception("ATA-SPM scan failed: %s", exc)
@@ -2345,10 +2426,11 @@ if _HAS_QT:
             if added != ata_spm.NO_NEW_SECTOR:
                 self._zone_at[ATA_SPM_MODULE] = added
             placed = self._ata_board.asset_class
-            if placed != chosen:
+            moved = self._ata_board.sector_at(added) if placed != chosen else None
+            if moved is not None and moved.ticker:
                 self._say(
                     ata_spm.CLASS_MOVED_TEXT.format(
-                        ticker=self._ata_board.sectors[added].ticker,
+                        ticker=moved.ticker,
                         placed=placed,
                         chosen=chosen,
                     )
@@ -2414,11 +2496,14 @@ if _HAS_QT:
 
         def _follow_up_limit_sec(self) -> float:
             """The longest one timer's read takes: one ask for each of ``DEFAULT_QUOTES``
-            on the venue ``_venue_reads_now`` names."""
+            on each crypto venue ``sector_reads`` names."""
             from ..exchange.market_inspector_fetcher import DEFAULT_QUOTES
+            from .main_tabs.market_inspector_surface import sector_reads
             from .read_slot import VENUE_CALL_SEC
 
-            exchanges = max(1, len(self._venue_reads_now() or {}))
+            exchanges = max(
+                1, len(sector_reads(ata_spm.CLASS_CRYPTO, self._scan_connectors()))
+            )
             return len(DEFAULT_QUOTES) * exchanges * VENUE_CALL_SEC
 
         def _follow_up_reading(self) -> bool:
@@ -2643,24 +2728,32 @@ if _HAS_QT:
             self._ata_class_source = class_source
 
         def _market_placement(self, ticker, asset_class):
-            """``market_listing`` on ``_venue_reads_now``, for ``compute``."""
-            return market_listing(ticker, asset_class, self._venue_reads_now())
+            """``market_listing`` on ``ticker_reads``, for ``compute``."""
+            from .main_tabs.market_inspector_surface import ticker_reads
+
+            return market_listing(
+                ticker, asset_class, ticker_reads(self._scan_connectors())
+            )
 
         def _paced_class_markets(self, asset_class):
             """``_class_markets`` through the walk's ``_scan_pace``."""
             return self._class_markets(asset_class, self._scan_pace)
 
         def _class_markets(self, asset_class, pace=None):
-            """The ``ata_spm.MarketOrder`` one class holds, on ``_venue_reads_now``.
+            """The ``ata_spm.MarketOrder`` one class holds, on its ``sector_reads``.
 
             Each read leaves one ``ORDER_LOG_FORMAT`` line and one
             ``VOLUME_ORDER_PIN`` naming the source, the order and the rows
             with no figure.
             """
-            from .main_tabs.market_inspector_surface import order_sources
+            from .main_tabs.market_inspector_surface import order_sources, sector_reads
 
             try:
-                order = class_markets(asset_class, self._venue_reads_now(), pace)
+                order = class_markets(
+                    asset_class,
+                    sector_reads(asset_class, self._scan_connectors()),
+                    pace,
+                )
             except Exception as exc:  # noqa: BLE001 - the source is off-process
                 logger.debug("class market read failed on %s: %s", asset_class, exc)
                 order = ata_spm.MarketOrder()
@@ -2711,18 +2804,20 @@ if _HAS_QT:
             ``MARKET_READ_PIN``, naming the source and the count or the refusal;
             ``fresh`` skips the universe scan's cache.
             """
-            venue = ata_asset_maps.host_of(symbol, self._scan_venue)
+            reads = self._symbol_reads(symbol)
+            venue = ata_asset_maps.host_of(symbol, next(iter(reads), ""))
             candles: list = []
             refusal = ""
             try:
                 from ..trading.market_inspector import get_shared_inspector
+                from .main_tabs.market_inspector_surface import refresh_venue
 
                 venue, candles, refusal = sector_candle_read(
                     None if fresh else get_shared_inspector(),
                     symbol,
                     timeframe,
-                    self._venue_reads_now(),
-                    (self._last_meta or {}).get("venue", ""),
+                    reads,
+                    refresh_venue(self._last_meta, symbol),
                 )
             except Exception as exc:  # noqa: BLE001 - the source is off-process
                 refusal = f"{type(exc).__name__}: {exc}"
@@ -2756,16 +2851,14 @@ if _HAS_QT:
             return str(venue), list(candles), str(refusal)
 
         def _render_ata_row(self) -> None:
-            """Write the class box, the four check boxes and the settings page.
+            """Write the Sector toggles, the four check boxes and the settings page.
 
             The settings page and the ATA-SPM stepper swap, which is what
             ``PushBoard.settings_open`` says.
             """
             rows = self._ata_board.boxes(self._ata_at())
+            self._render_sector_toggles()
             self._refresh_ticker_matches()
-            self._class_box.blockSignals(True)
-            self._class_box.setCurrentText(self._ata_board.asset_class)
-            self._class_box.blockSignals(False)
             for check, (key, label, ticked) in zip(self._tf_boxes, rows):
                 check.setText(label)
                 check.setAccessibleName(f"{TIMEFRAME_ROW_PART} {key}")
@@ -2798,47 +2891,17 @@ if _HAS_QT:
                 logger.debug("ATA-SPM run read failed: %s", exc)
                 return None
 
-        def _venue_reads_now(self) -> dict:
-            """The reads of the venue ``_scan_venue`` names, through the
-            connector in reach for it or that venue's public reads."""
-            from ..exchange.public_market import venue_reads
+        def _scan_connectors(self) -> dict:
+            """The connectors of the venues ``_venues_seen`` holds, the set a walk reads while it runs."""
+            held = self._connectors_now() or {}
+            return {one: held[one] for one in self._venues_seen if one in held}
 
-            return venue_reads(self._scan_venue, self._connectors_now())
+        def _press_venues(self) -> str:
+            """Every venue ``scan_reads`` names for ``_scan_connectors``, or ``NO_CONNECTED_VENUE_TEXT``."""
+            from .main_tabs.market_inspector_surface import VENUE_SEPARATOR, scan_reads
 
-        def _set_scan_venue(self, choice: Any) -> None:
-            """Take the venue one Exchange box entry names, on the React screen too."""
-            from .main_tabs.market_inspector_surface import venue_of_choice
-
-            self._scan_venue = venue_of_choice(choice)
-            screen = getattr(self, "_screen", None)
-            if screen is not None:
-                screen.scan_venue = self._scan_venue
-
-        def _fill_venue_box(self, before: Optional[tuple] = None) -> None:
-            """Refill the Exchange box with ``venue_choices`` for the class shown,
-            naming ``followed_venue`` for the venues ``before`` held."""
-            from .main_tabs.market_inspector_surface import (
-                followed_venue,
-                venue_choices,
-            )
-
-            asset_class = self._ata_board.asset_class
-            self._set_scan_venue(
-                followed_venue(
-                    asset_class,
-                    self._scan_venue,
-                    self._connected_venues() or (),
-                    before,
-                )
-            )
-            box = getattr(self, "_venue_box", None)
-            if box is None:
-                return
-            box.blockSignals(True)
-            box.clear()
-            box.addItems(venue_choices(asset_class))
-            box.setCurrentText(self._venue_named())
-            box.blockSignals(False)
+            named = VENUE_SEPARATOR.join(scan_reads(self._scan_connectors()))
+            return named or NO_CONNECTED_VENUE_TEXT
 
         def _connected_venues(self) -> Optional[tuple]:
             """The sorted venue ids ``_connectors_now`` holds, None while unwired."""
@@ -2848,23 +2911,16 @@ if _HAS_QT:
             return tuple(sorted(str(one) for one in connectors))
 
         def _reads_running(self) -> bool:
-            """Whether a scan thread or a Refresh reads the ``_scan_venue``."""
+            """Whether a scan thread or a Refresh reads the venues ``_venues_seen`` holds."""
             thread = self._scan_thread
             return self._pending_refresh or (thread is not None and thread.is_alive())
 
-        def _venue_named(self) -> str:
-            """``_scan_venue``, or ``NO_VENUE_CHOICE_TEXT`` while it names none."""
-            from .main_tabs.market_inspector_surface import NO_VENUE_CHOICE_TEXT
-
-            return self._scan_venue or NO_VENUE_CHOICE_TEXT
-
         def _press_line(self, line: str) -> str:
-            """``line`` in ``PRESS_VENUE_FORMAT``, naming ``_venue_named``."""
-            return PRESS_VENUE_FORMAT.format(line=line, venue=self._venue_named())
+            """``line`` in ``PRESS_VENUE_FORMAT``, naming every venue ``_press_venues`` gives."""
+            return PRESS_VENUE_FORMAT.format(line=line, venues=self._press_venues())
 
         def _follow_connected_venues(self) -> None:
-            """Refill the Exchange box once ``_connected_venues`` moves from
-            ``_venues_seen`` and no read runs, then log the venue it names."""
+            """Take the connected venues into ``_venues_seen`` once they move and no read runs, then log what a scan reads."""
             from .main_tabs.market_inspector_surface import VENUE_SEPARATOR
 
             connected = self._connected_venues()
@@ -2872,18 +2928,14 @@ if _HAS_QT:
                 return
             if self._reads_running():
                 return
-            before, self._venues_seen = self._venues_seen, connected
-            self._fill_venue_box(before)
+            self._venues_seen = connected
             logger.info(
                 VENUE_FOLLOWED_LOG,
-                self._venue_named(),
+                self._press_venues(),
                 VENUE_SEPARATOR.join(connected) or NO_CONNECTED_VENUE_TEXT,
             )
+            self._render_ata_row()
             self._render_left_modules()
-
-        def _on_venue_changed(self, choice: str) -> None:
-            """Take the venue the Exchange box now names."""
-            self._set_scan_venue(choice)
 
         def _say_hold(self, host: Any, hold_s: Any, refusal: Any) -> None:
             """Write the ``ata_spm.SCAN_HOLD_FORMAT`` line one rate refusal leaves."""
@@ -3053,15 +3105,8 @@ if _HAS_QT:
             self._render_signals()
 
         def set_asset_class(self, name) -> int:
-            """Point the ATA-SPM zone's own class at ``name`` and redraw.
-
-            Answers how many symbols ``update_active_symbols`` last held.
-            """
-            from .main_tabs.class_filter_surface import normalise
-
-            self._ata_board.set_class(self._ata_at(), normalise(name))
-            self._render_ata_row()
-            self._render_left_modules()
+            """Answer how many symbols ``update_active_symbols`` last held; the zone's own Sector toggles pick its scan."""
+            del name
             return len(self._active_symbols)
 
         def set_dismiss_store(self, store) -> None:
@@ -3252,7 +3297,6 @@ if _HAS_QT:
             self._connectors_getter = connectors_getter
             self._scheduler = scheduler
             self._venues_seen = self._connected_venues() or ()
-            self._fill_venue_box()
             self._render_left_modules()
 
         def _start_fetch(self, force: bool = False) -> None:
@@ -3264,11 +3308,18 @@ if _HAS_QT:
                     "after connecting an exchange."
                 )
                 return
-            from .main_tabs.market_inspector_surface import STATUS_NO_VENUE_TEXT
+            from .main_tabs.market_inspector_surface import (
+                STATUS_NO_VENUE_TEXT,
+                VENUE_SEPARATOR,
+                sector_reads,
+            )
 
-            reads = self._venue_reads_now()
+            reads = sector_reads(ata_spm.CLASS_CRYPTO, self._scan_connectors())
             if not reads:
-                logger.info(REFRESH_NO_VENUE_LOG, self._venue_named())
+                logger.info(
+                    REFRESH_NO_VENUE_LOG,
+                    VENUE_SEPARATOR.join(self._venues_seen) or NO_CONNECTED_VENUE_TEXT,
+                )
                 self._set_status(STATUS_NO_VENUE_TEXT)
                 return
             self._pending_refresh = True
@@ -3278,10 +3329,10 @@ if _HAS_QT:
             self._render_empty_notes()
             self._render_left_modules()
             logger.info(
-                "market inspector scan started: forced=%s venue=%s "
+                "market inspector scan started: forced=%s venues=%s "
                 "active_symbols=%d",
                 bool(force),
-                self._scan_venue,
+                VENUE_SEPARATOR.join(reads),
                 len(self._active_symbols),
             )
             _emit_scan(

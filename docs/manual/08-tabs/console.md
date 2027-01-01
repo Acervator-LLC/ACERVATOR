@@ -421,7 +421,7 @@ Code: `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/gui/main_
 | --- | --- | --- | --- |
 | Live tab, the rate strip, on both builds | The A15 and A14 prices in dollars | A public price read | `src/exchange/currency_rate_monitor.py, in CurrencyRateMonitor.refresh_from_feed`; `src/paper/live_feed_source.py, in LiveFeedSource.ticker` |
 | Charts, the ATA-SMP list | None. A market with no call names no exchange, and the chart says so. | None | `src/exchange/chart_data.py, in NO_VENUE_FORMAT` |
-| Market Inspector, Scan Now and Scan All | The candles of each scanned market | The public reads of the exchange the Exchange box names | `src/gui/main_tabs/market_inspector_surface.py, in sector_candle_read`; `src/gui/market_inspector.py, in MarketInspectorTab._venue_reads_now` |
+| Market Inspector, Scan Now and Scan All | The candles of each scanned market | The public reads of the platform's public exchange, for each lit Sector it serves | `src/gui/main_tabs/market_inspector_surface.py, in sector_candle_read`; `src/gui/main_tabs/market_inspector_surface.py, in sector_reads` |
 
 | The read | Why it waits | Code |
 | --- | --- | --- |
@@ -433,9 +433,9 @@ An exchange connection opens only when a bot connects. Every line that adds to t
 
 Code: `src/gui/main_window.py, in MainWindow._connect_exchange_for_bot`; `src/gui/main_window.py, in MainWindow._connect_broker_for_bot`; `src/gui/main_window.py, in MainWindow._connect_written_crypto_for_bot`; `src/gui/main_window.py, in MainWindow._pump_currency_rates`
 
-The Market Inspector's Refresh waits on no bot. It reads the exchange its Exchange box names, through that exchange's public reads. An exchange that answers only through a signed-in connection is refused, and the refusal names that cause.
+The Market Inspector's Refresh waits on no bot. With no crypto venue connected, it reads the public reads of the platform's public exchange. Once a crypto venue connects, it reads every connected crypto venue. An exchange that answers only through a signed-in connection is refused, and the refusal names that cause.
 
-Code: `src/exchange/public_market.py, in venue_reader`
+Code: `src/gui/main_tabs/market_inspector_surface.py, in sector_reads`; `src/exchange/public_market.py, in PUBLIC_EXCHANGE`; `src/exchange/public_market.py, in venue_reader`
 
 The Paper and Sim tabs read their own public routes for their own bots. The lock seals neither of those fleets.
 

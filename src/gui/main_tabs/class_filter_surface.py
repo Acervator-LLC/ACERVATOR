@@ -81,14 +81,23 @@ def symbol_base(symbol: Any) -> str:
 
 
 def in_group(name: Any, group: Any) -> Callable[[Any], bool]:
-    """Whether one market symbol files under ``group`` by ``group_reader``, read once; none where ``class_groups`` lacks it."""
+    """Whether one market symbol files under ``group`` by ``in_groups``; none where ``class_groups`` lacks it."""
     picked = str(group or "")
     if picked not in class_groups(name):
+        return lambda _symbol: False
+    return in_groups(name, (picked,))
+
+
+def in_groups(name: Any, groups: Any) -> Callable[[Any], bool]:
+    """Whether one market symbol files under one of ``groups`` by ``group_reader``, an empty group meaning none."""
+    held = class_groups(name)
+    picked = {str(one) for one in groups or () if str(one) in held or not str(one)}
+    if not picked:
         return lambda _symbol: False
     from ...trading.sector_groups import group_reader
 
     reader = group_reader(normalise(name))
-    return lambda symbol: reader(symbol) == picked
+    return lambda symbol: reader(symbol) in picked
 
 
 def held_group(name: Any = None, group: Any = None) -> str:
