@@ -813,7 +813,7 @@ The refusal the operator reads on the Console names both figures, so a price
 that moved and a price that did not are told apart.
 
 ```
-PRE-FLIGHT REJECTED: SELL <A14 against the dollar> notional $0.3631 (0.0001000000 x
+PRE-FLIGHT REJECTED: SELL <a crypto base against the dollar> notional $0.3631 (0.0001000000 x
 $3630.98000000) is below min_cost $10.0000. Priced at $3630.98000000 on a
 price tick of 0.01. API not called.
 ```
