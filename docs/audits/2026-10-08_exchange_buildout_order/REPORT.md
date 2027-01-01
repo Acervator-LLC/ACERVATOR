@@ -168,7 +168,7 @@ exchanges with a total 24h trading volume of $106 Billion, a 4.8% change in the
 last 24 hours". CoinGecko does not say on that page whether the column is spot
 only, so it is the cross-check and not the ranking key.
 
-| Venue | CoinMarketCap spot 24h, USD | CoinGecko 24h, BTC |
+| Venue | CoinMarketCap spot 24h, dollars | CoinGecko 24h, in one crypto base |
 | --- | --- | --- |
 | binance | 12,313,776,868 | 150,153.4359 |
 | okx | 2,207,798,651 | 26,321.0554 |
@@ -306,26 +306,26 @@ report recommends. The basis column names the tier behind every row.
 | --- | --- | --- | --- | --- | --- |
 | — | coinbase | 6 | 1 volume | 4,110,778,788 | fixed first by instruction |
 | — | robinhood | 5 | 1 volume | 335,000,000,000 for the month | fixed second by instruction |
-| 1 | binance | 6 | 1 volume | 12,313,776,868 | spot 24h, USD |
-| 2 | bybit | 6 | 1 volume | 2,165,543,168 | spot 24h, USD |
-| 3 | gateio | 6 | 1 volume | 1,899,524,136 | spot 24h, USD |
-| 4 | kraken | 6 | 1 volume | 1,826,079,158 | spot 24h, USD |
-| 5 | kucoin | 6 | 1 volume | 1,377,543,491 | spot 24h, USD |
-| 6 | cryptocom | 6 | 1 volume | 826,680,594 | spot 24h, USD |
-| 7 | bitget | 6 | 1 volume | 813,319,184 | spot 24h, USD |
+| 1 | binance | 6 | 1 volume | 12,313,776,868 | spot 24h, dollars |
+| 2 | bybit | 6 | 1 volume | 2,165,543,168 | spot 24h, dollars |
+| 3 | gateio | 6 | 1 volume | 1,899,524,136 | spot 24h, dollars |
+| 4 | kraken | 6 | 1 volume | 1,826,079,158 | spot 24h, dollars |
+| 5 | kucoin | 6 | 1 volume | 1,377,543,491 | spot 24h, dollars |
+| 6 | cryptocom | 6 | 1 volume | 826,680,594 | spot 24h, dollars |
+| 7 | bitget | 6 | 1 volume | 813,319,184 | spot 24h, dollars |
 | 8 | schwab | 6 | 1 volume | 9,821 thousand | client trades a day |
 | 9 | fidelity | 6 | 1 volume | 5.7 million | client trades a day |
 | 10 | ibkr | 6 | 1 volume | 4.111 million | revenue trades a day |
-| 11 | okx | 5 | 1 volume | 2,207,798,651 | spot 24h, USD |
-| 12 | mexc | 5 | 1 volume | 1,599,542,322 | spot 24h, USD |
-| 13 | bitfinex | 5 | 1 volume | 1,157,463,688 | spot 24h, USD |
-| 14 | huobi | 5 | 1 volume | 856,251,198 | spot 24h, USD |
-| 15 | webull | 5 | 1 volume | 279,000,000,000 for the quarter | equity notional, USD |
+| 11 | okx | 5 | 1 volume | 2,207,798,651 | spot 24h, dollars |
+| 12 | mexc | 5 | 1 volume | 1,599,542,322 | spot 24h, dollars |
+| 13 | bitfinex | 5 | 1 volume | 1,157,463,688 | spot 24h, dollars |
+| 14 | huobi | 5 | 1 volume | 856,251,198 | spot 24h, dollars |
+| 15 | webull | 5 | 1 volume | 279,000,000,000 for the quarter | equity notional, dollars |
 | 16 | tastytrade | 5 | 2 breadth | 26 | coins the firm lists |
-| 17 | poloniex | 4 | 1 volume | 945,777,788 | spot 24h, USD |
-| 18 | gemini | 4 | 1 volume | 55,636,483 | spot 24h, USD |
+| 17 | poloniex | 4 | 1 volume | 945,777,788 | spot 24h, dollars |
+| 18 | gemini | 4 | 1 volume | 55,636,483 | spot 24h, dollars |
 | 19 | alpaca | 4 | 2 breadth | over 11,000 | stocks and funds the firm lists |
-| 20 | bitstamp | 3 | 1 volume | 445,456,235 | spot 24h, USD |
+| 20 | bitstamp | 3 | 1 volume | 445,456,235 | spot 24h, dollars |
 | 21 | etrade | 3 | 1 volume | 1,278 thousand | self-directed revenue trades a day |
 | 22 | interactivebrokers | 0 | 1 volume | 4.111 million | revenue trades a day |
 | 23 | tdameritrade | 0 | 4 none | no published figure | — |
@@ -344,21 +344,21 @@ coverage.
 
 | # | Venue | Basis | Figure | Measure | Sectors |
 | --- | --- | --- | --- | --- | --- |
-| 1 | binance | 1 volume | 12,313,776,868 | spot 24h, USD | 6 |
-| 2 | okx | 1 volume | 2,207,798,651 | spot 24h, USD | 5 |
-| 3 | bybit | 1 volume | 2,165,543,168 | spot 24h, USD | 6 |
-| 4 | gateio | 1 volume | 1,899,524,136 | spot 24h, USD | 6 |
-| 5 | kraken | 1 volume | 1,826,079,158 | spot 24h, USD | 6 |
-| 6 | mexc | 1 volume | 1,599,542,322 | spot 24h, USD | 5 |
-| 7 | kucoin | 1 volume | 1,377,543,491 | spot 24h, USD | 6 |
-| 8 | bitfinex | 1 volume | 1,157,463,688 | spot 24h, USD | 5 |
-| 9 | poloniex | 1 volume | 945,777,788 | spot 24h, USD | 4 |
-| 10 | huobi | 1 volume | 856,251,198 | spot 24h, USD | 5 |
-| 11 | cryptocom | 1 volume | 826,680,594 | spot 24h, USD | 6 |
-| 12 | bitget | 1 volume | 813,319,184 | spot 24h, USD | 6 |
-| 13 | bitstamp | 1 volume | 445,456,235 | spot 24h, USD | 3 |
-| 14 | gemini | 1 volume | 55,636,483 | spot 24h, USD | 4 |
-| 15 | webull | 1 volume | 279,000,000,000 for the quarter | equity notional, USD | 5 |
+| 1 | binance | 1 volume | 12,313,776,868 | spot 24h, dollars | 6 |
+| 2 | okx | 1 volume | 2,207,798,651 | spot 24h, dollars | 5 |
+| 3 | bybit | 1 volume | 2,165,543,168 | spot 24h, dollars | 6 |
+| 4 | gateio | 1 volume | 1,899,524,136 | spot 24h, dollars | 6 |
+| 5 | kraken | 1 volume | 1,826,079,158 | spot 24h, dollars | 6 |
+| 6 | mexc | 1 volume | 1,599,542,322 | spot 24h, dollars | 5 |
+| 7 | kucoin | 1 volume | 1,377,543,491 | spot 24h, dollars | 6 |
+| 8 | bitfinex | 1 volume | 1,157,463,688 | spot 24h, dollars | 5 |
+| 9 | poloniex | 1 volume | 945,777,788 | spot 24h, dollars | 4 |
+| 10 | huobi | 1 volume | 856,251,198 | spot 24h, dollars | 5 |
+| 11 | cryptocom | 1 volume | 826,680,594 | spot 24h, dollars | 6 |
+| 12 | bitget | 1 volume | 813,319,184 | spot 24h, dollars | 6 |
+| 13 | bitstamp | 1 volume | 445,456,235 | spot 24h, dollars | 3 |
+| 14 | gemini | 1 volume | 55,636,483 | spot 24h, dollars | 4 |
+| 15 | webull | 1 volume | 279,000,000,000 for the quarter | equity notional, dollars | 5 |
 | 16 | schwab | 1 volume | 9,821 thousand | client trades a day | 6 |
 | 17 | fidelity | 1 volume | 5.7 million | client trades a day | 6 |
 | 18 | ibkr | 1 volume | 4.111 million | revenue trades a day | 6 |
@@ -402,29 +402,29 @@ account.
 | --- | --- | --- | --- | --- | --- | --- |
 | — | coinbase | no refusal recorded | 6 | 1 volume | 4,110,778,788 | fixed first by instruction |
 | — | robinhood | no refusal recorded | 5 | 1 volume | 335,000,000,000 for the month | fixed second by instruction |
-| 1 | gateio | no refusal recorded | 6 | 1 volume | 1,899,524,136 | spot 24h, USD |
-| 2 | kraken | no refusal recorded | 6 | 1 volume | 1,826,079,158 | spot 24h, USD |
-| 3 | kucoin | no refusal recorded | 6 | 1 volume | 1,377,543,491 | spot 24h, USD |
-| 4 | cryptocom | no refusal recorded | 6 | 1 volume | 826,680,594 | spot 24h, USD |
-| 5 | bitget | no refusal recorded | 6 | 1 volume | 813,319,184 | spot 24h, USD |
+| 1 | gateio | no refusal recorded | 6 | 1 volume | 1,899,524,136 | spot 24h, dollars |
+| 2 | kraken | no refusal recorded | 6 | 1 volume | 1,826,079,158 | spot 24h, dollars |
+| 3 | kucoin | no refusal recorded | 6 | 1 volume | 1,377,543,491 | spot 24h, dollars |
+| 4 | cryptocom | no refusal recorded | 6 | 1 volume | 826,680,594 | spot 24h, dollars |
+| 5 | bitget | no refusal recorded | 6 | 1 volume | 813,319,184 | spot 24h, dollars |
 | 6 | schwab | no refusal recorded | 6 | 1 volume | 9,821 thousand | client trades a day |
 | 7 | fidelity | no refusal recorded | 6 | 1 volume | 5.7 million | client trades a day |
 | 8 | ibkr | no refusal recorded | 6 | 1 volume | 4.111 million | revenue trades a day |
-| 9 | okx | no refusal recorded | 5 | 1 volume | 2,207,798,651 | spot 24h, USD |
-| 10 | mexc | no refusal recorded | 5 | 1 volume | 1,599,542,322 | spot 24h, USD |
-| 11 | bitfinex | no refusal recorded | 5 | 1 volume | 1,157,463,688 | spot 24h, USD |
-| 12 | webull | no refusal recorded | 5 | 1 volume | 279,000,000,000 for the quarter | equity notional, USD |
+| 9 | okx | no refusal recorded | 5 | 1 volume | 2,207,798,651 | spot 24h, dollars |
+| 10 | mexc | no refusal recorded | 5 | 1 volume | 1,599,542,322 | spot 24h, dollars |
+| 11 | bitfinex | no refusal recorded | 5 | 1 volume | 1,157,463,688 | spot 24h, dollars |
+| 12 | webull | no refusal recorded | 5 | 1 volume | 279,000,000,000 for the quarter | equity notional, dollars |
 | 13 | tastytrade | no refusal recorded | 5 | 2 breadth | 26 | coins the firm lists |
-| 14 | gemini | no refusal recorded | 4 | 1 volume | 55,636,483 | spot 24h, USD |
+| 14 | gemini | no refusal recorded | 4 | 1 volume | 55,636,483 | spot 24h, dollars |
 | 15 | alpaca | no refusal recorded | 4 | 2 breadth | over 11,000 | stocks and funds the firm lists |
-| 16 | bitstamp | no refusal recorded | 3 | 1 volume | 445,456,235 | spot 24h, USD |
+| 16 | bitstamp | no refusal recorded | 3 | 1 volume | 445,456,235 | spot 24h, dollars |
 | 17 | etrade | no refusal recorded | 3 | 1 volume | 1,278 thousand | self-directed revenue trades a day |
 | 18 | interactivebrokers | no refusal recorded | 0 | 1 volume | 4.111 million | revenue trades a day |
 | 19 | tdameritrade | no refusal recorded | 0 | 4 none | no published figure | — |
-| 20 | huobi | account refused | 5 | 1 volume | 856,251,198 | spot 24h, USD |
-| 21 | poloniex | account refused | 4 | 1 volume | 945,777,788 | spot 24h, USD |
-| 22 | binance | address refused | 6 | 1 volume | 12,313,776,868 | spot 24h, USD |
-| 23 | bybit | address refused | 6 | 1 volume | 2,165,543,168 | spot 24h, USD |
+| 20 | huobi | account refused | 5 | 1 volume | 856,251,198 | spot 24h, dollars |
+| 21 | poloniex | account refused | 4 | 1 volume | 945,777,788 | spot 24h, dollars |
+| 22 | binance | address refused | 6 | 1 volume | 12,313,776,868 | spot 24h, dollars |
+| 23 | bybit | address refused | 6 | 1 volume | 2,165,543,168 | spot 24h, dollars |
 
 The two sets name four crypto ids between them. Every other row above is in
 neither set, and Robinhood has an id in neither constant, so band 1 reads no

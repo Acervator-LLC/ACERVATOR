@@ -70,31 +70,31 @@ Every one of the 20 perpetual rows, with the venue's own fields:
 
 | market | `asset_class` | `underlying_asset` | `isin` |
 | ------ | ------------- | ------------------ | ------ |
-| `BRENT/USD-PERP` | COMMODITIES | Kaiko Brentoil Reference Rate | EZDYY9LD5K66 |
-| `GOLD/USD-PERP` | COMMODITIES | Kaiko GOLD Benchmark Reference Rate | EZ2PKGJGBCW1 |
-| `SILVER/USD-PERP` | COMMODITIES | Kaiko SILVER Benchmark Reference Rate | EZ8BQYJ29D49 |
-| `WTI/USD-PERP` | COMMODITIES | Kaiko WTI Crude Oil Reference Rate | EZ6FWK6Z7Y08 |
-| `EWY/USD-PERP` | ETF | Kaiko EWY Reference Rate | EZS52SFDSJY1 |
-| `QQQ/USD-PERP` | ETF | Kaiko QQQ Benchmark Reference Rate | EZC4J383W3P1 |
-| `EUR/USD-PERP` | FX | Kaiko Euro-US Dollar Rate | EZ24WJB12291 |
-| `PAXG/USD-PERP` | CRYPTO | Kaiko PAXG Benchmark Reference Rate | EZXWD80F8CM9 |
+| the BRENT perpetual in dollars | COMMODITIES | Kaiko Brentoil Reference Rate | EZDYY9LD5K66 |
+| the GOLD perpetual in dollars | COMMODITIES | Kaiko GOLD Benchmark Reference Rate | EZ2PKGJGBCW1 |
+| the SILVER perpetual in dollars | COMMODITIES | Kaiko SILVER Benchmark Reference Rate | EZ8BQYJ29D49 |
+| the WTI perpetual in dollars | COMMODITIES | Kaiko WTI Crude Oil Reference Rate | EZ6FWK6Z7Y08 |
+| the EWY perpetual in dollars | ETF | Kaiko EWY Reference Rate | EZS52SFDSJY1 |
+| the QQQ perpetual in dollars | ETF | Kaiko QQQ Benchmark Reference Rate | EZC4J383W3P1 |
+| the EUR perpetual in dollars | FX | Kaiko Euro-US Dollar Rate | EZ24WJB12291 |
+| the PAXG perpetual in dollars | CRYPTO | Kaiko PAXG Benchmark Reference Rate | EZXWD80F8CM9 |
 | the other 12 | CRYPTO | one Kaiko rate each | one ISIN each |
 
 ### The venue's own words name the same four families
 
-> "Available markets include: FX: EUR/USD. Equity indices: QQQ, EWY.
-> Commodities: Gold, Silver, WTI, Brent. Crypto: BTC, ETH, SOL, XRP, DOGE, ADA,
-> LINK, AVAX, SUI, HYPE, TAO, PAXG and ASTER"
+> "Available markets include: FX:" [the euro against the dollar]. "Equity
+> indices: QQQ, EWY. Commodities: Gold, Silver, WTI, Brent. Crypto:" [twelve
+> crypto coins,] "PAXG and ASTER"
 
 `ETF` therefore names an **index**, not a company. And PAXG's perpetual sits in
-the venue's own crypto list beside BTC, which is the same answer its
-`asset_class` field gives.
+the venue's own crypto list beside the largest crypto coins, which is the same
+answer its `asset_class` field gives.
 
 ### `/api/v2/currencies/` — 170 rows
 
 ```
 type    crypto 166    fiat 4
-fiat    EUR "Euro"   GBP "British Pound"   SGD "Singapore dollar"   USD "U.S. dollar"
+fiat    EUR "Euro"   GBP "British Pound"   SGD "Singapore dollar"   the dollar "U.S. dollar"
 ```
 
 This field names the **leg**, not the family. A record on it would read every
@@ -113,12 +113,12 @@ Driven over all 271 markets through
 
 | gained — 6 markets | lost — 4 real markets |
 | ------------------ | --------------------- |
-| `BRENT/USD:USD` futures_perps to commodities | `GBP/USD` forex to **crypto** |
-| `GOLD/USD:USD` futures_perps to commodities | `SGD/USD` forex to **crypto** |
-| `SILVER/USD:USD` futures_perps to commodities | `PAXG/USD` commodities to **crypto** |
-| `WTI/USD:USD` futures_perps to commodities | `PAXG/EUR` commodities to **crypto** |
-| `EWY/USD:USD` futures_perps to indices | |
-| `QQQ/USD:USD` futures_perps to indices | |
+| the BRENT perpetual in dollars, futures_perps to commodities | the pound against the dollar, forex to **crypto** |
+| the GOLD perpetual in dollars, futures_perps to commodities | the Singapore dollar against the dollar, forex to **crypto** |
+| the SILVER perpetual in dollars, futures_perps to commodities | PAXG against the dollar, commodities to **crypto** |
+| the WTI perpetual in dollars, futures_perps to commodities | `PAXG/EUR` commodities to **crypto** |
+| the EWY perpetual in dollars, futures_perps to indices | |
+| the QQQ perpetual in dollars, futures_perps to indices | |
 
 Eleven token pairs also fall from forex to crypto under a record, some rightly
 and some not, which the market-grain citation separates by hand instead.
@@ -135,16 +135,16 @@ MNT    "Mantle"                      crypto    <- NOT the Mongolian tugrik
 XSGD   "StraitsX Singapore Dollar"   crypto
 EURC   "EURC"                        crypto
 EURCV  "EUR CoinVertible"            crypto
-USDC   "USDC"                        crypto
+a dollar stablecoin, by its own name  crypto
 USDT   "Tether"                      crypto
-RLUSD  "Ripple USD"                  crypto
+RLUSD  Ripple's dollar token          crypto
 USDG   "Global Dollar"               crypto
-PYUSD  "PayPal USD"                  crypto
+PYUSD  PayPal's dollar token          crypto
 PAXG   "PAX Gold"                    crypto
 EUR    "Euro"                        fiat
 GBP    "British Pound"               fiat
 SGD    "Singapore dollar"            fiat
-USD    "U.S. dollar"                 fiat
+the dollar "U.S. dollar"             fiat
 NOK, AMD, XAUT, USD1   absent from the list entirely
 ```
 
@@ -156,18 +156,19 @@ tugrik.
 
 | market | was | is | ground |
 | ------ | --- | -- | ------ |
-| `MNT/USD`, `MNT/EUR` | forex | crypto | `/currencies/` names MNT "Mantle" |
+| `MNT` against the dollar, `MNT/EUR` | forex | crypto | `/currencies/` names MNT "Mantle" |
 | `EURC/EUR` | forex | crypto | a euro token against the euro |
-| `USDC/USD`, `USDT/USD` | forex | crypto | a dollar token against the dollar |
-| `USDC/USDT` | forex | crypto | two dollar tokens, no currency |
-| `EURCV/USDC`, `EURCV/USDT` | crypto | forex | "EUR CoinVertible" against a dollar token |
-| `PAXG/USD:USD` | commodities | crypto | the venue files it under `CRYPTO` |
+| a dollar stablecoin and `USDT`, each against the dollar | forex | crypto | a dollar token against the dollar |
+| that stablecoin against `USDT` | forex | crypto | two dollar tokens, no currency |
+| `EURCV` against that stablecoin, `EURCV/USDT` | crypto | forex | "EUR CoinVertible" against a dollar token |
+| the PAXG perpetual in dollars | commodities | crypto | the venue files it under `CRYPTO` |
 | BRENT, GOLD, SILVER, WTI perps | futures_perps | commodities | the venue's `COMMODITIES` |
 | QQQ, EWY perps | futures_perps | indices | the venue's `ETF`, its words "Equity indices" |
 
 Five markets take the market grain and not a base row, because their base codes
-each sit on both sides of the line: `USDC` also bases `USDC/EUR`, `USDT` also
-bases `USDT/EUR`, `EURC` also bases `EURC/USDC`, and `PAXG` also bases two spot
+each sit on both sides of the line: a dollar stablecoin also bases a euro pair,
+`USDT` also bases `USDT/EUR`, `EURC` also bases a pair against that stablecoin,
+and `PAXG` also bases two spot
 markets that redeem for gold.
 
 ### The recording, before and after
@@ -209,8 +210,8 @@ Twenty other names were probed and refused. Three plausible parameter names —
 rows for every value including the invented one, so `entity` is the only live
 filter and the others carry no information.
 
-`EUROPE_SA` withholds 34 markets that `US_INC` serves, among them `PAXG/USD`,
-`PAXG/EUR`, `XSGD/USD`, `RLUSD/USD` and `USDT/USD`. A United States account
+`EUROPE_SA` withholds 34 markets that `US_INC` serves, among them `PAXG`,
+`XSGD`, `RLUSD` and `USDT`, each against the dollar, and `PAXG/EUR`. A United States account
 reaches more of bitstamp's spot catalogue than a European one.
 
 ### Perpetuals: a United States account is refused
@@ -260,8 +261,8 @@ Bitstamp's own order pages give each route its own unit:
 
 | route | the venue's own words |
 | ----- | --------------------- |
-| Market Buy Order | "Amount in base currency (Example: For BTC/USD pair, amount is quoted in BTC)" |
-| Instant Buy Order | "Amount in counter currency (Example: For BTC/USD pair, amount is quoted in USD)" |
+| Market Buy Order | "Amount in base currency", its example a crypto-dollar pair whose amount is quoted in the crypto base |
+| Instant Buy Order | "Amount in counter currency", its example the same pair with the amount quoted in dollars |
 
 The market route's own subtypes are "MARKET" "STOP_LOSS" "TAKE_PROFIT"
 "TRAILING_STOP_LOSS" "TRAILING_TAKE_PROFIT".
@@ -278,10 +279,10 @@ otherwise           privatePostBuyPair          limit, price_to_precision
 route is unreachable from this program and the size stays a unit count.
 
 ```
-market_buy_names_cash("BTC/USD", "bitstamp")   False
-market_buy_names_cash("PAXG/USD", "bitstamp")  False
-market_buy_names_cash("EUR/USD", "bitstamp")   False
-market_buy_names_cash("BTC/USD", "coinbase")   True     <- the control
+market_buy_names_cash(a crypto-dollar pair, "bitstamp")   False
+market_buy_names_cash(PAXG in dollars, "bitstamp")        False
+market_buy_names_cash(the euro in dollars, "bitstamp")    False
+market_buy_names_cash(a crypto-dollar pair, "coinbase")   True     <- the control
 ```
 
 **Bitstamp is not a member of `CITED_CASH_MARKET_BUY`.** It is the first venue
@@ -381,7 +382,7 @@ Bitstamp's own currency list names eight codes `STABLECOIN_DENYLIST` did not
 hold, each one a currency or the token of one, and each basing a market the scan
 would otherwise pick as a crypto to scrum: `SGD` "Singapore dollar" (type
 `fiat`), `XSGD` "StraitsX Singapore Dollar", `EURCV` "EUR CoinVertible", `RLUSD`
-"Ripple USD", `USDG` "Global Dollar", `VEUR` "VNX Euro", `VCHF` "VNX Swiss
+Ripple's dollar token, `USDG` "Global Dollar", `VEUR` "VNX Euro", `VCHF` "VNX Swiss
 Franc" and `UST` "TerraUSD".
 
 Measured over the dollar-quoted spot markets of ten venues:

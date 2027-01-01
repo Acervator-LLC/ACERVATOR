@@ -180,11 +180,11 @@ for field.
 
 ```
 the program's market body, built without sending
-  {"symbol":"BTC-USD","client_order_id":"<uuid>","side":"buy",
+  {"symbol":"<BASE>-<QUOTE>","client_order_id":"<uuid>","side":"buy",
    "type":"market","market_order_config":{"asset_quantity":"0.5"}}
 
 the venue's own example body, from its API Signature section
-  {"client_order_id":"...","side":"buy","type":"market","symbol":"BTC-USD",
+  {"client_order_id":"...","side":"buy","type":"market","symbol":"<BASE>-<QUOTE>",
    "market_order_config":{"asset_quantity":"0.1"}}
 ```
 
@@ -893,7 +893,7 @@ whether Robinhood's host accepts the program's signed crypto message
 
 the contents of the crypto trading-pair list
     the endpoint needs a credential. The orderable set is recorded from the
-    venue's own restriction to USD symbols marked tradable for the API
+    venue's own restriction to dollar-quoted symbols marked tradable for the API
 
 whether the version-one path rejects the unlisted time-in-force field
     it needs a request, which this work is forbidden to make

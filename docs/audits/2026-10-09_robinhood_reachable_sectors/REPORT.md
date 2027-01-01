@@ -15,7 +15,7 @@ declares Robinhood's market-list path unpublished, and Robinhood publishes it.
 **FALSIFICATION.** This page is wrong if a sentence quoted here is absent from
 the page its URL names, if a sector recorded OPEN turns out to have a published
 order route the connector can call, if the crypto order endpoint accepts a
-symbol that is not a USD-quoted crypto pair, if `venue_classes('robinhood')`
+symbol that is not a dollar-quoted crypto pair, if `venue_classes('robinhood')`
 answers anything other than the crypto sector on an unchanged tree, or if the
 market-list path this page calls published is absent from the documentation
 page's own source.
@@ -85,7 +85,7 @@ Read crypto quotes
 The order endpoint restricts the symbols it accepts, in its own words, and the
 restriction is the reason no other sector can arrive through this interface.
 
-> This endpoint only supports placing orders on USD symbols that have
+> This endpoint only supports placing orders on [dollar-quoted] symbols that have
 > `is_api_tradable=true`.
 
 > Ensure that the symbol is provided in all uppercase.
@@ -179,7 +179,7 @@ write verbs published  0
 venue lists 354 tokenised equity pairs on the spot endpoint its connector
 already calls, and refuses them to a United States person. Robinhood keeps its
 tokenised line off the trading interface altogether: the order endpoint takes
-USD crypto symbols only, and the token route has no write verb. Two independent
+dollar-quoted crypto symbols only, and the token route has no write verb. Two independent
 barriers, so no sector arrives this way.
 
 ---
@@ -540,7 +540,7 @@ credential before building a body.
 ```
 the crypto trading-pair list's contents
     the endpoint needs a credential, so the orderable set is recorded from the
-    documentation's own restriction to USD crypto symbols and not from a read
+    documentation's own restriction to dollar-quoted crypto symbols and not from a read
 
 the per-market size rules of any Robinhood market
     published as schema fields; the values come from the endpoint, uncalled

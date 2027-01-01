@@ -114,7 +114,7 @@ its product:
 #### crypto — 20 tokens, and the only market-buy rule in this issue that bans a unit count
 
 - **who** — `src/stocks/ibkr_connector.py, in IbkrConnector.place_order` composes the body; `src/stocks/broker_exchange.py, in BrokerExchange.place_order` shapes it; `src/trading/bot_container.py, in guarded_place_order` sizes and submits
-- **what** — 20 tokens, read whole from the venue's own FAQ table: AAVE, ADA, APT, AVAX, BCH, BTC, CC, DOGE, ETH, LDO, LTC, LINK, MON, NEAR, PAXG, SOL, SUI, UNI, XPL, XRP. Paxos carries 8 of them and zerohash all 20. "Currency: Only USD is available at this time"
+- **what** — 20 tokens, read whole from the venue's own FAQ table: 19 crypto coins and PAXG. Paxos carries 8 of them and zerohash all 20. Its only currency at this time is the dollar
 - **where** — `POST /v1/api/iserver/account/{accountId}/orders`, the one order route
 - **when** — `src/stocks/ibkr_connector.py, in IbkrConnector.list_assets` on every connect; `src/stocks/broker_base.py, in BrokerBase.record_markets` writes the rules and the sector
 - **why** — `src/trading/scrumming/sizing.py, in order_types_for` answers None for this sector and for all six, so no cited row governs any ibkr order
@@ -163,7 +163,7 @@ IBKR has NO minimum order size. You can place trades with an order size as low a
 **1 share, 1 contract, 1 unit of currency**."
 
 **A contradiction inside ibkr's own pages, named.** Its Fractional Trading page
-offers fractional shares — "Invest as little as USD 1" — and its Get Started
+offers fractional shares — invest as little as one dollar — and its Get Started
 section lists the platforms that reach them: Trader Workstation, IBKR Mobile on
 four devices, and Client Portal. **The API is not one of the six.** The OpenAPI
 `quantity` field is `type: number`, which permits a decimal, so the schema allows
@@ -209,7 +209,7 @@ of this sector keeps its market order.
 #### forex — 100+ pairs on 28 currencies, and the row-11 answer in the venue's own words
 
 - **who** — the same three symbols
-- **what** — "IBKR Offers 100+ Currency Pairs On **28 Currencies**", named whole on its own Spot Currencies page: USD, AED, AUD, BRL, CAD, CHF, CNH, CZK, DKK, EUR, GBP, HKD, HUF, ILS, JPY, KRW, MXN, MYR, NOK, NZD, PLN, RON, SAR, SEK, SGD, TRY, TWD, ZAR. The list route is `GET /v1/api/iserver/currency/pairs?currency=USD`, whose own example answers `USD.SGD`, `USD.RON` and `USD.CZK`
+- **what** — "IBKR Offers 100+ Currency Pairs On **28 Currencies**", named whole on its own Spot Currencies page: the dollar, AED, AUD, BRL, CAD, CHF, CNH, CZK, DKK, EUR, GBP, HKD, HUF, ILS, JPY, KRW, MXN, MYR, NOK, NZD, PLN, RON, SAR, SEK, SGD, TRY, TWD, ZAR. The list route is `GET /v1/api/iserver/currency/pairs?currency=<the dollar's code>`, whose own example answers the dollar dotted to `SGD`, to `RON` and to `CZK`
 - **where** — the same one order route, with `isCcyConv` False so the position is a position and not a conversion
 - **when** — the same two moments
 - **why** — `src/gui/main_tabs/asset_class_surface.py, in venues_for_class` already offers ibkr under forex, and `src/trading/scrumming/sizing.py, in unit_rule` answers **None** for it
@@ -228,8 +228,8 @@ quantity trades**." So `quantity` is a unit count of the first currency and
 `cashQty` is the alternative. The row's conclusion — no third member of
 `UNIT_RULES` — holds, and its stated reason needs replacing.
 
-**A minimum that is a price, not a refusal.** Quoted whole: "a minimum size of USD
-25,000, or equivalent, is imposed on all IdealPro orders. Orders below this size
+**A minimum that is a price, not a refusal.** Quoted whole: "a minimum size of"
+$25,000 "or equivalent, is imposed on all IdealPro orders. Orders below this size
 are considered odd lots and their limit prices are not disclosed through
 IdealPro… **Odd lot marketable limit orders will still be accepted**, but they are
 not guaranteed execution at the inter-bank spreads." So the 25,000 is a spread
@@ -376,13 +376,13 @@ residency clause.
 
 | code | the equity reading | the currency reading | which wins on ibkr, and why |
 | --- | --- | --- | --- |
-| `NOK` | Nokia, a listed ADR | Norwegian krone, **1 of ibkr's own 28 currency legs** | **both, and the symbol says which.** A bare code is an equity; a pair is two codes joined by a dot, as in `USD.NOK` |
-| `SGD` | none | Singapore dollar, a leg on its own 28-code list, and the first leg of its own `USD.SGD` example | the currency |
+| `NOK` | Nokia, a listed ADR | Norwegian krone, **1 of ibkr's own 28 currency legs** | **both, and the symbol says which.** A bare code is an equity; a pair is two codes joined by a dot, as in the dollar dotted to `NOK` |
+| `SGD` | none | Singapore dollar, a leg on its own 28-code list, and the second leg of its own example, the dollar against the Singapore dollar | the currency |
 | `AMD` | Advanced Micro Devices | Armenian dram | the equity. `AMD` names **0** of the 28 legs |
 | `COP` | ConocoPhillips | Colombian peso | the equity. `COP` names **0** of the 28 legs |
 
 ibkr writes a currency market as **two codes joined by a dot** — its own
-`/iserver/currency/pairs` example answers `USD.SGD`, `USD.RON`, `USD.CZK` — and an
+`/iserver/currency/pairs` example answers the dollar dotted to `SGD`, `RON` and `CZK` — and an
 equity as a bare ticker. A contract carries a `FUT` class word and an expiry. So
 the venue's own symbology separates all four codes with no cited row, which is the
 reading schwab's leading slash and slashed pair already took.
@@ -568,7 +568,7 @@ An order into commodities, indices or futures_perps carries the flag.
 
 | ibkr's own page | its own sentence |
 | --- | --- |
-| Fractional Trading | "Invest as little as USD 1" |
+| Fractional Trading | invest as little as one dollar |
 | the same page's Get Started list | Trader Workstation, IBKR Mobile on four devices, Client Portal |
 | order-type Notes & Limitations | "Interacive Brokers APIs do not support fractional or cash quantity trading with exception to Cryptocurrencies and Forex trading." |
 | the minimum-order FAQ | "You can place trades with an order size as low as 1 share, 1 contract, 1 unit of currency." |
@@ -698,7 +698,7 @@ reason: a broker "names no fee on a fill". That is false of this venue, whose
 execution record carries "Commissions incurred by the execution" among its 28
 fields. `src/stocks/broker_exchange.py, in FILL_FEE_FIELD` is now read, and
 `src/stocks/ibkr_connector.py, in fill_record` maps `commission` onto it. Driven
-on the venue's own example execution: the fee reads 1.01 in USD, and a record
+on the venue's own example execution: the fee reads 1.01 in dollars, and a record
 naming no fee still reads 0.0 with an empty currency.
 
 #### The fill ledger — a window, not a walk
@@ -765,15 +765,15 @@ the New York State Department of Financial Services.
 | code | the equity reading | the currency reading | which wins, and why |
 | --- | --- | --- | --- |
 | `NOK` | Nokia, a listed ADR | the Norwegian krone, 1 of ibkr's own 28 currency legs | **both, and the symbol says which.** A bare code is the equity; a pair is two codes joined by a dot |
-| `SGD` | none | the Singapore dollar, the first leg of its own `USD.SGD` example | the currency |
+| `SGD` | none | the Singapore dollar, the second leg of its own example, the dollar against the Singapore dollar | the currency |
 | `AMD` | Advanced Micro Devices | the Armenian dram | the equity. `AMD` names 0 of the 28 legs |
 | `COP` | ConocoPhillips | the Colombian peso | the equity. `COP` names 0 of the 28 legs |
 
 `src/stocks/ibkr_connector.py, in currency_pair_symbol` takes the venue's own
 symbology: a dot with a member of `CURRENCY_LEGS` on each side. Driven on seven
-codes: `NOK`, `SGD`, `AMD`, `COP` and `AMD.USD` each answer False and `USD.NOK`
+codes: `NOK`, `SGD`, `AMD`, `COP` and AMD dotted to the dollar each answer False, and the dollar dotted to `NOK`
 and `NOK.SEK` each answer True, so a bare `NOK` record reads stocks and a
-`USD.NOK` record reads forex. One base-keyed row is needed and it is not a
+dollar-krone record reads forex. One base-keyed row is needed and it is not a
 collision: `("ibkr", "PAXG")` records commodities, because the token is on ibkr's
 own 20-token crypto table and redeems for gold.
 
@@ -827,8 +827,8 @@ currency forex pair. This will dictate size with cash quantity trades." So
 alternative. The row's conclusion holds — `UNIT_RULES` needs no third member —
 and the reason it gives needs replacing.
 
-The 25,000 figure is a spread penalty and not a floor: "a minimum size of USD
-25,000, or equivalent, is imposed on all IdealPro orders. Orders below this size
+The 25,000 figure is a spread penalty and not a floor: "a minimum size of"
+$25,000 "or equivalent, is imposed on all IdealPro orders. Orders below this size
 are considered odd lots… Odd lot marketable limit orders will still be accepted."
 So `MarketRules.min_amount` carries no ibkr forex row.
 
@@ -870,11 +870,11 @@ Driven with the home redirected and no venue contacted.
 The order bodies, read off the composition with nothing sent:
 
 ```
-BTC   market buy   {"conid":479624278,"orderType":"MKT","side":"BUY","tif":"IOC","quantity":2.0,"secType":"CRYPTO"}
-BTC   limit buy    {"conid":479624278,"orderType":"LMT","side":"BUY","tif":"DAY","quantity":2.0,"secType":"CRYPTO","price":100000.0}
+crypto market buy   {"conid":479624278,"orderType":"MKT","side":"BUY","tif":"IOC","quantity":2.0,"secType":"CRYPTO"}
+crypto limit buy    {"conid":479624278,"orderType":"LMT","side":"BUY","tif":"DAY","quantity":2.0,"secType":"CRYPTO","price":100000.0}
 AAPL  market buy   {"conid":265598,"orderType":"MKT","side":"BUY","tif":"DAY","quantity":2.0,"secType":"STK"}
 USGOLD limit buy   {"conid":69067924,"orderType":"LMT","side":"BUY","tif":"DAY","quantity":2.0,"secType":"CMDTY","price":4100.0,"manualIndicator":false}
-USD.SGD market buy {"conid":37928772,"orderType":"MKT","side":"BUY","tif":"DAY","quantity":2.0,"secType":"CASH"}
+dollar.SGD market buy {"conid":37928772,"orderType":"MKT","side":"BUY","tif":"DAY","quantity":2.0,"secType":"CASH"}
 ES    market buy   {"conid":495512563,"orderType":"MKT","side":"BUY","tif":"DAY","quantity":2.0,"secType":"FUT","manualIndicator":false}
 ```
 
@@ -882,11 +882,11 @@ The variant each market selects, driven at $100 a unit:
 
 | market | sector | variant | mechanic |
 | --- | --- | --- | --- |
-| BTC | crypto | Crypto Scrumming | the venue declares no market order |
+| a crypto base | crypto | Crypto Scrumming | the venue declares no market order |
 | PAXG | commodities | Commodity Scrumming | the venue declares no market order |
 | AAPL | stocks | Whole Unit Scrumming | the venue's smallest order costs more than the excess |
 | USGOLD | commodities | Whole Unit Scrumming | the venue's smallest order costs more than the excess |
-| USD.SGD | forex | Forex Scrumming | no order-formatting difference |
+| the dollar against the Singapore dollar | forex | Forex Scrumming | no order-formatting difference |
 | ES | indices | Index Scrumming | the venue expires this market on a date |
 | GC | commodities | Commodity Scrumming | the venue expires this market on a date |
 
@@ -947,7 +947,7 @@ currency pairs route — eleven doors on a host whose status names none of them.
 
 ## Defects found and fixed
 
-1. **`broker_trade` threw every broker fee away.** `src/stocks/broker_exchange.py, in broker_trade` set `fee=0.0` and `fee_currency=""` on every record, and its docstring gave the reason as a law: a broker "names no fee on a fill". The venue's own execution record carries `commission`, "Commissions incurred by the execution". The fee is now read off the record through `FILL_FEE_FIELD`, and a broker naming none still answers 0.0. Driven on the venue's own example execution: the fee reads 1.01 in USD, and the same record with the two fields removed reads 0.0 and "".
+1. **`broker_trade` threw every broker fee away.** `src/stocks/broker_exchange.py, in broker_trade` set `fee=0.0` and `fee_currency=""` on every record, and its docstring gave the reason as a law: a broker "names no fee on a fill". The venue's own execution record carries `commission`, "Commissions incurred by the execution". The fee is now read off the record through `FILL_FEE_FIELD`, and a broker naming none still answers 0.0. Driven on the venue's own example execution: the fee reads 1.01 in dollars, and the same record with the two fields removed reads 0.0 and "".
 2. **`market_replaces_market_order` lost the market's own declaration.** It read that declaration only through `venue_variant`, which answers one mechanic per market and tests four things ahead of `MECHANIC_LIMIT_ONLY`. Spot gold found it: `CMDTY` declares `ORDER_TYPES_LIMIT_ONLY` and at $4,100 an ounce `MECHANIC_SMALLEST_ORDER_OVER_EXCESS` won first, so a market order would have reached a venue publishing none for it. The record's own declaration is read at that site now. Driven over 432 record shapes — four declarations, three sessions, two expiries, two shape sets, three prices, three moments: **88 answers moved, every mover a record declaring "limit only" that one of three earlier mechanics had claimed, and every mover False to True**, so no market lost a limit order it already had. Controls: a record declaring "market and limit" never moves, a record declaring nothing never moves, and a record carrying a corrupt declaration never moves.
 3. **A fill's moment was dropped.** `broker_trade` reads its moment through `bar_epoch_ms`, which takes an ISO 8601 string alone, and the venue publishes `trade_time_r` in epoch milliseconds. The first drive read a timestamp of 0.0, which `FillHistory` orders oldest first. `src/stocks/ibkr_connector.py, in fill_moment` converts it, and the same drive reads 1702317649.0 now.
 4. **A sector was the wrong grain for a size step.** `size_increment` keyed the step off the sector, and `PAXG` records under commodities while its order takes the crypto route. It keys off the venue's own security type now, so `PAXG` steps at 1e-08 and still records under commodities.
