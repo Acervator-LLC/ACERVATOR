@@ -2091,15 +2091,16 @@ Code: `src/trading/ata_asset_maps.py, in portfolio_listings`; `src/gui/main_tabs
 STOCKS_SCREENER_SOURCE_FORMAT = "{source}, {sectors} sector(s)"
 ```
 
-While a group of the Stock layer is chosen, a scan of stocks walks only the stocks the list files under that group. The order line then names the group. With no group chosen, the scan walks the whole list. Both builds of the Inspector read the list through the same call.
+While a group of a sector's layer is chosen, a scan of that sector walks only the markets of that group. This holds for Stock, Forex, Commodities and Crypto, and for the contracts a scan adds. The order line then names the group. With no group chosen, the scan walks the whole list. Both builds of the Inspector read the list through the same call, and the group through the function every tab reads.
 
-Code: `src/gui/main_tabs/market_inspector_surface.py, in stocks_in_group`; `src/gui/main_tabs/market_inspector_surface.py, in class_markets`
+Code: `src/gui/main_tabs/market_inspector_surface.py, in markets_in_group`; `src/gui/main_tabs/market_inspector_surface.py, in class_markets`
 
 ```python
     picked = str(group or "")
     if not picked:
         return order
-    kept = stocks_matching(order.listings, group=picked)
+    kept_symbol = in_group(asset_class, picked)
+    kept = [one for one in order.listings if kept_symbol(ata_spm.symbol_of(one))]
 ```
 
 ### The futures list

@@ -512,6 +512,7 @@ LAYER_PAGE_GROUPS = 11
 LAYER_CELLS = LAYER_PAGE_GROUPS + 1
 
 ARROW_BACK = "back"
+ARROW_PREVIOUS = "previous"
 ARROW_NEXT = "next"
 ARROW_BACK_COLOUR = ds.DANGER
 ARROW_NEXT_COLOUR = ds.INFO
@@ -520,6 +521,8 @@ ARROW_GREYED_COLOUR = ds.TEXT_DISABLED
 GROUP_TOOLTIP = "Show only the {group} group of {name} on every tab."
 BACK_TOOLTIP = "Back to the sector buttons."
 NEXT_TOOLTIP = "The next page of {name} groups."
+PREVIOUS_TOOLTIP = "The previous page of {name} groups."
+LAST_PAGE_TOOLTIP = "This is the last page of {name} groups."
 ONE_PAGE_TOOLTIP = "{name} has one page of groups."
 GROUP_LOG = "→ {name} LAYER: the {group} group"
 ALL_GROUPS_LOG = "→ {name} LAYER: every group"
@@ -1191,14 +1194,10 @@ def class_buttons(active: Any = None) -> list:
 
 
 def class_groups(name: Any) -> tuple:
-    """The groups one asset class's layer offers, empty for a class with none."""
-    from src.trading.ata_spm import CLASS_STOCKS
+    """The groups ``sector_groups`` gives one asset class's layer, empty for a class with none."""
+    from src.trading.sector_groups import sector_groups
 
-    if normalise(name) != CLASS_STOCKS:
-        return ()
-    from src.trading.stock_groups import STOCK_GROUPS
-
-    return tuple(STOCK_GROUPS)
+    return sector_groups(normalise(name))
 
 
 def has_group_layer(name: Any) -> bool:
@@ -1209,6 +1208,13 @@ def has_group_layer(name: Any) -> bool:
 def layer_page_count(name: Any) -> int:
     """How many pages of ``LAYER_PAGE_GROUPS`` groups one class's layer holds."""
     return math.ceil(len(class_groups(name)) / LAYER_PAGE_GROUPS)
+
+
+def layer_page_at(name: Any, page: Any = 0) -> int:
+    """``page`` held inside the pages ``layer_page_count`` gives one class, zero for a page not a whole number."""
+    last = max(layer_page_count(name) - 1, 0)
+    held = page if type(page) is int else 0
+    return min(max(held, 0), last)
 
 
 def group_button(
@@ -1248,32 +1254,51 @@ def arrow_cell_style(cell: Any = None) -> str:
     return f"QFrame {{ background: transparent; {segment_box(cell)}}}"
 
 
-def arrow_cell(name: Any, cell: Any = None) -> dict:
-    """The layer's twelfth cell: the stepper's arrows, ``ARROW_NEXT`` greyed while ``layer_page_count`` is one."""
+def next_tooltip(name: Any, page: int) -> str:
+    """The right arrow's tooltip on ``page``: the next page, the last page, or the one page."""
+    shown = display_name(name)
+    count = layer_page_count(name)
+    if count <= 1:
+        return ONE_PAGE_TOOLTIP.format(name=shown)
+    if page >= count - 1:
+        return LAST_PAGE_TOOLTIP.format(name=shown)
+    return NEXT_TOOLTIP.format(name=shown)
+
+
+def arrow_cell(name: Any, cell: Any = None, page: Any = 0) -> dict:
+    """The layer's twelfth cell: ``ARROW_BACK`` red on page one, else ``ARROW_PREVIOUS`` blue, then ``ARROW_NEXT``."""
     from .market_inspector_surface import stepper_skin
 
     key = normalise(name)
     place = cell if isinstance(cell, dict) else segment_cell(0, 1)
     skin = stepper_skin()
-    shown = display_name(key)
-    more = layer_page_count(key) > 1
+    at = layer_page_at(key, page)
+    more = at < layer_page_count(key) - 1
+    first = at == 0
     held = {
         "class": key,
+        "page": at,
         "arrows": [
             {
-                "role": ARROW_BACK,
+                "role": ARROW_BACK if first else ARROW_PREVIOUS,
                 "text": skin["back_text"],
-                "tooltip": BACK_TOOLTIP,
+                "tooltip": (
+                    BACK_TOOLTIP
+                    if first
+                    else PREVIOUS_TOOLTIP.format(name=display_name(key))
+                ),
                 "enabled": True,
-                "style_sheet": arrow_style(ARROW_BACK_COLOUR),
+                "page": max(at - 1, 0),
+                "style_sheet": arrow_style(
+                    ARROW_BACK_COLOUR if first else ARROW_NEXT_COLOUR
+                ),
             },
             {
                 "role": ARROW_NEXT,
                 "text": skin["next_text"],
-                "tooltip": (NEXT_TOOLTIP if more else ONE_PAGE_TOOLTIP).format(
-                    name=shown
-                ),
+                "tooltip": next_tooltip(key, at),
                 "enabled": more,
+                "page": at + 1 if more else at,
                 "style_sheet": arrow_style(
                     ARROW_NEXT_COLOUR if more else ARROW_GREYED_COLOUR
                 ),
@@ -1286,17 +1311,19 @@ def arrow_cell(name: Any, cell: Any = None) -> dict:
     return held
 
 
-def group_buttons(name: Any, active_group: Any = "") -> list:
-    """One button per group on the layer's first page, then ``arrow_cell``, each at its ``segment_cell``."""
+def group_buttons(name: Any, active_group: Any = "", page: Any = 0) -> list:
+    """One button per group on ``page`` of the layer, then ``arrow_cell``, each at its ``segment_cell``."""
     key = normalise(name)
-    groups = class_groups(key)[:LAYER_PAGE_GROUPS]
+    at = layer_page_at(key, page)
+    first = at * LAYER_PAGE_GROUPS
+    groups = class_groups(key)[first : first + LAYER_PAGE_GROUPS]
     if not groups:
         return []
     cells = [
-        group_button(key, group, active_group, segment_cell(at, LAYER_CELLS))
-        for at, group in enumerate(groups)
+        group_button(key, group, active_group, segment_cell(spot, LAYER_CELLS))
+        for spot, group in enumerate(groups)
     ]
-    cells.append(arrow_cell(key, segment_cell(LAYER_CELLS - 1, LAYER_CELLS)))
+    cells.append(arrow_cell(key, segment_cell(LAYER_CELLS - 1, LAYER_CELLS), at))
     return cells
 
 
