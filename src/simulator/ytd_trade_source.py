@@ -21,10 +21,11 @@ from .clone.core.log_paths import (
     gate_log_files,
 )
 from .clone.exchange.history_store import (
-    BOT_KEY,
+    ANY_BOT,
     RECORDS_SUFFIX,
     MarketRecord,
     market_rows,
+    order_bot,
     read_lines,
 )
 
@@ -76,11 +77,13 @@ MS_PER_S = 1000.0
 #: The line ``span_line`` writes where fills name a bot, and where none does, and its moment format.
 NAMED_SPAN_FORMAT = (
     "History data: {named} of {fills} fill(s) in {year} name a bot, from {first} to "
-    "{last} UTC; a fill that names no bot is not in the run"
+    "{last} UTC; {no_bot} with no bot and {market_bot} that no piece names, read as "
+    "their market's bot, are not in the run"
 )
 NO_NAMED_SPAN_FORMAT = (
     "History data: none of its {fills} fill(s) in {year} names a bot, so the run "
-    "holds no fill of {year}"
+    "holds no fill of {year}; {no_bot} have no bot and {market_bot} that no piece "
+    "names read as their market's bot"
 )
 SPAN_MOMENT_FORMAT = "%Y-%m-%d %H:%M"
 
@@ -156,13 +159,15 @@ class RecordedFleet:
 
 @dataclass(frozen=True)
 class NamedSpan:
-    """The ``year``'s History rows ``YtdTradeSource.named_span`` read: those naming a bot, all, and the first and last named moment."""
+    """The ``year``'s History rows ``YtdTradeSource.named_span`` read: named, no bot, read as the market's bot, all, and named moments."""
 
     named: int = 0
     fills: int = 0
     first_s: Optional[float] = None
     last_s: Optional[float] = None
     year: int = 0
+    no_bot: int = 0
+    market_bot: int = 0
 
 
 def live_trade_dir() -> Path:
@@ -187,7 +192,12 @@ def held_trade_dir(trade_dir: Path) -> Iterator[Path]:
 def span_line(span: NamedSpan) -> str:
     """``NAMED_SPAN_FORMAT`` of ``span`` in UTC, or ``NO_NAMED_SPAN_FORMAT`` where no row names a bot."""
     if not span.named or span.first_s is None or span.last_s is None:
-        return NO_NAMED_SPAN_FORMAT.format(fills=span.fills, year=span.year)
+        return NO_NAMED_SPAN_FORMAT.format(
+            fills=span.fills,
+            year=span.year,
+            no_bot=span.no_bot,
+            market_bot=span.market_bot,
+        )
     return NAMED_SPAN_FORMAT.format(
         named=span.named,
         fills=span.fills,
@@ -198,6 +208,8 @@ def span_line(span: NamedSpan) -> str:
         last=datetime.fromtimestamp(span.last_s, tz=timezone.utc).strftime(
             SPAN_MOMENT_FORMAT
         ),
+        no_bot=span.no_bot,
+        market_bot=span.market_bot,
     )
 
 
@@ -414,7 +426,7 @@ class YtdTradeSource:
         return record
 
     def named_span(self) -> NamedSpan:
-        """The ``NamedSpan`` of this year's ``market_rows``, each count from ``fill_count``, a row naming a bot through ``BOT_KEY``."""
+        """The ``NamedSpan`` of this year's ``market_rows``, each count from ``fill_count``, each row's bot from ``order_bot``."""
         from .clone.exchange.history_store import fill_count, year_start_s
 
         moment = datetime.now(timezone.utc)
@@ -424,7 +436,12 @@ class YtdTradeSource:
             record = self._record(entry)
             if record is not None:
                 rows.extend(market_rows(record, start))
-        named = [row for row in rows if row[BOT_KEY]]
+        named: list[dict] = []
+        no_bot: list[dict] = []
+        market_bot: list[dict] = []
+        for row in rows:
+            bot = order_bot(row, ANY_BOT)
+            (no_bot if not bot else market_bot if bot == ANY_BOT else named).append(row)
         stamps = [float(row["timestamp"]) for row in named]
         return NamedSpan(
             fill_count(named, start),
@@ -432,6 +449,8 @@ class YtdTradeSource:
             min(stamps, default=None),
             max(stamps, default=None),
             moment.year,
+            no_bot=fill_count(no_bot, start),
+            market_bot=fill_count(market_bot, start),
         )
 
     def trades(self, entry: HistoryMarket) -> list[HistoryFill]:
