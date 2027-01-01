@@ -496,7 +496,7 @@ INDICATOR_TOOLTIPS = {
     "rsi": "Wilder RSI (14), 0..100, 30 and 70 ruled, sub-pane",
     "zscore_point": "Z-Score algo point — the resistance and support prices the reversals project. It starts off.",
     "bbullseye": "BB Bullseye zones — shaded ±0.5% and ±0.2% envelopes on the Bollinger bands. It starts off.",
-    "cycles": "Cycle Map — the zig-zag through each band contact in the zone, a solid line per cycle of three points, and the count check. It starts off.",
+    "cycles": "Cycle Map: zig-zag through each in-zone band contact, a solid line per three-point cycle, and the count check. Starts off.",
 }
 
 #: The two hermetic characters a fill is marked with, one definition the Charts

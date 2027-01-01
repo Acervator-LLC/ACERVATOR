@@ -239,12 +239,12 @@ TAB_TOOLTIPS = {
         "How many Simulator bots run at once, and whether a run pauses Live's bots."
     ),
     PAPER_SECTION: (
-        "The Paper Trader's settings. Its Exchanges page is the one Live shows, "
-        "with the same venue keys. Its TA Weights and Phantom Bots are Paper's own."
+        "The Paper Trader's settings. Exchanges is Live's page, with Live's venue "
+        "keys. TA Weights and Phantom Bots are Paper's own."
     ),
     LIVE_SECTION: (
-        "Live's settings: the venue keys Live trades with, the TA Weights "
-        "Live's bots vote at, and the phantom choices a new Live bot starts with."
+        "Live's settings: the venue keys Live trades with, the TA Weights its bots "
+        "vote at, and new bots' phantom choices."
     ),
     EXCHANGE_TAB: "Add, test and remove exchange keys, and see each venue's state.",
     TA_TAB: "How much each indicator's vote counts, for this section's bots alone.",
@@ -1336,9 +1336,8 @@ CONTROL_SPECS: tuple[dict, ...] = (
         "label": "SEC Contact:",
         "name": SEC_CONTACT_NAME,
         "tooltip": (
-            "Your name and email address. The SEC asks each program that reads its "
-            "company data to send one. While this is empty, no request goes to the "
-            "SEC, and each stock takes the sector its quote names."
+            "Your name and email, which the SEC requires. While empty, nothing goes "
+            "to the SEC; stocks take their quote's sector."
         ),
         "kind": LINE,
         "placeholder": "Your name and email address",
@@ -1349,9 +1348,8 @@ CONTROL_SPECS: tuple[dict, ...] = (
         "label": "FRED API Key:",
         "name": FRED_API_KEY_NAME,
         "tooltip": (
-            "Your key from a free account on the St. Louis Fed's FRED site. Scan "
-            "All's indices list reads the FRED index category with it. While this "
-            "is empty, no request goes to FRED."
+            "Your free FRED key from the St. Louis Fed. Scan All's indices list "
+            "reads FRED with it. Empty sends nothing."
         ),
         "kind": LINE,
         "echo": HIDDEN_ECHO,
@@ -1364,9 +1362,8 @@ CONTROL_SPECS: tuple[dict, ...] = (
         "label": "Simulator bots at once:",
         "name": SIM_BOTS_NAME,
         "tooltip": (
-            "How many Simulator bots run side by side, up to this computer's "
-            "processor count. Save writes it to the Simulator's own options, "
-            "apart from Live's settings."
+            "How many Simulator bots run at once, up to the processor count. Save "
+            "writes it to the Simulator's own options."
         ),
         "kind": SPIN,
         "range": SIM_BOTS_RANGE,
@@ -1378,9 +1375,8 @@ CONTROL_SPECS: tuple[dict, ...] = (
         "label": None,
         "name": PAUSE_LIVE_NAME,
         "tooltip": (
-            "Tick to pause each running Live bot while a Simulator run goes. "
-            "When the run ends or stops, exactly those bots resume. Save writes "
-            "it to the Simulator's own options."
+            "Pauses running Live bots during a Simulator run; at its end or stop, "
+            "exactly those resume. Saved with Simulator options."
         ),
         "kind": CHECK,
         "text": "Pause Live During Simulations",
