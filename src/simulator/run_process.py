@@ -108,6 +108,8 @@ class RunJob:
     span: str = ""
     stats_every_s: float = 0.0
     records: tuple = ()
+    #: The TA Weights a Back Test's Scrumming bots vote at, under each bot's own weights.
+    weights: Optional[dict] = None
 
 
 @dataclass(frozen=True)
@@ -793,18 +795,13 @@ def run_on_copy(
         live = validation.live_fire_rows(
             Path(history.root()).parent, {span.bot_id for span in opened}
         )
-        count = bot_workers.worker_count(len(opened))
-        tell(
-            COPY_WORKERS_FORMAT.format(count=count, ceiling=bot_workers.MEMORY_CEILING)
-        )
-        found = bot_workers.run_side_by_side(
+        found = bot_workers.run_jobs(
             worker_jobs(job, opened, trades, live, root, run_id),
-            count,
+            len(opened),
             writer,
             tell,
             stop,
             shipper,
-            bot_workers.SideProgress(tell, len(opened), COPY_PROGRESS_EVERY_S),
             send,
         )
         for span in opened:

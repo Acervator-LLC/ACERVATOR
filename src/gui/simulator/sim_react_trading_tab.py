@@ -1935,6 +1935,9 @@ if _HAS_WEBENGINE:
                     records=tuple(
                         self._fleet_source.record_for(one.bot_id) for one in bots
                     ),
+                    weights=(
+                        back_test.run_weights() if mode == sim.MODE_BACK_TEST else None
+                    ),
                 ),
                 run_process.run_handlers(
                     self._run,

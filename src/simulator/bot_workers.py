@@ -88,6 +88,8 @@ class BackTestJob:
     stats_every_s: float
     #: The ``run_process.WireRows`` that name a bot of ``records``, None for a bot that runs alone.
     wires: Any = None
+    #: ``RunJob.weights``, the TA Weights each Scrumming bot of ``records`` votes at.
+    weights: Optional[dict] = None
 
     @property
     def bot_ids(self) -> tuple[str, ...]:
@@ -656,6 +658,24 @@ def run_side_by_side(
     return found
 
 
+def run_jobs(
+    jobs: Sequence[WorkerJob | BackTestJob],
+    bots: int,
+    writer: SetWriter,
+    tell: Callable[..., None],
+    stop: threading.Event,
+    shipper: LogShipper,
+    relay: Callable[..., None],
+) -> dict[str, Any]:
+    """``run_side_by_side`` of ``jobs`` at ``worker_count``, after the ``COPY_WORKERS_FORMAT`` line, with a ``SideProgress`` over ``bots`` bots."""
+    from .run_process import COPY_PROGRESS_EVERY_S, COPY_WORKERS_FORMAT
+
+    count = worker_count(len(jobs))
+    tell(COPY_WORKERS_FORMAT.format(count=count, ceiling=MEMORY_CEILING))
+    progress = SideProgress(tell, bots, COPY_PROGRESS_EVERY_S)
+    return run_side_by_side(jobs, count, writer, tell, stop, shipper, progress, relay)
+
+
 def copy_votes(bot: Any, at_s: float) -> Any:
     """The copy ``bot``'s newest ``RunVotes`` at ``at_s``, its phantoms' rows beside its own; None before its first vote."""
     from .clone.trading.phantom_balance import summary_row
@@ -958,8 +978,7 @@ def run_back_test_worker(
             seats, unseated = user_back_test.free_seats(
                 job.records,
                 Path(job.tablet_root),
-                user_back_test.opening_cash_usd(job.funding),
-                job.budget_usd,
+                user_back_test.seat_terms(job.funding, job.budget_usd, job.weights),
             )
             symbols.update({seat.bot_id: str(seat.config.symbol) for seat in seats})
             feed = CopyFeed(send)

@@ -1321,6 +1321,9 @@ class SimTradingTab(QWidget):
                 records=tuple(
                     self._fleet_source.record_for(one.bot_id) for one in bots
                 ),
+                weights=(
+                    back_test.run_weights() if mode == surface.MODE_BACK_TEST else None
+                ),
             ),
             run_process.run_handlers(
                 self._run,

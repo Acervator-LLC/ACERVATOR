@@ -31,6 +31,11 @@ TARGETS_FORMAT = (
     "${budget:,.2f} in cash, the sum of the Target Balances, and each Extractor "
     "opens holding its pool"
 )
+WEIGHTS_FORMAT = (
+    "{head}: each Scrumming bot votes at the Back Test's {names} TA Weights, "
+    "{changed} of them away from the built-in figures; a bot's own weights stand "
+    "over them."
+)
 JOINED_FORMAT = (
     "{head}: {bots} run in one worker on one venue account, as on Live: a Smart "
     "Wire joins them, or one is an Extractor whose base currency another holds."
@@ -150,11 +155,21 @@ def extractor_mode() -> str:
     return str(BotMode.EXTRACTOR.value)
 
 
-def opening_cash_usd(funding: str) -> Optional[float]:
-    """The cash a seat opens with under ``funding``: none under ``FUNDED_BY_PROCEEDS``, else None for its budget."""
+@dataclass(frozen=True)
+class SeatTerms:
+    """What each seat of a run opens with: its ``cash_usd``, its ``budget_usd``, and the ``weights`` a Scrumming bot votes at."""
+
+    cash_usd: Optional[float] = None
+    budget_usd: float = 0.0
+    weights: Optional[dict] = None
+
+
+def seat_terms(funding: str, budget_usd: float, weights: Optional[dict]) -> SeatTerms:
+    """The ``SeatTerms`` of ``funding``: no cash under ``FUNDED_BY_PROCEEDS``, else ``budget_usd``, with ``weights``."""
     from .run_process import FUNDED_BY_PROCEEDS
 
-    return 0.0 if funding == FUNDED_BY_PROCEEDS else None
+    cash_usd = 0.0 if funding == FUNDED_BY_PROCEEDS else None
+    return SeatTerms(cash_usd=cash_usd, budget_usd=budget_usd, weights=weights)
 
 
 def extractor_seat(
@@ -198,9 +213,9 @@ def extractor_seat(
 
 
 def each_seat(
-    records: Sequence[Any], root: Path, cash_usd: Optional[float], budget_usd: float
+    records: Sequence[Any], root: Path, terms: SeatTerms
 ) -> Iterator[tuple[str, Any, str]]:
-    """Each of ``records``' bot id with its ``Seat`` with no fill laid over, or None and why it has none."""
+    """Each of ``records``' bot id with its ``Seat`` on ``terms`` with no fill laid over, or None and why."""
     from .clone.trading.container.config import BotMode
     from .clone.trading.stone_tablets.storage import read_manifest
     from .clone.venue import Seat
@@ -225,28 +240,35 @@ def each_seat(
             )
             yield bot_id, None, reason
             continue
+        kwargs = seat_kwargs(record, bot_id, config)
+        if terms.weights:
+            kwargs = {**kwargs, WEIGHTS_KEYWORD: dict(terms.weights)}
         yield bot_id, Seat(
             bot_id=bot_id,
             config=config,
             rows=rows,
-            kwargs=seat_kwargs(record, bot_id, config),
-            budget_usd=budget_usd,
-            cash_usd=cash_usd,
+            kwargs=kwargs,
+            budget_usd=terms.budget_usd,
+            cash_usd=terms.cash_usd,
         ), ""
 
 
 def free_seats(
-    records: Sequence[Any], root: Path, cash_usd: Optional[float], budget_usd: float
+    records: Sequence[Any], root: Path, terms: SeatTerms
 ) -> tuple[list, dict[str, str]]:
-    """Each ``Seat`` of ``each_seat`` over ``records``, and why each bot with none does not run."""
+    """Each ``Seat`` of ``each_seat`` over ``records`` on ``terms``, and why each bot with none does not run."""
     seats: list = []
     unseated: dict[str, str] = {}
-    for bot_id, seat, reason in each_seat(records, root, cash_usd, budget_usd):
+    for bot_id, seat, reason in each_seat(records, root, terms):
         if seat is None:
             unseated[bot_id] = reason
         else:
             seats.append(seat)
     return seats, unseated
+
+
+#: The copy's ``ScrummingBot`` keyword that takes ``SeatTerms.weights``.
+WEIGHTS_KEYWORD = "ta_weights"
 
 
 def planned(records: Sequence[Any], root: Path) -> tuple[list[Planned], dict[str, str]]:
@@ -256,7 +278,7 @@ def planned(records: Sequence[Any], root: Path) -> tuple[list[Planned], dict[str
 
     plans: list[Planned] = []
     unseated: dict[str, str] = {}
-    for bot_id, seat, reason in each_seat(records, root, None, 0.0):
+    for bot_id, seat, reason in each_seat(records, root, SeatTerms()):
         if seat is None:
             unseated[bot_id] = reason
             continue
@@ -582,13 +604,14 @@ def worker_jobs(
             budget_usd=budget_usd,
             stats_every_s=float(job.stats_every_s),
             wires=group_wires(job.wires, group),
+            weights=job.weights,
         )
         for group in groups
     ]
 
     def longest(one: Any) -> int:
         return max(
-            spans[bot_id].end_ms - spans[bot_id].start_ms for bot_id in one.bot_ids
+            int(spans[bot_id].end_ms - spans[bot_id].start_ms) for bot_id in one.bot_ids
         )
 
     return sorted(jobs, key=longest, reverse=True)
@@ -620,14 +643,12 @@ def run(
     writer: Any,
     shipper: Any,
 ) -> UserBackTestRun:
-    """Run each of ``job.records`` on the copy through ``bot_workers.run_side_by_side`` with no fill laid over, and answer its ``UserBackTestRun``."""
+    """Run each of ``job.records`` on the copy through ``bot_workers.run_jobs`` with no fill laid over, and answer its ``UserBackTestRun``."""
     from . import bot_workers
     from .market_rules_reader import fill_record
     from .run_process import (
-        COPY_PROGRESS_EVERY_S,
         COPY_UNFINISHED_FORMAT,
         COPY_UNSEATED_FORMAT,
-        COPY_WORKERS_FORMAT,
         LINE,
         LINE_LEVEL,
         UNOPENED_TEXT,
@@ -662,6 +683,16 @@ def run(
                 funding=funding,
             )
         )
+        if job.weights:
+            from .clone.trading.ta_engine import weights_away_from_default
+
+            tell(
+                WEIGHTS_FORMAT.format(
+                    head=head,
+                    names=len(job.weights),
+                    changed=weights_away_from_default(job.weights),
+                )
+            )
         unread = fill_record(
             [
                 (one.span.exchange_id, one.span.symbol, one.span.asset_class)
@@ -691,19 +722,8 @@ def run(
             if len(group) > 1:
                 tell(JOINED_FORMAT.format(head=head, bots=", ".join(group)))
         jobs = worker_jobs(job, opened, groups, run_id, root)
-        count = bot_workers.worker_count(len(jobs))
-        tell(
-            COPY_WORKERS_FORMAT.format(count=count, ceiling=bot_workers.MEMORY_CEILING)
-        )
-        found = bot_workers.run_side_by_side(
-            jobs,
-            count,
-            writer,
-            tell,
-            stop,
-            shipper,
-            bot_workers.SideProgress(tell, len(opened), COPY_PROGRESS_EVERY_S),
-            send,
+        found = bot_workers.run_jobs(
+            jobs, len(opened), writer, tell, stop, shipper, send
         )
         ends.extend(job_ends(jobs, found, spans))
         returned = [
