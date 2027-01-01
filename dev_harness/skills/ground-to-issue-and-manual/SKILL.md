@@ -220,6 +220,23 @@ loses to newer code stays on the page, and the line under it beginning Now:
 states the code; a sentence of his newer than the code is the specification the
 code is built to.
 
+## The grounding order
+
+Operator, 2027-01-01: *"Issue -> Manual -> Code should be the grounding sequence."*
+
+```
+1  the issue     its body, its rows and every directive comment
+2  the manual    the page the issue's body cites for the area
+3  the code      only what the issue and the manual name, and whether a cited symbol still exists
+```
+
+Measured the same day on #571: asked whether Indices and Futures / Perps hold sector groups,
+the referee searched `src/trading/ata_asset_maps.py` first. Row 35 and directive comments
+8162732484 and 8163049924 already named each sector's groups, and
+`docs/manual/06-trading-tab.md`, section "The asset class group", named every place a Stocks
+group reaches. He answered: "Ground to the Issue.  All of this is documented." See Skill: ocir,
+row C182.
+
 ## Falsification
 
 This skill is wrong if a unit needs a rule that exists in no skill, no issue and
