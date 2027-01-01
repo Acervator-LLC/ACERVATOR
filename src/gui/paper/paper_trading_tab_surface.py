@@ -3,9 +3,11 @@
 ``build_view_model`` is Live's ``trading_tab_surface.build_view_model`` over the
 Paper tab's own venues and pane objects, which ``PaperTradingTabState`` holds
 between the React host's asks, so ``trading_tab.js`` draws Paper's page as Live's.
-``run_seat`` is the face of Start Run, the one button Live lacks, which sits in
-the add block's fourth cell beside +Fleet.
-``load_live_fleet_line``, ``add_venue_line``, ``run_started_line``,
+``run_seat`` is the face of Start Run, which sits in the add block's fourth
+cell beside +Fleet, and ``reset_seat`` the face of Reset, left of +Exchange;
+both are buttons Live lacks. ``load_refusal`` decides whether a Load Live Fleet
+press loads, in both builds.
+``load_live_fleet_line``, ``reset_line``, ``add_venue_line``, ``run_started_line``,
 ``run_ended_line``, ``api_block`` and ``watchdog_lines`` are what both hosts
 write over their own logs, and ``votes_for`` and ``ivp_feed`` feed the panel.
 """
@@ -80,12 +82,52 @@ LOAD_PICKER_TITLE = "Load Live Fleet: choose a saved fleet file"
 LOAD_PICKER_FILTER = "Saved fleet file (*.json);;All files (*)"
 
 #: The Trading Gate Activity lines one Load Live Fleet writes.
-LOAD_LINE_FORMAT = "Load Live Fleet read {file}: copied {count} bot(s): {copied}."
+LOAD_LINE_FORMAT = (
+    "Load Live Fleet read {file}: cleared {cleared} paper bot(s) and copied "
+    "{count} bot(s): {copied}."
+)
+LOAD_KEPT_FORMAT = (
+    "Load Live Fleet read {file}: copied no bot, so the paper fleet is unchanged."
+)
 LOAD_REFUSED_FORMAT = " Refused {count}: {causes}."
 LOAD_NONE_CHOSEN_FORMAT = (
     "Load Live Fleet: no saved fleet file at {file}, and none was chosen; "
     "nothing was copied."
 )
+LOAD_READING_TEXT = (
+    "Load Live Fleet: the last load still reads its venues; nothing was loaded."
+)
+LOAD_RUN_ENDING_TEXT = (
+    "Load Live Fleet: the paper run that was ended is still ending; nothing was "
+    "loaded."
+)
+
+#: The clause a Reset or a load adds when it ends a paper run that is up.
+RUN_ENDED_CLAUSE = " The paper run ends at the tick reached."
+
+#: Reset, the Paper button left of +Exchange: its action, words and description.
+RESET_ACTION = "reset_paper_fleet"
+RESET_TEXT = "Reset"
+RESET_TOOLTIP = (
+    "Clears the paper fleet: every paper bot, its wires and its saved record. "
+    "A paper run that is up ends first. No order reaches an exchange."
+)
+
+#: The venue page's ask a press of Reset carries.
+RESET_PARAM = "paper_reset"
+
+#: The box a Reset asks before it clears, and the Trading Gate Activity lines it writes.
+RESET_BOX_TITLE = "Reset Paper Fleet"
+RESET_QUESTION_FORMAT = (
+    "Reset the paper fleet of {count} bot(s) on {venues}? This cannot be undone."
+)
+RESET_RUN_QUESTION_CLAUSE = " The paper run that is up ends first."
+RESET_LINE_FORMAT = "Reset cleared {count} paper bot(s) on {venues}: {named}."
+RESET_NOTHING_TEXT = (
+    "Reset: the paper fleet holds no bot and no venue; nothing was cleared."
+)
+RESET_CANCELLED_TEXT = "Reset cancelled; the paper fleet is unchanged."
+NO_VENUE_TEXT = "no venue"
 
 #: The Trading Gate Activity lines +Exchange writes.
 ADD_VENUE_FORMAT = (
@@ -303,25 +345,84 @@ def empty_choice_line(asset_class: Any, authorized: Any) -> str:
     return NO_AUTHORIZED_FORMAT.format(article=acs.article(name), name=name, noun=noun)
 
 
-def load_live_fleet_line(answer: dict) -> str:
-    """The one line a Load Live Fleet writes: the file read, each bot copied, and each bot refused with its cause."""
+def bots_words(bots: Any) -> str:
+    """Each of ``bots`` as its id and symbol, joined, or ``none``."""
+    return ", ".join(f"{bot.bot_id} ({bot.symbol})" for bot in bots or ()) or "none"
+
+
+def load_live_fleet_line(answer: dict, run_ended: bool = False) -> str:
+    """The one line a Load Live Fleet writes: the file read, the paper bots it cleared, each bot copied, each bot refused with its cause, and ``RUN_ENDED_CLAUSE`` when it ended a run."""
     copied = list(answer.get("copied") or [])
     refused = list(answer.get("refused") or [])
-    named = ", ".join(f"{bot.bot_id} ({bot.symbol})" for bot in copied) or "none"
-    line = LOAD_LINE_FORMAT.format(
-        file=answer.get("path"), count=len(copied), copied=named
-    )
+    if copied:
+        line = LOAD_LINE_FORMAT.format(
+            file=answer.get("path"),
+            cleared=int(answer.get("cleared") or 0),
+            count=len(copied),
+            copied=bots_words(copied),
+        )
+    else:
+        line = LOAD_KEPT_FORMAT.format(file=answer.get("path"))
     if refused:
         causes = "; ".join(
             f"{bot_id}: {cause}" if bot_id else str(cause) for bot_id, cause in refused
         )
         line += LOAD_REFUSED_FORMAT.format(count=len(refused), causes=causes)
+    if run_ended:
+        line += RUN_ENDED_CLAUSE
     return line
 
 
 def load_none_chosen_line(path: Any) -> str:
     """The line a Load Live Fleet writes when no file lies at ``path`` and the picker is cancelled."""
     return LOAD_NONE_CHOSEN_FORMAT.format(file=path)
+
+
+def load_refusal(reads: Any, run_ending: bool) -> str:
+    """The line a Load Live Fleet press writes in place of a load: ``LOAD_RUN_ENDING_TEXT`` while ``run_ending``, ``LOAD_READING_TEXT`` while a thread of ``reads`` is alive, else empty."""
+    if run_ending:
+        return LOAD_RUN_ENDING_TEXT
+    if any(one.is_alive() for one in reads or ()):
+        return LOAD_READING_TEXT
+    return ""
+
+
+def reset_seat() -> dict:
+    """Reset's face, which both builds draw left of +Exchange in the add buttons' sheet."""
+    return {
+        "action": RESET_ACTION,
+        "text": RESET_TEXT,
+        "tooltip": RESET_TOOLTIP,
+        "accessible_name": button_name(RESET_ACTION),
+    }
+
+
+def venues_words(venues: Any) -> str:
+    """Each of ``venues`` by its display name, joined, or ``NO_VENUE_TEXT``."""
+    return (
+        ", ".join(
+            live.exchange_display_name({"exchange_id": str(one)})
+            for one in venues or ()
+        )
+        or NO_VENUE_TEXT
+    )
+
+
+def reset_question(count: int, venues: Any, running: bool) -> str:
+    """The Reset box's question over ``count`` paper bots on ``venues``, with ``RESET_RUN_QUESTION_CLAUSE`` while a run is ``running``."""
+    question = RESET_QUESTION_FORMAT.format(
+        count=int(count), venues=venues_words(venues)
+    )
+    return question + RESET_RUN_QUESTION_CLAUSE if running else question
+
+
+def reset_line(bots: Any, venues: Any, run_ended: bool) -> str:
+    """The one line a Reset writes: the paper bots it cleared on ``venues``, and ``RUN_ENDED_CLAUSE`` when it ended a run."""
+    held = list(bots or ())
+    line = RESET_LINE_FORMAT.format(
+        count=len(held), venues=venues_words(venues), named=bots_words(held)
+    )
+    return line + RUN_ENDED_CLAUSE if run_ended else line
 
 
 def run_started_line(held: int, running: int, target_usd: float) -> str:
