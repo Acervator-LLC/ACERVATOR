@@ -86,7 +86,7 @@ PATH_NAME_FORMAT = "{bot_id} path {number}"
 
 @dataclass(frozen=True)
 class BackTestJob:
-    """What one User Directed Back Test worker runs: the run's name, each bot's seated ``records``, their tablets, ``funding``, ``wires`` and ``path``."""
+    """What one User Directed Back Test worker runs: the run's name, each bot's ``records``, their tablets, ``funding``, ``wires`` and ``path``."""
 
     run_name: str
     records: tuple

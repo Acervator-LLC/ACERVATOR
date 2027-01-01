@@ -269,7 +269,7 @@ def extractor_markets(entries: Sequence[Any], venue: str, base: str) -> list:
 def extractor_seat(
     bot_id: str, config: Any, entries: Sequence[Any], root: Path, path: Any = None
 ) -> tuple[Any, str]:
-    """An Extractor ``config``'s ``Seat``, one ``Listing`` of ``market_rows`` for each 5-minute tablet asset on its exchange, else why it has none."""
+    """Extractor ``config``'s ``Seat``, one ``Listing`` of ``market_rows`` for each 5-minute tablet asset on its exchange, else why none."""
     from .clone.trading.stone_tablets.catch_up import TABLET_QUOTES
     from .clone.trading.stone_tablets.registry import NATIVE_TIMEFRAME, step_ms
     from .clone.venue import Listing, Seat
@@ -309,7 +309,7 @@ def extractor_seat(
 def each_seat(
     records: Sequence[Any], root: Path, terms: SeatTerms, path: Any = None
 ) -> Iterator[tuple[str, Any, str]]:
-    """Each of ``records``' bot id with its ``Seat`` on ``terms`` over ``market_rows`` of ``path``, no fill laid over, or None and why."""
+    """Each of ``records``' bot id with its ``Seat`` on ``terms`` over ``market_rows`` of ``path``, or None and why."""
     from .clone.trading.container.config import BotMode
     from .clone.trading.stone_tablets.storage import read_manifest
     from .clone.venue import Seat
@@ -867,7 +867,7 @@ def worker_jobs(
     root: Path,
     paths: Sequence[Any],
 ) -> list:
-    """One ``BackTestJob`` for each of ``paths`` and ``groups``, by path and then the longest span first, each seat's budget the sum of ``plans``' Target Balances."""
+    """One ``BackTestJob`` for each of ``paths`` and ``groups``, by path, then the longest span first."""
     from .bot_workers import BackTestJob
     from .run_process import spans_budget_usd, tape_start_s
     from .validation import record_market

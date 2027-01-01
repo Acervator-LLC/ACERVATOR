@@ -1247,7 +1247,7 @@ class SeatRun:
     paused_by_seat: bool = False
 
     def fund(self) -> None:
-        """Deposit ``target_usd`` in units at ``open_price``, else the market's price, and ``opening_cash``; with no ``market``, deposit ``pool_units``; keep the units in ``opened_units``."""
+        """Deposit ``target_usd`` in units at ``open_price``, else the market's price, and ``opening_cash``, or ``pool_units`` with no ``market``; keep ``opened_units``."""
         if self.market is None:
             currency = str(self.seat.config.base_currency or "").upper()
             self.handle.opened_units = pool_units(self.seat.config, self.account)

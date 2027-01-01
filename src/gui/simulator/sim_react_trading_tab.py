@@ -1860,26 +1860,7 @@ if _HAS_WEBENGINE:
                 sink.flush()
 
         def _start_run(self, exchange_id: str, mode: str) -> str:
-            """Start the run ``mode`` names over ``_run_bots`` of
-            ``exchange_id``: under Validation each bot to ``running`` through
-            ``SimBotManager.start`` and ``fleet_changed`` at the press, the
-            copy's run being one pass over the fleet; under Back Test nothing
-            moves at the press, each row reading ``running`` when its copy
-            bot's first ``CopyStats`` reaches ``_take_bot_stats``; then the YTD
-            root line when Validation's YTD directory is not ready, the
-            started line (under Back Test carrying ``user_back_test.tape_cost``
-            over the tab's tablets: the seated bots, the candles and the
-            files) and a ``run_process.RunProcess`` running the
-            mode's runner; a venue holding no bot the run covers writes one
-            line and starts nothing. Under Back Test ``ask_price_paths`` first
-            asks the run's ``PathSetting``, and Cancel there starts nothing.
-            Answers ``START_OUTCOME_NO_BOT``, ``START_OUTCOME_CANCELLED`` or
-            ``START_OUTCOME_STARTED``.
-
-            A Back Test run is handed ``run_process.WireRows``, the mode's saved
-            wire rows and ledger rows, so a sale on one copy bot routes its share
-            to another; Validation is handed none, because a
-            wire belongs to the fleet of the mode it was pushed into."""
+            """Start ``mode``'s run over ``_run_bots`` of ``exchange_id`` as a ``RunProcess``, after ``ask_price_paths`` under Back Test; answer its start outcome."""
             bots = self._run_bots(exchange_id)
             if not bots:
                 self.log(tab_surface.run_no_bot_line(mode, exchange_id), "warning")

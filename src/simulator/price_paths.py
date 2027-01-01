@@ -138,7 +138,7 @@ def path_rows(
     asset: str,
     step_ms: int,
 ) -> list:
-    """``rows`` forward, then backward from ``path.turn_ms`` with open and close exchanged, each move scaled by ``factors``; empty for a price at or under zero."""
+    """``rows`` forward, then mirrored about ``path.turn_ms``, each move scaled by ``factors``; empty where a price is at or under zero."""
     import numpy
 
     if not rows:
