@@ -1418,11 +1418,14 @@ Inspector's proposals at build time, so no proposal reaches the back test. Live
 is the Trading tab renamed, and it is third in the canonical order, behind Sim
 and Paper.
 
-The Simulator runs three modes. Validation snaps each recorded YTD trade onto
-the Stone Tablet candle whose period holds it, reruns the shipped scrum and
-fold chains there, and reports how many of the nineteen gate lights read the
-same as the recorded ones. Back Test walks a bot over a Stone Tablet tape
-through those same chains, keeping units, cash and tranches. Portfolio Battery
+The Simulator runs three modes. Validation runs the Simulator's own copy of
+Live's bots over each bot's Stone Tablets, with the fills of the History data
+laid over the run. It then lists how the copy answered each candle where a
+recorded trade occurred (`src/simulator/run_process.py, in run_on_copy`). Back
+Test runs the copy's bots over the Stone Tablets with no History trade laid
+over the run. It makes the price paths that the user sets, each forward and
+then backward with noise, and it reports each bot's lowest, middle and highest
+units held (`src/simulator/user_back_test.py, in run`). Portfolio Battery
 walks every symbol of the 35 portfolios over its RA-StoneTablet and reports
 each run against buy and hold.
 

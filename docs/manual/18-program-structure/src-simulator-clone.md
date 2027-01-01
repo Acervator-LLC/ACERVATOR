@@ -98,7 +98,7 @@ flowchart LR
 
 ### src/simulator/clone/venue.py
 
-Imported by 3. Imports 20.
+Imported by 4. Imports 21.
 
 ```mermaid
 flowchart LR
@@ -106,6 +106,7 @@ flowchart LR
     n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_clone_venue_py
     n_src_simulator_rezero_misses_py["src/simulator/rezero_misses.py"] --> n_src_simulator_clone_venue_py
     n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_venue_py
+    n_src_simulator_user_back_test_py["src/simulator/user_back_test.py"] --> n_src_simulator_clone_venue_py
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_bubble_py["src/simulator/clone/bubble.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_core_event_bus_py["src/simulator/clone/core/event_bus.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_core_logging_engine_py["src/simulator/clone/core/logging_engine.py"]
@@ -114,6 +115,7 @@ flowchart LR
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_exchange_fleet_clock_py["src/simulator/clone/exchange/fleet_clock.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_exchange_market_rules_store_py["src/simulator/clone/exchange/market_rules_store.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_exchange_timeframes_py["src/simulator/clone/exchange/timeframes.py"]
+    n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_bot_container_py["src/simulator/clone/trading/bot_container.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_container_config_py["src/simulator/clone/trading/container/config.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_container_fleet_changes_py["src/simulator/clone/trading/container/fleet_changes.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_extractor_bot_py["src/simulator/clone/trading/extractor_bot.py"]
