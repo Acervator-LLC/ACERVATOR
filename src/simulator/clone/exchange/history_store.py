@@ -135,6 +135,9 @@ GATE_READING_FIELDS = ("scrum_armed", "fold_armed", "scrum_blockers", "fold_bloc
 GATE_READING_KEY = "gate_reading"
 VOTING_READING_KEY = "voting_reading"
 
+#: The row key ``fill_count`` reads each row's Unix seconds from.
+TIMESTAMP_KEY = "timestamp"
+
 
 def plain_facts(facts: Any) -> Optional[dict]:
     """``facts`` as plain JSON values, None where it is no map or JSON cannot hold it."""
@@ -196,7 +199,7 @@ def fill_count(
 ) -> int:
     """How many ``market_rows`` rows of ``rows`` fall from ``start_s``, else ``year_start_s`` of now, to before ``end_s``."""
     begin = year_start_s(time.time()) if start_s is None else float(start_s)
-    stamps = (finite(row.get("timestamp")) for row in rows)
+    stamps = (finite(row.get(TIMESTAMP_KEY)) for row in rows)
     return sum(1 for at in stamps if at is not None and begin <= at < end_s)
 
 

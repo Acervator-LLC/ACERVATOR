@@ -660,6 +660,10 @@ The painter counts each fill it cannot place, under its reason. The reasons are:
 
 Code: `src/gui/native_chart.py, in ChartPainter._refused_fill_texts`
 
+The painter keeps one History row for each fill it is given. The History store's one fill reader counts those rows for each reason, over the time before the first candle, the time after the last, and the time of the drawn candles. The same reader counts the fills given and the fills placed on the `charts.annotations.drawn` line. So the chart counts fills by the method that every other fill count uses.
+
+Code: `src/gui/native_chart.py, in ChartPainter.paint_to`; `src/exchange/history_store.py, in fill_count`
+
 ## Bot annotations
 
 On the Live list, the chart shows the bot's own markings: the Target Balance lines, the landing strip, the fire glow and the position.
