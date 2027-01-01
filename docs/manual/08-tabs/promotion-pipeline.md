@@ -37,7 +37,7 @@ Code: `src/simulator/tablet_source.py, in TabletSource`; `src/paper/paper_exchan
 | Step | What it reads | What it gives you | Code |
 | --- | --- | --- | --- |
 | Market Inspector | The daily and weekly candles of the 100 busiest markets on one exchange, and the list of bots | Two kinds of strategy. An opposing pair is two markets that move against each other. A Bot Swarm topology is a group of bots joined by Smart Wires. | `src/exchange/market_inspector_fetcher.py, in DEFAULT_TOP_N`; `src/trading/market_inspector.py, in MarketInspector._find_opposing_pairs`; `src/trading/topology_proposals.py, in detect_all_topologies` |
-| Simulator | Stone Tablets, the stored past candles of each market. It fetches the candles a tablet lacks from the exchange. | Validation lists each candle where a recorded trade occurred, as the Simulator's copy of the bot answered it. Back Test and Portfolio Battery give each bot's trades over the stored candles. | `src/simulator/tablet_source.py, in TabletSource`; `src/simulator/validation.py, in baseline`; `src/simulator/back_test.py, in walk` |
+| Simulator | Stone Tablets, the stored past candles of each market. It fetches the candles a tablet lacks from the exchange. | Validation lists each candle where a recorded trade occurred, as the Simulator's copy of the bot answered it. Back Test and Portfolio Battery give each bot's trades over the stored candles. | `src/simulator/tablet_source.py, in TabletSource`; `src/simulator/validation.py, in bot_baseline`; `src/simulator/back_test.py, in walk` |
 | Paper Trader | The live prices of each bot's exchange, read every 5 seconds, and a paper budget, which is not real money | Paper trades, each written to the paper log | `src/paper/paper_exchange.py, in PaperExchange`; `src/paper/paper_run.py, in TICK_INTERVAL_S`; `src/paper/fake_balance.py, in opening_ledger`; `src/paper/paper_log.py, in append_row` |
 | Live | The exchange: its prices, its balances and its fills | Real orders. Each bot also checks the units it holds against the exchange's balance. | `src/trading/bot_container.py, in BotContainer.guarded_place_order`; `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings` |
 
@@ -152,7 +152,7 @@ Code: `src/gui/main_window.py, in MainWindow._refuse_while_sealed`; `src/gui/mai
 
 No step hands its result to the next step. The Simulator hands nothing to the Paper Trader or to Live, and the Paper Trader hands nothing to Live. No button on the Sim tab or the Paper tab sends a strategy on.
 
-Code: `src/gui/main_tabs/simulator_tab_surface.py, in ACTION_TOOLTIPS`; `src/gui/paper/paper_trading_tab_surface.py, in CORNER_BUTTONS`
+Code: `src/gui/main_tabs/simulator_tab_surface.py, in ACTION_TOOLTIPS`; `src/gui/paper/paper_exchange_tab.py, in PaperExchangeTab._add_seats`
 
 Each test step keeps its own fleet in its own file. The Simulator saves the sim fleet file, and the Paper Trader saves the paper fleet file. Live reads neither file.
 
