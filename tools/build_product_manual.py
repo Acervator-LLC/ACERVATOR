@@ -69,10 +69,10 @@ from src.exchange.history_store import (
     read_lines,
 )
 from src.trading import trade_grader
-from src.trading.ata_gate_scan import band_touch
 from src.trading.indicators.bollinger import BollingerBands
 from src.trading.indicators.helpers import _window_has_no_range
 from src.trading.indicators.types import candles_from_raw
+from src.trading.market_cycles import cycle_ends, default_zone_pct, window_points
 from src.trading.order_pairing import (
     DEFAULT_MOTD_PCT,
     FOLD_SCRUM,
@@ -5155,50 +5155,15 @@ def candle_band(candles: Sequence[Candle]) -> list[BandBar]:
     ]
 
 
-TOUCH_UPPER = "upper"
-TOUCH_LOWER = "lower"
-
-
-def touch_sides(candle: Candle, bar: BandBar) -> tuple[str, ...]:
-    """Return the sides of ``bar`` that ``band_touch`` reads on ``candle``, in the order the candle reached them."""
-    at_upper, at_lower = band_touch(candle.close, bar, (candle,))
-    if at_upper != at_lower:
-        return (TOUCH_UPPER,) if at_upper else (TOUCH_LOWER,)
-    if not at_upper:
-        return ()
-    close_upper, close_lower = band_touch(candle.close, bar, ())
-    if close_upper == close_lower:
-        return ()
-    return (TOUCH_LOWER, TOUCH_UPPER) if close_upper else (TOUCH_UPPER, TOUCH_LOWER)
-
-
-def touch_chain(candles: Sequence[Candle], band: Sequence[BandBar]) -> list[str]:
-    """Return the ``touch_sides`` of ``candles`` on ``band`` in time order, each run on one side kept once."""
-    at_open = {bar.start_ms: bar for bar in band}
-    chain: list[str] = []
-    for candle in candles:
-        bar = at_open.get(int(candle.timestamp))
-        if bar is None:
-            continue
-        for side in touch_sides(candle, bar):
-            if not chain or chain[-1] != side:
-                chain.append(side)
-    return chain
-
-
-def chain_cycles(chain: Sequence[str]) -> int:
-    """Return the cycles of three alternating touches in ``chain``, each third touch opening the next."""
-    return max(len(chain) - 1, 0) // 2
-
-
 def market_cycle_count(rows: Sequence[Sequence[float]], fills: Sequence[Fill]) -> int:
-    """Return the ``chain_cycles`` of the ``touch_chain`` across ``fills``' chart window."""
+    """Return how many ``cycle_ends`` the ``window_points`` of ``fills``' chart window
+    hold at ``default_zone_pct``."""
     if not fills:
         return 0
     candles = window_candles(rows, fills)
     start_ms, _ = chart_window(fills)
-    drawn = [candle for candle in candles if candle.timestamp >= start_ms]
-    return chain_cycles(touch_chain(drawn, candle_band(candles)))
+    first = bisect_left([candle.timestamp for candle in candles], start_ms)
+    return len(cycle_ends(window_points(candles, default_zone_pct(), first)))
 
 
 def lacking_spans(
