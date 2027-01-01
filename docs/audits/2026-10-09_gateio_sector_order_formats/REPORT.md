@@ -118,10 +118,10 @@ The baseline venue and the second venue both send a cash amount on a spot market
 buy. Gate.io is a third, and its own page says so in one sentence.
 
 > Trade amount. When `type` is `limit`, this is the base currency to trade (the
-> currency being bought or sold), e.g. `BTC` in `BTC_USDT`. When `type` is
+> currency being bought or sold), e.g. [the crypto base in a crypto-USDT pair]. When `type` is
 > `market`, the meaning depends on the side: - `side`: `buy` refers to the quote
-> currency, e.g. `USDT` in `BTC_USDT` - `side`: `sell` refers to the base
-> currency, e.g. `BTC` in `BTC_USDT`
+> currency, e.g. `USDT` in [that pair] - `side`: `sell` refers to the base
+> currency, e.g. [the crypto base in that pair]
 
 The library's own code path agrees, and it is a separate reading. In
 `ccxt/gate.py, in create_order_request`, the spot branch sets the
@@ -157,9 +157,9 @@ count the venue credits.
 The venue publishes both shapes, split by which asset backs the contract. Its own
 help page states each one in a single sentence.
 
-> Each contract is 0.0001 BTC (e.g., BTC_USDT)
+> Each contract is 0.0001 [of the crypto base] (e.g., [a crypto-USDT contract])
 
-> Each contract is 1 USD (e.g., BTC_USD)
+> Each contract is [$1] (e.g., [a crypto-dollar contract])
 
 The first is the quote-margined half, where one contract is a fixed fraction of
 the base asset. The second is the half margined in the base asset, where one
@@ -168,7 +168,7 @@ currency and the settlement currency per half.
 
 ```
 quote-margined     collateral USDT    quote USDT    settled in USDT
-base-margined      collateral BTC     quote USD     settled in BTC
+base-margined      collateral: the crypto base   quote: the dollar   settled in: the crypto base
 ```
 
 The API reference names the field that carries the first figure, and its wording

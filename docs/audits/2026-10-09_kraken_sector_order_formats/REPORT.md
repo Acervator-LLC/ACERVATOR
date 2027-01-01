@@ -108,7 +108,8 @@ The venue also lists the sector on its futures line, which the program does not
 reach. Its own announcement names the products and its own instruments endpoint
 carries three of them today.
 
-> Our first five perps — EUR/USD, GBP/USD, AUD/USD, JPY/USD and CHF/USD — are
+> Our first five perps — [the euro, the pound, the Australian dollar, the yen
+> and the Swiss franc, each against the dollar] — are
 > launching
 
 > These contracts trade without expiry, enabling traders to stay engaged in the
@@ -261,10 +262,10 @@ nothing sent, the body carries the unit count on both sides and the price on the
 limit order alone.
 
 ```
-BTC/USD  buy   market  {"ordertype": "market", "pair": "XXBTZUSD", "type": "buy", "volume": "0.001"}
-BTC/USD  buy   limit   {"ordertype": "limit", "pair": "XXBTZUSD", "price": "50000", "type": "buy", "volume": "0.001"}
-BTC/USD  sell  market  {"ordertype": "market", "pair": "XXBTZUSD", "type": "sell", "volume": "0.001"}
-BTC/USD  sell  limit   {"ordertype": "limit", "pair": "XXBTZUSD", "price": "50000", "type": "sell", "volume": "0.001"}
+crypto/dollar  buy   market  {"ordertype": "market", "pair": "X<BASE>Z<QUOTE>", "type": "buy", "volume": "0.001"}
+crypto/dollar  buy   limit   {"ordertype": "limit", "pair": "X<BASE>Z<QUOTE>", "price": "50000", "type": "buy", "volume": "0.001"}
+crypto/dollar  sell  market  {"ordertype": "market", "pair": "X<BASE>Z<QUOTE>", "type": "sell", "volume": "0.001"}
+crypto/dollar  sell  limit   {"ordertype": "limit", "pair": "X<BASE>Z<QUOTE>", "price": "50000", "type": "sell", "volume": "0.001"}
 ```
 
 ### The cash amount is opt-in here, so this venue is not a fourth
@@ -385,7 +386,7 @@ holding them is built.
 | --- | --- | --- | --- |
 | AUD/JPY | 110.57 | 773.99 | whole-unit position |
 | EUR/JPY | 178.079 | 712.32 | whole-unit position |
-| USD/JPY | 157.195 | 785.97 | whole-unit position |
+| the dollar against the yen | 157.195 | 785.97 | whole-unit position |
 | USDT/JPY | 158.151 | 790.76 | whole-unit position |
 
 The remaining thirty-four rows the classifier answers forex for all size a scrum
@@ -482,13 +483,13 @@ the classifier already answers it because both tokens carry a published
 redemption code.
 
 ```
-PAXG/USD   PAXG/EUR   PAXG/BTC   PAXG/ETH   XAUT/USD   XAUT/USDT
+PAXG against the dollar, EUR and two crypto bases; XAUT against the dollar and USDT
 ```
 
 | Pair | Smallest order size | Last price | Smallest order, dollars |
 | --- | --- | --- | --- |
-| PAXG/USD | 0.001 | 4180.22 | 4.18 |
-| XAUT/USD | 0.0012 | 4178.30 | 5.01 |
+| PAXG against the dollar | 0.001 | 4180.22 | 4.18 |
+| XAUT against the dollar | 0.0012 | 4178.30 | 5.01 |
 
 The venue also lists six commodity contracts on its futures line, which no
 endpoint in the library's spot class reaches.

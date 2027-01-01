@@ -223,7 +223,7 @@ Quoted whole:
 
 > "Webull now offers live cryptocurrency trading through Webull Pay LLC. U.S.
 > customers can buy, sell, and hold a wide range of digital assets, including
-> Bitcoin (BTC), Ethereum (ETH), Solana (SOL), and more, directly through the
+> [three crypto coins], and more, directly through the
 > Webull app."
 
 > "For residents in New York, Guam and Northern Mariana Islands only: Webull Pay
@@ -272,7 +272,7 @@ carried as an order symbol             0
 
 Quoted whole from the contract record's own schema: "Futures contract symbol used
 in trading and market data, e.g. front-month or continuous contract code such as
-ESZ5, ESmain, etc." So `MCD` is McDonald's as an equity symbol and Micro CAD/USD
+ESZ5, ESmain, etc." So `MCD` is McDonald's as an equity symbol and the micro Canadian-dollar contract
 only as a futures `code`; the order carries `MCDZ6` or `MCDmain`. `MET`
 (MetLife), `SIL` (a silver-miners fund) and `MES` read the same way. The second
 decider is `instrument_type`, required on every order and on every instrument
@@ -491,7 +491,7 @@ schemas before the pull request was opened.
 
 The last three are the same class: a fix that did not reach the field the
 consumer reads. Driven after the repair, `broker_trade` answers
-`fee=0.0126 currency='USD' amount=3.0 price=180.25 ts=1760000000.0`, and before
+`fee=0.0126`, the dollar's code as its `currency`, `amount=3.0 price=180.25 ts=1760000000.0`, and before
 it answered `ts=0.0`.
 
 ## The arithmetic
@@ -534,7 +534,7 @@ added is keyed on `webull`, the live recording holds one venue and it is
 `coinbase`, so no existing market's answer may move.
 
 **The control proves a difference would be seen.** One cell of the copied
-recording was changed — `coinbase` `00/USD` `amount_increment` from 0.01 to 99.0
+recording was changed — `coinbase`, the `00` market against the dollar, `amount_increment` from 0.01 to 99.0
 — and the same drive moved **6** answers, one market across its six sectors,
 each from `fractional` to `whole`. The copy was then restored and both runs
 repeated, which is where the two zeros above come from.

@@ -179,8 +179,9 @@ Three size fields appear inside those keys, and the specification describes each
 one the same way everywhere it appears.
 
 ```
-base_size       "The amount of the first Asset in the Trading Pair. For
-                 example, on the BTC-USD Order Book, BTC is the Base Asset."
+base_size       "The amount of the first Asset in the Trading Pair." Its
+                 example names the first asset of a crypto-dollar order book
+                 as the Base Asset.
 quote_size      "The amount of the second Asset in the Trading Pair."
 currency_size   "quote_size converted to the user's native currency. Empty when
                  the order is not sized in quote or when rates are unavailable."
@@ -459,8 +460,10 @@ The venue's pages disagree on what a base size means for a contract. The
 specification describes that field identically on every one of the twelve
 configurations, including the ones a contract order uses:
 
-> base_size: "The amount of the first Asset in the Trading Pair. For example,
-> on the BTC-USD Order Book, BTC is the Base Asset."
+> base_size: "The amount of the first Asset in the Trading Pair."
+
+Its example names the first asset of a crypto-dollar order book as the Base
+Asset.
 
 The positions endpoint and the close endpoint both say a futures size is a
 contract count, quoted above. A web search returned a third version, that a

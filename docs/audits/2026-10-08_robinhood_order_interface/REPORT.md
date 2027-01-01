@@ -275,7 +275,7 @@ required by the type.
 POST /api/v1/crypto/trading/orders/
 POST /api/v2/crypto/trading/orders/?account_number=<n>
 
-symbol             currency pair, uppercase, example BTC-USD
+symbol             currency pair, uppercase, example a crypto-dollar pair written BASE-QUOTE
 client_order_id    user input order id for idempotency validation, a valid UUID
 side               buy or sell
 type               market, limit, stop_loss, stop_limit
@@ -295,7 +295,7 @@ account_number     required on v2, as a query parameter
 The v2 endpoint narrows which markets it accepts, and names the field that
 decides it.
 
-> This endpoint only supports placing orders on USD symbols that have
+> This endpoint only supports placing orders on [dollar-quoted] symbols that have
 > `is_api_tradable=true` as defined in our Get Crypto Trading Pairs endpoint.
 
 The MCP publishes its order shape only as far as the tool name and a one-line
@@ -341,7 +341,7 @@ quote_increment    The minimum price increment for placing orders in the quote
                    currency. Up to 18 decimal places.
 max_order_size     The maximum order size allowed for this trading pair in asset
                    currency. Up to 16 decimal places.
-min_order_amount   The minimum order amount in quote currency (e.g., USD)
+min_order_amount   The minimum order amount in quote currency, the dollar in its example
                    required for fee tier orders.
 ```
 
@@ -503,7 +503,7 @@ and publishes the arithmetic.
 ```
 fee_ratio      The fee ratio applied to the value executed for each order. For
                example, 0.0085 corresponds to a 0.85% trading fee.
-est_fee        The estimated transaction fee in quote currency (e.g., USD).
+est_fee        The estimated transaction fee in quote currency, the dollar in its example.
                Calculated as fee_ratio * (price * quantity).
 est_total_cost quantity * ask + est_fee
 ```

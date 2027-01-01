@@ -1070,7 +1070,7 @@ Net, Comp and Conf draw the em dash for a reading the rule refuses, the mark the
 
 The Qt panel and the React panel build one cell from one pair of builders, so the two draw the same text and the same tint from the same reading (`src/gui/main_tabs/indicator_panel_surface.py, in indicator_cell_text`).
 
-The same rule reads a Paper or Simulator record's figures, which draw 0.0 where it refuses one (`src/paper/fleet_source.py, in REFUSED_FIGURE`). It reads a pair row's volume in the bot wizard too, and a refused volume sorts at 0.0 (`src/gui/bot_wizard.py, in VOLUME_REFUSED_USD`).
+The same rule reads a Paper or Simulator record's figures, which draw 0.0 where it refuses one (`src/paper/fleet_source.py, in REFUSED_FIGURE`). It reads a pair row's volume in the bot wizard too, and a refused volume sorts at 0.0 (`src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets`).
 
 `src/trading/container/config.py, in as_finite_float`
 

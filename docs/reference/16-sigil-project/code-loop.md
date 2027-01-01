@@ -422,8 +422,9 @@ every byte. LOOP004's corrected form iterates the file object.
 These forms have no rule:
 
 ```text
-x in a list inside a loop       the time complexity page gives x in l as O(n) and x in s as
-                                O(1), and no section names the set as the faster form
+x in a list inside a loop       the time complexity page gives x in l a cost that grows with n
+                                and x in s a fixed cost, and no section names the set as the
+                                faster form
 name = name + [item]            a list grown at its end: the same page gives l1 + l2 a cost,
                                 and no section names a faster form
 other + name, del name[0],      the front of a list changed through a second name, a del or a

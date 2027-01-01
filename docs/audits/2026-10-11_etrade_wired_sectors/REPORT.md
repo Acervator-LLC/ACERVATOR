@@ -127,7 +127,7 @@ EQUITY_OPTN, EXCHANGE_TRADED_FUND, MUTUAL_FUND_MONEY_MARKET_FUND, CRYPTO". A
 response vocabulary is not a request one.
 
 `CURRENCY` names 4 and names no pair: the field is the order's settlement
-currency, "The currency used for the order request USD, EUR, GBP, HKD, JPY, CAD".
+currency, "The currency used for the order request", one of six: the dollar, EUR, GBP, HKD, JPY and CAD.
 
 The PDF detour agrees. Over 407,931 characters: `crypto` **0**, `forex` **0**,
 `currency pair` **0**, `future` 2 and both prose, against `securityType` 18,
@@ -165,7 +165,7 @@ Its own page is titled "Crypto ETFs, ETPs & Futures: Gain Crypto Exposure" and
 reads "Crypto ETPs and Futures — Gain exposure to popular cryptocurrencies via
 securities and futures." Spot exists and takes no API order:
 
-> "Buy and sell BTC, ETH, and SOL with the same best-in-class trading experience
+> "Buy and sell" [three crypto coins] "with the same best-in-class trading experience
 > you enjoy today."
 
 > "Any US-based client or prospective client can login to E*TRADE, open an
@@ -222,13 +222,13 @@ extra matches, `/2026`, `/31`, `/5` and `/6`, are footnote fragments.
 | Energy | commodities | 9 |
 | Softs | commodities | 5 |
 | Livestock | commodities | 3 |
-| FX (currency) | forex | 16, less `/USD` |
+| FX (currency) | forex | 16, less the slash-and-dollar fragment |
 | Equity Index | indices | 13 |
 | Interest rates | futures_perps | 11 |
 | Cryptocurrencies | crypto | 8 |
 
-43 + 15 + 13 + 11 + 8 = 90. The 91st code the pattern matched is `/USD`, a
-fragment of the pair name "Micro EUR/USD".
+43 + 15 + 13 + 11 + 8 = 90. The 91st code the pattern matched is a slash and the dollar's code, a
+fragment of the name of the micro euro-dollar contract.
 
 ## 5. The verdict, three words each
 
