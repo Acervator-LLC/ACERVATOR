@@ -188,17 +188,15 @@ def finite(value: Any) -> Optional[float]:
     return number if math.isfinite(number) else None
 
 
-def year_start_s(at_s: float) -> float:
-    """Unix seconds at 00:00 UTC on 1 January of the year holding ``at_s``."""
-    year = datetime.fromtimestamp(at_s, tz=timezone.utc).year
-    return datetime(year, 1, 1, tzinfo=timezone.utc).timestamp()
+#: Unix seconds at 00:00 UTC on 12 April 2026, where the trade record opens.
+RECORD_START_S = datetime(2026, 4, 12, tzinfo=timezone.utc).timestamp()
 
 
 def fill_count(
-    rows: Iterable[dict], start_s: Optional[float] = None, end_s: float = math.inf
+    rows: Iterable[dict], start_s: float = RECORD_START_S, end_s: float = math.inf
 ) -> int:
-    """How many ``market_rows`` rows of ``rows`` fall from ``start_s``, else ``year_start_s`` of now, to before ``end_s``."""
-    begin = year_start_s(time.time()) if start_s is None else float(start_s)
+    """How many ``market_rows`` rows of ``rows`` fall from ``start_s``, else ``RECORD_START_S``, to before ``end_s``."""
+    begin = float(start_s)
     stamps = (finite(row.get(TIMESTAMP_KEY)) for row in rows)
     return sum(1 for at in stamps if at is not None and begin <= at < end_s)
 
@@ -1074,6 +1072,7 @@ __all__ = [
     "PIECE_KEY",
     "PLACEMENT_SOURCE",
     "READ_AT_KEY",
+    "RECORD_START_S",
     "SAVED_STATE_FACT_KEYS",
     "SETTINGS_KEY",
     "SETTLE_LAG_S",
@@ -1101,5 +1100,4 @@ __all__ = [
     "stats_figure",
     "trade_counts",
     "unread_units",
-    "year_start_s",
 ]
