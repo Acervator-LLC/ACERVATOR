@@ -22,10 +22,18 @@ from ...trading.scrumming.sizing import (
     sale_proceeds_usd,
     tranche_surplus_usd,
 )
-from ...trading.tranche_budget import LISTED_FORMAT, bot_dollar_rate, stack_tranche_usd
+from ...trading.stack_math import holds_live_order, rung_open_units
+from ...trading.tranche_budget import (
+    LISTED_FORMAT,
+    bot_dollar_rate,
+    bot_tranche_budget,
+    stack_tranche_usd,
+)
 from .. import design_system as ds
 from ..descriptions import STACK_TRANCHES_TAB_DESCRIPTIONS
 from .fold_tranches_tab_surface import (
+    DELETE_COLUMN_HEADER,
+    FIRE_COLUMN_HEADER,
     FOLD_TRANCHE_BG_HEX,
     NO_CELL_COLOR,
     PROJECTED_COLUMN_HEADER,
@@ -43,7 +51,45 @@ from .fold_tranches_tab_surface import (
     rezero_distance_pct,
     row_border_hex,
     shown_price,
+    tranche_budget_rows,
 )
+
+#: The Extractor Credits row the Stack window's health box draws.
+EXTRACTOR_CREDITS_ROW_LABEL = "Extractor Credits:"
+
+#: What the Extractor Credits row states, since no code holds an Extractor Credit.
+EXTRACTOR_CREDITS_TEXT = (
+    "none held: an Extractor's exit adds its coin to the Target Balance"
+)
+
+#: The Extractor Credits row's mouse-over.
+EXTRACTOR_CREDITS_TOOLTIP = (
+    "No Extractor Tranche profit is split across Stack Tranches yet, so this bucket "
+    "holds nothing."
+)
+
+
+def stack_budget_rows(bot: Any) -> list:
+    """The Stack window's ``[label, text, style, tooltip]`` bucket rows: ``tranche_budget_rows``, then Extractor Credits."""
+    return [
+        *tranche_budget_rows(bot_tranche_budget(bot)),
+        [
+            EXTRACTOR_CREDITS_ROW_LABEL,
+            EXTRACTOR_CREDITS_TEXT,
+            NO_CELL_COLOR,
+            EXTRACTOR_CREDITS_TOOLTIP,
+        ],
+    ]
+
+
+def stack_fire_allowed(rung: dict) -> bool:
+    """True where ``rung`` holds ``rung_open_units`` and no ``holds_live_order`` venue order, so its Fire is on."""
+    return not holds_live_order(rung) and rung_open_units(rung) > 0.0
+
+
+def stack_delete_allowed(rung: dict) -> bool:
+    """True where ``clear_stack_tranches`` discards ``rung``: it holds no ``holds_live_order`` venue order."""
+    return not holds_live_order(rung)
 
 
 def stack_dollar_cell(rung: dict, bot: Any) -> str:
@@ -75,6 +121,59 @@ STACK_COLUMNS = (
     "Fill Price",
     "Age",
     *STACK_PROJECTION_COLUMNS,
+    FIRE_COLUMN_HEADER,
+    DELETE_COLUMN_HEADER,
+)
+STACK_FIRE_COLUMN_INDEX = STACK_COLUMNS.index(FIRE_COLUMN_HEADER)
+STACK_DELETE_COLUMN_INDEX = STACK_COLUMNS.index(DELETE_COLUMN_HEADER)
+
+#: The mouse-over of a Stack row's Fire button.
+STACK_FIRE_TOOLTIP = (
+    "Sell this tranche's open units now, held to the units above the Target. "
+    "Moves real money."
+)
+
+#: The mouse-over of a Fire button drawn off because its tranche sells nothing.
+STACK_FIRE_OFF_TOOLTIP = (
+    "This tranche holds no open units, or a venue order a read cancels first."
+)
+
+#: The mouse-over of a Stack row's delete button.
+STACK_DELETE_TOOLTIP = (
+    "Clear this one tranche, as Clear Stack Tranches does. Places no order."
+)
+
+#: The mouse-over of a delete button drawn off because the clear keeps its tranche.
+STACK_DELETE_KEPT_TOOLTIP = "The clear keeps a tranche that holds a venue order."
+
+#: The Stack Fire confirmation's title and question.
+STACK_FIRE_CONFIRM_TITLE = "Stack Tranche Fire — confirm"
+STACK_FIRE_CONFIRM_FORMAT = (
+    "Fire Stack Tranche #{number}?\n\n"
+    "  Sell:          {units:.8f} units\n"
+    "  Target price:  ${price:.8f}\n\n"
+    "This sells at MARKET now, past the TA and Target Delta gates. It sells only "
+    "the units above the Target Balance, less this bot's open sales."
+)
+
+#: The box a Stack Fire shows once its press leaves the window.
+STACK_FIRE_DISPATCHED_TITLE = "Stack Fire dispatched"
+STACK_FIRE_DISPATCHED_FORMAT = (
+    "Stack Tranche #{number}'s sale is dispatched.\n\n"
+    "The result box appears here when {venue} answers the sale. Orders on "
+    "{venue} may take several seconds at busy times."
+)
+
+#: The boxes a Stack Fire's answer shows, filled, open at the venue or refused.
+STACK_FIRE_FILLED_TITLE = "Stack Fire filled"
+STACK_FIRE_PLACED_TITLE = "Stack Fire placed"
+STACK_FIRE_REFUSED_TITLE = "Stack Fire refused"
+STACK_FIRE_RESULT_FORMAT = "Stack Tranche #{number}: {reason}."
+
+#: What a Stack Fire or delete shows when its tranche left the list.
+STACK_TRANCHE_GONE_FORMAT = (
+    "Stack Tranche #{number} is no longer in this bot's Stack Tranches. Refresh "
+    "the tab."
 )
 STACK_COLUMN_TOOLTIPS = (
     "This Stack Tranche's place on the ladder its buy opened.",
@@ -102,6 +201,8 @@ STACK_COLUMN_TOOLTIPS = (
         "Price the sale's dollars buy its units again at: the sale price less the "
         "distance the bot re-zeros at."
     ),
+    "Sell this tranche's open units now. Moves real money.",
+    "Clear this one tranche, as Clear Stack Tranches does. Places no order.",
 )
 STATUS_COLUMN_INDEX = STACK_COLUMNS.index(STATUS_COLUMN_HEADER)
 CELL_INDEX_FORMAT = "{value}"
@@ -168,6 +269,8 @@ def stack_row_cells(rung: dict, now_ts: float, projection: list, bot: Any) -> li
             else NO_VALUE
         ),
         *[text for text, _tip in projection],
+        BLANK_LINE,
+        BLANK_LINE,
     ]
 
 
@@ -209,6 +312,8 @@ def shadow_row_cells(bot: Any, now_ts: float) -> list:
                     else NO_VALUE
                 ),
                 *[NO_VALUE for _name in STACK_PROJECTION_COLUMNS],
+                NO_VALUE,
+                NO_VALUE,
             ]
         )
     return cells
@@ -233,11 +338,14 @@ def row_marks(tooltip: str, colour: Optional[str]) -> tuple:
 
 @dataclass(frozen=True)
 class StackTable:
-    """The Stack table one draw shows: its ``rows`` of ``STACK_COLUMNS`` texts, with each cell's ``tooltips`` and ``colours``."""
+    """The Stack table one draw shows: its ``rows`` of ``STACK_COLUMNS`` texts, each cell's ``tooltips`` and ``colours``, and each row's buttons."""
 
     rows: tuple
     tooltips: tuple
     colours: tuple
+    numbers: tuple = ()
+    fire_on: tuple = ()
+    delete_on: tuple = ()
 
 
 def stack_table(bot: Any, tranches: list, now_ts: float) -> StackTable:
@@ -245,17 +353,23 @@ def stack_table(bot: Any, tranches: list, now_ts: float) -> StackTable:
     reading = projection_reading(bot)
     rows: list = []
     marks: list = []
-    for rung in tranches:
+    buttons: list = []
+    for place, rung in enumerate(tranches, start=1):
         projection = stack_projection_cells(rung, reading)
         rows.append(tuple(stack_row_cells(rung, now_ts, projection, bot)))
         marks.append(row_marks(projection[0][1], status_colour(rung)))
+        buttons.append((place, stack_fire_allowed(rung), stack_delete_allowed(rung)))
     for cells in shadow_row_cells(bot, now_ts):
         rows.append(tuple(cells))
         marks.append(row_marks(PROJECTED_SHADOW_ROW_TOOLTIP, NO_CELL_COLOR))
+        buttons.append((None, False, False))
     return StackTable(
         tuple(rows),
         tuple(tips for tips, _colours in marks),
         tuple(colours for _tips, colours in marks),
+        tuple(one[0] for one in buttons),
+        tuple(one[1] for one in buttons),
+        tuple(one[2] for one in buttons),
     )
 
 
@@ -841,6 +955,10 @@ class TabState:
         self.boxes: list = []
         self.summary_rows: list = []
         self.summary_styles: list = []
+        self.summary_tooltips: list = []
+        self.table_numbers: list = []
+        self.table_fire_on: list = []
+        self.table_delete_on: list = []
         self.pending_count = 0
         self.filled_count = 0
         self.cancelled_count = 0
@@ -930,6 +1048,8 @@ class StackTranchesTabModel:
         self._add_row(PENDING_ROW_LABEL, COUNT_FORMAT.format(count=len(pending)))
         self._add_row(FILLED_ROW_LABEL, COUNT_FORMAT.format(count=len(filled)))
         self._add_row(CANCELLED_ROW_LABEL, COUNT_FORMAT.format(count=len(cancelled)))
+        for label, text, style, tooltip in stack_budget_rows(self.bot):
+            self._add_row(label, text, style, tooltip)
 
         size_text = PENDING_SIZE_FORMAT.format(size_total=self.state.pending_size_total)
         if self.state.pending_size_unreadable:
@@ -1002,11 +1122,17 @@ class StackTranchesTabModel:
         self.state.table_rows = [list(row) for row in table.rows]
         self.state.table_tooltips = [list(row) for row in table.tooltips]
         self.state.table_colours = [list(row) for row in table.colours]
+        self.state.table_numbers = list(table.numbers)
+        self.state.table_fire_on = list(table.fire_on)
+        self.state.table_delete_on = list(table.delete_on)
         return self
 
-    def _add_row(self, label: str, value: str, style: str = RATIO_NO_STYLE) -> None:
+    def _add_row(
+        self, label: str, value: str, style: str = RATIO_NO_STYLE, tooltip: str = ""
+    ) -> None:
         self.state.summary_rows.append([label, value])
         self.state.summary_styles.append(style)
+        self.state.summary_tooltips.append(tooltip)
 
     def _ratio_text(self, filled: int) -> str:
         if self.state.created_lifetime is None:
@@ -1259,8 +1385,29 @@ def compose_shadow_rows(bot: Any, now_ts: float) -> tuple:
     )
 
 
+def row_button_bag(tooltip: str, off_tooltip: str) -> dict:
+    """One Stack row button's ``tooltip``, ``off_tooltip``, the Fold Fire's ``fire_button_style`` and its inset."""
+    from .fold_tranches_tab_surface import (
+        TRANCHE_FIRE_BTN_INSET_PX,
+        fire_button_style,
+    )
+
+    return {
+        "tooltip": tooltip,
+        "kept_tooltip": off_tooltip,
+        "style_sheet": fire_button_style(),
+        "inset_px": TRANCHE_FIRE_BTN_INSET_PX,
+    }
+
+
 def payload_labels() -> dict:
     """The summary row labels, keyed by the row they name."""
+    from .fold_tranches_tab_surface import (
+        FOLD_BUDGET_ROW,
+        STACK_BUDGET_ROW,
+        TOTAL_BUDGET_ROW,
+    )
+
     return {
         "shadow": SHADOW_ROW_LABEL,
         "pending": PENDING_ROW_LABEL,
@@ -1272,6 +1419,10 @@ def payload_labels() -> dict:
         "opened": OPENED_ROW_LABEL,
         "fill_ratio": FILL_RATIO_ROW_LABEL,
         "discarded": DISCARDED_ROW_LABEL,
+        "fold_budget": FOLD_BUDGET_ROW,
+        "stack_budget": STACK_BUDGET_ROW,
+        "total_budget": TOTAL_BUDGET_ROW,
+        "extractor_credits": EXTRACTOR_CREDITS_ROW_LABEL,
     }
 
 
@@ -1477,6 +1628,7 @@ def build_view_model(model: StackTranchesTabModel) -> dict:
         },
         "summary_rows": [list(row) for row in model.state.summary_rows],
         "summary_styles": list(model.state.summary_styles),
+        "summary_tooltips": list(model.state.summary_tooltips),
         "counts": {
             "pending": model.state.pending_count,
             "filled": model.state.filled_count,
@@ -1522,6 +1674,15 @@ def build_view_model(model: StackTranchesTabModel) -> dict:
             ],
             "row_height_px": TRANCHE_ROW_HEIGHT_PX,
             "row_count": len(model.state.table_rows),
+            "fire_column": STACK_FIRE_COLUMN_INDEX,
+            "delete_column": STACK_DELETE_COLUMN_INDEX,
+            "numbers": list(model.state.table_numbers),
+            "fire_enabled": list(model.state.table_fire_on),
+            "delete_enabled": list(model.state.table_delete_on),
+            "fire_button": row_button_bag(STACK_FIRE_TOOLTIP, STACK_FIRE_OFF_TOOLTIP),
+            "delete_button": row_button_bag(
+                STACK_DELETE_TOOLTIP, STACK_DELETE_KEPT_TOOLTIP
+            ),
         },
         "border_px": TRANCHE_ROW_BORDER_PX,
         "no_cell_color": NO_CELL_COLOR,

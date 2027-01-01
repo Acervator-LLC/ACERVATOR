@@ -121,15 +121,21 @@ SELL_HELD_UNREAD_FORMAT = (
     "sold until a read returns a spread."
 )
 
+#: The head a refused Manual Fire press's line opens with.
+MANUAL_REFUSAL_HEAD = "MANUAL FIRE WILL NOT ACT"
+
+#: The head a refused Stack Tranche Fire's line opens with.
+STACK_FIRE_REFUSAL_HEAD = "MANUAL STACK FIRE REFUSED"
+
 #: The line a refused Manual Fire press writes, keyed by the side it would trade.
 MANUAL_REFUSAL_FORMATS: dict[str, str] = {
     SIDE_SELL: (
-        "MANUAL FIRE WILL NOT ACT: {reason}. {units:.8f} units stand above the Target "
+        "{head}: {reason}. {units:.8f} units stand above the Target "
         "at ${price:.8f} past the {open_units:.8f} units in open sales this bot sent. "
         "Nothing is sold."
     ),
     SIDE_BUY: (
-        "MANUAL FIRE WILL NOT ACT: {reason}. {units:.8f} units stand under the Target "
+        "{head}: {reason}. {units:.8f} units stand under the Target "
         "at ${price:.8f} past the {open_units:.8f} units in open buys this bot sent. "
         "Nothing is bought."
     ),
@@ -400,6 +406,7 @@ class ExecutionEngineMixin:
     _shadow_exit_plan: Callable[..., tuple]
     _shadow_held_units: Callable[..., float]
     _spawn_stack_from_fold: Callable[..., Any]
+    _spend_fired_rung: Callable[..., tuple]
     _stack_tranches: list[dict]
     _surplus_past_cap_usd: float
     _target_balance: Any
@@ -1398,13 +1405,16 @@ class ExecutionEngineMixin:
         elif self._refusal_is_new("manual_no_order", price):
             self._refused_no_order(f"MANUAL FIRE {side}", role, watch)
 
-    def _manual_sale_plan(self, price: float, rules: Any) -> tuple[float, str]:
-        """The ``_trade_room_units`` a Manual Fire sale at ``price`` sends, and why it
-        sends none: ``open_order_hold`` of an ``_open_order_holder``, else empty."""
+    def _manual_sale_plan(
+        self, price: float, rules: Any, cap_units: Optional[float] = None
+    ) -> tuple[float, str]:
+        """The ``_trade_room_units`` at ``price``, held to ``cap_units``, a Manual Fire sale sends, and why it sends none."""
         from ..gate_vocabulary import open_order_hold
         from .sizing import NO_UNITS_ABOVE_TARGET, UNDER_VENUE_MINIMUM
 
         units = self._trade_room_units(price)
+        if cap_units is not None:
+            units = min(units, max(0.0, cap_units))
         holder = self._open_order_holder(SIDE_SELL, units, price)
         if holder is not None:
             return max(0.0, units), open_order_hold(holder)
@@ -1415,11 +1425,14 @@ class ExecutionEngineMixin:
         return units, ""
 
     def _refuse_manual_fire(
-        self, side: str, reason: str, units: float, price: float
+        self,
+        side: str,
+        reason: str,
+        units: float,
+        price: float,
+        head: str = MANUAL_REFUSAL_HEAD,
     ) -> None:
-        """Write ``reason`` as the press's ``PRESS_REFUSED`` outcome, then
-        ``MANUAL_REFUSAL_FORMATS[side]`` naming ``reason``, ``units`` and this bot's open
-        ``side`` orders."""
+        """Write ``reason`` as a ``PRESS_REFUSED`` outcome, then ``MANUAL_REFUSAL_FORMATS[side]`` under ``head`` with ``units`` and the open orders."""
         from ..container.press_outcome import PRESS_REFUSED
 
         self.note_press(PRESS_REFUSED, reason)
@@ -1427,6 +1440,7 @@ class ExecutionEngineMixin:
             "bot.log",
             bot_id=self.bot_id,
             message=MANUAL_REFUSAL_FORMATS[side].format(
+                head=head,
                 reason=reason,
                 units=units,
                 price=price,
@@ -1472,6 +1486,209 @@ class ExecutionEngineMixin:
             f"the earlier press's order filled {count_text(units)} more at "
             f"${count_text(fill_price)}",
         )
+
+    async def _press_venue_units(
+        self, price: float, intended: str, announce: bool
+    ) -> Optional[float]:
+        """The venue's ``target_asset`` units a press reads first, or None once an unread, omitted or disputed balance refuses it."""
+        from ..container.press_outcome import PRESS_REFUSED, count_text
+
+        _qrate = float(self._quote_to_usd or 1.0)
+        current_value = priced_usd(self._current_holdings, price, _qrate)
+        dust = manual_fire_dust_band(self._target_balance)
+        try:
+            _xbal = await self._get_balance(self.config.target_asset)
+            _xunits = float(
+                getattr(_xbal, "total", 0) or getattr(_xbal, "free", 0) or 0.0
+            )
+            _absent = bool(getattr(_xbal, "absent", False))
+        except Exception as _xb_exc:  # noqa: BLE001
+            self.note_press(
+                PRESS_REFUSED,
+                f"the venue's {self.config.target_asset} balance could not be read "
+                f"({_xb_exc}), so the position is not verified",
+            )
+            if announce or self._refusal_is_new("manual_balance_unreadable", price):
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"{MANUAL_REFUSAL_HEAD}: could not read "
+                        f"{self.config.target_asset} balance to verify the "
+                        f"position ({_xb_exc}). Gates are bypassed on this "
+                        f"path, so an unverified position is not traded."
+                    ),
+                )
+            return None
+        if _absent:
+            self.note_press(
+                PRESS_REFUSED,
+                f"the venue left {self.config.target_asset} out of its balance "
+                f"answer, so the position is not verified",
+            )
+            if announce or self._refusal_is_new("manual_balance_omitted", price):
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"{MANUAL_REFUSAL_HEAD}: exchange OMITTED "
+                        f"{self.config.target_asset} from its balance "
+                        f"response, so the position cannot be verified."
+                    ),
+                )
+            return None
+        venue_units = _xunits
+        _own_units, _sibling_units = self._claimable_exchange_units(_xunits)
+        _xunits = min(_xunits, _own_units)
+        _xvalue = _xunits * price * _qrate
+        if not math.isfinite(_xvalue) or abs(_xvalue - current_value) > dust:
+            self.note_press(
+                PRESS_REFUSED,
+                f"this bot holds {count_text(self._current_holdings)} "
+                f"{self.config.target_asset} and the venue reports "
+                f"{count_text(_xunits)} past the {count_text(_sibling_units)} other "
+                f"bots on this venue hold, so a disputed position is not traded",
+            )
+            if announce or self._refusal_is_new("manual_position_mismatch", price):
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"{MANUAL_REFUSAL_HEAD} (position mismatch): this "
+                        f"bot has {self._current_holdings:.6f} "
+                        f"{self.config.target_asset} (${current_value:.2f}) "
+                        f"but the exchange reports {_xunits:.6f} "
+                        f"(${_xvalue:.2f}) past the {_sibling_units:.6f} other "
+                        f"bots on this venue hold. Gates are bypassed on this path, "
+                        f"so it will not trade on a disputed position. "
+                        f"Intended {intended} withheld."
+                    ),
+                )
+                logger.warning(
+                    "Bot %s %s refused: internal %.8f vs exchange %.8f %s",
+                    self.bot_id,
+                    "manual fire",
+                    self._current_holdings,
+                    _xunits,
+                    self.config.target_asset,
+                )
+            return None
+        return venue_units
+
+    @order_turn
+    async def _send_manual_sale(
+        self,
+        price: float,
+        sell_amount: float,
+        watch: OrderWatch,
+        venue_units: Optional[float],
+        lead: str,
+        announce: bool = True,
+        on_order: Optional[Callable[[], None]] = None,
+        stack_rung: Optional[list] = None,
+        label: str = "MANUAL_SCRUM",
+        operator_initiated: bool = True,
+    ) -> str:
+        """Sell ``sell_amount`` at market as a Manual Fire sale, booked by ``_book_manual_sale`` with ``stack_rung``."""
+        _scrum_label = label
+        _operator_initiated = operator_initiated
+        _tag = "SCRUM" if stack_rung is None else "STACK TRANCHE"
+        _head = MANUAL_REFUSAL_HEAD if stack_rung is None else STACK_FIRE_REFUSAL_HEAD
+        if self.held_by_age(watch, "SELL"):
+            self._refused_rebalance(_tag, _scrum_label, watch, price, announce)
+            return REBALANCE_REFUSED
+
+        _spread_check = await self._checked_sale(price)
+        if _spread_check.refusal:
+            self._refuse_manual_fire(
+                SIDE_SELL, _spread_check.refusal, sell_amount, price, _head
+            )
+            return REBALANCE_REFUSED
+
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"{lead} → selling {sell_amount:.6f} "
+                f"{self.config.symbol.split('/')[0]} "
+                f"(~${price:.8f}), the units above the Target past the "
+                f"{self._open_order_units(SIDE_SELL):.6f} in open sales this "
+                f"bot sent."
+            ),
+        )
+
+        order = await self.guarded_place_order(
+            symbol=self.config.symbol,
+            side=OrderSide.SELL,
+            order_type=OrderType.MARKET,
+            amount=sell_amount,
+            price=None,
+            purpose=decision_purpose(EXCESS_SALE),
+            watch=watch,
+        )
+
+        if order is None:
+            self._refused_rebalance(_tag, _scrum_label, watch, price, announce)
+            return REBALANCE_REFUSED
+
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=f"MANUAL FIRE {_tag} SENT: {watch.sent}.",
+        )
+        if on_order is not None:
+            on_order()
+        fill_amount, fill_price, _fill_is_real = await self._settled_fill(
+            order, self.config.symbol, sell_amount, price
+        )
+        _manual_sale: dict = {
+            "label": _scrum_label,
+            "operator_initiated": _operator_initiated,
+            "price": float(price),
+        }
+        if stack_rung is not None:
+            _manual_sale["stack_rung"] = list(stack_rung)
+        self._hold_resting_order(
+            order,
+            "_book_manual_sale",
+            "sell",
+            fill_amount,
+            fill_price,
+            _manual_sale,
+        )
+        _sale_asked = self._order_asked_units(
+            self._last_settled_order or order, sell_amount
+        )
+        if fill_amount <= 0:
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"MANUAL FIRE {_tag}: order placed but no "
+                    f"filled amount reported (order.filled="
+                    f"{getattr(order, 'filled', 'missing')}, "
+                    f"order.amount={getattr(order, 'amount', 'missing')}). "
+                    f"Aborting post-fill accounting; check exchange for actual state."
+                ),
+            )
+            self._note_press_fill(watch, 0.0, price, _sale_asked, "_book_manual_sale")
+            return REBALANCE_SENT
+        await self._book_manual_sale(
+            fill_amount,
+            fill_price,
+            _sale_asked,
+            True,
+            venue_units=venue_units,
+            **_manual_sale,
+        )
+        self._note_press_fill(
+            watch,
+            fill_amount,
+            fill_price or price,
+            _sale_asked,
+            "_book_manual_sale",
+        )
+        return REBALANCE_SENT
 
     @order_turn
     async def _execute_manual_rebalance(
@@ -1549,98 +1766,16 @@ class ExecutionEngineMixin:
         dust = manual_fire_dust_band(self._target_balance)
 
         # The pre-fill venue reading every intent takes, the button included.
-        _venue_units: Optional[float] = None
+        _venue_units = await self._press_venue_units(
+            price,
+            f"{'SELL' if delta_usd > 0 else 'BUY'} of ${abs(delta_usd):.2f}",
+            _announce_every_refusal,
+        )
+        if _venue_units is None:
+            return REBALANCE_REFUSED
 
         # A refused press carries the words the Fire button itself shows.
-        _refusal_prefix = "MANUAL FIRE WILL NOT ACT"
-        _refusal_subject = "manual fire"
-
-        try:
-            _xbal = await self._get_balance(self.config.target_asset)
-            _xunits = float(
-                getattr(_xbal, "total", 0) or getattr(_xbal, "free", 0) or 0.0
-            )
-            _absent = bool(getattr(_xbal, "absent", False))
-        except Exception as _xb_exc:  # noqa: BLE001
-            self.note_press(
-                PRESS_REFUSED,
-                f"the venue's {self.config.target_asset} balance could not be read "
-                f"({_xb_exc}), so the position is not verified",
-            )
-            if _announce_every_refusal or self._refusal_is_new(
-                "manual_balance_unreadable", price
-            ):
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"{_refusal_prefix}: could not read "
-                        f"{self.config.target_asset} balance to verify the "
-                        f"position ({_xb_exc}). Gates are bypassed on this "
-                        f"path, so an unverified position is not traded."
-                    ),
-                )
-            return REBALANCE_REFUSED
-        if _absent:
-            self.note_press(
-                PRESS_REFUSED,
-                f"the venue left {self.config.target_asset} out of its balance "
-                f"answer, so the position is not verified",
-            )
-            if _announce_every_refusal or self._refusal_is_new(
-                "manual_balance_omitted", price
-            ):
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"{_refusal_prefix}: exchange OMITTED "
-                        f"{self.config.target_asset} from its balance "
-                        f"response, so the position cannot be verified."
-                    ),
-                )
-            return REBALANCE_REFUSED
-        _venue_units = _xunits
-        _own_units, _sibling_units = self._claimable_exchange_units(_xunits)
-        _xunits = min(_xunits, _own_units)
-        _xvalue = _xunits * price * _qrate
-        if not math.isfinite(_xvalue) or abs(_xvalue - current_value) > dust:
-            from ..container.press_outcome import count_text
-
-            self.note_press(
-                PRESS_REFUSED,
-                f"this bot holds {count_text(self._current_holdings)} "
-                f"{self.config.target_asset} and the venue reports "
-                f"{count_text(_xunits)} past the {count_text(_sibling_units)} other "
-                f"bots on this venue hold, so a disputed position is not traded",
-            )
-            if _announce_every_refusal or self._refusal_is_new(
-                "manual_position_mismatch", price
-            ):
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"{_refusal_prefix} (position mismatch): this "
-                        f"bot has {self._current_holdings:.6f} "
-                        f"{self.config.target_asset} (${current_value:.2f}) "
-                        f"but the exchange reports {_xunits:.6f} "
-                        f"(${_xvalue:.2f}) past the {_sibling_units:.6f} other "
-                        f"bots on this venue hold. Gates are bypassed on this path, "
-                        f"so it will not trade on a disputed position. "
-                        f"Intended {'SELL' if delta_usd > 0 else 'BUY'} of "
-                        f"${abs(delta_usd):.2f} withheld."
-                    ),
-                )
-                logger.warning(
-                    "Bot %s %s refused: internal %.8f vs exchange %.8f %s",
-                    self.bot_id,
-                    _refusal_subject,
-                    self._current_holdings,
-                    _xunits,
-                    self.config.target_asset,
-                )
-            return REBALANCE_REFUSED
+        _refusal_prefix = MANUAL_REFUSAL_HEAD
 
         if abs(delta_usd) <= dust:
             self.note_press(
@@ -1698,104 +1833,16 @@ class ExecutionEngineMixin:
                 self._refuse_manual_fire(SIDE_SELL, _sale_refusal, sell_amount, price)
                 return REBALANCE_REFUSED
 
-            if self.held_by_age(_watch, "SELL"):
-                self._refused_rebalance(
-                    "SCRUM", _scrum_label, _watch, price, _announce_every_refusal
-                )
-                return REBALANCE_REFUSED
-
-            _spread_check = await self._checked_sale(price)
-            if _spread_check.refusal:
-                self._refuse_manual_fire(
-                    SIDE_SELL, _spread_check.refusal, sell_amount, price
-                )
-                return REBALANCE_REFUSED
-
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=(
-                    f"MANUAL FIRE SCRUM: delta=+${delta_usd:.4f} "
-                    f"over target → selling {sell_amount:.6f} "
-                    f"{self.config.symbol.split('/')[0]} "
-                    f"(~${price:.8f}), the units above the Target past the "
-                    f"{self._open_order_units(SIDE_SELL):.6f} in open sales this "
-                    f"bot sent."
-                ),
-            )
-
-            order = await self.guarded_place_order(
-                symbol=self.config.symbol,
-                side=OrderSide.SELL,
-                order_type=OrderType.MARKET,
-                amount=sell_amount,
-                price=None,
-                purpose=decision_purpose(EXCESS_SALE),
-                watch=_watch,
-            )
-
-            if order is None:
-                self._refused_rebalance(
-                    "SCRUM", _scrum_label, _watch, price, _announce_every_refusal
-                )
-                return REBALANCE_REFUSED
-
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=f"MANUAL FIRE SCRUM SENT: {_watch.sent}.",
-            )
-            if on_order is not None:
-                on_order()
-            fill_amount, fill_price, _fill_is_real = await self._settled_fill(
-                order, self.config.symbol, sell_amount, price
-            )
-            _manual_sale = {
-                "label": _scrum_label,
-                "operator_initiated": _operator_initiated,
-                "price": float(price),
-            }
-            self._hold_resting_order(
-                order,
-                "_book_manual_sale",
-                "sell",
-                fill_amount,
-                fill_price,
-                _manual_sale,
-            )
-            _sale_asked = self._order_asked_units(
-                self._last_settled_order or order, sell_amount
-            )
-            if fill_amount <= 0:
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"MANUAL FIRE SCRUM: order placed but no "
-                        f"filled amount reported (order.filled="
-                        f"{getattr(order, 'filled', 'missing')}, "
-                        f"order.amount={getattr(order, 'amount', 'missing')}). "
-                        f"Aborting post-fill accounting; check exchange for actual state."
-                    ),
-                )
-                self._note_press_fill(
-                    _watch, 0.0, price, _sale_asked, "_book_manual_sale"
-                )
-                return REBALANCE_SENT
-            await self._book_manual_sale(
-                fill_amount,
-                fill_price,
-                _sale_asked,
-                True,
-                venue_units=_venue_units,
-                **_manual_sale,
-            )
-            self._note_press_fill(
+            return await self._send_manual_sale(
+                price,
+                sell_amount,
                 _watch,
-                fill_amount,
-                fill_price or price,
-                _sale_asked,
-                "_book_manual_sale",
+                _venue_units,
+                f"MANUAL FIRE SCRUM: delta=+${delta_usd:.4f} over target",
+                _announce_every_refusal,
+                on_order,
+                label=_scrum_label,
+                operator_initiated=_operator_initiated,
             )
 
         else:
@@ -2075,19 +2122,24 @@ class ExecutionEngineMixin:
         operator_initiated: bool,
         price: float,
         venue_units: Optional[float] = None,
+        stack_rung: Optional[list] = None,
     ) -> None:
         """Book one settled piece of a Manual Fire sale, or of a lost order
         ``_settle_lost_order`` books, as fold tranches, and announce it in the words
         ``fill_booker`` gives ``operator_initiated``.
 
         ``venue_units`` is the venue reading taken before the order, None for a later
-        piece, which moves ``_audited_venue_units`` by ``units``.
+        piece, which moves ``_audited_venue_units`` by ``units``. A Stack Tranche
+        Fire names its tranche in ``stack_rung``, which ``_spend_fired_rung`` spends.
         """
         fill_amount = units
         if fill_price <= 0:
             fill_price = price
         if venue_units is None and operator_initiated:
             self._note_later_press_fill(fill_amount, fill_price)
+        _rung_events: tuple = ()
+        if stack_rung is not None:
+            _rung_events = self._spend_fired_rung(stack_rung, fill_amount, fill_price)
 
         fill_usd = self._settled_sale_proceeds(fill_amount, fill_price, label=label)
         self._current_holdings = max(0.0, self._current_holdings - fill_amount)
@@ -2214,7 +2266,7 @@ class ExecutionEngineMixin:
             profit=0.0,
             operator_initiated=operator_initiated,
             fee=self._fill_fee_fields(fill_price),
-            spent_event_ids=(),
+            spent_event_ids=_rung_events,
             opened_event_ids=record_event_ids(_manual_records),
         )
 
