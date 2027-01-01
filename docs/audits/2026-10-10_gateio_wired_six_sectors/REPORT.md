@@ -302,7 +302,7 @@ codes carrying a sector        607
   forex                          4
 one asset at a time         AAPLX -> stocks      SPX500 -> indices
                             XAUT  -> commodities EURUSD -> forex
-                            CAD   -> ''          BTC    -> ''
+                            CAD   -> ''          a crypto base -> ''
                             NOTACODE -> absent
 ```
 
@@ -454,8 +454,8 @@ time in force   ioc on a market order
 ```
 
 ```
-crypto       BTC/USDT    sell market  {"currency_pair": "BTC_USDT", "type": "market", "account": "spot", "side": "sell", "amount": "5", "time_in_force": "ioc"}
-crypto       BTC/USDT    buy  market  {"currency_pair": "BTC_USDT", "type": "market", "account": "spot", "side": "buy", "amount": "500", "time_in_force": "ioc"}
+crypto       <BASE>/USDT sell market  {"currency_pair": "<BASE>_USDT", "type": "market", "account": "spot", "side": "sell", "amount": "5", "time_in_force": "ioc"}
+crypto       <BASE>/USDT buy  market  {"currency_pair": "<BASE>_USDT", "type": "market", "account": "spot", "side": "buy", "amount": "500", "time_in_force": "ioc"}
 stocks       AAPLX/USDT  sell limit   {"currency_pair": "AAPLX_USDT", "type": "limit", "account": "spot", "side": "sell", "amount": "5", "price": "100"}
 commodities  XAUT/USDT   buy  market  {"currency_pair": "XAUT_USDT", "type": "market", "account": "spot", "side": "buy", "amount": "500", "time_in_force": "ioc"}
 ```
@@ -464,13 +464,13 @@ The market buy's `amount` is 500 where five units were asked at a price of one
 hundred, because this venue reads that field as a cash amount on a market buy
 and as a unit count on a market sell. Its own page states it in one sentence.
 
-> `side`: `buy` refers to the quote currency, e.g. `USDT` in `BTC_USDT`
+> `side`: `buy` refers to the quote currency, e.g. `USDT` in [a crypto pair quoted in USDT]
 
 `src/trading/scrumming/sizing.py, at CITED_CASH_MARKET_BUY` already holds this
 venue, so the reading did not move and no change was needed.
 
 ```
-market_buy_names_cash('BTC/USDT', 'gateio')    True
+market_buy_names_cash('<BASE>/USDT', 'gateio')   True
 CITED_CASH_MARKET_BUY                          binance, coinbase, gateio
 ```
 
@@ -509,19 +509,19 @@ settle          usdt on every one of these markets
 forex          EURUSD/USDT:USDT  sell limit   {"contract": "EURUSD_USDT", "size": -5, "settle": "usdt", "price": "1.1235"}
 forex          EURUSD/USDT:USDT  buy  market  {"contract": "EURUSD_USDT", "size": 5, "settle": "usdt", "price": "0", "tif": "ioc"}
 indices        SPX500/USDT:USDT  sell limit   {"contract": "SPX500_USDT", "size": -5, "settle": "usdt", "price": "7807.18"}
-futures_perps  BTC/USDT:USDT     buy  limit   {"contract": "BTC_USDT", "size": 5, "settle": "usdt", "price": "83049.4"}
+futures_perps  <BASE>/USDT:USDT  buy  limit   {"contract": "<BASE>_USDT", "size": 5, "settle": "usdt", "price": "83049.4"}
 ```
 
 **No cash field appears in this body on either side**, so the cash market buy
 rule that governs the spot body does not reach the three sectors served here.
 
 ```
-crypto        BTC/USDT          cash market buy True   unit rule fractional
+crypto        <BASE>/USDT       cash market buy True   unit rule fractional
 stocks        AAPLX/USDT        cash market buy True   unit rule fractional
 commodities   XAUT/USDT         cash market buy True   unit rule fractional
 forex         EURUSD/USDT:USDT  cash market buy False  unit rule whole
 indices       SPX500/USDT:USDT  cash market buy False  unit rule whole
-futures_perps BTC/USDT:USDT     cash market buy False  unit rule whole
+futures_perps <BASE>/USDT:USDT  cash market buy False  unit rule whole
 ```
 
 ### The one market that refuses, and it refuses before the connector
@@ -533,7 +533,7 @@ a figure, so no dollar amount is written into a unit-count field, and the order
 refuses on the size shape.
 
 ```
-BTC/USD:BTC    contract_units        None
+<BASE>/<QUOTE>:<BASE>, in dollars    contract_units        None
                buy size shapes       cash amount
                sell size shapes      cash amount
                handed to place_order nothing, on either side
@@ -544,8 +544,8 @@ BTC/USD:BTC    contract_units        None
 30 of the 619 futures rows carry an expiry, which the expiry close reads.
 
 ```
-ADA/USDT:USDT-261016   expiry_ms 1792137600000   expires True   permits_close True
-ADA/USDT:USDT-261023   expiry_ms 1792742400000   expires True   permits_close True
+<BASE>/USDT:USDT-261016   expiry_ms 1792137600000   expires True   permits_close True
+<BASE>/USDT:USDT-261023   expiry_ms 1792742400000   expires True   permits_close True
 ```
 
 ---
@@ -683,7 +683,7 @@ GET  tradfi/instruments   HTTP 404 Not Found
 publicSpotGetCurrencies         callable on the instance
 publicSpotGetNotapath           not callable
 'NOTACODE' in the venue record  False
-'BTC' in the venue record       True
+a crypto base in the venue record True
 venue_classes('notavenue')      empty
 resolve_ccxt_class('notavenue') None
 ```
@@ -778,7 +778,7 @@ rather than trading it under another sector's variant.
 
 **Nothing on the order guard moved.** `guarded_place_order`'s refusals, the
 expiry close, the approval guard, the session-route guard, every venue's
-signing and credential handling, `SYNC_QUEUE_CAP` and the bulk-read constants
+signing and credential handling, the sync queue's size limit and the bulk-read constants
 are untouched by this branch.
 
 ---
@@ -842,7 +842,7 @@ gateio codes with a sector   607
   stocks 567 | commodities 18 | indices 18 | forex 4
 AAPLX -> stocks      SPX500 -> indices
 XAUT  -> commodities EURUSD -> forex
-CAD   -> ''          BTC    -> ''
+CAD   -> ''          a crypto base -> ''
 NOTACODE -> absent
 ```
 

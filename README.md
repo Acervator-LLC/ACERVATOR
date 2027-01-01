@@ -717,15 +717,9 @@ detail list is bounded at twenty entries per tranche and everything older folds
 into a rolled total, which keeps the sums exact without letting the record grow
 without limit.
 
-`src/trading/scrumming/wire_routing.py` — `_WIRE_CREDIT_CAP`
-
-```python
-_WIRE_CREDIT_CAP = 20
-if not isinstance(wc, list) or len(wc) <= _WIRE_CREDIT_CAP:
-    return 0
-overflow = wc[:-_WIRE_CREDIT_CAP]
-del wc[:-_WIRE_CREDIT_CAP]
-```
+`src/trading/scrumming/wire_routing.py, in _roll_wire_credit_overflow` keeps the
+newest 20 entries of a tranche's `wire_credits` and folds every older entry into
+`wire_credits_rolled`, which keeps their count and their dollars.
 
 How much of an arriving inflow a bot stacks onto an open position is its own
 setting, and it defaults to one percent.
@@ -972,17 +966,10 @@ stack rung can sell them, and they grow no target. Each later fold in the regime
 adds a row at its own lower price. No setting sizes a row, because the fold
 measures it from the sale's own dollars.
 
-`src/trading/scrumming/sizing.py` — `shadow_take_units`
-
-```python
-take = math.fsum(
-    bought * float(one.get(SHADOW_SALE_USD_KEY, 0.0) or 0.0) / spent
-    - units_at_scrum(one) * share
-    for one in marked
-)
-extra = bought - math.fsum(units_at_scrum(one) for one in eligible) * share
-return max(0.0, min(take, extra))
-```
+`src/trading/scrumming/sizing.py, in shadow_take_units` gives each marked sale
+its share of the units bought, in proportion to that sale's dollars, less the
+units held at its scrum. It answers the smaller of that sum and the units left
+past the eligible rows, and never less than zero.
 
 A Shadow Tranche holds no wire credit. A credit may land on a marked fold
 tranche and is spent inside it. The units it buys stay with the parent, under

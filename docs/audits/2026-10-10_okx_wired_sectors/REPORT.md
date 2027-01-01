@@ -187,9 +187,11 @@ no key. The venue's own API documentation, read 2026-10-10 at
 `https://www.okx.com/docs-v5/en/`, states the field and its whole vocabulary:
 
 > The asset category of the instrument's base asset (the first segment of the
-> instrument ID). For example, for BTC-USDT-SWAP, the instCategory represents
-> the asset category of BTC. 1: Crypto 3: Stocks 4: Commodities 5: Forex
+> instrument ID). [...] 1: Crypto 3: Stocks 4: Commodities 5: Forex
 > 6: Bonds "": Not available
+
+The sentence left out gives a crypto perpetual swap as its example, whose
+category is the category of its crypto base.
 
 The library already exposes the route as `publicGetPublicInstruments`. It
 refuses a call that names no product type, so the record is read four times.
@@ -246,8 +248,8 @@ the text before the first one.
 ```
 instId XAAPL-USDT                  -> XAAPL
 instId AAPL-USDT-SWAP              -> AAPL
-instId AAPL-USD_UM_XPERP-310613    -> AAPL
-instId BTC-USDT                    -> BTC
+instId AAPL-<dollar>_UM_XPERP-310613 -> AAPL
+instId <BASE>-USDT                 -> <BASE>
 ```
 
 `src/exchange/ccxt_connector.py, at AssetSectorRecord` defaults `code_leg` to
@@ -268,14 +270,14 @@ Twenty-seven markets read as forex and every one was a ticker collision. The
 venue's own record names each one.
 
 ```
-RON/EUR RON/USDC RON/USDT      Ronin, published Crypto, read as the Romanian leu
-SCR/EUR SCR/USDC SCR/USDT      Scroll, published Crypto, read as the Seychellois rupee
+RON against EUR, a dollar stablecoin and USDT   Ronin, published Crypto, read as the Romanian leu
+SCR against EUR, a dollar stablecoin and USDT   Scroll, published Crypto, read as the Seychellois rupee
 AMD/USDT:USDT                  published Stocks, read as the Armenian dram
-AMD/USD:USD-310711             the same company, dated
+AMD dated, against the dollar, code 310711      the same company, dated
 NOK/USDT:USDT                  Nokia, published Stocks, read as the Norwegian krone
-USDT/EUR USDT/USD USDT/AED USDT/AUD USDT/BRL USDT/SGD USDT/TRY
-USDC/EUR USDC/AUD USDC/BRL USDC/PLN USDC/SGD USDC/TRY USDC/USDT
-USDC/USDT:USDT USD1/USDT USDS/USDT EURC/USDC
+USDT against EUR, the dollar, AED, AUD, BRL, SGD and TRY
+a dollar stablecoin against EUR, AUD, BRL, PLN, SGD, TRY and USDT
+that stablecoin's USDT perpetual, USD1/USDT, USDS/USDT, and EURC against that stablecoin
                                a dollar or euro stablecoin, published Crypto
 ```
 
@@ -284,7 +286,7 @@ USDC/USDT:USDT USD1/USDT USDS/USDT EURC/USDC
 ```
 XAAPL -> stocks       AAPL -> stocks       NOK -> stocks       SPY -> stocks
 PAXG  -> commodities  XAU  -> commodities  CL  -> commodities  H100 -> commodities
-RON   -> ''           SCR  -> ''           BTC -> ''           USDT -> ''
+RON   -> ''           SCR  -> ''           a crypto base -> ''   USDT -> ''
 control  NOTACODE -> absent from the record
 ```
 
@@ -366,7 +368,7 @@ XAU/USDT:USDT    before commodities    after commodities
 PAXG/USDT        before commodities    after commodities
 RON/USDT         before forex          after crypto
 USDT/EUR         before forex          after crypto
-BTC/USDT         before crypto         after crypto
+<BASE>/USDT      before crypto         after crypto
 ```
 
 ### The venue's own reclassification sits on its own change log
@@ -408,7 +410,7 @@ The request the library composes, read without credentials, for a market buy of
 0.001 units at a price of 50000:
 
 ```
-okx      {'instId': 'BTC-USDT', 'ordType': 'market', 'side': 'buy',
+okx      {'instId': '<BASE>-USDT', 'ordType': 'market', 'side': 'buy',
           'sz': '0.001', 'tdMode': 'cash', 'tgtCcy': 'base_ccy'}
 control
 bitget   {'symbol': 'BTCUSDT', 'orderType': 'market', 'side': 'buy',
