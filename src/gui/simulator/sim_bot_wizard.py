@@ -44,13 +44,11 @@ try:
         QSpinBox,
         QDoubleSpinBox,
         QCheckBox,
-        QRadioButton,
         QGroupBox,
-        QPushButton,
         QScrollArea,
         QWidget,
     )
-    from PySide6.QtCore import Qt, QSize
+    from PySide6.QtCore import Qt
     from ..tooltips import set_description
 
     _HAS_QT = True
@@ -74,63 +72,56 @@ from ..main_tabs.bot_wizard_surface import (
 
 if _HAS_QT:
 
+    from ..pick_grid import PickGridsMixin, SectorModePage, refused
+
     PAGE_ASSET = 0
     PAGE_MODE = 1
     PAGE_PARAMS = 2
     PAGE_PHANTOM = 3
     PAGE_EXTRACTOR_POOL = 4
 
-    class SimAssetSelectionPage(QWizardPage):
+    class SimAssetSelectionPage(PickGridsMixin, QWizardPage):
         def __init__(self, exchanges: list[dict], markets: dict, parent=None):
+            """Draw the ``ASSET_GRIDS`` over hidden drop-downs, from the market table the tab hands in for its active sector."""
             super().__init__(parent)
             self.setAccessibleName("Sim Asset Selection Page")
             self.setTitle("Select Asset Pair")
             self.setSubTitle("Choose the exchange and trading pair.")
             self._exchanges = exchanges
             self._markets = dict(markets or {})
-            form = QFormLayout(self)
-
-            from ..bot_wizard import _sub_sector_box
+            from ..bot_wizard import _grid_column, _info_button, _target_model
+            from ..main_tabs.bot_wizard_surface import INFO_ROW_LABEL
             from ..main_tabs.class_filter_surface import active
 
             self._sector = active()
-            self._sub_sector = _sub_sector_box(form, self._sector, self._filter_assets)
+            self._opened_sector = self._sector
+            column = _grid_column(self)
+            self._refill_sub_sector()
 
-            self._exchange = QComboBox()
+            self._exchange = QComboBox(self)
+            self._exchange.setVisible(False)
             for exch in exchanges:
                 eid = _market_text(exch.get("exchange_id"))
                 self._exchange.addItem(exch.get("display_name", eid), eid)
             self._exchange.currentIndexChanged.connect(self._on_exchange_changed)
-            set_description(self._exchange, BOT_WIZARD_DESCRIPTIONS["exchange"])
-            form.addRow("Exchange:", self._exchange)
 
-            self._base = QComboBox()
+            self._base = QComboBox(self)
+            self._base.setVisible(False)
             self._base.addItems(["USDT", "USDC", "BTC", "ETH", "BNB", "EUR", "USD"])
             self._base.currentIndexChanged.connect(self._filter_assets)
-            set_description(self._base, BOT_WIZARD_DESCRIPTIONS["base"])
-            form.addRow("Base Currency:", self._base)
 
-            target_row = QHBoxLayout()
-            self._target = QComboBox()
-            self._target.setMinimumWidth(400)
-            self._target.setIconSize(QSize(20, 20))
-            self._target.currentIndexChanged.connect(self._update_info)
-            set_description(self._target, BOT_WIZARD_DESCRIPTIONS["target"])
-            target_row.addWidget(self._target, stretch=1)
-            self._info_btn = QPushButton(" ℹ ")
-            self._info_btn.setStyleSheet(
-                f"color: {ds.FOLD_SOURCE_MANUAL}; font-weight: bold; "
-                f"border: 1px solid {ds.FOLD_SOURCE_MANUAL}; "
-                "border-radius: 10px; padding: 2px 6px; margin-left: 4px; "
-                "max-width: 28px;"
-            )
-            self._info_btn.clicked.connect(self._show_info)
-            target_row.addWidget(self._info_btn)
-            form.addRow("Target Asset:", target_row)
+            self._target = _target_model(self)
+            self._target_rows: list = []
+            self._info_btn = _info_button(self)
+            self._build_grids(column)
 
+            form = QFormLayout()
+            form.addRow(INFO_ROW_LABEL, self._info_btn)
             self._status = QLabel("")
             self._status.setWordWrap(True)
             form.addRow(self._status)
+            column.addLayout(form)
+            column.addStretch()
             self._markets_cache: dict = {}
             self._descriptions_cache: dict = {}
             try:
@@ -149,12 +140,15 @@ if _HAS_QT:
                     )
             except Exception as _desc_exc:  # noqa: BLE001 - asset cache best-effort
                 logger.debug("asset description cache failed: %s", _desc_exc)
+            self._draw_grids()
             if exchanges:
                 self._on_exchange_changed()
 
         def _on_exchange_changed(self):
+            """List the picked venue's rows for ``_sector``; with no venue, the absence ``_filter_assets`` names."""
             eid = self._exchange.currentData()
             if not eid:
+                self._filter_assets()
                 return
             self._status.setText(f"Loading from {eid.capitalize()}...")
             self._status.repaint()
@@ -168,10 +162,18 @@ if _HAS_QT:
             self._filter_assets()
 
         def _fetch_markets(self, exchange_id):
-            """The market rows the tablets give ``exchange_id``; no venue is asked."""
+            """The rows the tablets give ``exchange_id`` for the sector the tab holds; none for another sector."""
+            if self._sector != self._opened_sector:
+                return []
             return [dict(row) for row in self._markets.get(exchange_id, [])]
 
+        def _sector_changed(self) -> None:
+            """Drop the rows listed for the last sector and list ``_sector``'s."""
+            self._markets_cache = {}
+            self._on_exchange_changed()
+
         def _filter_assets(self):
+            """Refill the hidden ``_target`` with the markets quoted in the picked base and group, then ``_draw_grids``."""
             from ..bot_wizard import _picked_group
             from ..main_tabs.bot_wizard_surface import markets_in_sub_sector
 
@@ -193,6 +195,7 @@ if _HAS_QT:
                 key=lambda m: as_finite_float(m.get("volume")) or VOLUME_REFUSED_USD,
                 reverse=True,
             )
+            self._target_rows = list(filtered)
             for m in filtered:
                 vol = as_finite_float(m.get("volume"))
                 vol_s = ""
@@ -234,6 +237,15 @@ if _HAS_QT:
                 )
             )
             self._update_info()
+            self._draw_grids()
+
+        def target_reason(self) -> str:
+            """``market_offer_reason`` of the market ``_target`` shows, empty with none."""
+            from ..main_tabs.bot_wizard_surface import market_offer_reason
+
+            at = self._target.currentIndex()
+            row = self._target_rows[at] if 0 <= at < len(self._target_rows) else {}
+            return market_offer_reason(self._exchange.currentData(), row, self._sector)
 
         def _update_info(self):
             sym = self._target.currentData()
@@ -261,55 +273,15 @@ if _HAS_QT:
                 "exchange_id": self._exchange.currentData(),
                 "base_currency": self._base.currentText().strip().upper(),
                 "target_asset": self._target.currentData() or "",
+                "asset_class": self._sector,
             }
 
-    class SimModeSelectionPage(QWizardPage):
+    class SimModeSelectionPage(SectorModePage):
         def __init__(self, parent=None):
-            super().__init__(parent)
-            self.setAccessibleName("Sim Mode Selection Page")
-            self.setTitle("Trading Mode")
-            self.setSubTitle("Select the trading engine for this bot.")
-            layout = QVBoxLayout(self)
-            self._scrumming = QRadioButton("Accumulation Trading (Scrumming)")
-            set_description(self._scrumming, BOT_WIZARD_DESCRIPTIONS["scrumming"])
-            self._scrumming.setChecked(True)
-            sd = QLabel(
-                "The core trading engine. Uses 12-indicator TA voting to optimize "
-                "scrum-fold cycles relative to a Target Balance. Supports multi-timeframe "
-                "Phantom Bot coordination, Landing Strip detection, MR Inspector "
-                "Boosted Fold, and Smart Wire cross-compounding."
-            )
-            sd.setWordWrap(True)
-            sd.setProperty("muted", True)
-            layout.addWidget(self._scrumming)
-            layout.addWidget(sd)
+            """The first page for the sector ``class_filter_surface.active`` holds, laid out by ``SectorModePage``."""
+            from ..main_tabs.class_filter_surface import active
 
-            self._extractor = QRadioButton("Base Currency Extractor (Multi-Target)")
-            set_description(self._extractor, BOT_WIZARD_DESCRIPTIONS["extractor"])
-            ed = QLabel(
-                "Grows a base-currency pool by extracting volatility from "
-                "top-N */<base> alt pairs. Fires small artillery rounds into "
-                "bearish alt signals; closes on bullish signals only if the "
-                "exit nets MORE base units than it started with (double-layer "
-                "valuation). Multi-pair by design — no spawn cascades, no "
-                "phantoms. Per-position Manual Fire in the bot's detail "
-                "dialog (Positions Held tab)."
-            )
-            ed.setWordWrap(True)
-            ed.setProperty("muted", True)
-            layout.addWidget(self._extractor)
-            layout.addWidget(ed)
-            layout.addStretch()
-
-        def is_grid(self):
-            return False  # Grid Bot deprecated
-
-        def is_extractor(self) -> bool:
-            """Return True when the operator selected the Extractor
-            radio. Consumed by TradingParamsPage.set_mode() to swap
-            the form's visible widgets, and by BotCreationWizard.nextId()
-            + get_config() to route the wizard properly."""
-            return self._extractor.isChecked()
+            super().__init__(active(), "Sim Mode Selection Page", parent)
 
     class SimExtractorPoolPage(QWizardPage):
         # The asset the pool accumulates into. Alts trade against it.
@@ -1268,6 +1240,9 @@ if _HAS_QT:
             self.currentIdChanged.connect(self._on_page_changed)
 
         def _on_page_changed(self, page_id):
+            """Re-offer the mode page for the asset page's sector, or lay out the next page for ``page_id``."""
+            if page_id == PAGE_MODE:
+                self._mode_page.offer(self._asset_page._sector)
             if page_id == PAGE_PARAMS:
                 self._params_page.set_mode(
                     self._mode_page.is_grid(),
@@ -1311,6 +1286,14 @@ if _HAS_QT:
             if current == PAGE_PHANTOM:
                 return -1
             return current + 1
+
+        def accept(self) -> None:
+            """Create the bot, refusing a Scrumming market ``target_reason`` names a reason for."""
+            if not self._mode_page.is_extractor() and refused(
+                self, self._asset_page.target_reason()
+            ):
+                return
+            super().accept()
 
         def get_bot_config(self):
             config = {}

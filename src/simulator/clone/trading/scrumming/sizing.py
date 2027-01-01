@@ -2200,10 +2200,15 @@ def tradeable_answer(
     return TRADEABLE_YES if floor_usd <= excess_usd else TRADEABLE_NO
 
 
+#: The base variant: Crypto's, and the one a market read with no sector named
+#: trades under, which the Market Inspector's ticker rows and
+#: ``variant_trades_market`` ask for.
+VARIANT_BASE = "Scrumming"
+
 #: The variant each sector names, the first axis: a variant exists because a
 #: sector needs one. Every key is spelled as ``ata_spm.ASSET_CLASSES`` spells it.
 SECTOR_VARIANTS: dict[str, str] = {
-    CLASS_CRYPTO: "Crypto Scrumming",
+    CLASS_CRYPTO: VARIANT_BASE,
     CLASS_STOCKS: "Stock Scrumming",
     CLASS_COMMODITIES: "Commodity Scrumming",
     CLASS_FOREX: "Forex Scrumming",
@@ -2214,10 +2219,6 @@ SECTOR_VARIANTS: dict[str, str] = {
 #: The variant a market sized in whole units trades under while
 #: ``whole_unit_order_usd`` costs more than the excess, whatever its sector.
 VARIANT_WHOLE_UNIT = "Whole Unit Scrumming"
-
-#: The variant a market read with no sector named trades under, which the Market
-#: Inspector's ticker rows and ``variant_trades_market`` ask for.
-VARIANT_SECTOR_UNNAMED = "Scrumming"
 
 #: What a market naming a sector no ``SECTOR_VARIANTS`` row holds carries, so a
 #: sector with no variant is refused rather than traded under another's.
@@ -2256,7 +2257,7 @@ MECHANIC_MARKETS: dict[str, str] = {
 #: ``variant_holds_market`` refuses it.
 VARIANTS_BUILT = frozenset(SECTOR_VARIANTS.values()) | {
     VARIANT_WHOLE_UNIT,
-    VARIANT_SECTOR_UNNAMED,
+    VARIANT_BASE,
 }
 
 #: What a market no built variant trades carries, naming the variant it needs
@@ -2331,7 +2332,7 @@ def sector_variant(
     ``VARIANT_WHOLE_UNIT`` answers first while ``smallest_whole_order_over_excess``
     reads True.
 
-    ``VARIANT_SECTOR_UNNAMED`` where no sector is asked, and
+    ``VARIANT_BASE`` where no sector is asked, and
     ``SECTOR_VARIANT_UNBUILT_FORMAT`` for a sector ``SECTOR_VARIANTS`` has no
     row for, which ``VARIANTS_BUILT`` lacks.
     """
@@ -2339,7 +2340,7 @@ def sector_variant(
         return VARIANT_WHOLE_UNIT
     named = str(asset_class or "")
     if not named:
-        return VARIANT_SECTOR_UNNAMED
+        return VARIANT_BASE
     held = SECTOR_VARIANTS.get(named)
     if held is not None:
         return held
@@ -4944,7 +4945,7 @@ __all__ = [
     "SECTOR_VARIANTS",
     "SECTOR_VARIANT_UNBUILT_FORMAT",
     "VARIANTS_BUILT",
-    "VARIANT_SECTOR_UNNAMED",
+    "VARIANT_BASE",
     "VARIANT_WHOLE_UNIT",
     "VIEW_ONLY_REFUSED_FORMAT",
     "WHOLE_UNITS",

@@ -1,10 +1,10 @@
 # Structure Map of src/gui
 
-Reference. One chart for each of the 67 Python modules in `src/gui/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 68 Python modules in `src/gui/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/gui/__init__.py
 
-Imported by 114. Imports 0. Run by 1.
+Imported by 115. Imports 0. Run by 1.
 
 ```mermaid
 flowchart LR
@@ -39,6 +39,7 @@ flowchart LR
     n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"] --> n_src_gui___init___py
     n_src_gui_main_tabs_bot_swarm_tab_surface_py["src/gui/main_tabs/bot_swarm_tab_surface.py"] --> n_src_gui___init___py
     n_src_gui_main_tabs_bot_visualizer_surface_py["src/gui/main_tabs/bot_visualizer_surface.py"] --> n_src_gui___init___py
+    n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_gui___init___py
     n_src_gui_main_tabs_buy_confirmation_surface_py["src/gui/main_tabs/buy_confirmation_surface.py"] --> n_src_gui___init___py
     n_src_gui_main_tabs_class_filter_tab_py["src/gui/main_tabs/class_filter_tab.py"] --> n_src_gui___init___py
     n_src_gui_main_tabs_console_log_handler_py["src/gui/main_tabs/console_log_handler.py"] --> n_src_gui___init___py
@@ -249,7 +250,7 @@ flowchart LR
 
 ### src/gui/bot_wizard.py
 
-Imported by 6. Imports 21.
+Imported by 6. Imports 22.
 
 ```mermaid
 flowchart LR
@@ -273,6 +274,7 @@ flowchart LR
     n_src_gui_bot_wizard_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_bot_wizard_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]
     n_src_gui_bot_wizard_py --> n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"]
+    n_src_gui_bot_wizard_py --> n_src_gui_pick_grid_py["src/gui/pick_grid.py"]
     n_src_gui_bot_wizard_py --> n_src_gui_qt_safe_events_py["src/gui/qt_safe_events.py"]
     n_src_gui_bot_wizard_py --> n_src_gui_read_timeframe_combo_py["src/gui/read_timeframe_combo.py"]
     n_src_gui_bot_wizard_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
@@ -345,7 +347,7 @@ flowchart LR
 
 ### src/gui/descriptions.py
 
-Imported by 31. Imports 0.
+Imported by 32. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -373,6 +375,7 @@ flowchart LR
     n_src_gui_paper_paper_settings_tab_py["src/gui/paper/paper_settings_tab.py"] --> n_src_gui_descriptions_py
     n_src_gui_paper_paper_stack_tranches_tab_py["src/gui/paper/paper_stack_tranches_tab.py"] --> n_src_gui_descriptions_py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_gui_descriptions_py
+    n_src_gui_pick_grid_py["src/gui/pick_grid.py"] --> n_src_gui_descriptions_py
     n_src_gui_simulator_sim_bot_wizard_py["src/gui/simulator/sim_bot_wizard.py"] --> n_src_gui_descriptions_py
     n_src_gui_simulator_sim_fold_tranches_tab_py["src/gui/simulator/sim_fold_tranches_tab.py"] --> n_src_gui_descriptions_py
     n_src_gui_simulator_sim_indicator_panel_py["src/gui/simulator/sim_indicator_panel.py"] --> n_src_gui_descriptions_py
@@ -385,7 +388,7 @@ flowchart LR
 
 ### src/gui/design_system.py
 
-Imported by 107. Imports 1.
+Imported by 108. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -418,6 +421,7 @@ flowchart LR
     n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"] --> n_src_gui_design_system_py
     n_src_gui_main_tabs_bot_swarm_tab_surface_py["src/gui/main_tabs/bot_swarm_tab_surface.py"] --> n_src_gui_design_system_py
     n_src_gui_main_tabs_bot_visualizer_surface_py["src/gui/main_tabs/bot_visualizer_surface.py"] --> n_src_gui_design_system_py
+    n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_gui_design_system_py
     n_src_gui_main_tabs_buy_confirmation_surface_py["src/gui/main_tabs/buy_confirmation_surface.py"] --> n_src_gui_design_system_py
     n_src_gui_main_tabs_class_filter_tab_py["src/gui/main_tabs/class_filter_tab.py"] --> n_src_gui_design_system_py
     n_src_gui_main_tabs_console_log_handler_py["src/gui/main_tabs/console_log_handler.py"] --> n_src_gui_design_system_py
@@ -883,6 +887,27 @@ flowchart LR
     n_src_gui_native_chart_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
+### src/gui/pick_grid.py
+
+Imported by 4. Imports 8.
+
+```mermaid
+flowchart LR
+    n_src_gui_pick_grid_py["src/gui/pick_grid.py"]
+    n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_gui_pick_grid_py
+    n_src_gui_paper_paper_bot_wizard_py["src/gui/paper/paper_bot_wizard.py"] --> n_src_gui_pick_grid_py
+    n_src_gui_react_bot_wizard_py["src/gui/react_bot_wizard.py"] --> n_src_gui_pick_grid_py
+    n_src_gui_simulator_sim_bot_wizard_py["src/gui/simulator/sim_bot_wizard.py"] --> n_src_gui_pick_grid_py
+    n_src_gui_pick_grid_py --> n_src_exchange_credential_state_py["src/exchange/credential_state.py"]
+    n_src_gui_pick_grid_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]
+    n_src_gui_pick_grid_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
+    n_src_gui_pick_grid_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
+    n_src_gui_pick_grid_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]
+    n_src_gui_pick_grid_py --> n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"]
+    n_src_gui_pick_grid_py --> n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"]
+    n_src_gui_pick_grid_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
+```
+
 ### src/gui/preflight_check.py
 
 Imported by 2. Imports 1.
@@ -993,7 +1018,7 @@ flowchart LR
 
 ### src/gui/react_bot_wizard.py
 
-Imported by 1. Imports 5.
+Imported by 1. Imports 6.
 
 ```mermaid
 flowchart LR
@@ -1002,6 +1027,7 @@ flowchart LR
     n_src_gui_react_bot_wizard_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_react_bot_wizard_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]
     n_src_gui_react_bot_wizard_py --> n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"]
+    n_src_gui_react_bot_wizard_py --> n_src_gui_pick_grid_py["src/gui/pick_grid.py"]
     n_src_gui_react_bot_wizard_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
     n_src_gui_react_bot_wizard_py --> n_src_gui_venue_wait_py["src/gui/venue_wait.py"]
 ```
@@ -1351,11 +1377,12 @@ flowchart LR
 
 ### src/gui/settings_dialog.py
 
-Imported by 3. Imports 27.
+Imported by 4. Imports 27.
 
 ```mermaid
 flowchart LR
     n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"]
+    n_src_gui_pick_grid_py["src/gui/pick_grid.py"] --> n_src_gui_settings_dialog_py
     n_src_gui_react_settings_dialog_py["src/gui/react_settings_dialog.py"] --> n_src_gui_settings_dialog_py
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_settings_dialog_py
     n_tools_capture_screen_figure_py["tools/capture_screen_figure.py"] --> n_src_gui_settings_dialog_py
@@ -1497,7 +1524,7 @@ flowchart LR
 
 ### src/gui/tooltips.py
 
-Imported by 69. Imports 2.
+Imported by 70. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -1543,6 +1570,7 @@ flowchart LR
     n_src_gui_paper_paper_settings_tab_py["src/gui/paper/paper_settings_tab.py"] --> n_src_gui_tooltips_py
     n_src_gui_paper_paper_stack_tranches_tab_py["src/gui/paper/paper_stack_tranches_tab.py"] --> n_src_gui_tooltips_py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_gui_tooltips_py
+    n_src_gui_pick_grid_py["src/gui/pick_grid.py"] --> n_src_gui_tooltips_py
     n_src_gui_qt_console_tab_py["src/gui/qt_console_tab.py"] --> n_src_gui_tooltips_py
     n_src_gui_qt_system_status_tab_py["src/gui/qt_system_status_tab.py"] --> n_src_gui_tooltips_py
     n_src_gui_react_dashboard_stat_card_py["src/gui/react_dashboard_stat_card.py"] --> n_src_gui_tooltips_py
