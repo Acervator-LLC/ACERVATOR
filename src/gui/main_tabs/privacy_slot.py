@@ -21,12 +21,15 @@ from .exchange_tab_surface import (
     flip_privacy_masks,
 )
 from .indicator_panel_surface import header_anchors
-from .main_window_surface import LIVE_TAB
+from .main_window_surface import LIVE_TAB, PAPER_TAB
 
 logger = logging.getLogger("acervator.gui")
 
 #: The pin context's name for the place a Privacy Mode press came from.
 PRIVACY_SLOT_PLACE = "main tab row"
+
+#: The tabs in front of which the Privacy Mode button shows.
+PRIVACY_SLOT_TABS = (LIVE_TAB, PAPER_TAB)
 
 #: The window attributes holding a TA-IVP panel, or a page that hands one ``header_anchors``.
 HEADER_HOSTS = (
@@ -68,8 +71,8 @@ class PrivacySlotMixin:
                 show(anchors)
 
     def _show_privacy_slot(self, tab_name: str) -> None:
-        """Show the Privacy Mode button while ``tab_name`` is ``LIVE_TAB``, and hide it otherwise."""
-        self._main_tabs.set_privacy_shown(tab_name == LIVE_TAB)
+        """Show the Privacy Mode button while ``tab_name`` is one of ``PRIVACY_SLOT_TABS``, and hide it otherwise."""
+        self._main_tabs.set_privacy_shown(tab_name in PRIVACY_SLOT_TABS)
 
     def _restyle_privacy_slot(self) -> None:
         """Draw the Privacy Mode button for ``all_fields_masked``."""

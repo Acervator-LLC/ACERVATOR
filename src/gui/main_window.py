@@ -1263,6 +1263,16 @@ if _HAS_QT:
                     self._publish_votes()
             except Exception as panel_exc:
                 logger.debug("indicator panel privacy refresh failed: %s", panel_exc)
+            paper = getattr(
+                getattr(self, "_paper_trader_tab", None),
+                "refresh_privacy_widgets",
+                None,
+            )
+            try:
+                if callable(paper):
+                    paper()
+            except Exception as paper_exc:
+                logger.debug("paper tab privacy refresh failed: %s", paper_exc)
 
         def _setup_tooltips(self) -> None:
             """Build `_abbreviation_tooltips` and rescan widgets every 5000 ms."""
@@ -1751,25 +1761,12 @@ if _HAS_QT:
                                     or getattr(summary, "timeframe", None)
                                     or "1h"
                                 )
-                                parent_net = float(summary.net_score)
-                                parent_tf_data = {
-                                    "bullish": summary.bullish_count,
-                                    "bearish": summary.bearish_count,
-                                    "neutral": summary.neutral_count,
-                                    "net_score": parent_net,
-                                    "confidence": summary.consensus_confidence,
-                                    "direction": summary.consensus_direction.name,
-                                    "signals": [
-                                        {
-                                            "indicator": s.indicator,
-                                            "direction": s.direction.name,
-                                            "confidence": s.confidence,
-                                            "details": getattr(s, "details", {}),
-                                        }
-                                        for s in summary.signals
-                                    ],
-                                    "locks": [],
-                                }
+                                from .main_tabs.indicator_panel_surface import (
+                                    timeframe_votes,
+                                )
+
+                                parent_tf_data = timeframe_votes(summary)
+                                parent_net = parent_tf_data["net_score"]
                                 merged: dict = {tf: parent_tf_data}
                                 composite_net = parent_net
                                 skipped: list = []

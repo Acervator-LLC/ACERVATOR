@@ -765,7 +765,103 @@ if _HAS_WEBENGINE:
                     message[len(indicator_panel_surface.FIT_PREFIX) :]
                 )
 
-    class TradingTabReact(QWidget):
+    class TabEdgeMixin:
+        """The tab-edge, main-bar and TA-IVP header placing a ``trading_tab.js`` host runs through its own ``_run``."""
+
+        _web: Any
+        _tab_edges: list
+        _main_tab_height: Optional[float]
+        _main_bar: Any
+        _header_anchors: dict
+
+        def _run(self, script: str) -> bool:
+            """Answer False: a host class replaces ``_run`` with its page's own runner."""
+            del script
+            return False
+
+        def show_tab_edges(self, edges: Any) -> bool:
+            """Hold ``edges``, the main tabs' window x edges, and run ``_run_tab_edges``."""
+            self._tab_edges = list(edges or [])
+            return self._run_tab_edges()
+
+        def _run_tab_edges(self) -> bool:
+            """Hand the page ``venue_layout`` of ``_tab_edges`` moved into page pixels, and the edges and ``_main_tab_height`` for the exchange tab row."""
+            if self._web is None:
+                return False
+            left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
+            zoom = self._web.zoomFactor() or 1.0
+            page = [(edge - left) / zoom for edge in self._tab_edges]
+            height = None
+            if self._main_tab_height is not None:
+                height = self._main_tab_height / zoom
+            return self._run(
+                edges_script(venue_surface.venue_layout(page))
+                + row_edges_script(page, height)
+            )
+
+        def show_header_anchors(self, anchors: dict) -> bool:
+            """Hold ``anchors``, the TA-IVP header's anchors in window pixels, and run ``_run_header_anchors``."""
+            self._header_anchors = dict(anchors or {})
+            return self._run_header_anchors()
+
+        def _run_header_anchors(self) -> bool:
+            """Hand the page's voting panel ``page_anchors`` of the held anchors."""
+            if self._web is None or not self._header_anchors:
+                return False
+            left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
+            held = indicator_panel_surface.page_anchors(
+                self._header_anchors, left, self._web.zoomFactor()
+            )
+            return self._run(
+                indicator_panel_surface.panel_script(
+                    MODULE_GLOBALS["indicator_panel.js"], "setAnchors", held
+                )
+            )
+
+        def fit_selector(self, report: str) -> bool:
+            """Draw the page's Bot selector at ``fitted_text_px`` of one ``FIT_PREFIX`` report."""
+            size = indicator_panel_surface.fitted_text_px(report)
+            if size is None:
+                return False
+            return self._run(
+                indicator_panel_surface.panel_script(
+                    MODULE_GLOBALS["indicator_panel.js"], "setSelectorPx", size
+                )
+            )
+
+        def show_main_tab_height(self, height: Any) -> bool:
+            """Hold ``height``, one main tab's height in window pixels, and run ``_run_tab_edges``."""
+            held = indicator_panel_surface.as_finite_float(height)
+            if held is None or held <= 0:
+                return False
+            self._main_tab_height = held
+            return self._run_tab_edges()
+
+        def follow_main_bar(self, view: Any) -> bool:
+            """Read ``view``, the React main bar, for its tab height now and at each of its loads."""
+            if view is None:
+                return False
+            if view is not self._main_bar:
+                self._main_bar = view
+                view.loadFinished.connect(self._read_main_tab_height)
+            return self._read_main_tab_height()
+
+        def _read_main_tab_height(self, _ok: bool = True) -> bool:
+            """Run ``main_tab_height_script`` in ``_main_bar`` and hand its answer, in window pixels, to ``show_main_tab_height``."""
+            view = self._main_bar
+            if view is None:
+                return False
+            zoom = view.zoomFactor() or 1.0
+
+            def take(height: Any) -> None:
+                held = indicator_panel_surface.as_finite_float(height)
+                if held is not None:
+                    self.show_main_tab_height(held * zoom)
+
+            view.page().runJavaScript(main_tab_height_script(), take)
+            return True
+
+    class TradingTabReact(TabEdgeMixin, QWidget):
         """The Live tab, drawn by ``trading_tab.js`` and its child modules.
 
         ``build_panel`` loads the page once, on the first show, so a window
@@ -862,88 +958,6 @@ if _HAS_WEBENGINE:
                 return False
             left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
             self._edge_handler(left + round(right * self._web.zoomFactor()))
-            return True
-
-        def show_tab_edges(self, edges: Any) -> bool:
-            """Hold ``edges``, the main tabs' window x edges, and run ``_run_tab_edges``."""
-            self._tab_edges = list(edges or [])
-            return self._run_tab_edges()
-
-        def _run_tab_edges(self) -> bool:
-            """Hand the page ``venue_layout`` of ``_tab_edges`` moved into page pixels, and the edges and ``_main_tab_height`` for the exchange tab row."""
-            if self._web is None:
-                return False
-            left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
-            zoom = self._web.zoomFactor() or 1.0
-            page = [(edge - left) / zoom for edge in self._tab_edges]
-            height = None
-            if self._main_tab_height is not None:
-                height = self._main_tab_height / zoom
-            return self._run(
-                edges_script(venue_surface.venue_layout(page))
-                + row_edges_script(page, height)
-            )
-
-        def show_header_anchors(self, anchors: dict) -> bool:
-            """Hold ``anchors``, the TA-IVP header's anchors in window pixels, and run ``_run_header_anchors``."""
-            self._header_anchors = dict(anchors or {})
-            return self._run_header_anchors()
-
-        def _run_header_anchors(self) -> bool:
-            """Hand the page's voting panel ``page_anchors`` of the held anchors."""
-            if self._web is None or not self._header_anchors:
-                return False
-            left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
-            held = indicator_panel_surface.page_anchors(
-                self._header_anchors, left, self._web.zoomFactor()
-            )
-            return self._run(
-                indicator_panel_surface.panel_script(
-                    MODULE_GLOBALS["indicator_panel.js"], "setAnchors", held
-                )
-            )
-
-        def fit_selector(self, report: str) -> bool:
-            """Draw the page's Bot selector at ``fitted_text_px`` of one ``FIT_PREFIX`` report."""
-            size = indicator_panel_surface.fitted_text_px(report)
-            if size is None:
-                return False
-            return self._run(
-                indicator_panel_surface.panel_script(
-                    MODULE_GLOBALS["indicator_panel.js"], "setSelectorPx", size
-                )
-            )
-
-        def show_main_tab_height(self, height: Any) -> bool:
-            """Hold ``height``, one main tab's height in window pixels, and run ``_run_tab_edges``."""
-            held = indicator_panel_surface.as_finite_float(height)
-            if held is None or held <= 0:
-                return False
-            self._main_tab_height = held
-            return self._run_tab_edges()
-
-        def follow_main_bar(self, view: Any) -> bool:
-            """Read ``view``, the React main bar, for its tab height now and at each of its loads."""
-            if view is None:
-                return False
-            if view is not self._main_bar:
-                self._main_bar = view
-                view.loadFinished.connect(self._read_main_tab_height)
-            return self._read_main_tab_height()
-
-        def _read_main_tab_height(self, _ok: bool = True) -> bool:
-            """Run ``main_tab_height_script`` in ``_main_bar`` and hand its answer, in window pixels, to ``show_main_tab_height``."""
-            view = self._main_bar
-            if view is None:
-                return False
-            zoom = view.zoomFactor() or 1.0
-
-            def take(height: Any) -> None:
-                held = indicator_panel_surface.as_finite_float(height)
-                if held is not None:
-                    self.show_main_tab_height(held * zoom)
-
-            view.page().runJavaScript(main_tab_height_script(), take)
             return True
 
         def set_window_presses(self, presses: dict) -> None:

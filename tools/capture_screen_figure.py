@@ -1261,7 +1261,7 @@ def step_the_simulator(app, state: dict) -> dict:
 
 
 def step_paper_first(app, state: dict) -> dict:
-    """The Paper tab's Get Started card, and the button that copies the fleet."""
+    """The Paper tab's Get Started card, and the button that adds a paper venue."""
     from PySide6.QtWidgets import QPushButton, QTabWidget
 
     _window, _book, page = show_tab(app, state, PAPER_TAB)
@@ -1271,26 +1271,25 @@ def step_paper_first(app, state: dict) -> dict:
     layer = inner[0]
     card = layer.currentWidget()
     buttons = [one for one in card.findChildren(QPushButton) if one.text()]
-    wanted = [one for one in buttons if control_label(one) == "Import Live Fleet"]
-    if len(wanted) != 1:
+    if len(buttons) != 1:
         raise CaptureRefused(
-            f"the Get Started card holds {len(wanted)} copies of Import Live "
-            f"Fleet, among {[control_label(one) for one in buttons]}"
+            f"the Get Started card holds {len(buttons)} buttons, not one: "
+            f"{[control_label(one) for one in buttons]}"
         )
-    copy = wanted[0]
-    label = control_label(copy)
-    seat = control_rect(layer, copy)
+    add = buttons[0]
+    label = control_label(add)
+    seat = control_rect(layer, add)
     top = max(0, seat[1] - BAND_ROOM)
     print(f"driven      {PAPER_TAB!r} selected; its card reads {tab_names(layer)}")
-    print(f"observed    the card offers {[control_label(one) for one in buttons]}")
+    print(f"observed    the card offers {label!r}")
     return {
         "name": "step-23-paper-first.png",
         "widget": layer,
         "band": (top, layer.height() - top),
         "target": (label, seat),
         "named": [(label, seat)],
-        "caption": f"No fleet is loaded. Press {label}.",
-        "labels": [copy.text()],
+        "caption": f"No paper venue yet. Press {label}.",
+        "labels": [add.text()],
     }
 
 

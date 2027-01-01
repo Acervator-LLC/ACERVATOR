@@ -1261,11 +1261,11 @@ The Electron shell draws the same layer from the same cells. A press there redra
 
 Code: `src/gui/main_tabs/header_strip_surface.py, in mode_card`; `src/gui/web/header_strip.js, in ArrowCell`
 
-The Privacy Mode button sits under the square, level with the main tabs, and spans the square's width. It shows while the Live tab is shown, so it hides on the Charts tab. A press hides every registered field, or shows them all again when all are hidden. The button reads Privacy: On only when all are hidden, and Privacy: Off otherwise. Its mouse-over starts with Privacy Mode.
+The Privacy Mode button sits under the square, level with the main tabs, and spans the square's width. It shows while the Live tab or the Paper tab is shown, so it hides on the Charts tab. A press hides every registered field, or shows them all again when all are hidden. The button reads Privacy: On only when all are hidden, and Privacy: Off otherwise. Its mouse-over starts with Privacy Mode.
 
 Code: `src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._on_privacy_slot_pressed`; `src/gui/main_tabs/exchange_tab_surface.py, in privacy_slot_label`
 
-The button is 27 pixels tall in both builds. Both builds place it from the square's edges, centred in the height of the main tab row. In the Qt build, the row is the tab bar, and the button's margins come from the bar's top and height. In the React build, the row is the tab strip of the bar page, and the button sits at half its height. The window hands the square's edges to the tab row, and shows the button only on the Live tab:
+The button is 27 pixels tall in both builds. Both builds place it from the square's edges, centred in the height of the main tab row. In the Qt build, the row is the tab bar, and the button's margins come from the bar's top and height. In the React build, the row is the tab strip of the bar page, and the button sits at half its height. The window hands the square's edges to the tab row, and shows the button only on the Live and Paper tabs:
 
 Code: `src/gui/main_tab_book.py, in PrivacySlot._fit`; `src/gui/web/main_window.js, in PrivacyButton`; `src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin`
 
@@ -1282,8 +1282,8 @@ Code: `src/gui/main_tab_book.py, in PrivacySlot._fit`; `src/gui/web/main_window.
                 show(anchors)
 
     def _show_privacy_slot(self, tab_name: str) -> None:
-        """Show the Privacy Mode button while ``tab_name`` is ``LIVE_TAB``, and hide it otherwise."""
-        self._main_tabs.set_privacy_shown(tab_name == LIVE_TAB)
+        """Show the Privacy Mode button while ``tab_name`` is one of ``PRIVACY_SLOT_TABS``, and hide it otherwise."""
+        self._main_tabs.set_privacy_shown(tab_name in PRIVACY_SLOT_TABS)
 ```
 
 ### The tab row
