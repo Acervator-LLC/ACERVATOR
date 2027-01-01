@@ -1350,6 +1350,7 @@ MODE_PARAM = "mode"
 #: The request fields naming the class whose group layer shows, and its group.
 LAYER_PARAM = "layer"
 GROUP_PARAM = "group"
+PAGE_PARAM = "page"
 
 #: The request field carrying ``BotManager.get_aggregate_stats``.
 STATS_PARAM = "stats"
@@ -2368,48 +2369,54 @@ def open_layer(mode: Any, layer: Any = "") -> str:
     return key if asset_class_surface.has_group_layer(key) else ""
 
 
-def pressed_request(mode: Any, layer: Any = "", group: Any = "") -> dict:
+def pressed_request(mode: Any, layer: Any = "", group: Any = "", page: Any = 0) -> dict:
     """The ``header.strip`` request one press of the square sends."""
     return {
         MODE_PARAM: str(mode),
         LAYER_PARAM: str(layer or ""),
         GROUP_PARAM: str(group or ""),
+        PAGE_PARAM: page if type(page) is int else 0,
     }
 
 
-def square_buttons(key: str, layer: str, group: str) -> list:
-    """The cells the square draws, each carrying its ``pressed_request``: ``group_buttons`` while ``layer`` is open, else ``class_buttons``."""
+def arrow_press(key: str, group: str, arrow: dict) -> Optional[dict]:
+    """One arrow's ``pressed_request``: the sectors for ``ARROW_BACK``, its ``page`` for a live arrow, none greyed."""
+    if arrow["role"] == asset_class_surface.ARROW_BACK:
+        return pressed_request(key)
+    if not arrow["enabled"]:
+        return None
+    return pressed_request(key, key, group, arrow["page"])
+
+
+def square_buttons(key: str, layer: str, group: str, page: Any = 0) -> list:
+    """The cells the square draws, each carrying its ``pressed_request``: ``group_buttons`` of ``page`` while ``layer`` is open."""
     if not layer:
         return [
             {**button, "press": pressed_request(button["class"], button["class"])}
             for button in asset_class_surface.class_buttons(key)
         ]
     cells = []
-    for cell in asset_class_surface.group_buttons(key, group):
+    for cell in asset_class_surface.group_buttons(key, group, page):
         if "arrows" in cell:
             arrows = [
-                {
-                    **arrow,
-                    "press": (
-                        pressed_request(key)
-                        if arrow["role"] == asset_class_surface.ARROW_BACK
-                        else None
-                    ),
-                }
+                {**arrow, "press": arrow_press(key, group, arrow)}
                 for arrow in cell["arrows"]
             ]
             cells.append({**cell, "arrows": arrows})
         else:
-            cells.append({**cell, "press": pressed_request(key, key, cell["group"])})
+            cells.append(
+                {**cell, "press": pressed_request(key, key, cell["group"], page)}
+            )
     return cells
 
 
-def mode_card(mode: Any, layer: Any = "", group: Any = "") -> dict:
-    """The whole segmented group, its cells and their grid, as ``square_buttons`` answers them for ``layer``."""
+def mode_card(mode: Any, layer: Any = "", group: Any = "", page: Any = 0) -> dict:
+    """The whole segmented group, its cells and their grid, as ``square_buttons`` answers them for ``layer`` and ``page``."""
     key = asset_class_surface.normalise(mode)
     opened = open_layer(key, layer)
     held = str(group or "")
     picked = held if held in asset_class_surface.class_groups(opened) else ""
+    at = asset_class_surface.layer_page_at(opened, page) if opened else 0
     count = (
         asset_class_surface.LAYER_CELLS
         if opened
@@ -2425,7 +2432,9 @@ def mode_card(mode: Any, layer: Any = "", group: Any = "") -> dict:
         "layer_param": LAYER_PARAM,
         "group": picked,
         "group_param": GROUP_PARAM,
-        "buttons": square_buttons(key, opened, picked),
+        "page": at,
+        "page_param": PAGE_PARAM,
+        "buttons": square_buttons(key, opened, picked, at),
         "text_pad_px": asset_class_surface.BUTTON_TEXT_PAD,
         "group_spacing_px": asset_class_surface.GROUP_SPACING_PX,
         "grid_rows": rows,
@@ -2470,6 +2479,7 @@ def build_view_model(
     settings_code: Any = LOCAL_CURRENCY_DEFAULT,
     layer: Any = "",
     group: Any = "",
+    page: Any = 0,
 ) -> dict:
     """Return the whole strip state as one serialisable dict.
 
@@ -2531,7 +2541,7 @@ def build_view_model(
             for segment in COUNTER_SEGMENTS
         ],
         "grid": panel_grid(),
-        "mode_button": mode_card(mode, layer, group),
+        "mode_button": mode_card(mode, layer, group, page),
         "actions": dict(ACTIONS),
         "tick": {
             "interval_ms": TIMER_TICK_MS,
@@ -2556,6 +2566,7 @@ def view_model(params: dict) -> dict:
         settings_code=params.get(SETTINGS_CURRENCY_KEY) or LOCAL_CURRENCY_DEFAULT,
         layer=params.get(LAYER_PARAM, ""),
         group=params.get(GROUP_PARAM, ""),
+        page=params.get(PAGE_PARAM, 0),
     )
 
 

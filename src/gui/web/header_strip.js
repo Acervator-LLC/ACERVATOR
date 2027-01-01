@@ -1669,12 +1669,24 @@
     );
   }
 
+  // The layer page the held model drew, a whole number, else 0.
+  var PAGE_FIELD = "page";
+  var PAGE_PARAM_FIELD = "page_param";
+
+  function heldPage(button) {
+    var page = button[PAGE_FIELD];
+    return typeof page === "number" && Math.floor(page) === page ? page : 0;
+  }
+
   // The METHOD request one tick sends: the held model's wing, and the newest
   // fill time it drew under the field its `tick` block names.
   function tickRequest(model) {
     var tick = objectField(model, TICK);
     var button = objectField(model, MODE_BUTTON);
     var asked = {};
+    if (text(button[PAGE_PARAM_FIELD]) !== undefined) {
+      asked[text(button[PAGE_PARAM_FIELD])] = heldPage(button);
+    }
     if (text(button[MODE_PARAM_FIELD]) !== undefined && text(button[MODE]) !== undefined) {
       asked[text(button[MODE_PARAM_FIELD])] = text(button[MODE]);
     }
