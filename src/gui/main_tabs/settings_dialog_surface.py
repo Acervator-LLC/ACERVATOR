@@ -2706,14 +2706,19 @@ def venue_cell(at: Any, count: Any = None) -> dict:
     }
 
 
+def grid_page_count(count: Any) -> int:
+    """How many pages ``count`` entries fill at ``VENUE_PAGE_HOLDS`` to a page, one at the fewest."""
+    held = max(int(count or 0), 0)
+    return max(math.ceil(held / VENUE_PAGE_HOLDS), 1)
+
+
 def venue_page_count(wing: Any, states: Any = None) -> int:
     """How many pages the sector's venues fill, one page at the fewest.
 
     Exactly ``VENUE_PAGE_HOLDS`` venues fill one page, so a sector at the
     limit draws no pages button.
     """
-    held = len(exchange_status_rows(wing, states))
-    return max(math.ceil(held / VENUE_PAGE_HOLDS), 1)
+    return grid_page_count(len(exchange_status_rows(wing, states)))
 
 
 def venue_page_at(page: Any, pages: Any) -> int:
@@ -2746,23 +2751,47 @@ def venue_button_style(state: Any, cell: Any = None) -> str:
     return acs.button_style(venue_state_colour(state), cell)
 
 
-def exchange_status_page(wing: Any, page: Any = 0, states: Any = None) -> tuple:
-    """The venue buttons one page of the Exchange Status array draws.
+def grid_cells(count: Any, page: Any = 0) -> tuple:
+    """The ``(index, cell)`` pairs page ``page`` of a grid of ``count`` entries draws.
 
-    Each button carries its row's own text, venue id, state, colour, row style
-    and tooltip unchanged, plus the ``venue_cell`` it sits at and the Sector
-    button skin its state accents. ``at`` stays the index into
-    ``exchange_status_rows``, so a press reports the same row in either build.
+    ``index`` counts into all ``count`` entries, and ``cell`` is the ``venue_cell`` it takes on ``page``.
+    """
+    held = max(int(count or 0), 0)
+    first = venue_page_offset(page, grid_page_count(held))
+    shown = min(VENUE_PAGE_HOLDS, max(held - first, 0))
+    return tuple((first + at, venue_cell(at, shown)) for at in range(shown))
+
+
+def grid_pages(count: Any, page: Any = 0, colour: Any = "") -> dict:
+    """The pages control under a grid of ``count`` entries, in the ``acs.button_style`` skin of ``colour``.
+
+    ``shown`` reads False at ``VENUE_PAGE_HOLDS`` entries or fewer.
+    """
+    pages = grid_page_count(count)
+    here = venue_page_at(page, pages)
+    onward = venue_next_page(here, pages)
+    return {
+        "shown": pages > 1,
+        "page": here,
+        "pages": pages,
+        "next": onward,
+        "text": VENUE_PAGES_FORMAT.format(page=here + 1, pages=pages),
+        "tooltip": VENUE_PAGES_TOOLTIP.format(next=onward + 1, pages=pages),
+        "style_sheet": acs.button_style(colour, venue_cell(0, 1)),
+    }
+
+
+def exchange_status_page(wing: Any, page: Any = 0, states: Any = None) -> tuple:
+    """The venue buttons page ``page`` of the Exchange Status array draws, each at its ``grid_cells`` cell.
+
+    Each button carries its ``exchange_status_rows`` row, ``at`` indexing that row, and ``venue_button_style``.
     """
     rows = exchange_status_rows(wing, states)
-    pages = max(math.ceil(len(rows) / VENUE_PAGE_HOLDS), 1)
-    first = venue_page_offset(page, pages)
-    held = rows[first : first + VENUE_PAGE_HOLDS]
     found = []
-    for at, row in enumerate(held):
-        cell = venue_cell(at, len(held))
+    for at, cell in grid_cells(len(rows), page):
+        row = rows[at]
         one = {
-            "at": first + at,
+            "at": at,
             "text": row[0],
             "venue": row[1],
             "state": row[2],
@@ -2777,24 +2806,8 @@ def exchange_status_page(wing: Any, page: Any = 0, states: Any = None) -> tuple:
 
 
 def venue_pages_button(wing: Any, page: Any = 0, states: Any = None) -> dict:
-    """The pages control under the venue array, drawn only past one page.
-
-    ``shown`` is False at ``VENUE_PAGE_HOLDS`` venues or fewer, so a sector
-    that fits one page carries neither a pages button nor a scroll bar. The
-    button takes the sector's own accent in the Sector button skin.
-    """
-    pages = venue_page_count(wing, states)
-    here = venue_page_at(page, pages)
-    onward = venue_next_page(here, pages)
-    return {
-        "shown": pages > 1,
-        "page": here,
-        "pages": pages,
-        "next": onward,
-        "text": VENUE_PAGES_FORMAT.format(page=here + 1, pages=pages),
-        "tooltip": VENUE_PAGES_TOOLTIP.format(next=onward + 1, pages=pages),
-        "style_sheet": acs.button_style(acs.accent(wing), venue_cell(0, 1)),
-    }
+    """``grid_pages`` under the venue array, in the ``acs.accent`` of ``wing``."""
+    return grid_pages(len(exchange_status_rows(wing, states)), page, acs.accent(wing))
 
 
 def listed_exchange_position(listed: Any, exchange_id: Any) -> int:

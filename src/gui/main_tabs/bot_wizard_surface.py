@@ -1,9 +1,9 @@
 """bot_wizard_surface.py -- the screen that creates a trading bot.
 
 Describes the wizard the operator uses to create one bot. The wizard
-opens on the mode page, which offers the sector's own Scrumming variant,
-named by ``sizing.SECTOR_VARIANTS`` through ``mode_offer``, and the
-Extractor on ``EXTRACTOR_SECTORS`` alone. ``mode_offered`` names every
+opens on the mode page, which offers the variants ``offered_variants``
+reads from ``bot_variants.sector_offers`` through ``mode_offer`` and
+``variants_line``. ``mode_offered`` names every
 engine one sector offers, and ``mode_refusal`` says why a sector whose
 variant ``sizing.VARIANTS_BUILT`` lacks offers none, worded as
 ``sizing.UNTRADEABLE_REASON_FORMAT`` words a market's refusal.
@@ -193,15 +193,6 @@ EXTRACTOR_ROUTE = {
 NEXT_PAGE = {SCRUMMING_MODE: SCRUMMING_ROUTE, EXTRACTOR_MODE: EXTRACTOR_ROUTE}
 FINAL_PAGES = {SCRUMMING_MODE: (PHANTOM,), EXTRACTOR_MODE: (PARAMS,)}
 GRID_IS_SELECTABLE = False
-
-#: The one sector the Base Currency Extractor serves, spelled as
-#: ``ata_spm.ASSET_CLASSES`` spells it. ``ExtractorPoolPage._POOL_BASES`` names
-#: five crypto pool currencies, ``pool_config`` writes no sector key, and
-#: ``BotContainer._asset_class`` answers crypto for a config naming none.
-EXTRACTOR_SECTOR = "crypto"
-
-#: Every sector the mode page offers the Extractor on.
-EXTRACTOR_SECTORS: tuple = (EXTRACTOR_SECTOR,)
 
 PAGE_TITLES = {
     ASSET: "Select Asset Pair",
@@ -1299,6 +1290,8 @@ STEP_NAMES = (
     "combo_indexes",
     "texts",
     "exchange_index",
+    "asset_sector",
+    "grid_pages",
     "pool_exchange_index",
     "markets",
     "target_index",
@@ -1713,31 +1706,78 @@ def sector_variant_name(sector: Any) -> str:
     return str(sector_variant(str(sector or ""), rate=quote_rate("", None)))
 
 
-def variant_offered(sector: Any) -> bool:
-    """True while the program holds the Scrumming variant ``sector`` names."""
+def offered_variants(sector: Any) -> tuple:
+    """``bot_variants.sector_offers`` of ``sector``: every variant Create Bot lists under it."""
+    from ...trading.bot_variants import sector_offers
+
+    return sector_offers(str(sector or ""))
+
+
+def scrumming_offers(sector: Any) -> tuple:
+    """The ``offered_variants`` of ``sector`` that ``sizing.variant_built`` holds, ``VARIANT_EXTRACTOR`` left out."""
+    from ...trading.bot_variants import VARIANT_EXTRACTOR
     from ...trading.scrumming.sizing import variant_built
 
-    return bool(variant_built(sector_variant_name(sector)))
+    return tuple(
+        one
+        for one in offered_variants(sector)
+        if one != VARIANT_EXTRACTOR and variant_built(one)
+    )
+
+
+def variant_offered(sector: Any) -> bool:
+    """True while ``scrumming_offers`` of ``sector`` holds a variant."""
+    return bool(scrumming_offers(sector))
 
 
 def extractor_offered(sector: Any) -> bool:
-    """True while ``EXTRACTOR_SECTORS`` holds ``sector``."""
-    return str(sector or "") in EXTRACTOR_SECTORS
+    """True while ``offered_variants`` of ``sector`` holds ``bot_variants.VARIANT_EXTRACTOR``."""
+    from ...trading.bot_variants import VARIANT_EXTRACTOR
+
+    return VARIANT_EXTRACTOR in offered_variants(sector)
+
+
+def extractor_sectors() -> list:
+    """The sectors ``bot_variants.EXTRACTOR_SECTORS`` names, sorted."""
+    from ...trading.bot_variants import EXTRACTOR_SECTORS as held
+
+    return sorted(held)
+
+
+#: The mode page's line under the Scrumming row, naming every ``scrumming_offers`` variant.
+VARIANTS_LINE_FORMAT = (
+    "Variants under {sector}: {names}. The Select Asset Pair page names the one "
+    "the picked market trades under."
+)
+
+#: Why the asset page refuses a market whose variant ``offered_variants`` of its sector lacks.
+NOT_OFFERED_FORMAT = (
+    "{variant} is not offered under {sector}, so no bot is made on this market"
+)
+
+
+def variants_line(sector: Any) -> str:
+    """``VARIANTS_LINE_FORMAT`` naming every ``scrumming_offers`` variant of ``sector``, empty for none."""
+    from .asset_class_surface import display_name
+
+    held = scrumming_offers(sector)
+    if not held:
+        return EMPTY_TEXT
+    return VARIANTS_LINE_FORMAT.format(
+        sector=display_name(sector), names=", ".join(held)
+    )
 
 
 def mode_offer(sector: Any) -> dict:
     """The text each engine row carries on the mode page for one sector, and
     ``EMPTY_TEXT`` for a row that sector does not offer.
 
-    The Scrumming row carries the sector's own variant name, so each sector
-    names the variant ``BotContainer.guarded_place_order`` sizes its orders
-    under. The Extractor row keeps its own wording and reaches
-    ``EXTRACTOR_SECTORS`` alone.
+    The Scrumming row carries the first ``scrumming_offers`` variant, the
+    sector's own, and the Extractor row reaches ``extractor_offered`` sectors.
     """
+    offered = scrumming_offers(sector)
     return {
-        SCRUMMING_MODE: (
-            sector_variant_name(sector) if variant_offered(sector) else EMPTY_TEXT
-        ),
+        SCRUMMING_MODE: offered[0] if offered else EMPTY_TEXT,
         EXTRACTOR_MODE: (
             RADIO_TEXTS[EXTRACTOR_MODE] if extractor_offered(sector) else EMPTY_TEXT
         ),
@@ -1768,6 +1808,169 @@ def mode_refusal(sector: Any) -> str:
         variant=sector_variant_name(sector),
         market=SECTOR_MARKET_FORMAT.format(sector=str(sector or "")),
     )
+
+
+#: The grids the asset page draws, top to bottom, each by the name a press reports.
+EXCHANGE_GRID = "exchange"
+SECTOR_GRID = "sector"
+GROUP_GRID = SUB_SECTOR_COMBO
+BASE_GRID = BASE_COMBO_NAME
+TARGET_GRID = "target"
+ASSET_GRIDS = (EXCHANGE_GRID, SECTOR_GRID, GROUP_GRID, BASE_GRID, TARGET_GRID)
+GRID_HEADINGS = {
+    EXCHANGE_GRID: "Exchange",
+    SECTOR_GRID: "Sector",
+    GROUP_GRID: "Sub-sector",
+    BASE_GRID: "Base Currency",
+    TARGET_GRID: "Target Asset",
+}
+
+#: What a grid holding no entry draws in place of its buttons.
+GRID_EMPTY_NOTES = {
+    EXCHANGE_GRID: (
+        "No exchange's API is active. An exchange joins this grid once its "
+        "venue answers a call."
+    ),
+    SECTOR_GRID: "Press an exchange above to list its sectors.",
+    GROUP_GRID: EMPTY_TEXT,
+    BASE_GRID: "This exchange quotes no market in this sector.",
+    TARGET_GRID: EMPTY_TEXT,
+}
+#: The row label beside the asset page's information button, under the grids.
+INFO_ROW_LABEL = "Asset Info:"
+EXCHANGE_GRID_TOOLTIP = "{name}: its API answered. Press it to list its markets."
+SECTOR_GRID_TOOLTIP = "List the {name} markets of this exchange."
+BASE_GRID_TOOLTIP = "List the markets quoted in {name}."
+
+#: The ``picked`` an ``asset_grid`` reads while no entry carries the picked value.
+NO_GRID_PICK = -1
+
+
+def venue_active(venue: Any, states: Any) -> bool:
+    """True while ``states`` is None, or ``settings_dialog_surface.venue_state`` of ``venue`` reads ``VENUE_STATE_VALIDATED``."""
+    if states is None:
+        return True
+    from .settings_dialog_surface import VENUE_STATE_VALIDATED, venue_state
+
+    return venue_state(venue, states) == VENUE_STATE_VALIDATED
+
+
+def active_index(items: Any, at: Any, states: Any) -> int:
+    """``at`` while the ``items`` venue there is ``venue_active``, else the first active one, else ``NO_GRID_PICK``."""
+    held = readable_list(items) or []
+    venues = [str(one[1]) if isinstance(one, (list, tuple)) else "" for one in held]
+    shown = at if type(at) is int and 0 <= at < len(venues) else NO_GRID_PICK
+    if shown != NO_GRID_PICK and venue_active(venues[shown], states):
+        return shown
+    return next(
+        (index for index, one in enumerate(venues) if venue_active(one, states)),
+        NO_GRID_PICK,
+    )
+
+
+def exchange_grid_entries(items: Any, states: Any) -> list:
+    """One ``[text, value, tooltip, accent]`` entry per ``items`` venue ``venue_active`` holds, its value the venue's place in ``items``."""
+    from .settings_dialog_surface import VENUE_STATE_VALIDATED, venue_state_colour
+
+    accent = venue_state_colour(VENUE_STATE_VALIDATED)
+    found = []
+    for at, one in enumerate(readable_list(items) or []):
+        text, venue = str(one[0]), str(one[1])
+        if venue and venue_active(venue, states):
+            found.append([text, at, EXCHANGE_GRID_TOOLTIP.format(name=text), accent])
+    return found
+
+
+def sector_grid_entries(venue: Any, current: Any) -> list:
+    """One entry per sector ``asset_class_surface.venue_classes`` gives ``venue``, in ``asset_classes`` order, ``current`` first where ``venue`` serves none of it."""
+    from . import asset_class_surface as acs
+
+    served = acs.venue_classes(venue)
+    keys = [one for one in acs.asset_classes() if one in served]
+    held = normalise_sector(current)
+    if held not in keys:
+        keys.insert(0, held)
+    found = []
+    for one in keys:
+        name = acs.display_name(one)
+        found.append([name, one, SECTOR_GRID_TOOLTIP.format(name=name), acs.accent(one)])
+    return found
+
+
+def listed_grid_entries(items: Any, accent: Any, tooltip: Any = EMPTY_TEXT) -> list:
+    """One entry per ``items`` pair: its label, its place in ``items``, ``tooltip`` formatted with the label, and ``accent``."""
+    return [
+        [str(one[0]), at, str(tooltip).format(name=one[0]), accent]
+        for at, one in enumerate(readable_list(items) or [])
+        if isinstance(one, (list, tuple))
+    ]
+
+
+def target_grid_entries(names: Any, labels: Any, reasons: Any, accent: Any) -> list:
+    """One entry per listed market: its ``names`` text, its place, its ``labels`` line with any ``reasons`` refusal as tooltip, ``ds.ERROR`` while refused."""
+    from .. import design_system as ds
+
+    held_labels = readable_list(labels) or []
+    held_reasons = readable_list(reasons) or []
+    found = []
+    for at, name in enumerate(readable_list(names) or []):
+        line = str(held_labels[at]) if at < len(held_labels) else str(name)
+        reason = str(held_reasons[at] or EMPTY_TEXT) if at < len(held_reasons) else ""
+        tip = UNTRADEABLE_LABEL_FORMAT.format(label=line, reason=reason) if reason else line
+        found.append([str(name), at, tip, ds.ERROR if reason else accent])
+    return found
+
+
+def asset_grid(
+    name: Any,
+    entries: Any,
+    picked: Any,
+    page: Any = None,
+    accent: Any = EMPTY_TEXT,
+    note: Any = None,
+) -> dict:
+    """One asset page grid: the ``grid_cells`` page of ``entries`` holding the entry valued ``picked``, or ``page`` where named, and ``grid_pages`` in ``accent``.
+
+    Every Create Bot grid reads this, as the Exchange Status array reads ``grid_cells`` and ``grid_pages``.
+    """
+    from .asset_class_surface import button_style
+    from .settings_dialog_surface import (
+        VENUE_BUTTON_LINES,
+        grid_cells,
+        grid_pages,
+        venue_page_holding,
+    )
+
+    held = [list(one) for one in readable_list(entries) or []]
+    at = next(
+        (index for index, one in enumerate(held) if one[1] == picked), NO_GRID_PICK
+    )
+    shown = venue_page_holding(max(at, 0)) if page is None else page
+    cells = []
+    for index, cell in grid_cells(len(held), shown):
+        text, value, tooltip, colour = held[index][:4]
+        one = {
+            "at": index,
+            "text": text,
+            "value": value,
+            "tooltip": tooltip,
+            "accent": colour,
+            "checked": index == at,
+            "style_sheet": button_style(colour, cell),
+        }
+        one.update(cell)
+        cells.append(one)
+    empty = GRID_EMPTY_NOTES.get(name, EMPTY_TEXT) if note is None else str(note)
+    return {
+        "name": name,
+        "heading": GRID_HEADINGS.get(name, EMPTY_TEXT),
+        "note": EMPTY_TEXT if held else empty,
+        "count": len(held),
+        "picked": at,
+        "lines": VENUE_BUTTON_LINES,
+        "cells": cells,
+        "pages": grid_pages(len(held), shown, accent),
+    }
 
 
 def recorded_market_rules(rows: Any, market: Any) -> Any:
@@ -2015,7 +2218,7 @@ def rules_reason(
     *,
     rate: Any,
 ) -> str:
-    """Why no bot trades a market of ``rules`` at ``price``, through ``variant_holds_market`` and ``untradeable_reason``."""
+    """Why no bot trades a market of ``rules`` at ``price``, through ``variant_holds_market``, ``untradeable_reason`` and ``offer_reason``."""
     from ...trading.scrumming.sizing import (
         REFERENCE_SCRUM_EXCESS_USD,
         clearing_refusal,
@@ -2032,11 +2235,38 @@ def rules_reason(
         return held
     excess = REFERENCE_SCRUM_EXCESS_USD if excess_usd is None else excess_usd
     sector_held = normalise_sector(sector)
-    if variant_holds_market(rules, sector_held, named, price, excess, rate=rate):
+    if not variant_holds_market(rules, sector_held, named, price, excess, rate=rate):
+        return untradeable_reason(
+            rules, price, excess, asset_class=sector_held, venue=named, rate=rate
+        )
+    return offer_reason(rules, price, sector_held, excess, rate=rate)
+
+
+def offer_reason(
+    rules: Any, price: Any, sector: Any, excess_usd: Any = None, *, rate: Any
+) -> str:
+    """``NOT_OFFERED_FORMAT`` while ``offered_variants`` of ``sector`` lacks the market's ``sizing.sector_variant``, else empty."""
+    from ...trading.scrumming.sizing import REFERENCE_SCRUM_EXCESS_USD, sector_variant
+    from .asset_class_surface import display_name
+
+    held = normalise_sector(sector)
+    excess = REFERENCE_SCRUM_EXCESS_USD if excess_usd is None else excess_usd
+    variant = sector_variant(held, rules, price, excess, rate=rate)
+    if variant in offered_variants(held):
         return EMPTY_TEXT
-    return untradeable_reason(
-        rules, price, excess, asset_class=sector_held, venue=named, rate=rate
-    )
+    return NOT_OFFERED_FORMAT.format(variant=variant, sector=display_name(held))
+
+
+def market_offer_reason(
+    venue: Any, market: Any, sector: Any, excess_usd: Any = None
+) -> str:
+    """``offer_reason`` of one market row, its rules from ``recorded_venue_rows`` of ``venue`` and its price from the row."""
+    symbol = bag_text(market, MARKET_SYMBOL_KEY)
+    if not symbol:
+        return EMPTY_TEXT
+    rules = rules_from_row(recorded_venue_rows(venue, sector).get(symbol))
+    price = bag_number(market, MARKET_PRICE_KEY)
+    return offer_reason(rules, price, sector, excess_usd, rate=row_rate(market))
 
 
 def market_reason(
@@ -2233,12 +2463,16 @@ class BotWizardModel:
         variant_row: Any = False,
         sub_sector_row: Any = False,
         group_sector: Any = "",
+        venue_states: Any = None,
+        reads_record: Any = False,
     ) -> None:
         """Lay out the five pages from ``exchanges`` and ``defaults``, the targets
         kept to ``sector``'s products, the layer New Bot was pressed on.
 
         ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page
-        offers, and ``group_sector`` the sector whose groups the Sub-sector row offers.
+        offers, ``group_sector`` the sector whose groups the Sub-sector row offers,
+        ``venue_states`` the recorded states ``venue_active`` reads, and
+        ``reads_record`` whether another sector's rows come from the market record.
         """
         self.variant_row = bool(variant_row)
         self.sub_sector_row = bool(sub_sector_row)
@@ -2250,9 +2484,15 @@ class BotWizardModel:
             name for name in DETAILS_OPTION_NAMES if name in named
         )
         self.sector = normalise_sector(sector)
+        self.opened_sector = self.sector
+        self.venue_states = None if venue_states is None else readable_bag(venue_states)
+        self.reads_record = bool(reads_record)
+        self.grid_pages: dict[str, int] = {}
+        self.variants_text = variants_line(self.sector)
         self.exchanges = [readable_bag(one) for one in (readable_list(exchanges) or [])]
         self.defaults = readable_bag(defaults)
         self.markets = readable_markets(markets)
+        self.handed_markets = dict(self.markets)
         self.timeframes = {
             name: offered
             for name, found in readable_bag(timeframes).items()
@@ -2304,7 +2544,7 @@ class BotWizardModel:
             self.combo_indexes[SUB_SECTOR_COMBO] = opening_sub_sector_index(
                 self.group_sector
             )
-        self.exchange_index = 0 if self.exchanges else -1
+        self.exchange_index = active_index(self.exchange_items(), 0, self.venue_states)
         self.pool_exchange_index = 0 if self.exchanges else -1
         self.target_symbols: list[str] = []
         self.target_items: list[list] = []
@@ -2640,8 +2880,12 @@ class BotWizardModel:
         return None
 
     def set_exchange_index(self, value: Any) -> None:
-        """Pick one venue on the asset page."""
-        self.exchange_index = list_position(value, len(self.exchanges))
+        """Pick one venue on the asset page, the first ``venue_active`` one where that venue is not."""
+        self.exchange_index = active_index(
+            self.exchange_items(),
+            list_position(value, len(self.exchanges)),
+            self.venue_states,
+        )
         self.calls.append(
             [COMBO_SET_CURRENT_INDEX, "asset_exchange", self.exchange_index]
         )
@@ -2658,9 +2902,112 @@ class BotWizardModel:
         if found not in self.markets:
             self.calls.append([MARKET_FETCH, found])
             self.fetched.append(found)
-            self.markets[found] = recorded_market_rows(found, self.sector)
+            self.markets[found] = self.fetch_rows(found)
         self.refill_base_items()
         self.filter_assets()
+
+    def fetch_rows(self, venue: str) -> list:
+        """``recorded_market_rows`` of ``venue`` in ``sector`` while ``sector`` is ``opened_sector`` or ``reads_record`` holds, else no row."""
+        if self.sector == self.opened_sector or self.reads_record:
+            return recorded_market_rows(venue, self.sector)
+        return []
+
+    def offer_modes(self) -> None:
+        """Lay the mode page's texts, offers, refusal and ``variants_line`` out for ``sector``, keeping an offered mode."""
+        self.mode_texts = mode_offer(self.sector)
+        self.offered_modes = mode_offered(self.sector)
+        self.variant_refusal = mode_refusal(self.sector)
+        self.variants_text = variants_line(self.sector)
+        if self.mode not in self.offered_modes and self.offered_modes:
+            self.mode = self.offered_modes[0]
+        self.radios = {
+            name: name == self.mode and name in self.offered_modes
+            for name in RADIO_FIELDS
+        }
+
+    def set_sector(self, value: Any) -> None:
+        """Move the asset page to a ``sector_grid_entries`` sector: its groups, its market rows and the mode page's offers follow it."""
+        venue = self.exchange_id_at(self.exchange_index) or EMPTY_TEXT
+        keys = [one[1] for one in sector_grid_entries(venue, self.sector)]
+        wanted = normalise_sector(value)
+        if wanted not in keys or wanted == self.sector:
+            return
+        self.sector = wanted
+        self.group_sector = wanted
+        self.markets = dict(self.handed_markets) if wanted == self.opened_sector else {}
+        self.sub_sector_items = sub_sector_items(wanted) if self.sub_sector_row else []
+        self.combo_indexes[SUB_SECTOR_COMBO] = (
+            opening_sub_sector_index(wanted) if self.sub_sector_items else 0
+        )
+        self.offer_modes()
+        self.on_exchange_changed()
+
+    def set_grid_page(self, name: Any, page: Any) -> None:
+        """Show page ``page`` of the ``ASSET_GRIDS`` grid ``name``."""
+        if name in ASSET_GRIDS and type(page) is int:
+            self.grid_pages[str(name)] = page
+
+    def asset_grids(self) -> list:
+        """The ``ASSET_GRIDS`` the asset page draws, each through ``asset_grid``; the Sub-sector grid only for a sector with groups."""
+        from .asset_class_surface import accent
+        from .settings_dialog_surface import VENUE_STATE_VALIDATED, venue_state_colour
+
+        tint = accent(self.sector)
+        venue = self.exchange_id_at(self.exchange_index) or EMPTY_TEXT
+        pages = self.grid_pages
+        held = [
+            asset_grid(
+                EXCHANGE_GRID,
+                exchange_grid_entries(self.exchange_items(), self.venue_states),
+                self.exchange_index,
+                pages.get(EXCHANGE_GRID),
+                venue_state_colour(VENUE_STATE_VALIDATED),
+            ),
+            asset_grid(
+                SECTOR_GRID,
+                sector_grid_entries(venue, self.sector),
+                self.sector,
+                pages.get(SECTOR_GRID),
+                tint,
+            ),
+        ]
+        if self.sub_sector_items:
+            held.append(
+                asset_grid(
+                    GROUP_GRID,
+                    listed_grid_entries(self.sub_sector_items, tint, SUB_SECTOR_TOOLTIP),
+                    self.combo_indexes[SUB_SECTOR_COMBO],
+                    pages.get(GROUP_GRID),
+                    tint,
+                )
+            )
+        held.append(
+            asset_grid(
+                BASE_GRID,
+                listed_grid_entries(self.base_items, tint, BASE_GRID_TOOLTIP),
+                self.combo_indexes[BASE_COMBO_NAME],
+                pages.get(BASE_GRID),
+                tint,
+            )
+        )
+        listed = [row for row in self.target_rows if bag_text(row, MARKET_SYMBOL_KEY)]
+        absence = self.target_items[0][0] if self.target_items and not listed else None
+        held.append(
+            asset_grid(
+                TARGET_GRID,
+                target_grid_entries(
+                    [market_name(row) for row in listed],
+                    [pair_label(row) for row in listed],
+                    self.target_reasons,
+                    tint,
+                ),
+                self.target_index,
+                pages.get(TARGET_GRID),
+                tint,
+                absence if venue else NO_VENUE_REASON,
+            )
+        )
+        return held
 
     def refill_base_items(self) -> None:
         """Refill the base drop-down from the picked venue's market rows,
@@ -3455,6 +3802,10 @@ def _apply_venue_steps(model: BotWizardModel, steps: dict) -> None:
         model.markets.update(readable_markets(steps["markets"]))
     if steps.get("exchange_index") is not None:
         model.set_exchange_index(steps["exchange_index"])
+    if steps.get("asset_sector") is not None:
+        model.set_sector(steps["asset_sector"])
+    for name, page in readable_bag(steps.get("grid_pages")).items():
+        model.set_grid_page(name, page)
     if steps.get("pool_exchange_index") is not None:
         model.set_pool_exchange_index(steps["pool_exchange_index"])
 
@@ -3654,7 +4005,8 @@ def mode_state(model: BotWizardModel) -> dict:
         "offered": list(model.offered_modes),
         "texts": dict(model.mode_texts),
         "refusal": model.variant_refusal,
-        "extractor_sectors": list(EXTRACTOR_SECTORS),
+        "variants_line": model.variants_text,
+        "extractor_sectors": extractor_sectors(),
         "selected": model.mode,
         "is_extractor": model.is_extractor(),
         "params_is_extractor": model.params_is_extractor,
@@ -3679,6 +4031,9 @@ def asset_page_state(model: BotWizardModel) -> dict:
     return {
         "exchange_index": model.exchange_index,
         "exchange_items": model.exchange_items(),
+        "sector": model.sector,
+        "grid_names": list(ASSET_GRIDS),
+        "grids": model.asset_grids(),
         "base_combo": BASE_COMBO_NAME,
         "base_items": [list(one) for one in model.base_items],
         "sub_sector_combo": SUB_SECTOR_COMBO,
@@ -3774,12 +4129,14 @@ def build_view_model(
     variant_row: Any = False,
     sub_sector_row: Any = False,
     group_sector: Any = "",
+    venue_states: Any = None,
+    reads_record: Any = False,
 ) -> dict:
     """Give back the whole wizard state as one serialisable dict, ``sector``
     deciding both the target list and the unit rule the pages state.
 
-    ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page
-    offers, and ``group_sector`` the sector whose groups the Sub-sector row offers.
+    ``details_options``, ``group_sector``, ``venue_states`` and
+    ``reads_record`` reach ``BotWizardModel`` unchanged.
     """
     model = drive_model(
         BotWizardModel(
@@ -3792,6 +4149,8 @@ def build_view_model(
             variant_row,
             sub_sector_row,
             group_sector,
+            venue_states,
+            reads_record,
         ),
         dict(steps or {}),
     )
@@ -3914,12 +4273,13 @@ def view_model(
     variant_row: Any = False,
     sub_sector_row: Any = False,
     group_sector: Any = "",
+    reads_record: Any = False,
 ) -> dict:
     """Answer the ``bot_wizard.state`` request through ``build_view_model``,
     which lays out fresh pages from ``params`` on every call.
 
-    ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page
-    offers, and ``group_sector`` the sector whose groups the Sub-sector row offers.
+    ``params`` carries ``venue_states`` where the host reads them, and the
+    other arguments reach ``build_view_model`` unchanged.
     """
     steps = {name: params.get(name) for name in STEP_NAMES}
     return build_view_model(
@@ -3933,20 +4293,30 @@ def view_model(
         variant_row,
         sub_sector_row,
         group_sector,
+        params.get("venue_states"),
+        reads_record,
     )
 
 
-def live_view_model(params: dict, live: Any) -> dict:
-    """Answer the request with the running program's stored settings in it.
+def live_venue_states() -> dict:
+    """``credential_state.recorded_states``, the states the Exchange Status array colours by."""
+    from ...exchange.credential_state import recorded_states
 
-    The frontend sends the step values alone, so the defaults bag is put in
-    here before the model is built. A request carrying its own bag keeps it.
+    return recorded_states()
+
+
+def live_view_model(params: dict, live: Any) -> dict:
+    """Answer the request with the running program's stored settings and ``live_venue_states`` in it.
+
+    A request carrying its own defaults bag or states keeps them.
     """
     asked = dict(params or {})
     manager = getattr(live, "settings_manager", None)
     if asked.get("defaults") is None and hasattr(manager, "get_all"):
         asked["defaults"] = manager.get_all()
-    return view_model(asked, sub_sector_row=True)
+    if asked.get("venue_states") is None:
+        asked["venue_states"] = live_venue_states()
+    return view_model(asked, sub_sector_row=True, reads_record=True)
 
 
 def bind_live(live: Any) -> Any:
