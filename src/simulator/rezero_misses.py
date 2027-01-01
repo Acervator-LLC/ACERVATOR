@@ -11,8 +11,16 @@ from typing import Any, Optional, Sequence
 
 from .clone.trading.gate_vocabulary import gate_for_blocker
 from .clone.trading.indicators.bb_proximity import BAND_LOWER, BAND_UPPER
-from .clone.trading.indicators.types import Signal, SignalDirection
-from .clone.trading.market_cycles import BAND, MarketCycles, advance, missed_spans
+from .clone.trading.indicators.types import Candle, Signal, SignalDirection
+from .clone.trading.market_cycles import (
+    BAND,
+    cycle_ends,
+    cycle_spans,
+    cycle_timeframe,
+    missed_spans,
+    timeframe_rows,
+    window_points,
+)
 from .clone.trading.otd_math import (
     DistanceSettings,
     distance_settings,
@@ -20,12 +28,16 @@ from .clone.trading.otd_math import (
     opposing_sale_price,
 )
 from .clone.trading.scrumming.sizing import target_delta_pct
+from .clone.trading.stone_tablets.registry import (
+    NATIVE_TIMEFRAME,
+    step_ms,
+    stored_timeframe,
+)
 from .clone.trading.ta_engine import collate, three_agree
 from .clone.venue import side_name
 from .directed_back_test import SETTING_CHANGE, WEIGHT_CHANGE
 from .validation import (
     BUY,
-    CANDLE_MS,
     DIFFERS,
     MS_PER_S,
     NOT_REACHED,
@@ -52,10 +64,9 @@ WEIGHT_DECIMALS = 3
 #: The steps from 0 to 1 that ``opposing_scale`` searches.
 SCALE_STEPS = 10**WEIGHT_DECIMALS
 
-#: The places of a tablet row that ``cycle_of`` and ``read_point`` read.
+#: The place of a joined row's open and its count of OHLCV fields, which ``cycle_candles`` reads.
 ROW_OPENED = 0
-ROW_HIGH = 2
-ROW_LOW = 3
+ROW_FIELDS = 6
 
 SCRUM = "Scrum"
 FOLD = "Fold"
@@ -119,6 +130,11 @@ NOT_HELD_FORMAT = (
 )
 NOT_READ_TEXT = "its worker sent no reading"
 NO_BAND_TEXT = "its seat holds no BB Tolerance"
+UNJOINED_FORMAT = (
+    "its TA Timeframe, {timeframe}, is not joined from the 5-minute tablet rows "
+    "its seat holds"
+)
+NO_TIMEFRAME_TEXT = "none"
 
 GATE_HELD_FORMAT = "the {gate} gate held it ({blocker})"
 UNLABELLED_HELD_FORMAT = "a hold with no gate label held it ({blocker})"
@@ -127,19 +143,21 @@ PROPOSES_FORMAT = "proposes {changes}"
 NO_PROPOSAL_FORMAT = "no proposal: {withheld}"
 RECORD_FORMAT = "the copy's gate row of {at} UTC, {field}"
 
+#: How each line and the report name a bot's market with its TA Timeframe.
+MARKET_FORMAT = "{symbol}, {timeframe}"
 BOT_LINE_FORMAT = (
-    "Re-zero misses (run {run_id}): {bot_id} ({symbol}): {cycles} market "
+    "Re-zero misses (run {run_id}): {bot_id} ({market}): {cycles} market "
     "cycle(s), {missed} with no fill; {misses} potential re-zero miss(es) at "
     "their {points} band point(s), {proposed} with a proposal."
 )
 UNREAD_LINE_FORMAT = (
-    "Re-zero misses (run {run_id}): {bot_id} ({symbol}): not read: {reason}."
+    "Re-zero misses (run {run_id}): {bot_id} ({market}): not read: {reason}."
 )
 FIRST_LINE_FORMAT = (
     "Re-zero misses (run {run_id}): {bot_id} first missed a {trade} at the "
-    "candle of {at} UTC, in the cycle from {start} to {end} UTC (Lower Extent "
-    "{lower:.8g} at {lower_at} UTC, Upper Extent {upper:.8g} at {upper_at} "
-    "UTC); {held}; {proposal}."
+    "{timeframe} candle of {at} UTC, in the cycle from {start} to {end} UTC "
+    "(Lower Extent {lower:.8g} at {lower_at} UTC, Upper Extent {upper:.8g} at "
+    "{upper_at} UTC); {held}; {proposal}."
 )
 LIST_LINE_FORMAT = (
     "Re-zero misses (run {run_id}): each miss's row is in the Simulator's own log."
@@ -150,6 +168,8 @@ BOT_ROW = "bot"
 MISS_ROW = "miss"
 #: The key of a ``MISS_ROW`` that holds the ``live_code.CodeMark`` row of its candle.
 CODE_FIELD = "live_code"
+#: The key of each row that holds the bot's TA Timeframe.
+TIMEFRAME_FIELD = "timeframe"
 
 #: The run's report file in the ``simulator`` folder of the Simulator's logs.
 REPORT_NAME_FORMAT = "rezero_misses-{run_id}.md"
@@ -163,21 +183,28 @@ REPORT_STOPPED_TEXT = (
     "Stop ended the copy's run, so each bot's misses end where its run ended."
 )
 REPORT_RULE_TEXT = (
-    "A miss is a band point of a market cycle that holds no fill of the copy's "
-    "bot. At that point the copy's gate row holds a Target Delta on the point's "
-    "side, and the candle is at least the Minimum Opposing Trade Distance from "
-    "the copy's last fill on the other side."
+    "A market cycle is three band points in a row at the bot's TA Timeframe, "
+    "and its third point begins the next cycle. Its Lower Extent is the low of "
+    "the candle at its lowest lower point, and its Upper Extent is the high of "
+    "the candle at its highest upper point. A miss is a band point of a market "
+    "cycle that holds no fill of the copy's bot. At that point the copy's gate "
+    "row holds a Target Delta on the point's side, and the candle is at least "
+    "the Minimum Opposing Trade Distance from the copy's last fill on the other "
+    "side."
 )
 REPORT_BOT_HEADER = (
-    "| Bot | Market | Cycles | With no fill | Band points | Misses | "
+    "| Bot | Market | Timeframe | Cycles | With no fill | Band points | Misses | "
     "With a proposal | Not read because |"
 )
-REPORT_BOT_RULE = "| --- | --- | --- | --- | --- | --- | --- | --- |"
+REPORT_BOT_RULE = "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"
 REPORT_BOT_FORMAT = (
-    "| {bot_id} | {symbol} | {cycles} | {missed} | {points} | {misses} | "
-    "{proposed} | {reason} |"
+    "| {bot_id} | {symbol} | {timeframe} | {cycles} | {missed} | {points} | "
+    "{misses} | {proposed} | {reason} |"
 )
-REPORT_MISS_TITLE = "### {bot_id} ({symbol}): a {trade} at the candle of {at} UTC"
+REPORT_MISS_TITLE = (
+    "### {bot_id} ({market}): a {trade} at the {timeframe} candle of {at} UTC"
+)
+REPORT_POINT_FORMAT = "{band} at {at} UTC"
 NO_MISSES_TEXT = "No bot of this run has a potential re-zero miss."
 NO_OPPOSING_TEXT = "none"
 NO_CODE_TEXT = "not read"
@@ -197,12 +224,13 @@ class Extent:
 
 @dataclass(frozen=True)
 class Cycle:
-    """One span of the copy's ``cycle_spans``, with its ``lower`` and ``upper`` ``Extent``."""
+    """One ``cycle_spans`` span with its ``lower`` and ``upper`` ``Extent`` and its ``points``."""
 
     start_ms: int
     end_ms: int
     lower: Extent
     upper: Extent
+    points: tuple[tuple[int, str], ...] = ()
 
     def row(self) -> dict:
         """The ``Cycle`` as a ``MISS_ROW`` holds it."""
@@ -211,6 +239,10 @@ class Cycle:
             "end": iso_stamp(self.end_ms),
             "lower_extent": self.lower.row(),
             "upper_extent": self.upper.row(),
+            "points": [
+                {"candle_at": iso_stamp(at_ms), "band": band}
+                for at_ms, band in self.points
+            ],
         }
 
 
@@ -313,10 +345,11 @@ class Miss:
 
 @dataclass(frozen=True)
 class BotMisses:
-    """One bot's ``misses`` among its ``cycles`` and ``missed`` cycles, or the ``reason`` they are not read."""
+    """One bot's ``misses`` among its ``cycles`` at its ``timeframe``, or the ``reason`` they are not read."""
 
     bot_id: str
     symbol: str
+    timeframe: str = ""
     cycles: int = 0
     missed: int = 0
     points: int = 0
@@ -328,9 +361,15 @@ class BotMisses:
         """How many of ``misses`` hold a ``Change``."""
         return sum(1 for one in self.misses if one.changes)
 
+    def market(self) -> str:
+        """``MARKET_FORMAT`` of ``symbol`` and ``timeframe``, else ``symbol`` alone with no ``timeframe``."""
+        if not self.timeframe:
+            return self.symbol
+        return MARKET_FORMAT.format(symbol=self.symbol, timeframe=self.timeframe)
+
     def lines(self, run_id: str) -> list[str]:
         """``UNREAD_LINE_FORMAT``, or ``BOT_LINE_FORMAT`` and ``FIRST_LINE_FORMAT`` of the first of ``misses``, each naming ``run_id``."""
-        named = {"run_id": run_id, "bot_id": self.bot_id, "symbol": self.symbol}
+        named = {"run_id": run_id, "bot_id": self.bot_id, "market": self.market()}
         if self.reason:
             return [UNREAD_LINE_FORMAT.format(**named, reason=self.reason)]
         read = [
@@ -350,6 +389,7 @@ class BotMisses:
                     run_id=run_id,
                     bot_id=self.bot_id,
                     trade=first.trade,
+                    timeframe=self.timeframe,
                     at=iso_stamp(first.candle_ms),
                     start=iso_stamp(first.cycle.start_ms),
                     end=iso_stamp(first.cycle.end_ms),
@@ -364,9 +404,10 @@ class BotMisses:
         return read
 
     def row(self) -> dict:
-        """The bot's ``BOT_ROW``: its counts and its ``reason``."""
+        """The bot's ``BOT_ROW``: its counts, its ``timeframe`` and its ``reason``."""
         return {
             "symbol": self.symbol,
+            TIMEFRAME_FIELD: self.timeframe,
             "reason": self.reason,
             "cycles": self.cycles,
             "missed_cycles": self.missed,
@@ -423,34 +464,53 @@ def venue_fills(trades: Sequence[Any]) -> list[Fill]:
     ]
 
 
-def read_cycles(
-    rows: Sequence[Sequence[float]], start_ms: int, end_ms: int, tolerance_pct: float
-) -> MarketCycles:
-    """The copy's ``advance`` over each of ``rows`` closed by ``end_ms``, counted from ``start_ms`` at ``tolerance_pct``."""
-    warm_ms = start_ms - (BAND.period - 1) * CANDLE_MS
-    closed = [
-        row for row in rows if warm_ms <= int(row[ROW_OPENED]) <= end_ms - CANDLE_MS
+def seat_timeframe(seat: Any) -> str:
+    """The TA Timeframe ``seat.config`` holds, empty where it holds none."""
+    return str(getattr(getattr(seat, "config", None), "ta_timeframe", "") or "")
+
+
+def cycle_candles(
+    rows: Sequence[Sequence[float]], timeframe: str, start_ms: int, end_ms: int
+) -> tuple[list[Candle], int]:
+    """Each ``timeframe_rows`` candle of ``rows`` from ``BAND``'s warm-up closed by ``end_ms``, and the first at ``start_ms``."""
+    step = step_ms(timeframe)
+    warm_ms = start_ms - (BAND.period - 1) * step
+    candles = [
+        Candle(*(float(one) for one in row[:ROW_FIELDS]))
+        for row in timeframe_rows(list(rows), timeframe)
+        if warm_ms <= int(row[ROW_OPENED]) <= end_ms - step
     ]
-    state = MarketCycles(count_from_ms=start_ms, tolerance_pct=tolerance_pct)
-    return advance(state, closed)
+    first = bisect.bisect_left([one.timestamp for one in candles], start_ms)
+    return candles, first
+
+
+def read_cycles(
+    candles: Sequence[Candle], first: int, tolerance_pct: float, timeframe: str
+) -> tuple[tuple[tuple[int, str], ...], tuple[tuple[int, int], ...]]:
+    """The copy's ``window_points`` of ``candles`` from ``first``, each at its candle's open, and their ``cycle_spans``."""
+    points = tuple(
+        (int(candles[first + index].timestamp), band)
+        for index, band in window_points(candles, tolerance_pct, first)
+    )
+    return points, cycle_spans(points, step_ms(timeframe))
 
 
 def cycle_of(
-    rows: Sequence[Sequence[float]], stamps: Sequence[int], span: Sequence[int]
+    held: Sequence[tuple[int, str]], span: Sequence[int], candle_at: dict
 ) -> Optional[Cycle]:
-    """The ``Cycle`` of ``span``: the lowest low and the highest high of its ``rows``, None with none."""
-    first = bisect.bisect_left(stamps, int(span[0]))
-    last = bisect.bisect_left(stamps, int(span[1]))
-    held = rows[first:last]
-    if not held:
+    """The ``Cycle`` of ``span`` from its points ``held``, None where ``held`` lacks a band."""
+    lows = [candle_at[at_ms] for at_ms, band in held if band == BAND_LOWER]
+    highs = [candle_at[at_ms] for at_ms, band in held if band == BAND_UPPER]
+    if not lows or not highs:
         return None
-    low = min(held, key=lambda row: float(row[ROW_LOW]))
-    high = max(held, key=lambda row: float(row[ROW_HIGH]))
+    low = min(lows, key=lambda one: one.low)
+    high = max(highs, key=lambda one: one.high)
     return Cycle(
         int(span[0]),
         int(span[1]),
-        Extent(float(low[ROW_LOW]), int(low[ROW_OPENED])),
-        Extent(float(high[ROW_HIGH]), int(high[ROW_OPENED])),
+        Extent(float(low.low), int(low.timestamp)),
+        Extent(float(high.high), int(high.timestamp)),
+        tuple(held),
     )
 
 
@@ -661,22 +721,23 @@ def propose(
 def read_point(
     point: tuple[int, str],
     cycle: Cycle,
-    candle: Sequence[float],
+    candle: Candle,
     gates: GateRows,
     fills: FillBook,
     distance: DistanceSettings,
+    step: int,
 ) -> Optional[Miss]:
     """The ``Miss`` at ``point`` where ``gates`` holds a Target Delta on its side, ``outside_distance`` of ``fills``, else None."""
     candle_ms, band = point
     side, trade, direction = TRADE_AT_BAND[band]
-    held = gates.in_force(candle_ms + CANDLE_MS)
+    held = gates.in_force(candle_ms + step)
     if held is None:
         return None
     row_ms, row = held
     delta_usd = figure(row, SCRUM_FIXTURE, DELTA_FIELD)
     if delta_usd is None or (delta_usd <= 0.0 if side == SELL else delta_usd >= 0.0):
         return None
-    price = float(candle[ROW_HIGH] if side == SELL else candle[ROW_LOW])
+    price = float(candle.high if side == SELL else candle.low)
     distance_pct = distance.rezero_pct()
     opposing = fills.last_before(OPPOSITE_SIDE[side], candle_ms)
     if opposing is not None and not outside_distance(
@@ -710,38 +771,52 @@ def bot_misses(
     gate_rows: Sequence[tuple[int, dict]],
     end_ms: int,
 ) -> BotMisses:
-    """``seat``'s ``BotMisses`` to ``end_ms``: each ``read_point`` of each cycle that ``missed_spans`` finds no fill in."""
+    """``seat``'s ``BotMisses`` to ``end_ms`` at its TA Timeframe: each ``read_point`` of each cycle ``missed_spans`` finds."""
+    timeframe = seat_timeframe(seat)
     try:
         distance = distance_settings(seat.config)
         tolerance_pct = float(seat.config.bb_tolerance_pct)
     except (ValueError, TypeError, AttributeError) as exc:
-        return BotMisses(bot_id, symbol, reason=f"{NO_BAND_TEXT} ({exc})")
-    rows = seat.rows
-    stamps = [int(row[ROW_OPENED]) for row in rows]
-    state = read_cycles(rows, int(seat.start_ms), int(end_ms), tolerance_pct)
-    missed = missed_spans(state.spans, [one.at_ms / MS_PER_S for one in fills])
+        return BotMisses(bot_id, symbol, timeframe, reason=f"{NO_BAND_TEXT} ({exc})")
+    joined = cycle_timeframe(seat.config)
+    if stored_timeframe(joined) != NATIVE_TIMEFRAME:
+        reason = UNJOINED_FORMAT.format(timeframe=timeframe or NO_TIMEFRAME_TEXT)
+        return BotMisses(bot_id, symbol, timeframe, reason=reason)
+    step = step_ms(joined)
+    candles, first = cycle_candles(seat.rows, joined, int(seat.start_ms), int(end_ms))
+    points, spans = read_cycles(candles, first, tolerance_pct, joined)
+    fill_times_s = [one.at_ms / MS_PER_S for one in fills]
+    unfilled = set(missed_spans(spans, fill_times_s))
+    candle_at = {int(one.timestamp): one for one in candles}
+    point_stamps = [at_ms for at_ms, _band in points]
     gates = GateRows(gate_rows)
     open_price = float(seat.open_price or 0.0)
     opening = [Fill(int(seat.start_ms), BUY, open_price)] if open_price > 0.0 else []
     book = FillBook([*opening, *fills])
     misses: list[Miss] = []
-    points = 0
-    for span in missed:
-        cycle = cycle_of(rows, stamps, span)
+    read: set[int] = set()
+    for (first_point, last_point), span in zip(cycle_ends(points), spans, strict=True):
+        if span not in unfilled:
+            continue
+        held = points[
+            bisect.bisect_left(point_stamps, first_point[0]) : bisect.bisect_right(
+                point_stamps, last_point[0]
+            )
+        ]
+        cycle = cycle_of(held, span, candle_at)
         if cycle is None:
             continue
-        for point in state.points:
-            if not span[0] <= point[0] < span[1] or point[1] not in TRADE_AT_BAND:
+        for point in held:
+            if point[0] in read or point[1] not in TRADE_AT_BAND:
                 continue
-            points += 1
-            at = bisect.bisect_left(stamps, point[0])
-            if at == len(stamps) or stamps[at] != point[0]:
-                continue
-            miss = read_point(point, cycle, rows[at], gates, book, distance)
+            read.add(point[0])
+            miss = read_point(
+                point, cycle, candle_at[point[0]], gates, book, distance, step
+            )
             if miss is not None:
                 misses.append(miss)
     return BotMisses(
-        bot_id, symbol, len(state.spans), len(missed), points, tuple(misses)
+        bot_id, symbol, joined, len(spans), len(unfilled), len(read), tuple(misses)
     )
 
 
@@ -768,7 +843,8 @@ def seat_misses(
     if not reason and not (seats and bots):
         reason = NOT_READ_TEXT
     if reason:
-        return BotMisses(baseline.bot_id, baseline.symbol, reason=reason)
+        timeframe = seat_timeframe(seats[0]) if seats else ""
+        return BotMisses(baseline.bot_id, baseline.symbol, timeframe, reason=reason)
     seat = seats[0]
     return bot_misses(
         baseline.bot_id,
@@ -843,13 +919,17 @@ def run_lines(run_id: str, bots: Sequence[BotMisses]) -> list[str]:
 def log_rows(
     run_id: str, bots: Sequence[BotMisses], mark: Optional[CodeMarker] = None
 ) -> None:
-    """Write each bot's ``BOT_ROW`` and each ``MISS_ROW`` of ``bots``, with ``code_row`` of its candle, to ``logger``."""
+    """Write each bot's ``BOT_ROW`` and each ``MISS_ROW`` of ``bots``, with its timeframe and ``code_row``, to ``logger``."""
     for bot in bots:
         rows = [(BOT_ROW, bot.row())]
         rows.extend(
             (
                 MISS_ROW,
-                {**one.row(), CODE_FIELD: code_row(mark, bot.bot_id, one.candle_ms)},
+                {
+                    **one.row(),
+                    TIMEFRAME_FIELD: bot.timeframe,
+                    CODE_FIELD: code_row(mark, bot.bot_id, one.candle_ms),
+                },
             )
             for one in bot.misses
         )
@@ -879,6 +959,7 @@ def bot_table(bots: Sequence[BotMisses]) -> list[str]:
             REPORT_BOT_FORMAT.format(
                 bot_id=table_cell(bot.bot_id),
                 symbol=table_cell(bot.symbol),
+                timeframe=table_cell(bot.timeframe),
                 cycles=bot.cycles,
                 missed=bot.missed,
                 points=bot.points,
@@ -891,7 +972,7 @@ def bot_table(bots: Sequence[BotMisses]) -> list[str]:
 
 
 def miss_section(bot: BotMisses, miss: Miss, mark: Optional[CodeMarker]) -> list[str]:
-    """One miss of ``bot``: its candle, cycle and extents, what held it, its proposals, and ``mark`` at its candle."""
+    """One miss of ``bot``: its candle, cycle, points and extents, what held it, its proposals, and ``mark``."""
     cycle = miss.cycle
     opposing = (
         NO_OPPOSING_TEXT
@@ -899,16 +980,22 @@ def miss_section(bot: BotMisses, miss: Miss, mark: Optional[CodeMarker]) -> list
         else f"{iso_stamp(miss.opposing.at_ms)} UTC at {miss.opposing.price:.8g}"
     )
     code = NO_CODE_TEXT if mark is None else mark(bot.bot_id, miss.candle_ms).text
+    points = "; ".join(
+        REPORT_POINT_FORMAT.format(band=band, at=iso_stamp(at_ms))
+        for at_ms, band in cycle.points
+    )
     return [
         REPORT_MISS_TITLE.format(
             bot_id=bot.bot_id,
-            symbol=bot.symbol,
+            market=bot.market(),
             trade=miss.trade,
+            timeframe=bot.timeframe,
             at=iso_stamp(miss.candle_ms),
         ),
         "",
         f"- Side and price: {miss.side} at {miss.price:.8g}",
         f"- Cycle: {iso_stamp(cycle.start_ms)} UTC to {iso_stamp(cycle.end_ms)} UTC",
+        f"- Cycle points: {points}",
         f"- Lower Extent: {cycle.lower.price:.8g} at the candle of "
         f"{iso_stamp(cycle.lower.candle_ms)} UTC",
         f"- Upper Extent: {cycle.upper.price:.8g} at the candle of "
