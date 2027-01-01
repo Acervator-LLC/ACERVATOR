@@ -2125,12 +2125,9 @@ _TRADE_DIR_NAME = "trade"
 class _FillSpan:
     """The `fill_count` start and end a sentence names, and its finding `label`."""
 
-    start_s: float | None
+    start_s: float
     end_s: float
     label: str
-
-
-_YEAR_TO_DATE = _FillSpan(None, math.inf, "over the year to date")
 
 
 @dataclass(frozen=True)
@@ -2191,10 +2188,11 @@ def _moment_of(found: re.Match[str]) -> tuple[float, int, str] | None:
 
 
 def _ended_at(span: _FillSpan, moment: tuple[float, int, str]) -> _FillSpan:
-    """Return `span` ended at `moment`, its year to date in the moment's year."""
-    at, year, label = moment
-    start = (_utc_s(year) or 0.0) if span.start_s is None else span.start_s
-    return _FillSpan(start, min(span.end_s, at), f"{span.label}, read at {label}")
+    """Return `span` from its own start, ended at `moment`."""
+    at, _year, label = moment
+    return _FillSpan(
+        span.start_s, min(span.end_s, at), f"{span.label}, read at {label}"
+    )
 
 
 def _range_span(found: re.Match[str], _today_s: float) -> _FillSpan | None:
@@ -2252,14 +2250,30 @@ def _year_span(found: re.Match[str], _today_s: float) -> _FillSpan | None:
     return _FillSpan(start, end, f"in {year}")
 
 
+def _record_span() -> _FillSpan:
+    """Return the `_FillSpan` from `RECORD_START_S`, where the trade record opens, onward."""
+    from datetime import UTC, datetime
+
+    from src.exchange.history_store import RECORD_START_S
+
+    opens = datetime.fromtimestamp(RECORD_START_S, UTC)
+    label = f"{opens.day} {_MONTH_NAMES[opens.month - 1]} {opens.year}"
+    return _FillSpan(RECORD_START_S, math.inf, f"over the record from {label}")
+
+
 def _clock_span(found: re.Match[str], today_s: float) -> _FillSpan:
-    """Return the `_FillSpan` of today, yesterday or `_YEAR_TO_DATE` per `found`."""
-    word = found.group(0).lower()
+    """Return the `_FillSpan` of today, yesterday, this year, else `_record_span`."""
+    from datetime import UTC, datetime
+
+    word = " ".join(found.group(0).lower().split())
     if word == "today":
         return _FillSpan(today_s, math.inf, "today")
     if word == "yesterday":
         return _FillSpan(today_s - _DAY_S, today_s, "yesterday")
-    return _YEAR_TO_DATE
+    if word == "this year":
+        year = datetime.fromtimestamp(today_s, UTC).year
+        return _FillSpan(_utc_s(year) or 0.0, math.inf, "this year")
+    return _record_span()
 
 
 _FILL_SPANS: tuple[
@@ -2349,7 +2363,7 @@ def fill_span(text: str, count: re.Match[str], today_s: float) -> _FillSpan | st
     ]
     if len(named) > 1 and not after:
         return "the sentence names more than one span, and none follows the count"
-    chosen = after[0] if len(named) > 1 else (named[0] if named else _YEAR_TO_DATE)
+    chosen = after[0] if len(named) > 1 else (named[0] if named else _record_span())
     return _ended_at(chosen, moments[0]) if moments else chosen
 
 
@@ -3431,8 +3445,11 @@ class TruthArchetype:
             "the store from its word list or the store's own exchanges and bases "
             "and no time word it leaves unread, over a year, a month, a day, a "
             "range of days, before or since a year or a day, today, yesterday or "
-            "the year to date, ended at a read moment given as a UTC or GMT time "
-            "of day beside a day with its year. It counts the market_rows of "
+            "this year, else the record from RECORD_START_S, which no span, YTD, "
+            "the year to date, to date or so far reads, ended at a read moment "
+            "given as a UTC or GMT time of day beside a day with its year. A "
+            "RECORD_START_S that moves moves every such span. It counts the "
+            "market_rows of "
             "each market file under the --history folder, else trade/history "
             "under the log root, with fill_count, so a line read_lines cannot "
             "read is not counted, a row written after the review changes the "

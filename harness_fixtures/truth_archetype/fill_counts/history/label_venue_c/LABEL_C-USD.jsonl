@@ -1,0 +1,4 @@
+{"amount":1.0,"exchange":"label_venue_c","fee":0.03,"fee_currency":"USD","id":"label-fill-c1","kind":"fill","order_id":"label-order-c1","price":30.0,"side":"BUY","symbol":"LABEL_C/USD","timestamp":1775044800}
+{"amount":1.0,"exchange":"label_venue_c","fee":0.03,"fee_currency":"USD","id":"label-fill-c2","kind":"fill","order_id":"label-order-c2","price":31.0,"side":"BUY","symbol":"LABEL_C/USD","timestamp":1775952000}
+{"amount":1.0,"exchange":"label_venue_c","fee":0.03,"fee_currency":"USD","id":"label-fill-c3","kind":"fill","order_id":"label-order-c3","price":33.0,"side":"SELL","symbol":"LABEL_C/USD","timestamp":1777795200}
+{"amount":1.0,"exchange":"label_venue_c","fee":0.03,"fee_currency":"USD","id":"label-fill-c4","kind":"fill","order_id":"label-order-c4","price":32.0,"side":"BUY","symbol":"LABEL_C/USD","timestamp":1792065600}
