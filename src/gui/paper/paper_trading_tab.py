@@ -162,6 +162,7 @@ class PaperTradingTab(QWidget):
         self._runner: Optional[PaperRunner] = None
         self._fills: list[PaperTrade] = []
         self._add_exchange_buttons: list[QPushButton] = []
+        self._authorized: Any = tab_surface.no_authorized
         self._exchange_tabs: dict = {}
         self._tab_edges: list = []
         self._stats_redraw_timer = QTimer(self)
@@ -248,6 +249,10 @@ class PaperTradingTab(QWidget):
     def set_connector_source(self, connectors: Any, schedule: Any) -> None:
         """Hand ``exchange()`` the window's signed-in connectors through ``connectors`` and its ``schedule`` that runs a coroutine on the window's loop."""
         self._exchange.set_connector_source(connectors, schedule)
+
+    def set_authorized_source(self, authorized: Any) -> None:
+        """Hand +Exchange ``authorized``, the window's function answering the authorized exchange ids for one class."""
+        self._authorized = authorized
 
     def exchange_count(self) -> int:
         """How many venues ``add_exchange_tab`` has seated; EXCH reads it."""
@@ -452,26 +457,32 @@ class PaperTradingTab(QWidget):
             page.show_run(running)
 
     def _add_exchange(self) -> None:
-        """+Exchange: add a paper page for a venue of the active asset class.
-
-        A class ``asset_class_surface`` reports unserved writes its note, and otherwise ``PaperExchangeChoiceDialog`` lists ``add_venue_options`` and the chosen venue is held through ``PaperFleetSource.add_venue``.
-        """
+        """+Exchange: list ``add_venue_options`` over ``_authorized`` for the active class, hold the chosen venue, and read it once."""
         key = acs.normalise(self._asset_class)
         if not acs.add_exchange_enabled(key):
             self._status_log.log(acs.class_state(key)["note"], "warning")
             return
-        options = tab_surface.add_venue_options(key, self._fleet_source.exchanges())
+        authorized = list(self._authorized(key))
+        options = tab_surface.add_venue_options(
+            key, self._fleet_source.exchanges(), authorized
+        )
         if not options:
-            self._status_log.log(tab_surface.no_venue_left_line(key), "warning")
+            line = tab_surface.empty_choice_line(key, authorized)
+            self._status_log.log(line, "warning")
+            logger.info(line)
             return
+        logger.info(tab_surface.offered_line(key, options))
         dialog = PaperExchangeChoiceDialog(options, self)
         if dialog.exec() != QDialog.Accepted or not dialog.chosen():
             self._status_log.log(tab_surface.ADD_VENUE_CANCELLED_TEXT, "warning")
             return
         chosen = dialog.chosen()
         self._fleet_source.add_venue(chosen)
-        self._status_log.log(tab_surface.add_venue_line(chosen), "success")
+        line = tab_surface.add_venue_line(chosen, self._exchange.route(chosen))
+        self._status_log.log(line, "success")
+        logger.info(line)
         self._sync_exchange_tabs()
+        self._read_added_venue(chosen)
 
     def _create_fleet(self, exchange_id: str = "") -> None:
         """+Fleet: Live's fleet menu over the paper fleet on ``exchange_id``, with Load Live Fleet beside Create."""
@@ -612,13 +623,21 @@ class PaperTradingTab(QWidget):
         return answered
 
     def _read_feed(self, venue: str, symbols: list) -> None:
-        """Run ``read_fleet`` over ``exchange()`` for ``symbols`` on one
-        ``FEED_THREAD_NAME`` worker thread; its summary crosses ``feedRead``."""
-        if not symbols:
-            return
+        """Run ``read_fleet`` over ``exchange()`` for ``symbols`` through ``_run_feed``."""
+        if symbols:
+            self._run_feed(lambda: read_fleet(self._exchange, venue, symbols))
+
+    def _read_added_venue(self, venue: str) -> None:
+        """Run ``read_venue`` over ``exchange()`` for ``venue`` through ``_run_feed``."""
+        from ...paper.paper_exchange import read_venue
+
+        self._run_feed(lambda: read_venue(self._exchange, venue))
+
+    def _run_feed(self, read: Any) -> None:
+        """Run ``read`` on one ``FEED_THREAD_NAME`` worker thread; its summary crosses ``feedRead``."""
 
         def run() -> None:
-            summary = read_fleet(self._exchange, venue, symbols)
+            summary = read()
             try:
                 self.feedRead.emit(summary)
             except RuntimeError:
@@ -630,9 +649,10 @@ class PaperTradingTab(QWidget):
         ).start()
 
     def _on_feed_read(self, summary: dict) -> None:
-        """Write one ``feed_line`` for ``summary`` on the Trading Gate Activity."""
-        text, level = tab_surface.feed_line(summary)
+        """Write one ``feed_summary_line`` for ``summary`` on the Trading Gate Activity and the log."""
+        text, level = tab_surface.feed_summary_line(summary)
         self._status_log.log(text, level)
+        logger.info(text)
 
     def show_header_anchors(self, anchors: dict) -> None:
         """Hand ``anchors``, the TA-IVP header's anchors in window pixels, to ``_indicator_panel``."""

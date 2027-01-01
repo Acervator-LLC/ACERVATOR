@@ -4,7 +4,8 @@
 ``variant_surface`` decides whether it is the Qt clone or the React one. The
 tab is handed no live bot manager and no event bus: its one data path is
 ``PaperExchange``, which reads each bot's venue and answers no send.
-``set_connector_source`` hands it ``_exchange_connectors``.
+``set_connector_source`` hands it ``_exchange_connectors``, and
+``set_authorized_source`` hands it ``_authorized_venues``, exchange ids alone.
 """
 
 from __future__ import annotations
@@ -35,9 +36,16 @@ class PaperTraderTabMixin:
                 lambda: getattr(self, "_exchange_connectors", {}),
                 self._schedule_async,
             )
+            self._paper_trader_tab.set_authorized_source(self._authorized_venues)
             self._main_tabs.insertTab(
                 PAPER_BUILD_INDEX, self._paper_trader_tab, HEADING
             )
         except Exception as exc:  # noqa: BLE001 - a missing tab is not a crash
             logger.warning("Paper tab unavailable: %s", exc)
             self._paper_trader_tab = None
+
+    def _authorized_venues(self, sector: str) -> list:
+        """``authorized_venues`` of the window's ``_settings`` on ``sector``: the exchange ids alone."""
+        from ...exchange.api_access import authorized_venues
+
+        return authorized_venues(getattr(self, "_settings", None), sector)

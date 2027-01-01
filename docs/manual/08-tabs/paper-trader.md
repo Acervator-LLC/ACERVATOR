@@ -48,6 +48,10 @@ The window hands the tab the exchange connections that are signed in. The tab re
 
 Code: `src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._build_paper_trader_tab`; `src/exchange/public_market.py, in ConnectorMarket`
 
+The window also hands the tab the names of the exchanges that hold an authorized API on this computer, and no other part of Live's settings. +Exchange lists them, as [+Exchange on the Paper tab](#exchange-on-the-paper-tab) says.
+
+Code: `src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._authorized_venues`; `src/exchange/api_access.py, in authorized_venues`
+
 If the tab fails to build, the window writes one warning line to its log. The bar then shows no Paper tab. The header strip, Push to Paper and the sector buttons all treat the tab as absent. The Sim tab is different: when it fails to build, it shows a note that names what went wrong.
 
 Code: `src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._build_paper_trader_tab`; `src/gui/main_tabs/simulator_tab.py, in BuildFailureNote`
@@ -63,6 +67,7 @@ def _build_paper_trader_tab(self) -> None:
             lambda: getattr(self, "_exchange_connectors", {}),
             self._schedule_async,
         )
+        self._paper_trader_tab.set_authorized_source(self._authorized_venues)
         self._main_tabs.insertTab(
             PAPER_BUILD_INDEX, self._paper_trader_tab, HEADING
         )
@@ -109,8 +114,8 @@ Code: `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._send_tab_edges`; `s
 | News line | Live's news line, from the same public news feeds. | `src/gui/crypto_news_ticker.py, in CryptoNewsTicker`; `src/gui/main_tabs/crypto_news_ticker_surface.py, in view_model` |
 | Data pool line | Live's line, read from the Paper Trader's own adapter: its ticker and candle slots, their ages and the share of reads the slots answered. Live's data pool is not read. | `src/paper/paper_exchange.py, in PaperExchange.pull_rate_summary`; `src/gui/main_tabs/exchange_tab_surface.py, in pull_rate_text` |
 | DATA POOL STOPPED line | Shows when Paper made no call to the venue in the last minute and its newest reading is over 60 seconds old. | `src/paper/paper_exchange.py, in PaperExchange.calls_per_minute`; `src/gui/main_tabs/exchange_tab_surface.py, in pool_stopped_words` |
-| API ACCESS REQUIRED line | Stays hidden. Paper reads public prices and needs no key. | `src/gui/main_tabs/exchange_tab_surface.py, in access_wait_words` |
-| +Exchange | Live's button, in Live's place and colour. A press offers the venues of the active sector that Paper does not show yet, as [+Exchange](#exchange-on-the-paper-tab) says. | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._add_exchange` |
+| API ACCESS REQUIRED line | Stays hidden. Paper holds no key of its own. | `src/gui/main_tabs/exchange_tab_surface.py, in access_wait_words` |
+| +Exchange | Live's button, in Live's place and colour. A press offers the authorized exchanges of the active sector that Paper does not show yet, as [+Exchange](#exchange-on-the-paper-tab) says. | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._add_exchange` |
 | +Bot | Live's button, in Live's place and colour. A press opens [the Bot Creation Wizard](#the-bot-creation-wizard). | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._create_bot` |
 | +Fleet | Live's button, in Live's place and colour. A press opens Live's fleet menu over the paper fleet, with Load Live Fleet, as [+Fleet](#fleet-on-the-paper-tab) says. | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._create_fleet` |
 | Start Run | The one button Live lacks. It sits under +Bot and beside +Fleet, in the add buttons' colour, and reads Stop Run while a run is up. | `src/gui/paper/paper_exchange_tab.py, in PaperExchangeTab._add_seats`; `src/gui/paper/paper_trading_tab_surface.py, in run_seat` |
@@ -439,9 +444,13 @@ Code: `src/exchange/public_market.py, in public_market`
 | Robinhood and each broker | Through the connection the window holds signed in for that venue. With none signed in, the read is refused and the refusal says so. | `src/exchange/public_market.py, in ConnectorMarket` |
 | A venue no reader serves | Refuses every read. No other venue answers for it. | `src/exchange/public_market.py, in UnreadMarket` |
 
+Paper never signs in a venue itself, so it opens no second session beside Live's. Each reader names how it reads, and the adapter answers that name for each venue.
+
+Code: `src/exchange/public_market.py, in PUBLIC_ROUTE`; `src/paper/paper_exchange.py, in PaperExchange.route`
+
 ### What the adapter answers
 
-The adapter answers seven reads. Four bring market data: the venue's products, prices, one market's ticker, and candles. Three serve the adapter itself: whether the venue publishes candles, its count of calls, and the connections it reads through.
+The adapter answers ten reads. Four bring market data: the venue's products, prices, one market's ticker, and candles. Six serve the adapter itself: the connections it reads through, how it reads each venue, whether the venue publishes candles, its count of calls, its calls in the last minute, and its slot summary.
 
 Code: `src/paper/paper_exchange.py, in READ_NAMES`
 
@@ -526,13 +535,13 @@ After Load Live Fleet copies the records, the tab reads each venue the copied re
 
 Code: `src/paper/paper_exchange.py, in read_fleet`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._load_live_fleet`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab.push_to_paper`
 
-When the reads end, one line lands on the Trading Gate Activity. It counts the products the venue trades and how many of the fleet's products are among them. It also counts the tickers that answered and the calls it took. It names any fleet product the venue does not trade. When the venue gave no product list, the line says so.
+When the reads end, one line lands on the Trading Gate Activity and in the program's log. It counts the products the venue trades and how many of the fleet's products are among them. It also counts the tickers that answered and the calls it took. It names any fleet product the venue does not trade. When the venue gave no product list, the line says so.
 
 Code: `src/gui/paper/paper_trading_tab_surface.py, in feed_line`; `src/gui/paper/paper_trading_tab_surface.py, in FEED_LINE_FORMAT`
 
 ### Every write name is refused
 
-The adapter refuses every name outside its seven reads. It refuses before it looks the name up, so placing, cancelling or any other write has no way in. A read added to the adapter later, without a place on that list, is refused too.
+The adapter refuses every name outside its ten reads. It refuses before it looks the name up, so placing, cancelling or any other write has no way in. A read added to the adapter later, without a place on that list, is refused too.
 
 Code: `src/paper/paper_exchange.py, in PaperExchange.__getattribute__`
 
@@ -908,13 +917,44 @@ Code: `src/gui/main_tabs/trading_tab.py, in make_layer`; `src/gui/main_tabs/asse
 
 Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._add_exchange`; `src/gui/main_tabs/asset_class_surface.py, in add_exchange_enabled`
 
-A chooser lists each venue of the class that has no paper page yet. When every venue has one, one line says so. Cancel writes one line and adds nothing.
+A chooser lists each exchange of the class that Live holds as authorized on this computer and that has no paper page yet. The program's log names the exchanges that each press lists.
 
-Code: `src/gui/paper/paper_trading_tab_surface.py, in add_venue_options`; `src/gui/paper/paper_trading_tab_surface.py, in NO_VENUE_LEFT_FORMAT`
+Code: `src/gui/paper/paper_trading_tab_surface.py, in add_venue_options`; `src/gui/paper/paper_trading_tab_surface.py, in OFFERED_FORMAT`
 
-The chosen venue gets an empty page, and +Bot and +Fleet on that page make paper bots on it. Paper reads public prices, so the press asks for no key and never opens Live's venue settings. The paper fleet keeps the venue for this session only. After a restart, a venue shows once the paper fleet holds a bot on it.
+An exchange is authorized when Settings holds its entry with every key field that a Live Start reads. That is the rule of [a bot whose exchange has no keys](../06-trading-tab.md#a-bot-whose-exchange-has-no-keys). Live's Start and Paper's list read that one rule over the one list of saved exchanges. The rule checks that each field holds a value, and it decrypts nothing.
+
+Code: `src/exchange/api_access.py, in authorized_venues`; `src/exchange/api_access.py, in api_access_required`
+
+```python
+def authorized_venues(settings: Any, sector: Any = "") -> list[str]:
+    """Each ``list_exchanges`` id ``api_access_required`` passes on ``sector``, sorted; none while ``settings`` is None."""
+    if settings is None:
+        return []
+    listed = {str(one.get("exchange_id") or "") for one in settings.list_exchanges()}
+    return sorted(
+        eid for eid in listed - {""} if not api_access_required(settings, eid, sector)
+    )
+```
+
+When no exchange of the class is authorized, the chooser does not open. One line says so, and says to save the exchange and its API keys in Settings. When each authorized exchange already has a page, one line says so. Cancel writes one line and adds nothing.
+
+Code: `src/gui/paper/paper_trading_tab_surface.py, in empty_choice_line`; `src/gui/paper/paper_trading_tab_surface.py, in NO_AUTHORIZED_FORMAT`
+
+The chosen venue gets an empty page, and +Bot and +Fleet on that page make paper bots on it. The press asks for no key and never opens Live's venue settings. The paper fleet keeps the venue for this session only. After a restart, a venue shows once the paper fleet holds a bot on it.
 
 Code: `src/paper/fleet_source.py, in PaperFleetSource.add_venue`; `src/paper/fleet_source.py, in PaperFleetSource.exchanges`
+
+The line the add writes names how Paper reads the venue: its public market data, a ccxt connection that holds no key, or the connection Live holds signed in for it. The line also says that Paper sends the venue no order. It goes to the Trading Gate Activity and to the program's log.
+
+Code: `src/gui/paper/paper_trading_tab_surface.py, in ROUTE_LINES`; `src/paper/paper_exchange.py, in PaperExchange.route`
+
+Then the tab reads the venue once, in the background. It reads the venue's products, then the ticker and the 5m candles of one product, the first one the venue gave a price for. When the reads end, one Feed line gives the count of products, the last price and the count of candles, or names what did not answer. The line goes to the Trading Gate Activity and to the log.
+
+Code: `src/paper/paper_exchange.py, in read_venue`; `src/gui/paper/paper_trading_tab_surface.py, in venue_feed_line`
+
+Start Run then fills each paper bot's orders on this computer, at the prices its own venue answers. A sale fills at the ticker's best bid and a buy at its best ask, as [the fill price and the fee](#the-fill-price-and-the-fee) says.
+
+Code: `src/paper/paper_run.py, in apply_scrum`; `src/paper/paper_run.py, in apply_fold`
 
 The broker venues that go to the stock layer come from one list of venue names, as on the Live tab.
 

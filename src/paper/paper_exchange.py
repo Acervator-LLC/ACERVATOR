@@ -44,6 +44,7 @@ from .live_feed_source import (
 #: Every name ``PaperExchange`` answers. ``__getattribute__`` refuses the rest.
 READ_NAMES = (
     "set_connector_source",
+    "route",
     "publishes_candles",
     "products",
     "prices",
@@ -60,8 +61,16 @@ CALL_RATE_SPAN_S = 60.0
 DAILY_TIMEFRAME = "1d"
 WEEKLY_TIMEFRAME = "1w"
 
+#: The timeframe ``candles`` reads when none is named.
+DEFAULT_CANDLE_TIMEFRAME = "5m"
+
 #: Bars one candle read covers when none is named, ``VOTE_CANDLES``.
 WINDOW_CANDLES = VOTE_CANDLES
+
+#: The ``read`` key ``read_venue`` writes, which ``feed_line`` tells from a ``read_fleet`` summary.
+VENUE_READ = "venue"
+VENUE_READ_FEEDS = "the Paper tab's line naming what a venue added on +Exchange answers"
+VENUE_READ_CAUSE = "a venue was added on +Exchange"
 
 #: The action words Live's connector records for the reads ``live_feed_source`` does not name.
 FETCH_TICKERS_ACTION = "FETCH_TICKERS"
@@ -223,6 +232,10 @@ class PaperExchange:
                 self._pace_locks.setdefault(venue, threading.Lock())
             return held
 
+    def route(self, venue: str) -> str:
+        """The ``route`` of ``venue``'s reader: public, keyless, connector or unread."""
+        return str(self._reader(str(venue or "")).route)
+
     def publishes_candles(self, venue: str) -> bool:
         """Whether ``venue``'s reader publishes a candle read of its own."""
         return bool(self._reader(str(venue or "")).publishes_candles)
@@ -375,7 +388,7 @@ class PaperExchange:
         self,
         venue: str,
         symbol: str,
-        timeframe: str = "5m",
+        timeframe: str = DEFAULT_CANDLE_TIMEFRAME,
         count: int = WINDOW_CANDLES,
         since_ms: Optional[int] = None,
     ) -> list[list[float]]:
@@ -680,15 +693,48 @@ def read_fleet(exchange: PaperExchange, venue: str, symbols: Sequence[str]) -> d
     }
 
 
+def feed_symbol(products: Sequence[Product]) -> str:
+    """The first of ``products`` the venue priced, else the first, else ``""``."""
+    priced = [one for one in products if one.price]
+    chosen = (priced or list(products))[:1]
+    return chosen[0].symbol if chosen else ""
+
+
+def read_venue(exchange: PaperExchange, venue: str) -> dict:
+    """One ``products`` read of ``venue``, then one ``ticker`` and one ``candles`` read of its ``feed_symbol``."""
+    from ..exchange.api_logger import asked_because
+
+    named = str(venue or "")
+    with asked_because(VENUE_READ_FEEDS, VENUE_READ_CAUSE):
+        products = exchange.products(named)
+        symbol = feed_symbol(products)
+        ticker = exchange.ticker(named, symbol) if symbol else None
+        rows = exchange.candles(named, symbol) if symbol else []
+    return {
+        "read": VENUE_READ,
+        "exchange": named,
+        "products": len(products),
+        "symbol": symbol,
+        "last": (ticker or {}).get("last"),
+        "candles": len(rows),
+        "timeframe": DEFAULT_CANDLE_TIMEFRAME,
+        "publishes_candles": exchange.publishes_candles(named),
+    }
+
+
 __all__ = [
     "FETCH_MARKETS_ACTION",
     "FETCH_OHLCV_ACTION",
     "FETCH_TICKER_ACTION",
     "FETCH_TICKERS_ACTION",
+    "DEFAULT_CANDLE_TIMEFRAME",
     "READ_NAMES",
+    "VENUE_READ",
     "WEEKLY_TIMEFRAME",
     "PaperExchange",
     "bar_seconds",
+    "feed_symbol",
     "read_fleet",
+    "read_venue",
     "weekly_rows",
 ]
