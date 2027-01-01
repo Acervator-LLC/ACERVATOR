@@ -38,8 +38,8 @@ below comes from the documented API host, from a support article whose own slug
 answers 200 under the support namespace, or from a PDF on
 `files.alpaca.markets`.
 
-The sixth row is the second trap. `AAPLx/USD` and the invented `ZZZZ/USD` both
-answer `{"bars":{}}` at 11 bytes, while `PAXG/USD` answers 121 bytes carrying a
+The sixth row is the second trap. `AAPLx` against the dollar and the invented `ZZZZ` against the dollar both
+answer `{"bars":{}}` at 11 bytes, while PAXG against the dollar answers 121 bytes carrying a
 close of 4185.0. An empty bar map is not a reading; a priced one is.
 
 `docs.alpaca.markets` publishes an index for a reader, which is how the whole
@@ -74,11 +74,11 @@ reference endpoints the US project names  259
 
 | point | the answer |
 | ----- | ---------- |
-| market list | `GET /v2/assets?asset_class=crypto`, which answers 401 with no key. The venue publishes the same list as a table in its own support article "What cryptocurrencies does Alpaca currently support?", dated March 2026: 73 pairs over 36 bases against USD, USDC, USDT and BTC |
+| market list | `GET /v2/assets?asset_class=crypto`, which answers 401 with no key. The venue publishes the same list as a table in its own support article "What cryptocurrencies does Alpaca currently support?", dated March 2026: 73 pairs over 36 bases against the dollar, a dollar stablecoin, USDT and one crypto base |
 | order route | `POST /v2/orders` on `api.alpaca.markets` |
 | order shape | `symbol`, `qty` or `notional`, `side`, `type`, `time_in_force`. Types market, limit and stop_limit. Times in force gtc and ioc |
 | position and fill read | `GET /v2/positions` and `GET /v2/positions/{symbol}` for the holding; `GET /v2/account/activities/FILL` for the fills |
-| candles | `GET /v1beta3/crypto/us/bars`, credential-free, which is how `PAXG/USD` was priced for this report |
+| candles | `GET /v1beta3/crypto/us/bars`, credential-free, which is how PAXG against the dollar was priced for this report |
 | bot variant | Crypto Scrumming, fractional, continuous session |
 
 ### stocks — the venue's own equity universe
@@ -96,7 +96,7 @@ reference endpoints the US project names  259
 
 | point | the answer |
 | ----- | ---------- |
-| market list | the crypto list above. `PAXG/USD`, Pax Gold, is row 44 of the venue's own table and it priced at 4185.0 on the venue's own credential-free bar route at 07:58 UTC. None of Alpaca's ten class words names a commodity, so a fund share holding oil or metal publishes `us_equity` and records under stocks |
+| market list | the crypto list above. PAXG against the dollar, Pax Gold, is row 44 of the venue's own table and it priced at 4185.0 on the venue's own credential-free bar route at 07:58 UTC. None of Alpaca's ten class words names a commodity, so a fund share holding oil or metal publishes `us_equity` and records under stocks |
 | order route | the same `POST /v2/orders` |
 | order shape | the crypto shape, because the market is on the crypto route |
 | position and fill read | the same two routes |
@@ -177,7 +177,7 @@ cost    0 markets leave a sector
 gain    1 market in a sector that held none
 ```
 
-The one move is `PAXG/USD`, and `src/trading/scrumming/sizing.py, in
+The one move is PAXG against the dollar, and `src/trading/scrumming/sizing.py, in
 CITED_VENUE_BASE_SECTORS` carries it as `("alpaca", "PAXG"): commodities`,
 beside the cryptocom row for the same token. The base code is the right grain
 because PAXG bases exactly one alpaca market; no row is needed in
@@ -221,7 +221,7 @@ field exists anywhere in `src/`. So the size is a unit count on both sides,
 every built variant already sizes one, and alpaca needs **no** row in
 `src/trading/scrumming/sizing.py, in CITED_CASH_MARKET_BUY`, which holds five
 venues and still does. Driven: `market_buy_names_cash` answers False for `AAPL`
-and for `BTC/USD` on alpaca, which is correct.
+and for a crypto-dollar pair on alpaca, which is correct.
 
 The properties this venue carries are `MECHANIC_PERMITTED_SHAPE` and
 `MECHANIC_NONE`. `MECHANIC_LIMIT_ONLY` is wrong for it: market orders are
@@ -238,12 +238,12 @@ Driven on the venue's own two published records:
 
 ```
 fractionable False                   -> whole
-BTC/USD min_trade_increment 0.0001   -> fractional
+crypto/dollar min_trade_increment 0.0001  -> fractional
 ```
 
 The cash floor is the venue's own, quoted whole from its support article dated
 April 2026: "No, to ensure an equitable trading experience for traders across
-the platform, we enforce a minimum 1 USD notional amount for Buy entry orders."
+the platform, we enforce a minimum" $1 "notional amount for Buy entry orders."
 
 ## The time in force Alpaca refuses
 
@@ -269,16 +269,17 @@ onto `gtc` and `IOC_LIMIT` onto `ioc`, and crypto takes both.
 the venue takes. Driven on both symbol shapes with no request sent:
 
 ```
-BTC/USD  day -> gtc     AAPL  day -> day
-BTC/USD  gtc -> gtc     AAPL  gtc -> gtc
-BTC/USD  ioc -> ioc     AAPL  ioc -> ioc
+crypto/dollar  day -> gtc     AAPL  day -> day
+crypto/dollar  gtc -> gtc     AAPL  gtc -> gtc
+crypto/dollar  ioc -> ioc     AAPL  ioc -> ioc
 ```
 
 An equity order is untouched, which is the control: the substitution fires only
 where the venue publishes a refusal. `crypto_symbol` is the test, and it reads
-True for `BTC/USD` and False for `AAPL`, off the venue's own symbology:
-"symbology for trading pairs has changed from our previous format, where
-`BTC/USD` was previously referred to as `BTCUSD`."
+True for a crypto-dollar pair and False for `AAPL`, off the venue's own symbology:
+"symbology for trading pairs has changed from our previous format, where" a
+crypto pair written with a slash
+"was previously referred to as" the same two codes written with no slash.
 
 ## The broker fill ledger
 
@@ -348,8 +349,8 @@ Five two-sided controls:
 
 So three of the four blank figures now have a reading — realised profit, cost
 basis and the unrealised figure — and the fee total does not. That is Alpaca's
-own absence, in its own words: the fee is posted as its own activity, `FEE` "Fee
-denominated in USD" and `CFEE` "Crypto fee", and "Fees are currently calculated
+own absence, in its own words: the fee is posted as its own activity, `FEE` a fee
+in dollars and `CFEE` "Crypto fee", and "Fees are currently calculated
 and posted end of day. If you query on same day of trade you might not get
 results." No fee reaches a fill, so `Trade.fee` is 0.0 however the ledger is
 paged.
@@ -401,7 +402,8 @@ brokerage account?", quoted whole:
 > Have a valid Social Security Number (not a Taxpayer Identification Number),
 > Have a legal U.S. residential address within the 50 states or Puerto Rico: Be
 > a U.S. citizen, U.S. permanent resident, or hold a valid U.S. visa. Acceptable
-> visa types are E-1, E-2, E-3, F-1, H1-B, TN-1, J-1, L-1, B-1, B-2, O-1."
+> visa types are E-1, E-2, E-3, F-1, H1-B, TN-1, J-1, L-1, B-1, B-2," and the
+> extraordinary-ability visa.
 
 Three readings, and no state is excluded in any of them:
 
@@ -481,8 +483,8 @@ Two readings looked like evidence and were the reading method instead.
 bytes, and `v1beta1/invented-family-no-such-thing/us/latest/bars` answers the
 same 401 at the same 172 bytes, so that status is the host's auth gate and names
 no path. And the crypto bar route's own symbol pattern `^[A-Z]+x?/[A-Z]+$`
-admits a lowercase `x`, the tokenised-equity convention, but `AAPLx/USD` and the
-invented `ZZZZ/USD` both answer `{"bars":{}}` at 11 bytes while `PAXG/USD`
+admits a lowercase `x`, the tokenised-equity convention, but `AAPLx` against the dollar and the
+invented `ZZZZ` against the dollar both answer `{"bars":{}}` at 11 bytes while PAXG against the dollar
 answers 121 bytes with a price.
 
 An enum value with no product page, no endpoint and no priced market is not a

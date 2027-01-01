@@ -18,8 +18,7 @@ the held Target Balances), emitting a ``BotStatsSnapshot`` on the run's bus
 under ``STATS_TOPIC`` every tick and every fill. Each bot walks every bar of
 every year file the store holds for its asset on its venue, joined in time
 order and rolled up to its ``ta_timeframe`` through ``bot_tape``, with no
-stepping; ``fleet_cost`` states the candles and the minutes before the walk,
-``progress`` carries one line at each walk's start, every
+stepping; ``progress`` carries one line at each walk's start, every
 ``PROGRESS_EVERY_BARS`` bars and at its end, and ``BOT_WALKED_SIGNAL`` is
 emitted once per bot. ``cited_rule_for`` names the unit rule a bot's class
 trades under on its venue, every fill is sized under it, and a bot with no
@@ -132,6 +131,7 @@ from ..trading.vote_floor import (
 )
 from .fleet_source import NEW_ORIGIN, SimBot
 from .portfolios import asset_class, trading_venue
+from .run_process import FUNDED_BY_PROCEEDS, FUNDED_BY_TARGETS, FUNDINGS
 from .sim_bus import (
     FOLD_ACTION,
     FOLD_SIDE,
@@ -210,25 +210,10 @@ BOT_OUTCOMES = (NO_TABLET, SHORT_TABLET, BACK_TESTED, UNCITED_RULE)
 #: OVERTAKEN: the reason now comes from ``sizing.BELOW_ONE_UNIT`` and covers a
 #: recorded size step as well as a whole-unit rule.
 
-#: Back Test: each bot's fold spends its own scrum proceeds and no more.
-FUNDED_BY_PROCEEDS = "proceeds"
-
-#: Validation and Portfolio Battery: the run's budget is ``run_budget_usd`` and
-#: no fold is capped for cash.
-FUNDED_BY_TARGETS = "targets"
-
-FUNDINGS = (FUNDED_BY_PROCEEDS, FUNDED_BY_TARGETS)
-
 #: How many bars a walk covers between two progress lines. At the measured
 #: rate a line lands about every 27 seconds on a 5m walk, and a daily walk
 #: ends before its first one.
 PROGRESS_EVERY_BARS = 5_000
-
-#: The seconds one thousand gate-chain evaluations take on the Qt build with
-#: the sim bus live and phantoms on, read off the walked lines (5.49 and 5.27
-#: over two 6,000-bar walks); ``fleet_cost`` states the expected minutes at
-#: this rate before a walk.
-WALK_SECONDS_PER_THOUSAND = 5.4
 
 #: The signal one bot's whole walk emits through ``signal_contract``.
 BOT_WALKED_SIGNAL = "sim.backtest.bot_walked"
@@ -942,20 +927,6 @@ def stored_entries(
     )
 
 
-def rolled_bars(stored_candles: int, timeframe: str) -> int:
-    """About how many ``timeframe`` bars ``stored_candles`` of the size ``stored_timeframe``
-    names make; zero for a timeframe outside ``READ_TIMEFRAMES``."""
-    from ..trading.stone_tablets.registry import stored_timeframe
-
-    stored = stored_timeframe(timeframe)
-    if not stored:
-        return 0
-    if stored == timeframe:
-        return int(stored_candles)
-    factor = _TF_SECONDS[timeframe] // _TF_SECONDS[NATIVE_TIMEFRAME]
-    return int(math.ceil(int(stored_candles) / float(max(factor, 1))))
-
-
 def bot_tape(registry: StoneTabletsRegistry, files: Sequence[Any], bot: SimBot) -> list:
     """Every bar across ``files`` at ``bot_timeframe`` for ``bot``'s asset on its venue,
     in time order, through ``registry.get_candles``; none without files, outside
@@ -968,93 +939,6 @@ def bot_tape(registry: StoneTabletsRegistry, files: Sequence[Any], bot: SimBot) 
     return registry.get_candles(
         bot.asset, since, until, timeframe=timeframe, exchange_id=bot.exchange_id
     )
-
-
-@dataclass(frozen=True)
-class BotCost:
-    """What one bot's walk covers, read off the MANIFEST before it runs."""
-
-    bot_id: str
-    symbol: str
-    timeframe: str
-    files: tuple[str, ...]
-    candles: int
-    bars: int
-
-    @property
-    def evaluations(self) -> int:
-        """``evaluations_expected`` over ``bars``."""
-        return evaluations_expected(self.bars)
-
-    @property
-    def absent(self) -> bool:
-        """True when the bot has no bar to walk at ``timeframe``."""
-        return self.bars <= 0
-
-
-@dataclass(frozen=True)
-class FleetCost:
-    """What a Back Test over a fleet covers and about how long it takes."""
-
-    bots: tuple[BotCost, ...]
-    per_thousand: float = WALK_SECONDS_PER_THOUSAND
-
-    @property
-    def walking(self) -> list[BotCost]:
-        """Every bot with a bar to walk."""
-        return [one for one in self.bots if not one.absent]
-
-    @property
-    def absent(self) -> list[str]:
-        """The ids of every bot with no bar to walk at its timeframe."""
-        return [one.bot_id for one in self.bots if one.absent]
-
-    @property
-    def files(self) -> int:
-        """The files the walking bots read, summed."""
-        return sum(len(one.files) for one in self.walking)
-
-    @property
-    def candles(self) -> int:
-        """The native candles the walking bots read, summed."""
-        return sum(one.candles for one in self.walking)
-
-    @property
-    def evaluations(self) -> int:
-        """The evaluations the walking bots make, summed."""
-        return sum(one.evaluations for one in self.walking)
-
-    @property
-    def minutes(self) -> float:
-        """``evaluations`` at ``per_thousand``, in minutes."""
-        return self.evaluations * self.per_thousand / 1000.0 / 60.0
-
-
-def fleet_cost(bots: Sequence[SimBot], tablets: Any) -> FleetCost:
-    """One ``BotCost`` per bot off ``tablets.entries()``: its ``stored_entries`` files,
-    their candles summed, and ``rolled_bars`` at its timeframe unless ``unserved_text``
-    refuses; no body is read."""
-    entries = tablets.entries()
-    out = []
-    for bot in bots:
-        timeframe = bot_timeframe(bot)
-        files = stored_entries(entries, bot.asset, bot.exchange_id, timeframe)
-        candles = sum(int(one.candle_count) for one in files)
-        out.append(
-            BotCost(
-                bot_id=bot.bot_id,
-                symbol=bot.symbol,
-                timeframe=timeframe,
-                files=tuple(tablet_key_of(one) for one in files),
-                candles=candles,
-                bars=(
-                    rolled_bars(candles, timeframe)
-                    if files and not unserved_text(bot)
-                    else 0
-                ),
-            )
-        )
-    return FleetCost(bots=tuple(out))
 
 
 def tablet_key_of(entry: Any) -> str:
@@ -2863,7 +2747,6 @@ __all__ = [
     "BOT_OUTCOMES",
     "BOT_WALKED_SIGNAL",
     "BackTestRun",
-    "BotCost",
     "BotResult",
     "BotStatsSnapshot",
     "DEFAULT_TIMEFRAME",
@@ -2872,7 +2755,6 @@ __all__ = [
     "FUNDED_BY_PROCEEDS",
     "FUNDED_BY_TARGETS",
     "FUNDINGS",
-    "FleetCost",
     "HTF_BIAS_PIN_EVERY_S",
     "HTF_BIAS_SIGNAL",
     "MIN_CANDLES",
@@ -2900,7 +2782,6 @@ __all__ = [
     "UNROLLED",
     "WALK_ENDED_LINE_FORMAT",
     "WALK_PROGRESS_LINE_FORMAT",
-    "WALK_SECONDS_PER_THOUSAND",
     "WALK_STARTED_LINE_FORMAT",
     "WALK_STOPPED_LINE_FORMAT",
     "WINDOW_CANDLES",
@@ -2920,7 +2801,6 @@ __all__ = [
     "fee_usd",
     "fill_action",
     "fill_side",
-    "fleet_cost",
     "fold_taper",
     "grow_target",
     "higher_tf_bias",
@@ -2939,7 +2819,6 @@ __all__ = [
     "pin_htf_bias",
     "pin_stats_written",
     "reset_growth_cycle",
-    "rolled_bars",
     "route_sale_profit",
     "rule_source_line",
     "run",

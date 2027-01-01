@@ -224,7 +224,7 @@ argument is None. Handing it any mapping, however empty, switches that reading
 off.
 
 ```
-XAUT/USD    published None -> commodities      published {} -> crypto
+XAUT in dollars   published None -> commodities      published {} -> crypto
 EUR/USDT    published None -> forex            published {} -> crypto
 ```
 
@@ -260,7 +260,7 @@ verbatim:
 and the venue's own
 [primary-listing article](https://support.bitfinex.com/hc/en-us/articles/26351974497305-Understanding-Primary-Listing-and-Secondary-Trading-on-Bitfinex-Securities)
 places secondary trading on "the Bitfinex Securities markets", requiring an
-individual member to "Establish a wallet balance >= $100,000 USD in a specific
+individual member to "Establish a wallet balance >=" $100,000 "in a specific
 offering."
 
 **So stocks is a proven no, on three grounds:** the venue lists no company
@@ -333,7 +333,7 @@ recording and ahead of its own code sets.
 | `UKOIL` to commodities | the venue's own "UK Oil", and the generic reading had it under futures |
 | eight index codes to indices | "GERMANY 40", "SPAIN 35", "EUROPE 50", "FRANCE 40", "UK 100", "AUSTRALIA 200", "HONG KONG 50", "JAPAN 225" |
 | `BVIV` and `EVIV` to indices | "Bitcoin Implied Volatility Index", "Ethereum Implied Volatility Index" |
-| `MNT`, `USDC` and `USDT` to crypto | a ticker collision the venue refutes itself, below |
+| `MNT`, a dollar stablecoin and `USDT` to crypto | a ticker collision the venue refutes itself, below |
 
 An index perpetual records under its index because the sector belongs to the
 underlying and the contract form rides on the listing, which is exactly the
@@ -356,9 +356,9 @@ markets. `MNT` is the ISO 4217 code for the Mongolian tugrik and is in
 
 | Market | Base | `pub:map:currency:label` | `pub:map:currency:pool` | Margin collateral | Recorded now |
 | --- | --- | --- | --- | --- | --- |
-| MNT/USD, MNT/USDT | MNT | **"Mantle"** | ETH | no | crypto |
-| USDC/USD, USDC/USDT | USDC | "USDc" | ETH | no | crypto |
-| USDT/USD | USDT | "Tether USDt" | none | yes | crypto |
+| MNT against the dollar and against USDT | MNT | **"Mantle"** | a smart-contract network | no | crypto |
+| a dollar stablecoin against the dollar and against USDT | that stablecoin | the venue's own name for it | the same network | no | crypto |
+| USDT against the dollar | USDT | "Tether USDt" | none | yes | crypto |
 | EUR/USDT, EUR/USDT:USDT | EUR | **"Euro"** | none | yes | forex |
 | GBP/USDT, GBP/USDT:USDT | GBP | **"Pound Sterling"** | none | yes | forex |
 
@@ -385,12 +385,12 @@ The order bodies were read with the library's transport replaced, so nothing
 left the machine, no credential was sent and no order was placed or previewed.
 
 ```
-BTC/USD        buy  market   {"symbol":"tBTCUSD","amount":"0.001","type":"EXCHANGE MARKET"}
-BTC/USD        sell market   {"symbol":"tBTCUSD","amount":"-0.001","type":"EXCHANGE MARKET"}
-BTC/USD        buy  limit    {"symbol":"tBTCUSD","amount":"0.001","price":"50000","type":"EXCHANGE LIMIT"}
-XAUT/USD       buy  market   {"symbol":"tXAUT:USD","amount":"0.01","type":"EXCHANGE MARKET"}
+crypto/dollar spot     buy  market   {"symbol":"t<BASE><QUOTE>","amount":"0.001","type":"EXCHANGE MARKET"}
+crypto/dollar spot     sell market   {"symbol":"t<BASE><QUOTE>","amount":"-0.001","type":"EXCHANGE MARKET"}
+crypto/dollar spot     buy  limit    {"symbol":"t<BASE><QUOTE>","amount":"0.001","price":"50000","type":"EXCHANGE LIMIT"}
+XAUT in dollars        buy  market   {"symbol":"tXAUT:<QUOTE>","amount":"0.01","type":"EXCHANGE MARKET"}
 EUR/USDT       buy  market   {"symbol":"tEURUST","amount":"10","type":"EXCHANGE MARKET"}
-BTC/USDT:USDT  buy  market   {"symbol":"tBTCF0:USTF0","amount":"1","type":"MARKET"}
+crypto/USDT perpetual  buy  market   {"symbol":"t<BASE>F0:USTF0","amount":"1","type":"MARKET"}
 ```
 
 Three facts the bodies carry. There is no `side` field: the sign of `amount`
@@ -416,7 +416,7 @@ bitget    market buy   size    50        the quote currency, the cash
 
 The Submit Order page publishes no quote-currency size field at all, and the
 venue's own capability map leaves `createMarketBuyOrderWithCost` unset while
-`createMarketOrder` reads True. `market_buy_names_cash("BTC/USD", "bitfinex")`
+`createMarketOrder` reads True. `market_buy_names_cash` on a crypto-dollar pair and `"bitfinex"`
 answers False.
 
 ---
@@ -468,10 +468,10 @@ minimum IS published and IS recorded, which is what
 `src/trading/scrumming/sizing.py, in tradeable_answer` reads.
 
 ```
-BTC/USD            limits.amount.min   0.00004
-XAUT/USD                               0.002
+a crypto base, in dollars  limits.amount.min   0.00004
+XAUT in dollars                               0.002
 EUR/USDT                               2.0
-BTC/USDT:USDT                          0.00004
+a crypto perpetual in USDT              0.00004
 UK100IX/USDT:USDT                      0.0004
 ```
 
@@ -521,18 +521,18 @@ JAPAN225IX/USDT:USDT      indices      was futures_perps
 SPAIN35IX/USDT:USDT       indices      was futures_perps
 UK100IX/USDT:USDT         indices      was futures_perps
 UKOIL/USDT:USDT           commodities  was futures_perps
-MNT/USD                   crypto       was forex
+MNT in dollars            crypto       was forex
 MNT/USDT                  crypto       was forex
-USDC/USD                  crypto       was forex
-USDC/USDT                 crypto       was forex
-USDT/USD                  crypto       was forex
+a dollar stablecoin, in dollars  crypto       was forex
+that stablecoin, in USDT         crypto       was forex
+USDT in dollars           crypto       was forex
 ```
 
 Blinding is the two-sided control, and it runs through the production function:
 `market_asset_class(record, None, "")` answers the previous sector for all
 sixteen, `market_asset_class(record, None, "bitfinex")` answers the new one, and
 `venue_base_sector` answers None for `("okx", "UKOIL")`, for
-`("bitfinex", "BTC")` and for `("", "UKOIL")` while answering `commodities` for
+bitfinex with a crypto base, and for `("", "UKOIL")` while answering `commodities` for
 `("BITFINEX", "ukoil")`.
 
 ---

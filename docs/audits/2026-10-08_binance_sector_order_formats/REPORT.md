@@ -286,7 +286,7 @@ extendedSession      "Whether extended-session trading is enabled."
 overnightSupported   "Whether the symbol supports overnight trading."
 stepSize             "Lot size - minimum increment for quantity."
 minQty               "Minimum allowed quantity."
-minNotional          "Minimum order notional (USD)."
+minNotional          "Minimum order notional", in dollars.
 ```
 
 Those flags are a size-shape permission set per side, which is what
@@ -438,12 +438,12 @@ The order page states the size field in one phrase of its own:
 A contract is not a count of the base asset. Binance's own quarterly-contract page
 states what one contract is and how a count becomes a base amount.
 
-> Each Quarterly contract represents 100 USD.
+> Each Quarterly contract represents [$100].
 
-> for Altcoin contracts, the multiplier is 10 USD
+> for Altcoin contracts, the multiplier is [$10]
 
-> (Contract Size x Contract Multiplier) / Mark Price = (10 Contracts x 100 USD)
-> / 10,104 USD = 0.09897 BTC
+> (Contract Size x Contract Multiplier) / Mark Price = (10 Contracts x [$100])
+> / [$10,104] = 0.09897 [of the crypto base]
 
 So the size field counts fixed amounts of the quote currency, and the base amount
 one contract stands for moves with the mark price. The platform's own field holds
@@ -462,7 +462,7 @@ record, so no quote-currency figure is written into a base-unit field, and
 `quote_contract_size_shapes` names the cash-amount shape on both sides instead.
 The permitted-shape chain then refuses the order and names why.
 
-> PRE-FLIGHT REJECTED: BUY BTC/USD:BTC-250328 500.0000000000: the venue permits a
+> PRE-FLIGHT REJECTED: BUY [a dated crypto contract, coin-margined, 250328] 500.0000000000: the venue permits a
 > cash amount alone on a buy of this product, and cash-amount order is not built:
 > a market sized by a cash amount in the quote currency. The market is still read
 > and still charted. API not called.
@@ -533,7 +533,7 @@ a value naming a non-crypto underlying without saying which sector it belongs to
 Binance lists a currency market and publishes no forex path. Its own announcement
 names the market.
 
-> BTC/EUR, ETH/EUR, BNB/EUR, XRP/EUR, EUR/BUSD and EUR/USDT trading pairs
+> [four crypto bases against the euro,] EUR/BUSD and EUR/USDT trading pairs
 
 That announcement is dated 2020-01-03. The last pair names a national currency
 against a dollar stablecoin, which is the same shape the baseline venue lists and

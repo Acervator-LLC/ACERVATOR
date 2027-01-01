@@ -71,8 +71,8 @@ permissions            ("SPOT",) 1890
 orderTypes             ("LIMIT","MARKET","LIMIT_MAKER") 1855
                        ("LIMIT","LIMIT_MAKER") 35
 isSpotTradingAllowed   true 1810     false 80
-quoteAsset             USDT 1489  USDC 226  USD1 114  BTC 21  EUR 16
-                       ETH 8  BRL 6  USDE 6  USDF 4
+quoteAsset             USDT 1489  a dollar stablecoin 226  USD1 114  a crypto base 21  EUR 16
+                       a second crypto base 8  BRL 6  USDE 6  USDF 4
 baseAsset              1890 rows
 fullName               1890 rows      the venue's own name per asset
 conceptPlates          1890 rows      42 distinct words
@@ -84,8 +84,8 @@ conceptPlates          1890 rows      42 distinct words
 futureType        1 on all 1197
 state             0 on all 1197
 apiAllowed        true 1168     false 29
-quoteCoin         USDT 1088  USDC 64  USD1 35  USD 10
-settleCoin        USDT 1088  USDC 64  USD1 35, and 13 inverse coins at 1 each
+quoteCoin         USDT 1088  a dollar stablecoin 64  USD1 35  the dollar 10
+settleCoin        USDT 1088  a dollar stablecoin 64  USD1 35, and 13 inverse coins at 1 each
 contractSize      13 distinct values, 0.00001 to 1,000,000
 automaticDelivery 0 on 1183     1 on 14
 baseCoin          1197 rows
@@ -108,8 +108,8 @@ live row. The spot reference lists `exchangeInfo`'s fields and does not list
 Innovation 1384   Main 273   0 Fees 235   Assessment 233   MEME 215
 LAYER 1 / LAYER 2 179   Tokenized Stocks 165   AI 129   Web3.0 111
 DeFi 100   GameFi 80   RWA 76   Robinhood Ecosystem 62   Privacy 57
-DePIN 54   Stock Meme Tokens 51   POW 38   Launchpad 38   WLFI 33
-ZK 31   BTC Ecosystem 29   AI Agent 28   NFT 28   Stablecoins 21
+DePIN 54   Stock Meme Tokens 51   POW 38   Launchpad 38   one crypto base's zone 33
+ZK 31   a second crypto base's ecosystem 29   AI Agent 28   NFT 28   Stablecoins 21
 Metaverse 21   BONKGUY 21   Perp Dex 18   CEX TOKEN 18   Storage 16
 Fan Token 15   TON Ecosystem 15   Precious Metals 10   Defense & Energy 10
 InfoFi 9   Prediction Market 7   Arc 6   DeSci 5   SocialFi 3
@@ -257,15 +257,16 @@ corrections, and the venue's own name field and its own price feed settle each:
 | `SCR` | "Scroll" | 0.02577 | a rupee near 0.068 |
 | `TOP` | "TOP Network" | 0.0000695 | a pa'anga near 0.42 |
 | `RON` | "RONIN", in `GameFi` | — | a leu near 0.23 |
-| `BOB` | in `BTC Ecosystem` | 0.004636 | a boliviano near 0.145 |
+| `BOB` | in a crypto base's ecosystem zone | 0.004636 | a boliviano near 0.145 |
 | `COP` | in `DeFi` | 0.0003055 | — |
-| `USD` | "USD", a dollar token | 1.001 | the dollar itself |
+| the dollar's code | the same word, a dollar token | 1.001 | the dollar itself |
 | `USD1` | "USD1", in `Stablecoins` | 0.99993 | the dollar itself |
 | `USDS` | "Sky Dollar" | 1.0007 | the dollar itself |
-| `USDC` | "USDCoin" | — | the dollar itself |
+| a dollar stablecoin | its own name | — | the dollar itself |
 | `ALL` | priced off `BINANCE_FUTURE` alone | — | a lek near 0.012 |
 
-`USD/USDT`, `USD/USDC`, `USD1/USDT`, `USD1/USDC`, `USDC/USDT` and `USDS/USDT`
+Six markets, the dollar token against `USDT` and against a dollar stablecoin,
+`USD1` against each of the two, that stablecoin against `USDT`, and `USDS/USDT`,
 each quote a dollar token against a dollar token, so none holds a second
 currency — the reading bitfinex's, gemini's and bitstamp's rows already take for
 the same codes.
@@ -275,20 +276,20 @@ Three codes the record wrongly drops are the real cost, and three
 
 | base code | markets | the venue's own evidence |
 | --------- | ------- | ------------------------ |
-| `PLN` | `PLN/USDT`, `PLN/USDC` | `fullName` "Polish Zloty"; `PLNUSDT` 0.2546 |
+| `PLN` | `PLN/USDT` and `PLN` against a dollar stablecoin | `fullName` "Polish Zloty"; `PLNUSDT` 0.2546 |
 | `ARS` | `ARS/USDT` | `ARSUSDT` 0.0006163, the Argentine peso; `Stablecoins` zone |
 | `MXN` | `MXN/USDT` | `MXNUSDT` 0.0564, the Mexican peso; `Stablecoins` zone |
 
 Each bases one or two markets and every one is quoted in a dollar token, so the
 base grain carries them.
 
-Two `CITED_VENUE_MARKET_SECTORS` rows take two more. `USDC` bases four spot
-markets — `USDC/USDF`, `USDC/USDT`, `USDC/EUR`, `USDC/BRL` — and one perpetual,
+Two `CITED_VENUE_MARKET_SECTORS` rows take two more. A dollar stablecoin bases
+four spot markets — against `USDF`, `USDT`, the euro and the real — and one perpetual,
 and only two hold a national currency:
 
 ```
-USDCEUR  0.893   the inverse of the venue's own EURUSDT 1.1207
-USDCBRL  5.025   the inverse of the venue's own BRLUSDT 0.1992
+<stablecoin>EUR  0.893   the inverse of the venue's own EURUSDT 1.1207
+<stablecoin>BRL  5.025   the inverse of the venue's own BRLUSDT 0.1992
 ```
 
 A third market row is the one base code mexc's two hosts give to two different
@@ -343,12 +344,12 @@ Composed with no credential reaching the venue, by replacing `ccxt`'s own
 `fetch` before any key was set:
 
 ```
-BTC/EUR buy  market  price None    symbol=BTCEUR&side=BUY&type=MARKET&quantity=0.001
-BTC/EUR buy  market  price 50000   symbol=BTCEUR&side=BUY&type=MARKET&quoteOrderQty=50&price=50000
-BTC/EUR sell market  price None    symbol=BTCEUR&side=SELL&type=MARKET&quantity=0.001
-BTC/EUR sell market  price 50000   symbol=BTCEUR&side=SELL&type=MARKET&quoteOrderQty=50&price=50000
-BTC/EUR buy  limit   price 50000   symbol=BTCEUR&side=BUY&type=LIMIT&quantity=0.001&price=50000
-BTC/EUR sell limit   price 50000   symbol=BTCEUR&side=SELL&type=LIMIT&quantity=0.001&price=50000
+crypto/EUR buy  market  price None    symbol=<BASE>EUR&side=BUY&type=MARKET&quantity=0.001
+crypto/EUR buy  market  price 50000   symbol=<BASE>EUR&side=BUY&type=MARKET&quoteOrderQty=50&price=50000
+crypto/EUR sell market  price None    symbol=<BASE>EUR&side=SELL&type=MARKET&quantity=0.001
+crypto/EUR sell market  price 50000   symbol=<BASE>EUR&side=SELL&type=MARKET&quoteOrderQty=50&price=50000
+crypto/EUR buy  limit   price 50000   symbol=<BASE>EUR&side=BUY&type=LIMIT&quantity=0.001&price=50000
+crypto/EUR sell limit   price 50000   symbol=<BASE>EUR&side=SELL&type=LIMIT&quantity=0.001&price=50000
 ```
 
 `ccxt.mexc.create_spot_order_request` writes `quantity` on a market order priced
@@ -366,16 +367,16 @@ and no caller in this tree reaches the separate methods they name.
 ### Contract — `POST /api/v1/private/order/create`
 
 ```
-BTC/USDT:USDT buy  market  {"symbol":"BTC_USDT","vol":1.0,"type":6,"openType":2,"side":1}
-BTC/USDT:USDT sell market  {"symbol":"BTC_USDT","vol":1.0,"type":6,"openType":2,"side":3}
-BTC/USDT:USDT buy  limit   {"symbol":"BTC_USDT","vol":1.0,"type":1,"openType":2,"price":50000.0,"side":1}
-BTC/USDT:USDT sell limit   {"symbol":"BTC_USDT","vol":1.0,"type":1,"openType":2,"price":50000.0,"side":3}
+crypto/USDT perp buy  market  {"symbol":"<BASE>_USDT","vol":1.0,"type":6,"openType":2,"side":1}
+crypto/USDT perp sell market  {"symbol":"<BASE>_USDT","vol":1.0,"type":6,"openType":2,"side":3}
+crypto/USDT perp buy  limit   {"symbol":"<BASE>_USDT","vol":1.0,"type":1,"openType":2,"price":50000.0,"side":1}
+crypto/USDT perp sell limit   {"symbol":"<BASE>_USDT","vol":1.0,"type":1,"openType":2,"price":50000.0,"side":3}
 ```
 
 `vol` is a contract count on both sides and no cash field appears, and
 `src/trading/scrumming/sizing.py, in market_buy_names_cash` already answers False
 for a symbol carrying `SETTLE_LEG`, so no contract order is sized as cash. A
-0.001 order on the same symbol raised `InvalidOrder: amount of BTC/USDT:USDT must
+0.001 order on the same symbol raised `InvalidOrder: amount of <BASE>/USDT:USDT must
 be greater than minimum amount precision of 1`, which is the whole-contract step
 the venue publishes as `volUnit` 1.
 
@@ -446,8 +447,8 @@ operator's own runtime tree was neither read nor written.
 6  declared_order_types                      "market and limit"
    order_types_for on all six sectors        "market and limit"
    control, an invented venue                None
-   market_buy_names_cash BTC/USDT            True
-   market_buy_names_cash BTC/USDT:USDT       False
+   market_buy_names_cash <BASE>/USDT           True
+   market_buy_names_cash <BASE>/USDT:USDT      False
    control, an invented venue                False
 7  variant_holds_market                      True on all 3087 markets
    control, an invented sector               False
@@ -528,8 +529,8 @@ Ten of the 3087 still refuse an order, and the variant is not what refuses them.
 ten inverse perpetuals load anyway:
 
 ```
-BTC/USD:BTC    ETH/USD:ETH     XRP/USD:XRP     SOL/USD:SOL    DOGE/USD:DOGE
-SUI/USD:SUI    ADA/USD:ADA     LINK/USD:LINK   AVAX/USD:AVAX  LTC/USD:LTC
+ten crypto bases, each written <BASE>/<QUOTE>:<BASE>, quoted in dollars and
+margined in the base itself
 ```
 
 Each is margined in the coin it tracks, so `permits_size_shapes` reads True and

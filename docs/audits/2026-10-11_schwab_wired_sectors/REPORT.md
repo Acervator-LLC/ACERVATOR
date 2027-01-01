@@ -128,10 +128,10 @@ rows and renders 11.
 | --- | --- | --- | --- | --- |
 | `/ES` | E-mini S&P 500 | $50 | 0.25 = $12.50 | Cash |
 | `/MES` | Micro E-mini S&P 500 | $5 | 0.25 = $1.25 | Cash |
-| `/BTC` | CME Bitcoin | $5 | 5.00 = $25.00 | Cash |
-| `/MBT` | CME Micro Bitcoin | $0.10 | 5.00 = $0.50 | Cash |
+| the full-size crypto contract | the CME crypto future | $5 | 5.00 = $25.00 | Cash |
+| the micro crypto contract | the CME micro crypto future | $0.10 | 5.00 = $0.50 | Cash |
 | `/MGC` | Micro Gold | $10 | 0.10 = $1.00 | **Physical** |
-| `/M6E` | Micro EUR/USD | $12,500 | 0.0001 = $1.25 | **Physical** |
+| `/M6E` | the micro euro-dollar contract | $12,500 | 0.0001 = $1.25 | **Physical** |
 
 `asset_rules` in `src/stocks/schwab_connector.py` reads the Multiplier into
 `MarketRules.contract_size` and the Minimum Tick Size into `price_increment`, and
@@ -220,7 +220,7 @@ continuous, market    no moment          None                  False
 answer the same as before:
 
 ```
-REFERENCE_SCRUM_EXCESS_USD = 17.5
+the reference scrum excess = 17.5
 venue_variant(limit_only)  = the venue declares no market order
 venue_variant(with_market) = no order-formatting difference
 
@@ -260,15 +260,15 @@ or the Simulator, the same boundary `expiry_close_decision` already has.
 ```
 /ES      family=Stock Indices    sector=indices       contract_size=50.0     tick=0.25
 /SAAPL   family=Single Stock     sector=stocks        contract_size=100.0    tick=0.01
-/BTC     family=Crypto           sector=crypto        contract_size=5.0      tick=5.0
+the crypto future family=Crypto           sector=crypto        contract_size=5.0      tick=5.0
 /MGC     family=Metals           sector=commodities   contract_size=10.0     tick=0.1
 /MCL     family=Energy           sector=commodities   contract_size=100.0    tick=0.01
 /MZC     family=Agriculture      sector=commodities   contract_size=5.0      tick=0.5
 /KC      family=Softs            sector=commodities   contract_size=375.0    tick=0.05
 /M6E     family=Currency         sector=forex         contract_size=12500.0  tick=0.0001
 /ZB      family=Interest Rates   sector=None          contract_size=1000.0   tick=0.03125
-EUR/USD  family=                 sector=forex
-USD/NOK  family=                 sector=forex
+the euro against the dollar  family=                 sector=forex
+the dollar against the krone family=                 sector=forex
 NOK      family=                 sector=stocks
 AMD      family=                 sector=stocks
 COP      family=                 sector=stocks
@@ -278,8 +278,8 @@ AAPL     family=                 sector=stocks
 Per sector: stocks 5, commodities 4, forex 3, indices 1, crypto 1, none 1.
 Controls: a value that is not a record answers None with `read` False;
 `futures_symbol("/ES")` True and `futures_symbol("NOK")` False;
-`currency_pair_symbol("USD/NOK")` True, `currency_pair_symbol("NOK")` False and
-`currency_pair_symbol("PAXG/USD")` False, because `PAXG` is in no currency leg.
+`currency_pair_symbol` on the dollar against the krone True, `currency_pair_symbol("NOK")` False and
+`currency_pair_symbol` on PAXG against the dollar False, because `PAXG` is in no currency leg.
 
 ### The cited tables, after
 

@@ -1129,8 +1129,9 @@ cryptocom, commodities — offers
 
 cryptocom, forex — offers
   help.crypto.com/en/articles/8462828-about-strike-options
-  "Strike Options are available for the following Forex pairs: AUD/USD,
-  EUR/USD, GBP/USD, USD/JPY"
+  "Strike Options are available for the following Forex pairs:" four pairs,
+  the Australian dollar, the euro and the pound against the dollar, and the
+  dollar against the yen
   "The position limit for FX Strike Options is 2,500"
   A contract is priced between US$0 and US$10, so the order is a contract count.
 
@@ -1167,7 +1168,7 @@ poloniex, indices — offers
 
 poloniex, futures_perps — offers
   api-docs.poloniex.com/v3/futures/api/market/get-product-info
-  "Contract face value, e.g., 0.001 BTC (per contract) - applicable only to
+  "Contract face value, e.g.," 0.001 of a crypto base "(per contract) - applicable only to
   futures trading"
   "Order size precision. The amount of futures trades is measured in Cont,
   while the amount of spot trades is measured in the base currency."
@@ -1181,7 +1182,8 @@ huobi, forex — no published answer
   HTX's market and support hosts returned an empty body on every path read.
   Its own documentation host answered and names no currency pair.
   huobiapi.github.io/docs/spot/v1/en/
-  "Take the symbol BTC/USDT as an example, BTC is the base currency, and USDT
+  "Take the symbol" [a crypto base against USDT] "as an example," [the crypto
+  base] "is the base currency, and USDT
   is the quote currency."
   No fiat quote currency is named anywhere on that page. HTX's own pages name
   a EUR deposit, a EUR withdrawal and a EUR quick trade, none of which is a
@@ -1190,20 +1192,20 @@ huobi, forex — no published answer
 huobi, indices — does not offer
   huobiapi.github.io/docs/usdt_swap/v1/en/
   The page covers USDT-margined swap and futures contracts only. It names
-  contract codes of the form "BTC-USDT" and "BTC-USDT-CW" and no index
+  contract codes of the form "<BASE>-USDT" and "<BASE>-USDT-CW" and no index
   product.
   huobiapi.github.io/docs/spot/v1/en/ names no index product either. The index
   HTX publishes is a price reference used to mark a crypto contract.
 
 huobi, futures_perps — offers
   huobiapi.github.io/docs/usdt_swap/v1/en/
-  Swap contracts are perpetual and take the form "BTC-USDT". Futures contracts
-  are deliverable and take the form "BTC-USDT-CW" for the current week and
-  "BTC-USDT-NQ" for the next quarter. The page names no contract-size field.
+  Swap contracts are perpetual and take the form "<BASE>-USDT". Futures contracts
+  are deliverable and take the form "<BASE>-USDT-CW" for the current week and
+  "<BASE>-USDT-NQ" for the next quarter. The page names no contract-size field.
 
 kucoin, forex — offers
   kucoin.com/announcement/en-eur-trading-pairs-to-go-live-on-kucoin
-  "The BTC/EUR, ETH/EUR and USDT/EUR fiat trading pairs will be released on
+  "The" [two crypto bases and USDT, each against the euro,] "fiat trading pairs will be released on
   KuCoin at 12:00:00(UTC) on Jun 28, 2022"
   USDT/EUR is the row with two currency legs.
 
@@ -1242,7 +1244,7 @@ gateio, futures_perps — offers
 mexc, forex — offers
   mexc.com/announcements/article/mexc-will-launch-eur-related-trading-pair-on-
   mexc-spot-17827791519517
-  "USDT/EUR" at "2024-11-06 09:00 (UTC)" and "USDC/EUR" at "2024-11-07 07:00
+  "USDT/EUR" at "2024-11-06 09:00 (UTC)" and a dollar stablecoin against the euro at "2024-11-07 07:00
   (UTC)"
   mexcdevelop.github.io/apidocs/spot_v3_en/
   "baseSizePrecision": "0.0001" is the min order quantity.
@@ -1258,7 +1260,8 @@ mexc, indices — does not offer
 
 bitget, forex — offers
   bitget.com/support/articles/12560603776372
-  "USDT/EUR, BTC/EUR, ETH/EUR, USDT/GBP, BTC/GBP ETH/GBP"
+  six pairs: USDT and two crypto bases, each against the euro and against the
+  pound
   USDT/EUR and USDT/GBP are the rows with two currency legs. Bitget's own API
   documentation host served an account overview on every spot symbol path read,
   so the order step has no answer this method can quote.

@@ -222,7 +222,7 @@ candidate hosts do not resolve.
 
 | point | the answer |
 | --- | --- |
-| market list | five assets named on its own pages: BTC, ETH, LTC, SOL, FIDD; plus FBTC, FETH, FSOL as fund shares on the equity route |
+| market list | five assets named on its own pages, four crypto coins and FIDD; plus three fund shares on the equity route |
 | order route | **none published**; the ticket is inside the log-in |
 | order shape | market or limit, day only, by coin amount or dollar amount, $1 minimum, published per-asset maximums, 95% cash cap |
 | position and fill read | behind the log-in |
@@ -398,7 +398,7 @@ state name answers False, so a missing paragraph would have been seen.
 The only exceptions, quoted whole:
 
 > "Fidelity Crypto® for IRAs currently isn't available in California or Oregon,
-> and customers in Oregon can't buy, sell, or deposit solana (SOL). Fidelity
+> and customers in Oregon can't buy, sell, or deposit" [one of its coins]. "Fidelity
 > Crypto® and Fidelity Crypto® for IRAs currently aren't available in Guam,
 > Puerto Rico, U.S. Virgin Islands, or outside the U.S."
 
@@ -420,11 +420,11 @@ Every Fidelity symbol outside the crypto ticket is a security, so `NOK` is Nokia
 exists in any route because no route exists: `currency pair` names **0** of
 888,215 characters.
 
-The five crypto symbols are BTC, ETH, LTC, SOL and FIDD, and FIDD is the one
+The five crypto symbols are four coins and FIDD, and FIDD is the one
 needing a reading: "a stablecoin pegged 1:1 to the US dollar and issued by
 Fidelity Digital Assets as an ERC-20 token on the Ethereum network".
 `CITED_VENUE_BASE_SECTORS` takes it as crypto, beside gemini's `USD1` and
-bitfinex's `USDC`. No fidelity symbol needs `STABLECOIN_DENYLIST` in
+bitfinex's dollar stablecoin. No fidelity symbol needs `STABLECOIN_DENYLIST` in
 `src/exchange/market_inspector_fetcher.py`, which denies a quote leg and not a
 base.
 

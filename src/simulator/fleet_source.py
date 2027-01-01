@@ -1439,10 +1439,12 @@ class FleetSource:
         stats: Optional[dict] = None,
         scrumming_state: Optional[dict] = None,
         state: str = "",
+        extractor_state: Optional[dict] = None,
     ) -> dict:
-        """Write a walk's figures into the held record under ``bot_id``:
+        """Write a run's figures into the held record under ``bot_id``:
         ``stats`` merged into the record's ``stats``, ``scrumming_state`` into
-        its ``scrumming_state``, and ``state`` into ``state_when_saved`` when
+        its ``scrumming_state``, ``extractor_state`` into its
+        ``extractor_state``, and ``state`` into ``state_when_saved`` when
         given, so ``bots`` and ``statuses`` read them on the next draw.
         Answers the keys written per part. Raises ``KeyError`` when no record
         is held under ``bot_id``."""
@@ -1453,9 +1455,14 @@ class FleetSource:
         written: dict[str, list[str]] = {
             "stats": [],
             "scrumming_state": [],
+            "extractor_state": [],
             "state": [],
         }
-        for part, fields in (("stats", stats), ("scrumming_state", scrumming_state)):
+        for part, fields in (
+            ("stats", stats),
+            ("scrumming_state", scrumming_state),
+            ("extractor_state", extractor_state),
+        ):
             if not fields:
                 continue
             held = record.get(part)

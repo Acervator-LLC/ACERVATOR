@@ -262,9 +262,9 @@ Code: `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab`;
 
 The concept with the Market Inspector Tab is to evaluate markets from a higher point of view and provide strategy proposals in three forms. The three forms are Oppositional Trading Pairs (Trading Pairs w/ Opposing Trends), Bot Swarm Topologies (Bot Swarm Network Proposals), and Exchange Comparison Arbitrage.
 
-Now: the bar labels this tab Inspector, and it draws six zones. Opposing Trades steps through the opposing pairs one at a time, and Bot Swarm Topologies holds the proposal cards. Multi-Exchange Arbitrage names the exchanges in reach and draws no arbitrage panel. Every scan and every Refresh reads the one exchange that the Exchange box names.
+Now: the bar labels this tab Inspector, and it draws six zones. Opposing Trades steps through the opposing pairs one at a time, and Bot Swarm Topologies holds the proposal cards. Multi-Exchange Arbitrage names the exchanges in reach and draws no arbitrage panel. A scan walks only the lit Sector buttons of the ATA-SMP zone, and each Sector reads every connected venue that serves it. A Refresh reads every venue the crypto Sector reads.
 
-Code: `src/gui/main_tabs/market_inspector_surface.py, in arbitrage_text`; `src/gui/main_tabs/market_inspector_surface.py, in venue_choices`; `src/gui/main_tabs/market_inspector_surface.py, in RIGHT_ZONE_TITLES`
+Code: `src/gui/main_tabs/market_inspector_surface.py, in arbitrage_text`; `src/gui/main_tabs/market_inspector_surface.py, in sector_reads`; `src/gui/main_tabs/market_inspector_surface.py, in RIGHT_ZONE_TITLES`
 
 The tab's own page is [the Market Inspector page](08-tabs/market-inspector.md).
 

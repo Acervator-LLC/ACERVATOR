@@ -254,17 +254,17 @@ for a currency pair or an index.
 answers without a credential. Driven over 52 prefix queries, 791 records: Equity
 494, Future 296, Cryptocurrency 1, and `Index` and `Currency Pair` answer only on
 an exact symbol — `SPX`, `VIX`, `NDX`, `RUT`, `XSP`, `DJX` all read `Index`, and
-`EUR/USD`, `USD/JPY`, `GBP/USD`, `SGD/JPY`, `USD/NOK`, `EUR/GBP` all read
+six currency pairs, four of them on the dollar with `SGD/JPY` and `EUR/GBP`, all read
 `Currency Pair`. Controls: two invented symbols answer 0 items.
 
 ### crypto — 26 coins, all live, and a fee that is a percentage
 
 - **who** — `src/stocks/tastytrade_connector.py, in TastytradeConnector.place_order` composes the body; `src/stocks/broker_exchange.py, in BrokerExchange.place_order` shapes it; `src/trading/bot_container.py, in guarded_place_order` sizes and submits
-- **what** — 26 coins, read whole from the venue's own Available Cryptocurrencies page: AAVE, ADA, ALGO, APT, ARB, AVAX, BAT, BCH, BTC, COMP, DOGE, DOT, ETC, ETH, HBAR, LINK, LTC, PEPE, POL, SHIB, SOL, SUI, UNI, XLM, XRP, XTZ, each as `<CODE>/USD`, "through Zero Hash". **26 of 26 answer live** on `/symbols/search/`, every one `instrument-type` `Cryptocurrency`; two invented coins answer 0
+- **what** — 26 coins, read whole from the venue's own Available Cryptocurrencies page, each against the dollar, "through Zero Hash". **26 of 26 answer live** on `/symbols/search/`, every one `instrument-type` `Cryptocurrency`; two invented coins answer 0
 - **where** — `POST /accounts/{account_number}/orders`, the one order route, leg `instrument-type` `Cryptocurrency`
 - **when** — `src/stocks/tastytrade_connector.py, in TastytradeConnector.list_assets` on every connect; `src/stocks/broker_base.py, in BrokerBase.record_markets` writes the rules and the sector
 - **why** — `src/trading/scrumming/sizing.py, in venue_order_types` and `in unit_rule` both answer **None** for this sector and for all six, so no cited row governs any tastytrade order
-- **how** — `src/trading/scrumming/sizing.py, in sector_variant` answers Crypto Scrumming. The step is **1e-08**: `/instruments/quantity-decimal-precisions` publishes it and its own description says "BTC/USD has a precision of 8, so `0.12345678` is valid but `0.123456789` is not", so `recorded_unit_rule` reads `FRACTIONAL_UNITS`
+- **how** — `src/trading/scrumming/sizing.py, in sector_variant` answers Crypto Scrumming. The step is **1e-08**: `/instruments/quantity-decimal-precisions` publishes it and its own description gives a crypto-dollar pair "a precision of 8, so `0.12345678` is valid but `0.123456789` is not", so `recorded_unit_rule` reads `FRACTIONAL_UNITS`
 
 **The session.** Quoted whole from its own crypto page: "Since cryptocurrencies
 trade **24/7/365** and do not take a break like stock, options, and futures,
@@ -280,18 +280,18 @@ the **longest** of the three, 4.0. A shorter figure would let a Thursday sale
 fund a buy the venue has not funded; the longest is never wrong and only holds
 cash longer on some days.
 
-**The four funding stablecoins are not markets.** Its own page names USDC, USDT,
-PYUSD and RLUSD as "stablecoin tokens" it accepts "when funding an individual
+**The four funding stablecoins are not markets.** Its own page names four dollar stablecoins
+as "stablecoin tokens" it accepts "when funding an individual
 crypto-enabled account". Driven on `/symbols/search/`: **0 of 4** answer as a
-`<CODE>/USD` market, against **26 of 26** for the traded coins and 0 of 2 for two
+market against the dollar, against **26 of 26** for the traded coins and 0 of 2 for two
 invented coins. So no row records them as crypto markets.
 
 **No gold token.** `PAXG` and `XAUT` name 0 of the 26, so
 `CITED_VENUE_BASE_SECTORS` gains no crypto-to-commodities row — the alpaca,
 cryptocom and ibkr row has no tastytrade equivalent.
 
-**The fee is a rate and not an amount.** Its own pricing table: "Cryptocurrency
-(BTC/ETH) **0.75%** per total purchase to open / to close" and "All other
+**The fee is a rate and not an amount.** Its own pricing table charges
+**0.75%** per total purchase to open or to close on its two largest coins, and "All other
 cryptocurrencies **1%**". That is the first percentage fee any broker in this
 issue has published; the per-fill figure is still read off the transaction
 record, which names the dollar amount.
@@ -396,7 +396,7 @@ precedence `ccxt_connector.market_asset_class` already takes.
 ### forex — the sector the screen missed, and two doors of which one opens
 
 - **who** — the same three symbols
-- **what** — **11 currency futures**, the Foreign Currency family its own page names: /6E, /M6E, /6J, /6B, /M6B, /6C, /MCD, /6A, /M6A, /6M, /6S. All 11 live, all `Future`. And **80+ spot pairs** — "Forex trading offered through **tastyfx** includes 20 US dollar pairs and 60+ non-USD pairs" — which is the door that does not open
+- **what** — **11 currency futures**, the Foreign Currency family its own page names: /6E, /M6E, /6J, /6B, /M6B, /6C, /MCD, /6A, /M6A, /6M, /6S. All 11 live, all `Future`. And **80+ spot pairs** — "Forex trading offered through **tastyfx** includes 20 US dollar pairs and 60+" pairs on no dollar leg — which is the door that does not open
 - **where** — the same one order route for the 11 contracts; **no route at all** for the spot pairs
 - **when** — the same two moments
 - **why** — `src/gui/main_tabs/asset_class_surface.py, in venues_for_class` does **not** offer tastytrade under forex, and the venue's own data names a `Currency Pair` instrument type and 11 currency futures. **The offered set is what is wrong**, as it was on bitstamp, cryptocom, mexc and schwab
@@ -602,13 +602,13 @@ Driven live on `/symbols/search/`, with the venue's own answer per code.
 
 | code | the equity reading | the currency reading | which wins on tastytrade, and why |
 | --- | --- | --- | --- |
-| `NOK` | **Nokia Corporation Sponsored American Depositary Shares**, XNYS, `instrument-type` `Equity` | the Norwegian krone, a leg of its own `USD/NOK` and `NOK/SEK` | **both, and the symbol says which.** A bare code is an `Equity`; a pair is two codes joined by a slash, and `USD/NOK` answers `Currency Pair` |
+| `NOK` | **Nokia Corporation Sponsored American Depositary Shares**, XNYS, `instrument-type` `Equity` | the Norwegian krone, a leg of its own dollar pair and `NOK/SEK` | **both, and the symbol says which.** A bare code is an `Equity`; a pair is two codes joined by a slash, and the dollar against the krone answers `Currency Pair` |
 | `SGD` | **none** — the exact code answers no record | the Singapore dollar, a leg of its own `SGD/JPY`, "SGD/JPY Spot Forex Pair" | the currency, and only as a leg. The prefix search answers `SGDJ` and `SGDM`, two Sprott gold ETFs, and no bare `SGD` |
 | `AMD` | **Advanced Micro Devices, Inc. - Common Stock**, XNAS, `Equity` | the Armenian dram | the equity. `AMD` is a leg of **0** of the pairs its own forex page names |
 | `COP` | **ConocoPhillips Common Stock**, XNYS, `Equity` | the Colombian peso | the equity. `COP` is a leg of **0** of the pairs its own page names |
 
 tastytrade writes a currency market as **two codes joined by a slash**, a crypto
-market the same way with a `/USD` quote, a futures contract with a **leading
+market the same way with the dollar as its quote, a futures contract with a **leading
 slash**, and an equity as a **bare code**. So the venue's own symbology separates
 all four codes and `CITED_VENUE_MARKET_SECTORS` needs **0** rows.
 
@@ -740,7 +740,7 @@ The recorded rules, read back out of the recording:
 
 | symbol | sector | step | tick | contract | order types | session | expiry |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| BTC/USD | crypto | 1e-08 | 0.01 | — | market and limit | continuous | — |
+| a crypto base against the dollar | crypto | 1e-08 | 0.01 | — | market and limit | continuous | — |
 | AAPL | stocks | 1e-06 | 0.01 | — | market and limit | us_equity | — |
 | NOK | stocks | 1.0 | 0.01 | — | market and limit | us_equity | — |
 | GLD | stocks | 1.0 | 0.01 | — | market and limit | us_equity | — |
@@ -751,7 +751,7 @@ The recorded rules, read back out of the recording:
 | /ZCZ6 | commodities | 1.0 | 0.25 | 50.0 | market and limit | — | 2026-12-14 |
 | /ZNZ6 | futures_perps | 1.0 | 0.015625 | — | market and limit | — | 2026-12-21 |
 | SPX, an `Index` | indices | — | — | — | **none** | — | — |
-| EUR/USD, a `Currency Pair` | forex | — | — | — | **none** | — | — |
+| the euro against the dollar, a `Currency Pair` | forex | — | — | — | **none** | — | — |
 | an `Equity Option` | — | — | — | — | — | — | — |
 | a `Bond` | — | — | — | — | — | — | — |
 
@@ -762,8 +762,8 @@ carries no flag. That is the per-market grain, driven.
 The order bodies, composed with nothing sent:
 
 ```
-BTC/USD  market buy   {"order-type":"Market","time-in-force":"Day","legs":[{"action":"Buy to Open","instrument-type":"Cryptocurrency","symbol":"BTC/USD","quantity":"2"}],"automated-source":true}
-BTC/USD  limit  sell  {"order-type":"Limit","time-in-force":"GTC","legs":[{"action":"Sell to Close","instrument-type":"Cryptocurrency","symbol":"BTC/USD","quantity":"2"}],"automated-source":true,"price":"100000","price-effect":"Credit"}
+crypto/dollar  market buy   {"order-type":"Market","time-in-force":"Day","legs":[{"action":"Buy to Open","instrument-type":"Cryptocurrency","symbol":"<BASE>/<QUOTE>","quantity":"2"}],"automated-source":true}
+crypto/dollar  limit  sell  {"order-type":"Limit","time-in-force":"GTC","legs":[{"action":"Sell to Close","instrument-type":"Cryptocurrency","symbol":"<BASE>/<QUOTE>","quantity":"2"}],"automated-source":true,"price":"100000","price-effect":"Credit"}
 AAPL     market buy   {"order-type":"Market","time-in-force":"Day","legs":[{"action":"Buy to Open","instrument-type":"Equity","symbol":"AAPL","quantity":"2"}],"automated-source":true}
 AAPL     limit  sell  {"order-type":"Limit","time-in-force":"GTC","legs":[{"action":"Sell to Close","instrument-type":"Equity","symbol":"AAPL","quantity":"2"}],"automated-source":true,"price":"275.5","price-effect":"Credit"}
 /GCZ6    market buy   {"order-type":"Market","time-in-force":"Day","legs":[{"action":"Buy","instrument-type":"Future","symbol":"/GCZ6","quantity":"2"}],"automated-source":true}
@@ -808,8 +808,8 @@ fok -> day    opg -> day    cls -> day
 The fee, summed over the venue's own six components. Driven on one execution
 record carrying `commission` 0.00 at effect `None`, `clearing-fees` 0.02 at
 `Debit`, `regulatory-fees` 0.03 at `Debit` and `other-charge` 0.01 at `Credit`:
-the sum is **0.04** in USD and the `Trade` reads `fee=0.04`,
-`fee_currency='USD'` and a moment of 1791556309.0 off the record's own
+the sum is **0.04** in dollars and the `Trade` reads `fee=0.04`,
+`fee_currency` holding the dollar's code, and a moment of 1791556309.0 off the record's own
 `executed-at`. Control: the same record with the six fee fields removed reads
 `fee=0.0` and `fee_currency=''`, and keeps its moment. Controls on `is_fill`: a
 `Money Movement` row answers False, an `Allocate` action answers False, and a

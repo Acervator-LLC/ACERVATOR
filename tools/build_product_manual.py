@@ -305,8 +305,32 @@ PAGE_SIZE = (
     max(space("page_w_in"), space("page_h_in")) * inch,
 )
 MARGIN = space("margin_in") * inch
-FRAME_WIDTH = PAGE_SIZE[0] - MARGIN * 2
-FRAME_HEIGHT = PAGE_SIZE[1] - MARGIN * 2
+
+
+def page_frame() -> Frame:
+    """Return the ``Frame`` each manual page flows into: ``PAGE_SIZE`` inside ``MARGIN``, with no padding."""
+    return Frame(
+        MARGIN,
+        MARGIN,
+        PAGE_SIZE[0] - MARGIN * 2,
+        PAGE_SIZE[1] - MARGIN * 2,
+        leftPadding=0,
+        bottomPadding=0,
+        rightPadding=0,
+        topPadding=0,
+        id="manual",
+    )
+
+
+def frame_room(frame: Frame) -> tuple[float, float]:
+    """Return the width and height inside ``frame``'s padding, where its flowables stand."""
+    return (
+        frame.width - frame.leftPadding - frame.rightPadding,
+        frame.height - frame.bottomPadding - frame.topPadding,
+    )
+
+
+FRAME_WIDTH, FRAME_HEIGHT = frame_room(page_frame())
 
 
 def escape(text: str) -> str:
@@ -437,6 +461,16 @@ class Manual:
     figures_dir: Path
     parts: tuple[Part, ...]
     statements: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class DrawnChart:
+    """One chart or figure a ``ManualDoc`` drew: its name, page, size and its frame's room, in points."""
+
+    name: str
+    page: int
+    size: tuple[float, float]
+    room: tuple[float, float]
 
 
 @dataclass(frozen=True)
@@ -1093,15 +1127,21 @@ class TocRow(Flowable):
 
 
 class ManualDoc(BaseDocTemplate):
-    """A document template recording every ``Marked`` heading it draws, in ``landed``."""
+    """A document template recording every ``Marked`` heading in ``landed`` and every chart or figure in ``drawn``."""
 
     def __init__(self, filename: str, **kwargs: object) -> None:
-        """Open ``filename`` and start an empty ``landed`` list."""
+        """Open ``filename`` and start empty ``landed`` and ``drawn`` lists."""
         super().__init__(filename, **kwargs)
         self.landed: list[TocEntry] = []
+        self.drawn: list[DrawnChart] = []
 
     def afterFlowable(self, flowable: Flowable) -> None:
-        """Append a ``TocEntry`` for ``flowable`` when it is a ``Marked`` heading, naming its page ``TOC_DESTINATION`` at that index."""
+        """Record a ``Marked`` heading as a ``TocEntry`` at ``TOC_DESTINATION``, and a chart or figure as a ``DrawnChart``."""
+        name = chart_name(flowable)
+        if name:
+            room = frame_room(self.frame)
+            size = flowable.wrap(*room)
+            self.drawn.append(DrawnChart(name, self.page, size, room))
         if isinstance(flowable, Marked):
             self.canv.bookmarkPage(TOC_DESTINATION.format(index=len(self.landed)))
             self.landed.append(
@@ -2536,6 +2576,46 @@ def draw_diagram(
     return Drawing(tuple(parts), SPLIT_NOTE.format(parts=len(parts)))
 
 
+CHART_CHECK = "charts in frame"
+
+
+def chart_name(flowable: Flowable) -> str:
+    """Return a drawn chart's form name, a figure's file name, or an empty string for any other ``flowable``."""
+    if isinstance(flowable, ButterflyDrawing):
+        return f"{flowable.form}_{flowable.part}"
+    if isinstance(flowable, LayeredDrawing):
+        return flowable.form
+    if isinstance(flowable, Image):
+        return Path(flowable.filename).name
+    return ""
+
+
+def _inside(size: float, room: float) -> bool:
+    return size <= room or math.isclose(size, room)
+
+
+def verify_charts_fit(drawn: Sequence[DrawnChart]) -> tuple[bool, str]:
+    """Return whether each of ``drawn`` stands inside its frame's room, naming the widest and the tallest."""
+    if not drawn:
+        return False, "no chart or figure was drawn"
+    over = [
+        chart
+        for chart in drawn
+        if not (
+            _inside(chart.size[0], chart.room[0])
+            and _inside(chart.size[1], chart.room[1])
+        )
+    ]
+    widest = max(drawn, key=lambda chart: chart.size[0])
+    tallest = max(drawn, key=lambda chart: chart.size[1])
+    return not over, (
+        f"{len(drawn)} charts and figures drawn, {len(over)} past their frame's room;"
+        f" the widest, {widest.name} on page {widest.page}, {widest.size[0]:.2f} of"
+        f" {widest.room[0]:.2f} points; the tallest, {tallest.name} on page"
+        f" {tallest.page}, {tallest.size[1]:.2f} of {tallest.room[1]:.2f} points"
+    )
+
+
 def _diagram_flowables(
     block: Block, name: str, styles: dict[str, ParagraphStyle]
 ) -> list[object]:
@@ -2563,7 +2643,11 @@ def _figure_flowables(
     statement: str = "",
 ) -> list[object]:
     image = Image(str(resolve_figure(block.src, figures_dir, doc_path)))
-    scale = min(1.0, (PAGE_SIZE[0] - MARGIN * 2) / float(image.imageWidth))
+    scale = min(
+        1.0,
+        FRAME_WIDTH / float(image.imageWidth),
+        FRAME_HEIGHT / float(image.imageHeight),
+    )
     image.drawWidth = image.imageWidth * scale
     image.drawHeight = image.imageHeight * scale
     out: list[object] = [image]
@@ -2697,7 +2781,7 @@ def planned_entries(manual: Manual) -> list[TocEntry]:
 
 
 def manual_doc(output: Path, title: str) -> ManualDoc:
-    """Return a ``ManualDoc`` titled ``title`` writing ``output``, one ``PAGE_SIZE`` frame with ``_furniture``."""
+    """Return a ``ManualDoc`` titled ``title`` writing ``output``, one ``page_frame`` with ``_furniture``."""
     output.parent.mkdir(parents=True, exist_ok=True)
     doc = ManualDoc(
         str(output),
@@ -2708,13 +2792,7 @@ def manual_doc(output: Path, title: str) -> ManualDoc:
         bottomMargin=MARGIN,
         title=title,
     )
-    frame = Frame(
-        MARGIN,
-        MARGIN,
-        PAGE_SIZE[0] - MARGIN * 2,
-        PAGE_SIZE[1] - MARGIN * 2,
-        id="manual",
-    )
+    frame = page_frame()
     doc.addPageTemplates([PageTemplate(id="manual", frames=[frame], onPage=_furniture)])
     return doc
 
@@ -2724,40 +2802,41 @@ def render_once(
     entries: Sequence[TocEntry],
     output: Path,
     styles: dict[str, ParagraphStyle],
-) -> list[TocEntry]:
-    """Write ``output`` with ``entries`` as its contents, returning where each landed."""
+) -> ManualDoc:
+    """Write ``output`` with ``entries`` as its contents, returning the ``ManualDoc`` that drew it."""
     doc = manual_doc(output, "Acervator Product Manual")
     story = _cover_flowables(manual, styles)
     story.append(PageBreak())
     story.extend(_toc_flowables(entries, styles))
     story.extend(body_flowables(manual, styles))
     doc.build(story)
-    return doc.landed
+    return doc
 
 
-def write_page_pdf(page: Path, figures_dir: Path, output: Path, title: str) -> int:
-    """Render the markdown file ``page`` alone to ``output`` with ``_file_flowables``, and return the page count ``PdfReader`` reads."""
+def write_page_pdf(
+    page: Path, figures_dir: Path, output: Path, title: str
+) -> tuple[int, list[DrawnChart]]:
+    """Render the markdown file ``page`` alone to ``output``, returning its page count and each ``DrawnChart``."""
     row = ManifestRow(path=page, part=FRONT_MATTER_PART)
     manual = Manual(cover=row, rows=(row,), figures_dir=figures_dir, parts=())
-    manual_doc(output, title).build(_file_flowables(row, manual, build_styles()))
-    return len(PdfReader(str(output)).pages)
+    doc = manual_doc(output, title)
+    doc.build(_file_flowables(row, manual, build_styles()))
+    return len(PdfReader(str(output)).pages), doc.drawn
 
 
-def paginate(manual: Manual, output: Path) -> list[TocEntry]:
-    """Re-render ``output`` until each contents row names the page its heading reached.
-
-    Raises when the numbers do not settle within ``MAX_PASSES``.
-    """
+def paginate(manual: Manual, output: Path) -> ManualDoc:
+    """Re-render ``output`` until each contents row names its heading's page, returning the last ``ManualDoc``, or raise past ``MAX_PASSES``."""
     styles = build_styles()
     entries = planned_entries(manual)
     plan = [(entry.level, entry.label) for entry in entries]
     for _ in range(MAX_PASSES):
-        landed = render_once(manual, entries, output, styles)
+        doc = render_once(manual, entries, output, styles)
+        landed = doc.landed
         if [(entry.level, entry.label) for entry in landed] != plan:
             message = "the rendered headings differ from the planned contents"
             raise RuntimeError(message)
         if landed == entries:
-            return entries
+            return doc
         entries = landed
     message = f"contents page numbers did not settle in {MAX_PASSES} passes"
     raise RuntimeError(message)
@@ -8195,7 +8274,8 @@ def build(
     """Render the manual under ``docs_dir``, with each figure's ``statements``, to
     ``output`` and measure the written PDF."""
     manual = load_manual(docs_dir, figures_dir, statements)
-    entries = paginate(manual, output)
+    doc = paginate(manual, output)
+    entries = doc.landed
     part_list = (docs_dir / PART_LIST_FILE).read_text(encoding="utf-8")
     checks = (
         ("part numbers", *verify_part_numbers(manual.parts)),
@@ -8207,6 +8287,7 @@ def build(
         ("contents pages", *verify_toc_pages(output, entries)),
         ("contents map", *verify_contents_map(entries)),
         ("no raw markup", *verify_no_raw_markup(output)),
+        (CHART_CHECK, *verify_charts_fit(doc.drawn)),
     )
     return BuildResult(output=output, entries=tuple(entries), checks=checks)
 
@@ -8215,6 +8296,11 @@ def console_safe(text: str) -> str:
     """Return ``text`` with any character the stdout encoding cannot carry replaced."""
     encoding = sys.stdout.encoding or "ascii"
     return text.encode(encoding, "replace").decode(encoding, "replace")
+
+
+def check_line(name: str, ok: bool, detail: str) -> str:
+    """Return the printed line for check ``name``: its name, ``ok`` or ``FAILED``, and ``detail``."""
+    return f"{name}: {'ok' if ok else 'FAILED'} - {detail}"
 
 
 VENUE_QUOTE = "USD"
@@ -8516,6 +8602,19 @@ def write_evidence(args: argparse.Namespace) -> list[tuple[str, str]] | None:
     return page_statements(evidence)
 
 
+def page_main(args: argparse.Namespace) -> int:
+    """Render ``args.page`` alone, print its page count and any chart check, and return the exit code."""
+    pages, drawn = write_page_pdf(
+        args.page, args.figures_dir, args.page_output, args.page_title
+    )
+    print(console_safe(f"page pdf: {args.page_output}, {pages} pages"))
+    if not drawn:
+        return 0
+    fits, detail = verify_charts_fit(drawn)
+    print(console_safe(check_line(CHART_CHECK, fits, detail)))
+    return 0 if fits else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run ``fill_candle_cache``, build the manual, print its contents and every check, and return the exit code."""
     parser = argparse.ArgumentParser(description="Render docs/manual to a PDF.")
@@ -8569,11 +8668,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.page is not None:
         if args.page_output is None:
             parser.error("--page needs --page-output")
-        pages = write_page_pdf(
-            args.page, args.figures_dir, args.page_output, args.page_title
-        )
-        print(console_safe(f"page pdf: {args.page_output}, {pages} pages"))
-        return 0
+        return page_main(args)
 
     if args.measure:
         evidence = read_evidence(args.evidence_dir, args.motd, args.history_dir)
@@ -8602,7 +8697,7 @@ def main(argv: list[str] | None = None) -> int:
         print(console_safe(f"{'    ' * entry.level}{entry.label}  {entry.page}"))
     print(f"pdf: {result.output}")
     for name, ok, detail in result.checks:
-        print(console_safe(f"{name}: {'ok' if ok else 'FAILED'} - {detail}"))
+        print(console_safe(check_line(name, ok, detail)))
     return 0 if result.passed else 1
 
 

@@ -263,7 +263,7 @@ Code: `src/gui/settings_dialog.py, in SettingsDialog._store_exchange`; `src/gui/
 | `ai_monitor` | AI Monitor | At Save. | `src/trading/bot_container.py, in BotManager.configure_live_monitor` |
 | `simultaneous_bots`, in `sim_options.json` | Options, under Simulator | At the start of the next Validation run. | `src/simulator/bot_workers.py, in worker_count` |
 | `pause_live`, in `sim_options.json` | Options, under Simulator | At the start of the next Simulator run. | `src/simulator/live_pause.py, in LivePause.began` |
-| `back_test_ta_weights`, in `sim_options.json` | TA Weights, under Simulator | At the start of the next Back Test walk. | `src/simulator/back_test.py, in run_weights` |
+| `back_test_ta_weights`, in `sim_options.json` | TA Weights, under Simulator | At the start of the next Back Test. | `src/simulator/back_test.py, in run_weights` |
 | `portfolio_battery_ta_weights`, in `sim_options.json` | TA Weights, under Simulator | At the start of the next Portfolio Battery walk. | `src/simulator/portfolio_battery.py, in run_symbol` |
 | `ta_indicator_weights`, in `paper_options.json` | TA Weights, under Paper | At the next vote of each Paper bot. | `src/paper/paper_run.py, in PaperRunner.take_weights` |
 | `phantom_defaults`, in `sim_options.json` | Phantom Bots, under Simulator | At the next Simulator bot wizard. | `src/gui/simulator/sim_bot_wizard_surface.py, in stored_defaults` |
@@ -701,7 +701,7 @@ Code: `src/trading/ta_engine.py, in VotingEngine`
 | A new Scrumming bot from the Live wizard | Twelve zeros, until the next Save on this window. | `src/gui/main_tabs/bot_wizard_surface.py, in with_new_bot_weights` |
 | A running phantom | The figures its set carried when it started. | `src/trading/scrumming_bot.py, in ScrummingBot.set_ta_weights` |
 | A bot's first-entry check | Live's sliders, through the same vote as its later trades, at every Max Cartridge Size. | `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read` |
-| A Back Test walk | The Back Test's sliders, read when the walk starts. | `src/simulator/back_test.py, in walk`; `src/simulator/back_test.py, in run_weights` |
+| A Scrumming bot of a Back Test | The Back Test's sliders, read at Start Run, under the bot's own weights where its record holds any. | `src/simulator/back_test.py, in run_weights`; `src/simulator/user_back_test.py, in each_seat` |
 | A Portfolio Battery walk | The Portfolio Battery's sliders, read when the walk starts. | `src/simulator/portfolio_battery.py, in run_symbol` |
 | A Validation run | The TA Weights Live recorded for the bot, seated from the YTD snapshot at each candle. | `src/simulator/clone/venue.py, in seat_value`; `src/simulator/ytd_snapshot.py, in weights_of` |
 | A Paper run | Paper's sliders, read before each vote. | `src/paper/paper_run.py, in PaperRunner.take_weights` |

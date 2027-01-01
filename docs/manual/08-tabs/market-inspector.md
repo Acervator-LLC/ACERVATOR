@@ -119,7 +119,7 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in POSITION_EMPTY_TEXT`; `
 
 | Zone | What its line says while it holds nothing | Code |
 | ---- | ---------------------------------------- | ---- |
-| ATA-SMP | "No sector added. Name one and press Scan Now." | `src/gui/main_tabs/market_inspector_surface.py, in ATA_SPM_NO_SECTOR_TEXT` |
+| ATA-SMP | "No sector scanned yet. Light a Sector button or name a ticker, then press Scan Now." | `src/gui/main_tabs/market_inspector_surface.py, in ATA_SPM_NO_SECTOR_TEXT` |
 | Opposing Trades | The scan state: not asked, running, or finished with its three counts | `src/gui/main_tabs/market_inspector_surface.py, in opposing_trades_text` |
 | Multi-Exchange Arbitrage | The exchanges connected, or that no exchange source is wired | `src/gui/main_tabs/market_inspector_surface.py, in arbitrage_text` |
 | ATA-SMP Ready to Send | "The last scan left no post. Nothing to approve." | `src/gui/main_tabs/market_inspector_surface.py, in READY_TO_SEND_NONE_TEXT` |
@@ -176,7 +176,7 @@ var SHARE_FLEX_TAIL = " 1 0";
 
 ### The filter row
 
-The Opposing Trades zone carries a filter row at its top. The row holds the Refresh button and a status line. Refresh reads the daily and weekly candles of the 100 markets with the most 24-hour trading volume on the named exchange. It always reads the markets a bot already trades as well.
+The Opposing Trades zone carries a filter row at its top. The row holds the Refresh button and a status line. Refresh reads the daily and weekly candles of the 100 markets with the most 24-hour trading volume on each venue the crypto Sector reads. A market that two venues trade is read from the first venue. It always reads the markets a bot already trades as well.
 
 Code: `src/gui/market_inspector.py, in MarketInspectorTab._build_ui`; `src/gui/web/market_inspector.js, in FilterRow`; `src/exchange/market_inspector_fetcher.py, in DEFAULT_TOP_N`
 
@@ -193,9 +193,17 @@ self._fill_pair_rows(list(inspector.last_pairs))
 
 ### The ATA-SMP control row
 
-The ATA-SMP zone carries its controls above its entry. The first line holds the ticker field, the class box and the Exchange box. A note line sits under the field when the field has something to say. Below it, the Timeframe heading sits over the four timeframe buttons. The last line holds Scan Now, Scan All and Settings. The confirmation timer tiles fill the space to the right of the buttons.
+The ATA-SMP zone carries its controls above its entry. The first line, under the zone's title, holds the Sector buttons. The next line holds the ticker field alone. A note line sits under the field when the field has something to say. Below it, the Timeframe heading sits over the four timeframe buttons. The last line holds Scan Now, Scan All and Settings. The confirmation timer tiles fill the space to the right of the buttons.
 
-Code: `src/gui/market_inspector.py, in MarketInspectorTab._build_ata_row`; `src/gui/market_inspector.py, in MarketInspectorTab._build_scan_line`; `src/gui/main_tabs/market_inspector_surface.py, in TIMEFRAME_TITLE`
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._build_ata_row`; `src/gui/market_inspector.py, in MarketInspectorTab._build_sector_toggles`; `src/gui/main_tabs/market_inspector_surface.py, in TIMEFRAME_TITLE`
+
+The zone has no class box and no Exchange box. ATA-SPM is not tied to one exchange: each Sector reads every connected venue that serves it. [The Sector buttons](#the-sector-buttons) and [The venues a Sector reads](#the-venues-a-sector-reads) give the detail.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in sector_toggles`; `src/gui/main_tabs/market_inspector_surface.py, in sector_reads`
+
+The stepper row of each zone holds the two arrows and the position. While a scan runs, its counter takes the rest of the row, up to the zone's right edge, and wraps there.
+
+Code: `src/gui/market_inspector.py, in ProposalStepper`; `src/gui/web/market_inspector.js, in ZoneStepper`
 
 ```python
 TIMEFRAME_TITLE = "Timeframe"
@@ -240,13 +248,13 @@ The four timeframe buttons always sit on one line. They fit the zone at every wi
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in BUTTON_COLUMNS`
 
-A ticked timeframe, a held venue credential and the chosen asset class are one state, and they take one look. The button fills with the theme's primary colour, with a 1-pixel border in the same colour. The field's own lines take one size in both builds.
+A ticked timeframe, a held venue credential and a lit Sector or Sub-sector are one state, and they take one look. The button fills with the theme's primary colour, with a 1-pixel border in the same colour. The field's own lines take one size in both builds.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in CHECKED_BUTTON_STYLE`; `src/gui/main_tabs/market_inspector_surface.py, in DETAIL_STYLE`
 
 ```python
 #: The pressed look every checkable button on this screen draws: a venue whose
-#: credential is held, the asset class a scan uses, and a ticked timeframe.
+#: credential is held, a lit Sector or Sub-sector, and a ticked timeframe.
 #: The page paints the same two tokens through its ``data-scan-state`` rule,
 #: so neither side leaves the state to the platform's own default.
 CHECKED_BUTTON_STYLE = (
@@ -255,11 +263,51 @@ CHECKED_BUTTON_STYLE = (
 )
 ```
 
+### The Sector buttons
+
+The Sector buttons are toggles. A press lights a dark Sector, and a second press darkens it again. A scan walks only the lit Sectors.
+
+Code: `src/trading/ata_spm.py, in SectorBoard.toggle_sector`; `src/gui/main_tabs/market_inspector_surface.py, in toggle_press`
+
+The row first shows the six Sectors: Crypto, Stock, Commodities, Forex, Indices and Futures / Perps. When you light a Sector that has groups, the row shows that Sector's Sub-sector buttons in the same place. The groups are the ones the header's square shows for that Sector: up to 11 to a page, and the arrow pair in the last cell. The left arrow is red on page one and brings the six Sector buttons back. On a later page it is blue and steps back a page. The right arrow is blue while a next page exists, and grey when none does.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in sector_toggles`; `src/gui/main_tabs/asset_class_surface.py, in arrow_cell`
+
+```python
+    page = layer_page_at(layer, board.layer_page)
+    first = page * LAYER_PAGE_GROUPS
+    lit = set(board.groups_of(layer))
+```
+
+A Sub-sector button is a toggle too. A lit Sector with no lit Sub-sector is walked whole. A lit Sector with lit Sub-sectors is walked for those groups alone. Darkening a Sector drops its lit Sub-sectors. Indices and Futures / Perps have no groups, so a press only lights or darkens them.
+
+Code: `src/trading/ata_spm.py, in SectorBoard.toggle_group`; `src/trading/ata_spm.py, in SectorBoard.groups_of`
+
+Each Sector's groups, and the group each market files under, come from the functions the header's square and the tabs read. The zone holds no list of its own.
+
+Code: `src/trading/sector_groups.py, in sector_groups`; `src/trading/sector_groups.py, in group_reader`; `src/gui/main_tabs/class_filter_surface.py, in in_groups`
+
+With no Sector lit, Scan Now with an empty field and Scan All walk nothing. The line under the ticker field then says so.
+
+Code: `src/trading/ata_spm.py, in NO_SECTOR_LIT_TEXT`
+
+```python
+NO_SECTOR_LIT_TEXT = "No Sector button is lit. Light one to scan it."
+```
+
+The four timeframe buttons show the timeframes of the entry on the zone. Before any scan, they show those of the Sector lit last. Each Sector keeps its own ticks.
+
+Code: `src/trading/ata_spm.py, in SectorBoard.show_class`
+
+The Qt window and the page draw the row from one payload. Both break it onto a new line at the count the pane's width holds, as the Level 1 groups do. A long group name breaks at its middle space.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in sector_toggle_label`; `src/gui/market_inspector.py, in MarketInspectorTab._relay_sector_toggles`; `src/gui/web/market_inspector.js, in SectorToggles`
+
 ### The asset classes and their sectors
 
-Six asset classes ship. The class box lists them by their keys: crypto, stocks, commodities, forex, indices and futures_perps, the Futures / Perps class. The class box and every scan read all six.
+Six asset classes ship, one Sector button each: crypto, stocks, commodities, forex, indices and futures_perps, the Futures / Perps class. The Sector buttons and every scan read all six.
 
-Code: `src/trading/ata_spm.py, in ASSET_CLASSES`; `src/gui/market_inspector.py, in MarketInspectorTab._build_ticker_line`
+Code: `src/trading/ata_spm.py, in ASSET_CLASSES`; `src/gui/main_tabs/market_inspector_surface.py, in sector_toggles`
 
 ```python
 ASSET_CLASSES = (
@@ -270,50 +318,6 @@ ASSET_CLASSES = (
     CLASS_INDICES,
     CLASS_FUTURES_PERPS,
 )
-```
-
-The Exchange box beside the class box names the one venue a scan and a Refresh read. It lists every venue that serves the class. The box follows the connected venues in both builds:
-
-- While the venue it names is connected, the box keeps that venue.
-- When a venue that serves the class connects and the box names no connected venue, the box names the new venue.
-- When the venue it names disconnects, the box names another connected venue that serves the class.
-- When no connected venue serves the class, the box keeps its venue, and the tab reads that venue's public markets.
-- When the class changes, the box keeps its venue if the new class offers it. If not, it names the first connected venue that serves the new class, or no venue.
-
-Code: `src/gui/main_tabs/market_inspector_surface.py, in venue_choices`; `src/gui/main_tabs/market_inspector_surface.py, in followed_venue`
-
-```python
-def followed_venue(
-    asset_class: str,
-    named: str,
-    connected: tuple[str, ...],
-    before: Optional[tuple[str, ...]] = None,
-) -> str:
-    """The Exchange box's venue for ``asset_class`` once connected venues move
-    from ``before``, None for unchanged, to ``connected``."""
-    offered = scan_venues(asset_class)
-    held = str(named or "")
-    live = {str(one) for one in connected or ()}
-    seen = live if before is None else {str(one) for one in before}
-    serving = [one for one in offered if one in live]
-    joined = [one for one in serving if one not in seen]
-    left = held in seen and held not in live
-    if held in serving or (held in offered and not joined and not left):
-        return held
-    picked = joined or serving
-    if picked:
-        return str(picked[0])
-    return held if held in offered else ""
-```
-
-The tab reads the connected venues once a second. While a scan or a Refresh runs, the box waits, so one walk reads one venue. Each time the box follows, the system log gets one line that names the venue in the box and every connected venue. The Scan Now and Scan All press lines name the venue too, and so does a Refresh that reads nothing.
-
-Code: `src/gui/market_inspector.py, in MarketInspectorTab._follow_connected_venues`; `src/gui/market_inspector.py, in MarketInspectorTab._press_line`
-
-```python
-VENUE_FOLLOWED_LOG = "Inspector Exchange box names %s; connected venues: %s"
-PRESS_VENUE_FORMAT = "{line}; venue {venue}"
-REFRESH_NO_VENUE_LOG = "market inspector refresh read nothing: venue=%s"
 ```
 
 The classes follow published standards. The S&P GSCI methodology makes commodities an asset class with sectors under it. ISO 10962, the CFI standard, sorts each product by its own form, so a future is a form and not a class.
@@ -412,6 +416,47 @@ def sector_key_of(rows: Any, typed: Any) -> str:
     """
 ```
 
+### The venues a Sector reads
+
+A Sector reads every connected venue that serves it, and no venue is picked. Where no connected venue serves the Sector, it reads the public reads of the platform's public exchange, where that exchange serves the Sector.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in sector_reads`; `src/gui/main_tabs/market_inspector_surface.py, in scan_venues`; `src/exchange/public_market.py, in PUBLIC_EXCHANGE`
+
+```python
+    held = dict(connectors or {})
+    offered = scan_venues(asset_class)
+    named = [one for one in offered if one in held]
+    if not named and PUBLIC_EXCHANGE in offered:
+        named = [PUBLIC_EXCHANGE]
+    return {one: venue_reader(one, held) for one in named}
+```
+
+The tab reads the connected venues once a second. While a scan or a Refresh runs, it holds the set it read, so one walk reads one set of venues. Each time the set moves, the system log gets one line that names every venue a scan reads and every connected venue. The Scan Now and Scan All press lines name the venues too, and so does a Refresh that reads nothing.
+
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._follow_connected_venues`; `src/gui/market_inspector.py, in MarketInspectorTab._press_line`; `src/gui/main_tabs/market_inspector_surface.py, in scan_reads`
+
+```python
+VENUE_FOLLOWED_LOG = "ATA-SPM scans read venues: %s; connected venues: %s"
+PRESS_VENUE_FORMAT = "{line}; venues {venues}"
+REFRESH_NO_VENUE_LOG = "market inspector refresh read nothing: connected venues: %s"
+```
+
+A scanned market's candles come from its own venue. A map or list row reads the venue it names. A contract reads the venue that listed it. A crypto name reads the connected crypto venues in turn, until one answers.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in symbol_reads`; `src/gui/main_tabs/market_inspector_surface.py, in sector_candle_read`
+
+A Refresh records the venue it read each market from. A crypto scan takes a market's Refresh candles only from that venue. A push or an adopt carries the venue of its first bot's market.
+
+Code: `src/exchange/market_inspector_fetcher.py, in SYMBOL_VENUES_KEY`; `src/gui/main_tabs/market_inspector_surface.py, in refresh_venue`; `src/gui/main_tabs/market_inspector_surface.py, in stamped_candidate`
+
+```python
+    held = dict(meta or {})
+    venues = held.get(SYMBOL_VENUES_KEY)
+    base = str(symbol or "").split("/", 1)[0].upper()
+    named = venues.get(base) if isinstance(venues, dict) else None
+    return str(named or held.get("venue") or "")
+```
+
 ### What each class can reach, and what it can trade
 
 Every class answers two questions apart. Can a retail trader reach the market from home? Is a venue wired here that can place an order on it? ATA-SMP scans a market either way, for its charts.
@@ -477,12 +522,12 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in TICKER_FIELD_TOOLTIP`; 
 ```python
 TICKER_FIELD_PLACEHOLDER = "Ticker"
 TICKER_FIELD_TOOLTIP = (
-    "Name one market to read on demand. Typing offers the tickers the "
-    "sector menu beside it holds."
+    "Name one market to read on demand. Typing offers the tickers every "
+    "Sector holds, the Sector lit last first."
 )
 ```
 
-Each offer names its class and its form. It also says whether a bot can deploy there, and whether a bot can size a scrum on it. The field offers at most eight names. Names that start with the typed text come first, the chosen class first among them. Names that hold the text later in the name follow.
+Each offer names its class and its form. It also says whether a bot can deploy there, and whether a bot can size a scrum on it. The field offers at most eight names. Names that start with the typed text come first, the class shown first among them. The class shown is the one whose timeframes the four buttons offer. Names that hold the text later in the name follow.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in ticker_offers`; `src/gui/main_tabs/market_inspector_surface.py, in TICKER_OFFER_FORMAT`
 
@@ -495,11 +540,11 @@ TICKER_MATCH_LIMIT = 8
 TICKER_OFFER_FORMAT = "{symbol}  ({asset_class} · {form} · {deploy} · {tradeable})"
 ```
 
-The crypto names come from the last ticker read of the venue the Exchange box names, with the shipped lists. The other classes offer the names their own lists hold.
+The crypto names come from the last ticker read of every connected crypto venue, with the shipped lists. The other classes offer the names their own lists hold.
 
-Code: `src/gui/main_tabs/market_inspector_surface.py, in class_names`; `src/gui/main_tabs/market_inspector_surface.py, in venue_tickers`
+Code: `src/gui/main_tabs/market_inspector_surface.py, in class_names`; `src/gui/main_tabs/market_inspector_surface.py, in venue_tickers`; `src/gui/main_tabs/market_inspector_surface.py, in ticker_reads`
 
-The field folds the typed text to upper case and strips the outer spaces. A hyphen, an underscore or an inner space reads as a slash. The folded text is then matched against each class's names, the chosen class first.
+The field folds the typed text to upper case and strips the outer spaces. A hyphen, an underscore or an inner space reads as a slash. The folded text is then matched against each class's names, the class shown first.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in fold_ticker`; `src/gui/main_tabs/market_inspector_surface.py, in name_in`
 
@@ -508,7 +553,7 @@ TICKER_SEPARATORS = ("-", "_", " ")
 TICKER_JOIN = "/"
 ```
 
-In this table, A15 stands for a crypto name the named venue lists.
+In this table, A15 stands for a crypto name a connected venue lists.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in placements_of`; `src/gui/main_tabs/market_inspector_surface.py, in pair_base`
 
@@ -520,18 +565,18 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in placements_of`; `src/gu
 | `A15/EUR` | nothing, because that quote is not one the field reads | none | `src/exchange/market_inspector_fetcher.py, in DEFAULT_QUOTES` |
 | `ZZZQ` | nothing, because no class lists it | none | `src/gui/main_tabs/market_inspector_surface.py, in placements_of` |
 
-A name the chosen class does not hold, but another class does, moves the class box. The box moves to the class that holds the name, and the four timeframe buttons redraw for that class. One line goes to the Trading Gate Activity.
+A name the class shown does not hold, but another class does, moves the timeframe row. The four timeframe buttons redraw for the class that holds the name. One line goes to the Trading Gate Activity.
 
 Code: `src/trading/ata_spm.py, in CLASS_MOVED_TEXT`; `src/gui/main_tabs/market_inspector_surface.py, in class_walk`
 
 ```python
 CLASS_MOVED_TEXT = (
-    "ATA-SPM ticker {ticker} is listed under {placed}; the class box moves "
+    "ATA-SPM ticker {ticker} is listed under {placed}; the timeframe row moves "
     "from {chosen} to {placed}"
 )
 ```
 
-The class walk lists every class with the chosen class first, so the field matches a typed name against that class before any other.
+The class walk lists every class with the class shown first, so the field matches a typed name against that class before any other.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in class_walk`; `src/gui/main_tabs/market_inspector_surface.py, in market_listing`; `src/trading/ata_spm.py, in TickerPlacement`
 
@@ -684,7 +729,7 @@ The ticker field's table holds only markets quoted in US dollars or in the two d
 
 Code: `src/exchange/market_inspector_fetcher.py, in trading_rules`; `src/gui/main_tabs/market_inspector_surface.py, in ticker_tradeable`
 
-The size rules and the price come off the market table the named venue has already loaded, one row per market. No venue is asked. The ticker field reads them for the venue the Exchange box names, and answers all three ways. The crypto rows a sector scan lists carry no size rules, so on that path every crypto row answers unknown.
+The size rules and the price come off the market tables the connected crypto venues have already loaded, one row per market. No venue is asked. The ticker field reads them for every connected crypto venue, and answers all three ways. The crypto rows a sector scan lists carry no size rules, so on that path every crypto row answers unknown.
 
 Code: `src/exchange/market_inspector_fetcher.py, in trading_rules`; `src/gui/main_tabs/market_inspector_surface.py, in market_rules_map`
 
@@ -703,7 +748,7 @@ def trading_rules(
 
 ### The timeframe row
 
-The asset class sets which four timeframes the buttons offer. Each button shows as pressed while its timeframe has a tick. At the press, each button reads its timeframe from the row the class shows. Crypto has the fast set, and every other class shares the slower one.
+The class shown sets which four timeframes the buttons offer. Each button shows as pressed while its timeframe has a tick. At the press, each button reads its timeframe from the row the class shows. Crypto has the fast set, and every other class shares the slower one.
 
 Code: `src/trading/ata_spm.py, in timeframes_for`; `src/gui/market_inspector.py, in MarketInspectorTab._build_timeframe_grid`
 
@@ -724,9 +769,10 @@ Code: `src/trading/ata_spm.py, in SectorBoard.compute`
 
 | The field | What the press reads | Code |
 | --------- | -------------------- | ---- |
-| a ticker a class lists | that one market, on every ticked timeframe | `src/trading/ata_spm.py, in SectorBoard.compute` |
-| a sector name the map lists | that sector's own markets | `src/trading/ata_spm.py, in sector_key_of` |
-| empty | the class's markets in its own order, until the hit target lands | `src/trading/ata_spm.py, in hits_target` |
+| a ticker a class lists | that one market, on every ticked timeframe, whatever Sector is lit | `src/trading/ata_spm.py, in SectorBoard.compute` |
+| a sector name the map lists | that sector's own markets, the lit Sectors asked first for the name | `src/trading/ata_spm.py, in sector_key_of` |
+| empty, with Sectors lit | each lit Sector's markets in its own order, kept to its lit Sub-sectors, until the hit target lands | `src/trading/ata_spm.py, in hits_target` |
+| empty, with no Sector lit | nothing, and the line under the field says so | `src/trading/ata_spm.py, in NO_SECTOR_LIT_TEXT` |
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in SCAN_NOW_TOOLTIP`
 
@@ -734,7 +780,17 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in SCAN_NOW_TOOLTIP`
 SCAN_NOW_LABEL = "Scan Now"
 SCAN_NOW_TOOLTIP = (
     "Scan the ticked timeframes now. The field reads one market; empty, it "
-    "reads the sector's own markets."
+    "reads the markets of the lit Sectors and Sub-sectors."
+)
+```
+
+Each lit Sector keeps one by-volume entry on the zone. A press after a Sector goes dark no longer walks that Sector's entry. The press line in the Trading Gate Activity names each lit Sector, its lit Sub-sectors and its timeframes.
+
+Code: `src/trading/ata_spm.py, in SectorBoard.lit_text`; `src/trading/ata_spm.py, in SCAN_PRESSED_TEXT`
+
+```python
+SCAN_PRESSED_TEXT = (
+    "ATA-SPM scan pressed: {sectors}, ticker '{ticker}', target {hits} hit(s)"
 )
 ```
 
@@ -759,23 +815,32 @@ def _set_scan_busy(self, busy: bool) -> None:
 
 ### Scan All
 
-A second button sits beside Scan Now, at the same size, in both builds. One press walks every class the class box holds, in the box's order. It reads every timeframe that class scans, over every market its list holds. It stops at no hit count.
+A second button sits beside Scan Now, at the same size, in both builds. One press walks every lit Sector, in the order of the Sector buttons, kept to its lit Sub-sectors. It reads every timeframe that class scans, over every market its list holds. It stops at no hit count. With no Sector lit, it walks nothing and the line under the field says so.
 
 Code: `src/trading/ata_spm.py, in SectorBoard.compute_all`; `src/gui/main_tabs/market_inspector_surface.py, in SCAN_ALL_TOOLTIP`
 
 ```python
 SCAN_ALL_LABEL = "Scan All"
 SCAN_ALL_TOOLTIP = (
-    "Scan every sector's markets on every timeframe, with no hit count to "
-    "stop at. The walk takes minutes."
+    "Scan every market of the lit Sectors and Sub-sectors on every timeframe, "
+    "with no hit count to stop at. The walk takes minutes."
 )
 ```
 
-A Scan Now pressed after a Scan All drops the Scan All sectors before it walks. It then walks its own class, and not every class.
+Scan All walks Stocks one group at a time. It walks the lit Stock groups, or, with none lit, each of the 11 groups in turn and then the stocks filed under no group. It reads the Stocks list once for all of them. A stock takes its group where the SEC industry read files it. Every other Sector is walked whole, kept to its lit Sub-sectors.
+
+Code: `src/trading/ata_spm.py, in SectorBoard.walk_plan`; `src/trading/ata_spm.py, in GROUP_WALK_CLASSES`; `src/trading/stock_groups.py, in grouped`
+
+```python
+GROUP_WALK_CLASSES = (CLASS_STOCKS,)
+GROUP_WALK_FORMAT = "{asset_class}: {group}"
+```
+
+A Scan Now pressed after a Scan All drops the Scan All sectors before it walks. It then walks the lit Sectors, each as one entry.
 
 Code: `src/trading/ata_spm.py, in SectorBoard.compute`
 
-While a walk runs, the counter names the class, its place among the classes, the markets read and the hits so far.
+While a walk runs, the counter names the Sector or Stock group, its place in the walk, the markets read and the hits so far.
 
 Code: `src/trading/ata_spm.py, in SCAN_ALL_PROGRESS_FORMAT`; `src/trading/ata_spm.py, in WalkProgress`
 
@@ -794,7 +859,7 @@ Code: `src/trading/ata_spm.py, in WalkProgress`; `src/gui/market_inspector.py, i
 
 ### The pace a walk holds
 
-Scan All keeps a least gap between two reads on one host. On the named exchange the gap is 0.2 seconds, half of the ten requests a second Coinbase publishes for its public reads. On Yahoo Finance, the chart venue, the gap is 0.5 seconds, because Yahoo Finance publishes no limit and a refusal is its only signal.
+Scan All keeps a least gap between two reads on one host. On each venue a walk reads the gap is 0.2 seconds, half of the ten requests a second Coinbase publishes for its public reads. On Yahoo Finance, the chart venue, the gap is 0.5 seconds, because Yahoo Finance publishes no limit and a refusal is its only signal.
 
 Code: `src/trading/ata_spm.py, in EXCHANGE_PACE_S`; `src/trading/ata_asset_maps.py, in scan_all_pace`
 
@@ -864,16 +929,16 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in class_markets`; `src/tr
 
 | Sector | Sources, in the order a press reads them | Code |
 | ------ | ---------------------------------------- | ---- |
-| crypto | the product list of the venue the Exchange box names | `src/gui/main_tabs/market_inspector_surface.py, in crypto_markets` |
-| stocks | the most-active screener; the named venue's own stock products; the SEC ticker and exchange file, else Nasdaq Trader's symbol directory; the portfolio rows only where every source refuses | `src/trading/ata_asset_maps.py, in stock_list` |
+| crypto | the product list of each venue the Sector reads | `src/gui/main_tabs/market_inspector_surface.py, in crypto_markets` |
+| stocks | the most-active screener; each venue's own stock products; the SEC ticker and exchange file, else Nasdaq Trader's symbol directory; the portfolio rows only where every source refuses | `src/trading/ata_asset_maps.py, in stock_list` |
 | forex | the ECB data API, else the ECB daily reference file; the fixed pairs only where both refuse | `src/trading/ata_asset_maps.py, in forex_list` |
-| commodities | the fixed fund rows and Yahoo's Commodity ETFs screener, then the named venue's contracts | `src/trading/ata_asset_maps.py, in commodity_list` |
-| indices | the St. Louis Fed's FRED API, then the Wikipedia list of stock market indices, each index checked on Yahoo's chart service; then the named venue's contracts on index roots | `src/trading/ata_asset_maps.py, in index_list` |
-| futures_perps | the named venue's contract markets | `src/gui/main_tabs/market_inspector_surface.py, in futures_markets` |
+| commodities | the fixed fund rows and Yahoo's Commodity ETFs screener, then each venue's contracts | `src/trading/ata_asset_maps.py, in commodity_list` |
+| indices | the St. Louis Fed's FRED API, then the Wikipedia list of stock market indices, each index checked on Yahoo's chart service; then each venue's contracts on index roots | `src/trading/ata_asset_maps.py, in index_list` |
+| futures_perps | each venue's contract markets | `src/gui/main_tabs/market_inspector_surface.py, in futures_markets` |
 
-No source found lists single-commodity funds by sector. That Sector keeps the fixed rows and the venue's contracts.
+Each venue here is one the Sector reads, as [The venues a Sector reads](#the-venues-a-sector-reads) gives. No source found lists single-commodity funds by sector. That Sector keeps the fixed rows and the venues' contracts.
 
-The stocks list takes the rows of the screener first, for their volume figures. Then it takes each stock the named venue's own products list, and then each other stock the first public directory names. A stock that two sources list keeps the first source.
+The stocks list takes the rows of the screener first, for their volume figures. Then it takes each stock a venue's own products list, venue by venue, and then each other stock the first public directory names. A stock that two sources list keeps the first source.
 
 Code: `src/trading/ata_asset_maps.py, in stock_list`; `src/trading/ata_asset_maps.py, in venue_equities`
 
@@ -1028,12 +1093,12 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in class_markets`; `src/tr
 
 | Class | The figure the order uses | Code |
 | ----- | ------------------------- | ---- |
-| crypto | the 24-hour quote volume of the venue the Exchange box names | `src/gui/main_tabs/market_inspector_surface.py, in class_volumes` |
+| crypto | the largest 24-hour quote volume any venue the Sector reads gives the market | `src/gui/main_tabs/market_inspector_surface.py, in class_volumes` |
 | stocks | the screener's own volume ranking; every stock the screener does not hold follows, by name | `src/gui/main_tabs/market_inspector_surface.py, in stocks_markets` |
 | commodities | the last complete daily bar's volume times its close for a fixed row, and the screener's volume times price for a fund | `src/gui/main_tabs/market_inspector_surface.py, in commodity_markets` |
 | forex | map order, because every pair's bar carries volume 0, so no figure exists | `src/trading/ata_spm.py, in MAP_ORDER_SOURCE_TEXT` |
-| indices | list order for the index rows, because an index level times a share volume is no dollar figure; then the named venue's 24-hour quote volume for each contract | `src/gui/main_tabs/market_inspector_surface.py, in index_markets` |
-| futures_perps | the named venue's 24-hour quote volume for each contract | `src/gui/main_tabs/market_inspector_surface.py, in futures_markets` |
+| indices | list order for the index rows, because an index level times a share volume is no dollar figure; then the listing venue's 24-hour quote volume for each contract | `src/gui/main_tabs/market_inspector_surface.py, in index_markets` |
+| futures_perps | the listing venue's 24-hour quote volume for each contract | `src/gui/main_tabs/market_inspector_surface.py, in futures_markets` |
 
 ```python
 def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
@@ -1043,13 +1108,13 @@ def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
     """
 ```
 
-A crypto order holds every market the named venue's own product list trades against a dollar quote. Each row carries the sector tag the shipped sector map gives its base, and a base the map does not name carries none. The order line names the venue, the count of markets and the count of sectors.
+A crypto order holds every market the product list of a venue the Sector reads trades against a dollar quote. A market two venues trade takes the first venue, and its row names that venue. Each row carries the sector tag the shipped sector map gives its base, and a base the map does not name carries none. The order line names the venues, the count of markets and the count of sectors. A venue that refuses its list, or lists no dollar market, is named on the order line with its cause.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in crypto_markets`; `src/exchange/market_inspector_fetcher.py, in trading_products`
 
 ```python
 CRYPTO_LIST_FORMAT = (
-    "{markets} market(s) its product list trades less stablecoins, "
+    "{markets} market(s) the venues' product lists trade less stablecoins, "
     "{sectors} sector(s)"
 )
 CRYPTO_ORDER_SOURCE_FORMAT = "24 h quote volume on {venue}, {listed}"
@@ -1116,7 +1181,7 @@ Code: `src/trading/ata_spm.py, in ORDER_DEAD_FORMAT`; `src/trading/ata_spm.py, i
 ORDER_DEAD_FORMAT = "{line}; {count} not trading, never fetched: {names}"
 ```
 
-The scan refuses a candle size the named venue does not serve, before any request. The zone names the venue and the size. A market read that reaches it names the sizes that venue serves. A weekly read on a venue that serves no weekly candle reads that venue's daily candles and rolls them up into weeks.
+The scan refuses a candle size that no venue of its markets serves, before any request. The zone names those venues and the size. A market read that reaches it names the sizes that venue serves. A weekly read on a venue that serves no weekly candle reads that venue's daily candles and rolls them up into weeks.
 
 Code: `src/exchange/market_inspector_fetcher.py, in unserved_refusal`; `src/exchange/market_inspector_fetcher.py, in _read_pairs`; `src/trading/ata_spm.py, in UNSERVED_VENUE_TEXT`
 
@@ -1415,12 +1480,11 @@ Code: `src/trading/ata_spm.py, in SCAN_PRESSED_TEXT`
 
 ```python
 SCAN_PRESSED_TEXT = (
-    "ATA-SPM scan pressed: {asset_class} on {timeframes}, ticker '{ticker}', "
-    "target {hits} hit(s)"
+    "ATA-SPM scan pressed: {sectors}, ticker '{ticker}', target {hits} hit(s)"
 )
 SCAN_BUSY_TEXT = "ATA-SPM scan pressed while a scan is running; press ignored"
 SCAN_ALL_PRESSED_TEXT = (
-    "ATA-SPM scan all pressed: {classes}, every timeframe, no hit target"
+    "ATA-SPM scan all pressed: {sectors}, every timeframe, no hit target"
 )
 NO_TIMEFRAME_LIST_TEXT = "no timeframe"
 TIMEFRAME_LIST_JOIN = " "
@@ -1697,10 +1761,11 @@ async def fetch_htf_universe(
     min_refresh_s: float = DEFAULT_MIN_REFRESH_S,
 ) -> FetchResult:
     """Fetch daily and weekly OHLC for the top_n markets plus active_symbols on
-    the venue in ``reads``.
+    each venue in ``reads``, a base taken from the first venue serving it.
 
-    Serves that venue's ``_cached_result`` unless force_network is set, and no
-    venue named answers ``NO_VENUE_TEXT``.
+    ``meta`` names the first venue and, under ``SYMBOL_VENUES_KEY``, each base's
+    venue. Serves the first venue's ``_cached_result`` unless force_network is
+    set, and no venue named answers ``NO_VENUE_TEXT``.
     """
 ```
 
@@ -1710,7 +1775,7 @@ Code: `src/exchange/market_inspector_fetcher.py, in fetch_htf_universe`
 
 | Helper | What it does | Code |
 | ------ | ------------ | ---- |
-| the market pick | ranks the named venue's tickers by 24-hour quote volume | `src/exchange/market_inspector_fetcher.py, in _pick_universe` |
+| the market pick | ranks each read venue's tickers by 24-hour quote volume | `src/exchange/market_inspector_fetcher.py, in _pick_universe` |
 | the market read | reads each market's daily candles, and its weekly ones where the venue serves them | `src/exchange/market_inspector_fetcher.py, in _fetch_one_symbol` |
 | the weekly rollup | makes the weekly candles from the daily ones where the venue serves no weekly candle | `src/exchange/market_inspector_fetcher.py, in weekly_from_daily` |
 
@@ -1756,21 +1821,11 @@ Code: `src/exchange/market_inspector_fetcher.py, in _fetch_one_symbol`; `src/tra
 HTF_TIMEFRAMES = ("1d", "1w", "1M")
 ```
 
-Every read names one venue: the one the Exchange box on the ticker line names. The tab reads that venue through its signed-in connector where one is in reach, else through the venue's public reads. A ccxt venue's public reads use a ccxt instance built with no key. Robinhood and the brokers answer only through their signed-in connector. With none in reach, the tab refuses each read and names that cause.
+A Refresh reads the venues the crypto Sector reads, and a scan reads the venues its own Sector reads, as [The venues a Sector reads](#the-venues-a-sector-reads) gives. The tab reads each venue through its signed-in connector where one is in reach, else through the venue's public reads. A ccxt venue's public reads use a ccxt instance built with no key. Robinhood and the brokers answer only through their signed-in connector. With none in reach, the tab refuses each read and names that cause.
 
-Code: `src/exchange/public_market.py, in venue_reads`; `src/exchange/public_market.py, in venue_reader`
+Code: `src/gui/main_tabs/market_inspector_surface.py, in sector_reads`; `src/exchange/public_market.py, in venue_reader`
 
-```python
-def venue_reads(venue: Any, connectors: Any = None) -> dict:
-    """The ``{venue: venue_reader}`` reads of one named venue, empty where none
-    is named."""
-    named = str(venue or "").strip()
-    if not named:
-        return {}
-    return {named: venue_reader(named, dict(connectors or {}))}
-```
-
-The named venue's product list and its 24-hour volumes come through the same reads.
+Each venue's product list and its 24-hour volumes come through the same reads. A base's volume is the largest figure any read venue gives it.
 
 Code: `src/exchange/market_inspector_fetcher.py, in trading_products`; `src/exchange/market_inspector_fetcher.py, in fetch_quote_volumes`
 
@@ -1786,7 +1841,7 @@ async def fetch_quote_volumes(
     """
 ```
 
-A product reaches a walk only while the named venue's market table lists it as trading. The tab reads each venue's record under that venue's own keys. On Coinbase, the status must read online, with trading disabled unset. A venue whose record names no such field reads the active flag ccxt takes from that venue's page.
+A product reaches a walk only while the market table of a venue the Sector reads lists it as trading. The tab reads each venue's record under that venue's own keys. On Coinbase, the status must read online, with trading disabled unset. A venue whose record names no such field reads the active flag ccxt takes from that venue's page.
 
 Code: `src/exchange/ccxt_connector.py, in is_listed_market`
 
@@ -1826,7 +1881,7 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in CANDLES_FRESH_SECONDS`;
 CANDLES_FRESH_SECONDS = DEFAULT_MIN_REFRESH_S
 ```
 
-The scan tries its sources in order and stops at the first that answers. A map row, and a row that a list read at press time answered, reads its own venue. A crypto name takes a Refresh of the same venue under fifteen minutes old. Every other crypto name and every contract row reads the venue the Exchange box names. With no venue named, the scan reads nothing, and the market's line says so.
+The scan tries its sources in order and stops at the first that answers. A map row, and a row that a list read at press time answered, reads its own venue. A crypto name takes its Refresh candles when the Refresh read it from the venue tried and is under fifteen minutes old. Every other crypto name reads the connected crypto venues in turn, and a contract row reads the venue that listed it. With no venue to read, the scan reads nothing, and the market's line says so.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in sector_candle_read`
 
@@ -1837,16 +1892,23 @@ def sector_candle_read(
     timeframe: Any,
     reads: Any = None,
     scan_venue: Any = "",
+    before_s: Optional[float] = None,
 ) -> tuple:
     """The source, the candles and the refusal for one scanned symbol.
 
     A map or screener row ``listing_of`` names reads through its own venue, a
-    contract row and every crypto name through the venue in ``reads``, a
-    crypto name taking ``inspector_candles`` while the universe scan of that
-    venue, ``scan_venue``, is younger than ``CANDLES_FRESH_SECONDS``, and no
-    venue named answers ``NO_VENUE_TEXT``.
+    contract row and every crypto name through each venue in ``reads`` in
+    turn until one answers, a crypto name taking ``inspector_candles`` while
+    the universe scan of that venue, ``scan_venue``, is younger than
+    ``CANDLES_FRESH_SECONDS``, no venue named answers ``NO_VENUE_TEXT``, and
+    a ``before_s`` reads up to ``HISTORY_LIMIT`` candles opening before that
+    second from the venue.
     """
 ```
+
+A candle read passes, as `scan_venue`, the venue the last Refresh read that market from. An earlier-candle read passes none.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in refresh_venue`; `src/gui/market_inspector.py, in MarketInspectorTab._read_candles`
 
 Code: `src/trading/ata_asset_maps.py, in listing_of`; `src/trading/ata_asset_maps.py, in venue_candle_read`
 
@@ -2091,20 +2153,21 @@ Code: `src/trading/ata_asset_maps.py, in portfolio_listings`; `src/gui/main_tabs
 STOCKS_SCREENER_SOURCE_FORMAT = "{source}, {sectors} sector(s)"
 ```
 
-While a group of the Stock layer is chosen, a scan of stocks walks only the stocks the list files under that group. The order line then names the group. With no group chosen, the scan walks the whole list. Both builds of the Inspector read the list through the same call.
+While Sub-sector buttons of a Sector are lit, a scan of that Sector walks only the markets of those groups. This holds for Stock, Forex, Commodities and Crypto, and for the contracts a scan adds. The order line then names the groups. With no Sub-sector lit, the scan walks the whole list. Both builds of the Inspector read the list through the same call, and each group through the function every tab reads. A group the header's Stock layer chooses does not narrow the scan.
 
-Code: `src/gui/main_tabs/market_inspector_surface.py, in stocks_in_group`; `src/gui/main_tabs/market_inspector_surface.py, in class_markets`
+Code: `src/gui/main_tabs/market_inspector_surface.py, in markets_in_group`; `src/gui/main_tabs/class_filter_surface.py, in in_groups`
 
 ```python
-    picked = str(group or "")
+    picked = tuple(str(one) for one in groups or ())
     if not picked:
         return order
-    kept = stocks_matching(order.listings, group=picked)
+    kept_symbol = in_groups(asset_class, picked)
+    kept = [one for one in order.listings if kept_symbol(ata_spm.symbol_of(one))]
 ```
 
 ### The futures list
 
-Derivatives is not a class. A contract on a crypto underlying takes Futures / Perps, and every other contract takes the class of its underlying. The press reads the contract list from the venue the Exchange box names, through its signed-in connector or its public reads. The venue's own 24-hour quote volume ranks it. A venue that lists no contract market is named on the order line as offering none.
+Derivatives is not a class. A contract on a crypto underlying takes Futures / Perps, and every other contract takes the class of its underlying. The press reads the contract list from each venue the Sector reads, through its signed-in connector or its public reads. The listing venue's own 24-hour quote volume ranks each contract. A venue that lists no contract market is named on the order line as offering none.
 
 Code: `src/trading/ata_asset_maps.py, in futures_listings`; `src/gui/main_tabs/market_inspector_surface.py, in futures_markets`
 
@@ -2839,7 +2902,7 @@ ASSET_CATEGORY_TITLE = "Asset Category"
 ATA_SETTINGS_TITLE = "Settings"
 ```
 
-Level 1 holds three groups and a Back button. SM Accounts holds one button per push target. Asset Category holds one button per asset class, and the pressed one is the class a scan uses. Settings holds the six values the phases read. Back returns to the three zones.
+Level 1 holds three groups and a Back button. SM Accounts holds one button per push target. Asset Category holds one button per asset class. Each shows as pressed while its Sector is lit, and a press lights or darkens that Sector, as its Sector button does. Settings holds the six values the phases read. Back returns to the three zones.
 
 Code: `src/gui/market_inspector.py, in MarketInspectorTab._build_accounts_page`; `src/gui/main_tabs/market_inspector_surface.py, in category_rows`
 
@@ -4157,18 +4220,21 @@ Code: `src/gui/market_inspector.py, in MarketInspectorTab._tick_follow_ups`; `sr
                     outcome = self._push_board.read_outcome(timer, [])
 ```
 
-The clock starts a new worker only after the last one has ended. One read has a time limit of 385.2 seconds. That is 128.4 seconds for each of the three quote currencies, on the one exchange the Exchange box names. A read with no answer by its limit is left behind. Its timer reads again 60 seconds later, and the other due timers go to a new worker. A read that raises an error counts as a read that found no candles.
+The clock starts a new worker only after the last one has ended. One read has a time limit of 385.2 seconds for each crypto venue the read tries. That is 128.4 seconds for each of the three quote currencies, on each of those venues. A read with no answer by its limit is left behind. Its timer reads again 60 seconds later, and the other due timers go to a new worker. A read that raises an error counts as a read that found no candles.
 
 Code: `src/gui/market_inspector.py, in MarketInspectorTab._follow_up_limit_sec`; `src/gui/market_inspector.py, in MarketInspectorTab._follow_up_reading`; `src/gui/read_slot.py, in VENUE_CALL_SEC`
 
 ```python
         def _follow_up_limit_sec(self) -> float:
             """The longest one timer's read takes: one ask for each of ``DEFAULT_QUOTES``
-            on the venue ``_venue_reads_now`` names."""
+            on each crypto venue ``sector_reads`` names."""
             from ..exchange.market_inspector_fetcher import DEFAULT_QUOTES
+            from .main_tabs.market_inspector_surface import sector_reads
             from .read_slot import VENUE_CALL_SEC
 
-            exchanges = max(1, len(self._venue_reads_now() or {}))
+            exchanges = max(
+                1, len(sector_reads(ata_spm.CLASS_CRYPTO, self._scan_connectors()))
+            )
             return len(DEFAULT_QUOTES) * exchanges * VENUE_CALL_SEC
 ```
 
@@ -4619,7 +4685,7 @@ Code: `src/trading/logo_library.py, in underlying_base`
 
 | The exchange lists | Filed as | When | Code |
 | ------------------ | -------- | ---- | ---- |
-| 1000A10 | A10 | A10 is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
+| 1000 and the code of a recorded crypto asset | that code | the asset is recorded | `src/trading/logo_library.py, in underlying_base` |
 | 1000MOG | MOG | MOG is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
 | 1000SHIB | SHIB | SHIB is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
 | 00 | 00 | nothing is left after the digits | `src/trading/logo_library.py, in underlying_base` |
@@ -5047,13 +5113,13 @@ In the shell, the page asks for `market_inspector.state` itself, when it loads a
 
 Code: `src/gui/web/market_inspector.js, in loadScreen`; `src/gui/web/market_inspector.js, in acervatorMarketInspectorAction`
 
-The page's own press function routes Scan Now, Scan All, the zone arrows and entries, the ticker field, the class box and the Exchange box. It also routes the timeframe buttons, a timer tile's close, the Ready to Send buttons, the credential fields and the settings. It has no branch for Refresh, so a Refresh press in the shell asks the bridge for nothing.
+The page's own press function routes Scan Now, Scan All, the zone arrows and entries, the ticker field, and the Sector and Sub-sector buttons with their arrows. It also routes the timeframe buttons, a timer tile's close, the Ready to Send buttons, the credential fields and the settings. It has no branch for Refresh, so a Refresh press in the shell asks the bridge for nothing.
 
 Code: `src/gui/web/market_inspector.js, in acervatorMarketInspectorAction`
 
 ### What a Refresh publishes about the connectors
 
-A Refresh hands the scheduler the reads of the one exchange the Exchange box names. Those reads come through the signed-in connection where one is held, and through the exchange's public reads where none is. The screen model keeps that same handoff in its list of scheduled fetches, and the published payload carries plain values in its place.
+A Refresh hands the scheduler the reads of every venue the crypto Sector reads. Each venue's reads come through its signed-in connection where one is held, and through its public reads where none is. The screen model keeps that same handoff in its list of scheduled fetches, and the published payload carries plain values in its place.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in MarketInspectorScreenModel.start_fetch`; `src/exchange/public_market.py, in venue_reader`; `src/gui/main_tabs/market_inspector_surface.py, in MarketInspectorScreenModel.fetch_call`
 

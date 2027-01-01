@@ -357,7 +357,7 @@ loaded markets has a row in the record. Unmapped codes: 0.
 ```
 XAAPL -> stocks       XAMZN -> stocks
 PAXG  -> commodities  XAUT  -> commodities
-BTC   -> ''           USDT  -> ''           NOTACODE -> absent
+a crypto base -> ''   USDT  -> ''           NOTACODE -> absent
 ```
 
 ---
@@ -372,8 +372,8 @@ states each asset is "named by an uppercase 'X' prefixed to the stock ticker
 
 ```
 category 3 markets 135, distinct codes 109, codes beginning with X  109 of 109
-CONTROL category 1 codes beginning with X   XCH XDP XLM XPL XRP XTZ
-category 3 quote currencies   USDC, USDT
+CONTROL category 1 codes beginning with X   six crypto codes
+category 3 quote currencies   a dollar stablecoin, USDT
 ```
 
 The prefix alone is not the discriminator — six crypto codes carry it — and the
@@ -420,9 +420,9 @@ Read through the library's own request builder, with a placeholder credential
 assigned after the markets loaded, and never sent:
 
 ```
-okxus  market buy   {'instId': 'BTC-USDT', 'side': 'buy', 'ordType': 'market',
+okxus  market buy   {'instId': '<BASE>-USDT', 'side': 'buy', 'ordType': 'market',
                      'sz': '0.001', 'tdMode': 'cash', 'tgtCcy': 'base_ccy'}
-okxus  market sell  {'instId': 'BTC-USDT', 'side': 'sell', 'ordType': 'market',
+okxus  market sell  {'instId': '<BASE>-USDT', 'side': 'sell', 'ordType': 'market',
                      'sz': '0.001', 'tdMode': 'cash', 'tgtCcy': 'base_ccy'}
 okxus  one share    {'instId': 'XAAPL-USDT', 'side': 'buy', 'ordType': 'market',
                      'sz': '1', 'tdMode': 'cash', 'tgtCcy': 'base_ccy'}
@@ -436,7 +436,7 @@ unit count. Bitget's `size` is the cash. The readings separate on the same call.
 
 ```
 'okxus' in CITED_CASH_MARKET_BUY                           False
-market_buy_names_cash('BTC/USDT', 'okxus')                 False
+market_buy_names_cash('<BASE>/USDT', 'okxus')                False
 market_buy_names_cash('XAAPL/USDT', 'okxus')               False
 whole_unit_buy_needs_limit('XAAPL/USDT','okxus','whole')   False
 CONTROL the same two calls on bitget, coinbase, gateio, binance   True, True
@@ -605,7 +605,7 @@ markets_of_class commodities      4
 markets_of_class indices          0
 markets_of_class forex            0
 markets_of_class futures_perps    0
-symbol_class XAAPL/USDT -> stocks       BTC/USDT -> crypto
+symbol_class XAAPL/USDT -> stocks       <BASE>/USDT -> crypto
 symbol_class PAXG/USDT  -> commodities  NOT/AREAL -> crypto
 ```
 
@@ -627,10 +627,10 @@ normalise('notaclass') -> 'crypto'
 an empty answer from normalise is reachable: False
 CONTROL normalise('stock') -> 'stocks'   normalise('stocks') -> 'stocks'
 
-markets_of_class(name='')       kept 1 of 3   BTC/USDT
-markets_of_class(name=None)     kept 1 of 3   BTC/USDT
+markets_of_class(name='')       kept 1 of 3   <BASE>/USDT
+markets_of_class(name=None)     kept 1 of 3   <BASE>/USDT
 CONTROL name='stocks'           kept 1 of 3   XAAPL/USDT
-CONTROL name='crypto'           kept 1 of 3   BTC/USDT
+CONTROL name='crypto'           kept 1 of 3   <BASE>/USDT
 ```
 
 An empty name narrows to crypto. The sentence stays verbatim under the

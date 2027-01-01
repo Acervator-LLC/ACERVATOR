@@ -179,7 +179,7 @@ A bot that holds less than 1% of its Target Balance makes its first entry after 
 
 Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initial_entry`
 
-Paper and a Back Test or Portfolio Battery walk make no first buy. Each opens a bot that already holds its Target Balance.
+Paper and a Portfolio Battery walk make no first buy. Each opens a bot that already holds its Target Balance. A Back Test's bot also opens holding its Target Balance, on the Simulator's venue.
 
 Code: `src/paper/paper_run.py, in opening_balance`; `src/simulator/back_test.py, in opening_position`
 
@@ -354,7 +354,7 @@ Code: `src/gui/main_tabs/phantom_bots_tab_surface.py, in phantom_status`; `src/g
 
 ## 3 - The Landing Strip
 
-Perhaps the earliest assumption that hit me the most and really presented the catalyzing challenge to creating all of my alternate trading methods, is that you cannot predict what the market will do and after only a short while of actively trading I asked the questions: “But what if I don’t have to?” “What if I decide that I do not have to speculate at all?” I do not remember exactly when I first used the term but I think it was when I was trading A34 and A27 some years ago while participating in a Telegram group with some psytrance friends and associations called the Better Bitcoin Bureau. The name changed a few times but this is the one I recall.
+Perhaps the earliest assumption that hit me the most and really presented the catalyzing challenge to creating all of my alternate trading methods, is that you cannot predict what the market will do and after only a short while of actively trading I asked the questions: “But what if I don’t have to?” “What if I decide that I do not have to speculate at all?” I do not remember exactly when I first used the term but I think it was when I was trading ADA and XLM some years ago while participating in a Telegram group with some psytrance friends and associations called the Better Bitcoin Bureau. The name changed a few times but this is the one I recall.
 
 The concept emerged from my persistent use of Heikin-Aishii candles. I had decided on this candle style early just by intuition. I could say it was because I “felt it looked nicer” but that does not quite capture the magnetism. To me, they just structurally make more sense and are less sloppy than traditional candles. What I began to observe over and over was the propensity for crypto markets to form long, tapering structures from these candles and that the likelihood of market reversal could be pinned to 1) the landing strip length and 2) its proximity to the Bollinger Band. Further, I found that those markets that formed these on 1D or higher timeframes would often have explosive breakouts like a volcano that had charged up to blow out. These findings can be historically verified and back tested. I manually performed this observation all the way down to 1 minute trading and found that it was only at this lowest TF that it started to exhibit sub-50% reliability. Given this, the concept has been transposed into Acervator as a core component and trading logic gate with the number of candle strip candles being a user configurable setting.
 
@@ -467,7 +467,7 @@ else:
 in_middle = MIDDLE_ZONE[0] <= position <= MIDDLE_ZONE[1]
 ```
 
-A Live bot and the Market Inspector scan both work out the boost this way. A Paper bot, a Back Test or Portfolio Battery walk and a Validation run do so through the Simulator's vote reader. So every one of them moves each side's floor by that side's boost, on the same votes.
+A Live bot and the Market Inspector scan both work out the boost this way. A Paper bot and a Portfolio Battery walk do so through the Simulator's vote reader. A Back Test and a Validation run do so in the Simulator's copy of Live's bot. So every one of them moves each side's floor by that side's boost, on the same votes.
 
 Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`; `src/trading/ata_gate_scan.py, in build_context`; `src/simulator/back_test.py, in ta_direction`
 
@@ -511,7 +511,7 @@ Code: `src/trading/market_inspector.py, in MarketInspector._find_opposing_pairs`
 
 #### What the Inspector finds and where it sends it
 
-Each Refresh reads the busiest markets on the venue the Exchange box names. It reads each market's daily candles, and its weekly candles too. Where the venue serves no weekly candles, the program builds them from the daily ones. [Fetching](08-tabs/market-inspector.md#fetching) describes the read.
+Each Refresh reads the busiest markets on every connected crypto venue, else on the public reads of the platform's public exchange. It reads each market's daily candles, and its weekly candles too. Where a venue serves no weekly candles, the program builds them from the daily ones. [Fetching](08-tabs/market-inspector.md#fetching) describes the read.
 
 Code: `src/exchange/market_inspector_fetcher.py, in fetch_htf_universe`; `src/exchange/market_inspector_fetcher.py, in _fetch_one_symbol`; `src/exchange/market_inspector_fetcher.py, in weekly_from_daily`
 
@@ -640,7 +640,7 @@ A candle outside the dead zone adds nothing, and the count stays. While a hard c
 
 Code: `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._tick_breaker_holds`; `src/trading/scrumming_bot.py, in ScrummingBot._sate_hunger`
 
-A Paper bot and each step of a Back Test or Portfolio Battery walk count by the same rule. Each sets the count to zero at its own fill and inside the at-target band. Paper and the walk keep no Minimum Opposing Trade Distance, so for them the dead zone starts at the interval.
+A Paper bot and each step of a Portfolio Battery walk count by the same rule. Each sets the count to zero at its own fill and inside the at-target band. Paper and the walk keep no Minimum Opposing Trade Distance, so for them the dead zone starts at the interval.
 
 Code: `src/trading/vote_floor.py, in next_hunger`; `src/simulator/back_test.py, in tape_hunger`
 
@@ -817,9 +817,9 @@ A Fold Tranche's Fire is refused while price has not reached its Min rebuy $, an
 
 Code: `src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`
 
-Paper and a Back Test or Portfolio Battery walk read the same reach at their own fill price, and each pays the Fold Tranches it reaches in full. Paper fills a Fold at the ask.
+Paper and a Portfolio Battery walk read the same reach at their own fill price, and each pays the Fold Tranches it reaches in full. Paper fills a Fold at the ask.
 
-Code: `src/simulator/back_test.py, in paid_fold_plan`; `src/paper/paper_run.py, in apply_fold`; `src/simulator/back_test.py, in run`
+Code: `src/simulator/back_test.py, in paid_fold_plan`; `src/paper/paper_run.py, in apply_fold`; `src/simulator/back_test.py, in walk`
 
 #### Growth below the venue VWAP
 
@@ -851,9 +851,9 @@ The bot log names the split in one TARGET GROWTH BELOW VWAP or TARGET GROWTH HEL
 
 Code: `src/trading/scrumming_bot.py, in vwap_growth_line`; `src/trading/scrumming_bot.py, in ScrummingBot._preview_fold_growth`
 
-Paper and a Back Test or Portfolio Battery walk open the VWAP at the opening fill. A buy moves it, and a sale leaves it where it was, as the venue's Avg Entry does. Each run writes the VWAP into its record, and that tab's Fold Tranches table reads it there.
+Paper and a Portfolio Battery walk open the VWAP at the opening fill. A buy moves it, and a sale leaves it where it was, as the venue's Avg Entry does. Each run writes the VWAP into its record, and that tab's Fold Tranches table reads it there.
 
-Code: `src/simulator/back_test.py, in book_vwap_fill`; `src/simulator/back_test.py, in stats_snapshot`; `src/simulator/back_test.py, in run`
+Code: `src/simulator/back_test.py, in book_vwap_fill`; `src/simulator/back_test.py, in stats_snapshot`; `src/simulator/back_test.py, in walk`
 
 #### Surplus first, then the Cap Room
 
@@ -936,7 +936,7 @@ profit = max(0.0, usd - part_usd)
 
 The sale's own Fold Tranche carries the rest of the sale's dollars and units. A sale that sells only chunk units at or past their transit then queues no Fold Tranche of its own. The cycle profit sits apart from the Fold Tranche's own sale dollars. A later Fold that pays the Fold Tranche counts the profit in its Surplus. Max Target Growth % then caps a Surplus with that profit in it, as [the Trading Parameters rows](06-trading-tab.md#trading-parameters) state.
 
-Paper and a Back Test or Portfolio Battery walk pay each Fold Tranche they reach in full, so no Fold Tranche there is partially filled.
+Paper and a Portfolio Battery walk pay each Fold Tranche they reach in full, so no Fold Tranche there is partially filled.
 
 Code: `src/paper/paper_run.py, in apply_fold`; `src/simulator/back_test.py, in apply_fold`
 
@@ -968,7 +968,7 @@ The bot runs the funding after each sale queues its Fold Tranches, and after eac
 
 Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/state_io.py, in StateSerializerMixin.export_scrumming_state`; `src/trading/stack_math.py, in saved_standing_profits`
 
-Paper and a Back Test or Portfolio Battery walk mark, credit and fund Standing Tranches the same way. They read the bot's variant before a sale marks any, so only a Whole Unit Scrumming bot marks one.
+Paper and a Portfolio Battery walk mark, credit and fund Standing Tranches the same way. They read the bot's variant before a sale marks any, so only a Whole Unit Scrumming bot marks one.
 
 Code: `src/simulator/back_test.py, in mark_standing_tranches`; `src/simulator/back_test.py, in grow_target`; `src/simulator/back_test.py, in fund_standing_tranches`; `src/simulator/back_test.py, in variant_owns`
 
@@ -1145,7 +1145,7 @@ An open buy order on the venue keeps its cash in Spendable, because the venue co
 
 Each removal writes FOLD TRANCHE BUDGET OVER SPENDABLE in its bot's log. The line names the price, units, dollars and age of each Fold Tranche removed, and the removal counts as discarded, never as closed (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin.retire_tranches_over_spendable`). No order is placed or cancelled. Holdings, cost basis and the Target Balance keep their figures. The Fold Tranches a restart restores meet the first read the same way.
 
-Paper removes the oldest Fold Tranches of its fleet after each bot's check, against Paper Spendable. While Paper Spendable reads below zero, Paper removes none and writes FOLD TRANCHE BUDGET FIT HELD once. A Simulator walk holds one bot. After each fill it removes that bot's oldest Fold Tranches, against the cash the walk holds under Back Test, or against the sum of the run's Target Balances under Portfolio Battery (`src/simulator/back_test.py, in walk_spendable_usd`).
+Paper removes the oldest Fold Tranches of its fleet after each bot's check, against Paper Spendable. While Paper Spendable reads below zero, Paper removes none and writes FOLD TRANCHE BUDGET FIT HELD once. A Portfolio Battery walk holds one bot. After each fill it removes that bot's oldest Fold Tranches, against the sum of the run's Target Balances (`src/simulator/back_test.py, in walk_spendable_usd`).
 
 `src/trading/tranche_budget.py, in oldest_over_spendable`
 
@@ -1325,7 +1325,7 @@ self._detonation_last_signal_bullish = is_bullish
 
 ## 15 - Proof of Accumulation (PoA)
 
-This is another one of the larger and more distinguishing features of the platform. At this point, it is a design proposal for a blockchain that provides certified trade performance between competitors without revealing their specific strategy tunings within Acervator or their identity. When this blockchain is initiated, ZERO tokens for it will exist in the world. I intend it to be, much like A15 to 1) have a fixed supply, 2) mean something through its generation and acquisition. Tokens are only created through the PoA tournaments and defeating Token Beasts or inflicting the most damage to them in a colosseum format. Additional functions would allow PoA tokens to be socketed into the platform to change its appearance and identify a user as a victor.
+This is another one of the larger and more distinguishing features of the platform. At this point, it is a design proposal for a blockchain that provides certified trade performance between competitors without revealing their specific strategy tunings within Acervator or their identity. When this blockchain is initiated, ZERO tokens for it will exist in the world. I intend it to be, much like BTC to 1) have a fixed supply, 2) mean something through its generation and acquisition. Tokens are only created through the PoA tournaments and defeating Token Beasts or inflicting the most damage to them in a colosseum format. Additional functions would allow PoA tokens to be socketed into the platform to change its appearance and identify a user as a victor.
 
 Now: no Proof of Accumulation code is in the tree. The bar draws a PoA tab and a Quint tab between Swarm and History, and neither one opens (`src/gui/main_tabs/main_window_surface.py, in INACTIVE_TABS`).
 
@@ -1354,7 +1354,7 @@ consensus_conf = abs(net) / voted_weight if voted_weight > 0.0 else 0.0
 
 Goodness of fit compares the Simulator against the live platform. Its criterion is the Validation baseline: the Simulator's copy of each bot answers each candle where a recorded trade occurred as the Live bot that made the trade did (`src/simulator/validation.py, in bot_baseline`). A candle that differs names its first difference: a setting, an indicator vote or a gate (`src/simulator/validation.py, in missing_order_difference`).
 
-Each Back Test and Portfolio Battery run writes one report, a page and a sidecar (`src/simulator/parity_report.py, in ParityReport`). Each Validation run writes its list to the run's own log, each row naming the run (`src/simulator/validation.py, in log_list`).
+Each Portfolio Battery run writes one report, a page and a sidecar (`src/simulator/parity_report.py, in ParityReport`). Each Back Test writes one report page, with a row for each bot (`src/simulator/user_back_test.py, in report_text`). Each Validation run writes its list to the run's own log, each row naming the run (`src/simulator/validation.py, in log_list`).
 
 ## 17 - Tiered Strategy Validation and Workflow
 

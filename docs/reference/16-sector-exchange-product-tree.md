@@ -701,7 +701,7 @@ They are groupings the venue's own market list draws over products that already
 exist.
 
 ```
-Forex          SPOT, tokenised fiat quoted in USDC
+Forex          SPOT, tokenised fiat quoted in a dollar stablecoin
 Commodities    SPOT for tokenised metal, FUTURE for dated contracts
 Indices        FUTURE, index contracts
 ```
@@ -810,11 +810,11 @@ each answering the same name for a spot pair, a perpetual and a dated contract.
 
 | the recorded key | asset leg | money leg | the rule answers |
 | --- | --- | --- | --- |
-| `EURC/USDC` | `EURC` | `USDC` | Forex |
-| `PAXG/USD` | `PAXG` | `USD` | Commodities |
-| `BTC/USD:USD` | `BTC` | `USD` | neither |
-| `ETH/USD:USD-891230` | `ETH` | `USD` | neither |
-| `EURCUSDC` | none | none | neither |
+| `EURC` against a dollar stablecoin, spot | `EURC` | the stablecoin | Forex |
+| `PAXG` against the dollar, spot | `PAXG` | the dollar | Commodities |
+| a crypto perpetual against the dollar, settled in dollars | the crypto asset | the dollar | neither |
+| a dated crypto contract against the dollar, settled in dollars | the crypto asset | the dollar | neither |
+| `EURC` and the stablecoin written as one word, with no separator | none | none | neither |
 
 Driven over every one of the 2,147 recorded Coinbase rows, read and not written:
 
@@ -827,7 +827,8 @@ Driven over every one of the 2,147 recorded Coinbase rows, read and not written:
 
 The 21 are dated and perpetual commodity contracts, which step 1 names off the
 venue's own futures label before either rule is reached. The one dispute is
-`AMD/USDC:USDC`: the rule reads AMD as the Armenian dram and answers Forex,
+the AMD perpetual, quoted and settled in a dollar stablecoin: the rule reads AMD
+as the Armenian dram and answers Forex,
 step 3 reads the venue's equity label and answers Stocks, and step 3 runs first.
 That is the precedence this page already states, measured on a real row.
 
@@ -873,20 +874,16 @@ whether a token redeems for a currency or a metal, so nine entries name the
 redemption each token's issuer publishes. A token outside those nine answers
 Crypto, which is what every token answered before.
 
-`src/exchange/ccxt_connector.py, in TOKEN_UNDERLYING_CODES` — the nine
+`src/exchange/ccxt_connector.py, in TOKEN_UNDERLYING_CODES` — the nine, by the
+token each entry names and the code its issuer redeems it for
 
-```python
-TOKEN_UNDERLYING_CODES: dict[str, str] = {
-    "AUDD": "AUD",
-    "EURC": "EUR",
-    "PAXG": "XAU",
-    "TGBP": "GBP",
-    "USD1": "USD",
-    "USDC": "USD",
-    "USDS": "USD",
-    "USDT": "USD",
-    "XSGD": "SGD",
-}
+```
+AUDD                        AUD
+EURC                        EUR
+PAXG                        XAU, gold by the troy ounce
+TGBP                        GBP
+XSGD                        SGD
+four dollar stablecoins     the dollar
 ```
 
 OVERTAKEN, the sentence above reading "nine entries name the redemption each
@@ -916,12 +913,13 @@ own product rows by the connector's own parsers, then recorded and read back.
 Perps, 33 to Stocks, 20 to Forex, 6 to Indices and 4 to Commodities. Nothing
 already answering Stocks or Commodities moved, counts 0 and 0.
 
-The 20 Forex rows are the four tokenised-fiat pairs quoted in USDC, the seven
-USDC markets quoted in a fiat currency, the four USDT markets, four markets on
-two further tokenised dollars, and one perpetual written on the euro.
+The 20 Forex rows are the four tokenised-fiat pairs quoted in a dollar
+stablecoin, the seven markets with that stablecoin as the base quoted in a fiat
+currency, the four USDT markets, four markets on two further tokenised dollars,
+and one perpetual written on the euro.
 
-The four new Commodities rows are tokenised gold against dollars and against
-USDC, one dated gold contract and one perpetual on gold. The venue labels all
+The four new Commodities rows are tokenised gold against dollars and against a
+dollar stablecoin, one dated gold contract and one perpetual on gold. The venue labels all
 three contracts crypto; the underlying is gold, so the sector is Commodities.
 
 ### What the recording holds
@@ -934,19 +932,19 @@ this machine holds 1,144 Coinbase rows and no row for any other venue.
 | ------- | ---- |
 | Coinbase rows in the recording | 1,144 |
 | Rows with no settlement suffix | 913 |
-| Dated contracts, every one settling USD | 100 |
-| Perpetual contracts, every one settling USDC | 131 |
+| Dated contracts, every one settling in dollars | 100 |
+| Perpetual contracts, every one settling in a dollar stablecoin | 131 |
 | Rows carrying an `expiry_ms` figure | 100 |
 | Rows carrying a sector label | 0 |
 
 The tradable currency rows are present and were measured by name.
 
 ```
-EURC/USDC   TGBP/USDC   XSGD/USDC   AUDD/USDC    present
-base currency USDC, 7 markets                    present
-base currency USDT, 4 markets                    present
-PAXG/USD and its family, 4 markets               present
-a base currency that must not exist              absent
+EURC, TGBP, XSGD and AUDD, each against a dollar stablecoin    present
+that stablecoin as the base currency, 7 markets                present
+base currency USDT, 4 markets                                  present
+PAXG against the dollar and its family, 4 markets              present
+a base currency that must not exist                            absent
 ```
 
 The last row is the control. A base nobody trades is absent, so the four
@@ -1023,9 +1021,9 @@ that into the set of
 sectors one venue's rows carry. The seven row counts above stand; the name they
 were read through does not.
 
-The 1,000 equity products are not in it either. `AAPL/USDC:USDC`,
-`TSLA/USDC:USDC` and `SPY/USDC:USDC` are each one perpetual contract row, and no
-row carries an equity product id.
+The 1,000 equity products are not in it either. The AAPL, TSLA and SPY
+perpetuals, each quoted and settled in a dollar stablecoin, are each one
+perpetual contract row, and no row carries an equity product id.
 
 ### Where the market record reads a sector's markets
 
@@ -1208,12 +1206,12 @@ recording holds:
 
 | Market | Recorded step | Its sector's rule | The rule read |
 | ------ | ------------- | ----------------- | ------------- |
-| `EURC/USDC` | 1.0 | Forex, fractional | whole |
-| `TGBP/USDC` | 1.0 | Forex, fractional | whole |
-| `PAXG/USD` | 0.00001 | Commodities, whole | fractional |
-| `AAVE/USD:USD-891230` | 1.0 | Futures, whole | whole |
-| `AAPL/USDC:USDC` | 0.01 | Stocks, whole | fractional |
-| `BTC/USD` | 0.00000001 | Crypto, fractional | fractional |
+| `EURC` against a dollar stablecoin | 1.0 | Forex, fractional | whole |
+| `TGBP` against a dollar stablecoin | 1.0 | Forex, fractional | whole |
+| `PAXG` against the dollar | 0.00001 | Commodities, whole | fractional |
+| a dated `AAVE` contract against the dollar | 1.0 | Futures, whole | whole |
+| the `AAPL` perpetual in a dollar stablecoin | 0.01 | Stocks, whole | fractional |
+| a crypto spot pair against the dollar | 0.00000001 | Crypto, fractional | fractional |
 
 Two rows are the sharp ones. Tokenised euro sits in a fractional sector and takes
 whole units. Tokenised gold sits in a whole-unit sector and takes fractions.
@@ -1228,12 +1226,12 @@ Read on the venue's own product records, and matching the recording:
 
 | Product | `base_increment` | Smallest size |
 | ------- | ---------------- | ------------- |
-| `BTC-USD` | 0.00000001 | a fraction |
-| `PAXG-USD` | 0.00001 | a fraction |
-| `EURC-USDC` | 1 | one whole unit |
-| `TGBP-USDC` | 1 | one whole unit |
-| `XSGD-USDC` | 1 | one whole unit |
-| `AUDD-USDC` | 1 | one whole unit |
+| a crypto spot pair against the dollar | 0.00000001 | a fraction |
+| `PAXG` against the dollar | 0.00001 | a fraction |
+| `EURC` against a dollar stablecoin | 1 | one whole unit |
+| `TGBP` against a dollar stablecoin | 1 | one whole unit |
+| `XSGD` against a dollar stablecoin | 1 | one whole unit |
+| `AUDD` against a dollar stablecoin | 1 | one whole unit |
 
 All six are `SPOT`. **Spot is not uniformly fractional.** Tokenised gold steps
 in fractions and tokenised fiat does not, and both are spot products on the same

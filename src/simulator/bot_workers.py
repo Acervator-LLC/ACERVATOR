@@ -1,4 +1,4 @@
-"""Validation's seated bots side by side: ``run_side_by_side`` runs each bot in a worker process of its own, and ``SetWriter`` writes every line into the one log set."""
+"""A run's seated bots side by side: ``run_side_by_side`` runs each job in a worker process of its own, and ``SetWriter`` writes every line into the one log set."""
 
 from __future__ import annotations
 
@@ -63,6 +63,109 @@ class WorkerJob:
     budget_usd: float
     #: True for a Directed Back Test, whose seat's venue fills an order in a candle the record holds no fill in.
     fills_beyond_record: bool = False
+
+    @property
+    def key(self) -> str:
+        """The bot id of ``record``, which names this job's ``Worker``."""
+        return str(self.record.get("bot_id") or "")
+
+    @property
+    def bot_ids(self) -> tuple[str, ...]:
+        """``key`` alone, the one bot this job's ``Worker`` runs."""
+        return (self.key,)
+
+    @property
+    def worker_names(self) -> tuple[str, ...]:
+        """``bot_ids``, the names this job's ``Worker`` sends ``PROGRESS`` under."""
+        return self.bot_ids
+
+
+#: One bot of one path among a run's workers: the bot id, then the path's number.
+PATH_NAME_FORMAT = "{bot_id} path {number}"
+
+
+@dataclass(frozen=True)
+class BackTestJob:
+    """What one User Directed Back Test worker runs: the run's name, each bot's ``records``, their tablets, ``funding``, ``wires`` and ``path``."""
+
+    run_name: str
+    records: tuple
+    tablet_root: str
+    start_s: Optional[float]
+    funding: str
+    budget_usd: float
+    stats_every_s: float
+    #: The ``run_process.WireRows`` that name a bot of ``records``, None for a bot that runs alone.
+    wires: Any = None
+    #: ``RunJob.weights``, the TA Weights each Scrumming bot of ``records`` votes at.
+    weights: Optional[dict] = None
+    #: The ``price_paths.PricePath`` each seat plays; None plays each tablet forward alone.
+    path: Any = None
+    #: True where this job's worker sends its bots' fills, votes and figures to the tab.
+    shown: bool = True
+
+    @property
+    def bot_ids(self) -> tuple[str, ...]:
+        """The bot id of each of ``records``, in their order."""
+        return tuple(str(one.get("bot_id") or "") for one in self.records)
+
+    @property
+    def path_number(self) -> int:
+        """The number of ``path``, 0 with none."""
+        return int(self.path.number) if self.path is not None else 0
+
+    def named(self, bot_id: str) -> str:
+        """``bot_id`` under ``PATH_NAME_FORMAT`` with ``path_number``; ``bot_id`` alone with no ``path``."""
+        if self.path is None:
+            return str(bot_id)
+        return PATH_NAME_FORMAT.format(bot_id=bot_id, number=self.path_number)
+
+    @property
+    def worker_names(self) -> tuple[str, ...]:
+        """``named`` of each of ``bot_ids``, the names this job's ``Worker`` sends ``PROGRESS`` under."""
+        return tuple(self.named(one) for one in self.bot_ids)
+
+    @property
+    def key(self) -> str:
+        """The first of ``worker_names``, which names this job's ``Worker``."""
+        return self.worker_names[0] if self.bot_ids else ""
+
+
+@dataclass(frozen=True)
+class BotEnd:
+    """One bot of a ``BackTestJob`` at its worker's end: its span, its own fills summed, its refused orders, or ``reason``."""
+
+    bot_id: str
+    symbol: str
+    mode: str = ""
+    start_ms: int = 0
+    reached_ms: int = 0
+    end_line: str = ""
+    sales: int = 0
+    buys: int = 0
+    units_sold: float = 0.0
+    units_bought: float = 0.0
+    #: Each sale's proceeds less each buy's cost and every fee, in the market's quote currency.
+    cash_moved: float = 0.0
+    fees: float = 0.0
+    refusals: tuple = ()
+    #: Why the bot did not run, empty where it ran.
+    reason: str = ""
+    #: The number of the ``price_paths.PricePath`` the bot played, 0 with none.
+    path: int = 0
+    #: The units ``SeatRun.fund`` deposited: the bot's asset, or an Extractor's base currency.
+    units_opened: float = 0.0
+    #: ``units_opened`` and the bot's own fills: its asset's units, or an Extractor's base currency.
+    units_held: float = 0.0
+
+
+@dataclass(frozen=True)
+class BackTestResult:
+    """What one ``BackTestJob``'s worker sends back: each bot's ``BotEnd``, the clock it reached, and its ``run_process.WireRows``."""
+
+    bots: tuple
+    reached_ms: int
+    wires: Any = None
 
 
 @dataclass(frozen=True)
@@ -435,12 +538,13 @@ def worker_count(bots: int) -> int:
 
 
 class Worker:
-    """One bot's worker process: ``start`` launches it on its own log folder ``root`` and sends its ``WorkerJob``."""
+    """One job's worker process: ``start`` launches it on its own log folder ``root`` and sends its ``WorkerJob`` or ``BackTestJob``."""
 
-    def __init__(self, job: WorkerJob, root: Path) -> None:
+    def __init__(self, job: WorkerJob | BackTestJob, root: Path) -> None:
         self.job = job
         self.root = root
-        self.bot_id = str(job.record.get("bot_id") or "")
+        self.bot_id = job.key
+        self.bot_ids = job.worker_names
         self.process: Any = None
         self.control: Any = None
         self.messages: Any = None
@@ -526,7 +630,7 @@ class SideProgress:
 
 
 def run_side_by_side(
-    jobs: Sequence[WorkerJob],
+    jobs: Sequence[WorkerJob | BackTestJob],
     count: int,
     writer: SetWriter,
     tell: Callable[[str, str], None],
@@ -535,13 +639,14 @@ def run_side_by_side(
     progress: SideProgress,
     relay: Callable[..., None],
 ) -> dict[str, Any]:
-    """Run each of ``jobs`` in its own ``Worker``, at most ``count`` at once, starting the next once each running worker sent ``PROGRESS`` and ``room_for_one`` holds; write each piece they ship through ``writer``, and answer each bot's ``SeatResult``, or the text of why its worker failed."""
+    """Run each of ``jobs`` in its own ``Worker``, at most ``count`` at once, starting the next once each running worker sent ``PROGRESS`` and ``room_for_one`` holds; write each piece they ship through ``writer``, and answer each job's result under its ``key``, or the text of why its worker failed."""
     from .run_feed import FEED_KINDS
-    from .run_process import FAILED, LINE
+    from .run_process import FAILED, LINE, STATS
 
     queued = deque(jobs)
     running: dict[Any, Worker] = {}
     found: dict[str, Any] = {}
+    sizes = {job.key: len(job.bot_ids) for job in jobs}
     stopped = False
     while running or (queued and not stop.is_set()):
         while queued and not stop.is_set() and len(running) < count:
@@ -574,15 +679,36 @@ def run_side_by_side(
                 tell(*args)
             elif kind == PROGRESS:
                 progress.take(*args)
-            elif kind in FEED_KINDS:
+            elif kind in FEED_KINDS or kind == STATS:
                 relay(kind, *args)
             elif kind == DONE:
                 found[worker.bot_id] = args[0]
             elif kind == FAILED:
                 found[worker.bot_id] = str(args[0])
         shipper.ship_due()
-        progress.beat(len(found), [one.bot_id for one in running.values()])
+        progress.beat(
+            sum(sizes[key] for key in found),
+            [bot_id for one in running.values() for bot_id in one.bot_ids],
+        )
     return found
+
+
+def run_jobs(
+    jobs: Sequence[WorkerJob | BackTestJob],
+    bots: int,
+    writer: SetWriter,
+    tell: Callable[..., None],
+    stop: threading.Event,
+    shipper: LogShipper,
+    relay: Callable[..., None],
+) -> dict[str, Any]:
+    """``run_side_by_side`` of ``jobs`` at ``worker_count``, after the ``COPY_WORKERS_FORMAT`` line, with a ``SideProgress`` over ``bots`` bots."""
+    from .run_process import COPY_PROGRESS_EVERY_S, COPY_WORKERS_FORMAT
+
+    count = worker_count(len(jobs))
+    tell(COPY_WORKERS_FORMAT.format(count=count, ceiling=MEMORY_CEILING))
+    progress = SideProgress(tell, bots, COPY_PROGRESS_EVERY_S)
+    return run_side_by_side(jobs, count, writer, tell, stop, shipper, progress, relay)
 
 
 def copy_votes(bot: Any, at_s: float) -> Any:
@@ -602,16 +728,77 @@ def copy_votes(bot: Any, at_s: float) -> Any:
     return run_votes(bot.bot_id, config.symbol, timeframe, at_s, rows)
 
 
+def copy_stats(bot: Any, at_s: float, state: str, zone_count: Any) -> Any:
+    """The ``CopyStats`` of the copy ``bot`` at ``at_s``, from its own ``get_full_state``, with ``state`` and ``zone_count``."""
+    from .run_feed import MS_PER_S, CopyStats, plain
+
+    held = bot.get_full_state()
+    config = bot.config
+    return CopyStats(
+        bot_id=str(bot.bot_id),
+        symbol=str(config.symbol),
+        timeframe=str(config.ta_timeframe or ""),
+        ts_ms=int(round(float(at_s) * MS_PER_S)),
+        state=str(state),
+        stats=plain(held.get("stats") or {}),
+        scrumming_state=plain(held.get("scrumming_state") or {}),
+        extractor_state=plain(held.get("extractor_state")),
+        zone_count=zone_count,
+        zone_state=getattr(bot, "zone_state", None),
+    )
+
+
+def hold_run_registry(run_name: str) -> None:
+    """``set_registry`` of a ``CapitalReservationRegistry`` on a state file named for ``run_name``, with no autosave."""
+    from .clone.trading.capital_reservation import (
+        _DEFAULT_STATE_FILE,
+        CapitalReservationRegistry,
+        set_registry,
+    )
+
+    set_registry(
+        CapitalReservationRegistry(
+            _DEFAULT_STATE_FILE.with_name(
+                f"{_DEFAULT_STATE_FILE.stem}.{run_name}{_DEFAULT_STATE_FILE.suffix}"
+            ),
+            autosave=False,
+        )
+    )
+
+
 class CopyFeed:
-    """Sends ``VOTES`` for each copy bot ``hold`` keeps, and one ``COPY_FILL`` for each fill notice ``take_fill`` reads."""
+    """Sends ``VOTES`` and ``STATS`` for each copy bot ``hold`` keeps, and one ``COPY_FILL`` for each fill notice ``take_fill`` reads."""
 
     def __init__(self, send: Callable[..., None]) -> None:
         self._send = send
         self.bots: list = []
+        self.zone_counts: dict[str, Any] = {}
+        self.started: set[str] = set()
 
     def hold(self, bots: list) -> None:
         """Keep ``bots``, the copy's bots ``run_window`` built, for ``send_votes``."""
         self.bots.extend(bots)
+
+    def read_zone_counts(self) -> None:
+        """Hold each held bot's ``zone_count`` in ``zone_counts``, None for a bot with none."""
+        for bot in self.bots:
+            self.zone_counts[str(bot.bot_id)] = getattr(bot, "zone_count", None)
+
+    def send_stats(self, at_s: float, ended: bool = False) -> None:
+        """Send ``copy_stats`` of each bot in ``started`` as ``STATS``: marked running at its first running read, stopped where ``ended``."""
+        from .clone.trading.container.config import BotState
+        from .run_process import STATS
+
+        for bot in self.bots:
+            bot_id = str(bot.bot_id)
+            mark = BotState.STOPPED.value if ended else ""
+            if bot_id not in self.started:
+                if ended or bot.state is not BotState.RUNNING:
+                    continue
+                self.started.add(bot_id)
+                mark = BotState.RUNNING.value
+            count = self.zone_counts.get(bot_id)
+            self._send(STATS, copy_stats(bot, at_s, mark, count))
 
     def send_votes(self, at_s: float) -> None:
         """Send ``copy_votes`` at ``at_s`` of each held bot that has voted."""
@@ -639,11 +826,6 @@ def run_worker(
     from .clone.core.emit_contracts import FILL_TOPIC
     from .clone.core.event_bus import get_event_bus
     from .clone.core.log_paths import get_log_root
-    from .clone.trading.capital_reservation import (
-        _DEFAULT_STATE_FILE,
-        CapitalReservationRegistry,
-        set_registry,
-    )
     from .clone.venue import MS_PER_S, run_window
     from .run_process import (
         LINE,
@@ -668,14 +850,7 @@ def run_worker(
     shipper = LogShipper(get_log_root(), send)
     try:
         with held_run(job.run_name, new_sim_bus(), lambda _bot_id: symbol, job.start_s):
-            set_registry(
-                CapitalReservationRegistry(
-                    _DEFAULT_STATE_FILE.with_name(
-                        f"{_DEFAULT_STATE_FILE.stem}.{job.run_name}{_DEFAULT_STATE_FILE.suffix}"
-                    ),
-                    autosave=False,
-                )
-            )
+            hold_run_registry(job.run_name)
             held_seats, unseated = copy_seats(
                 [job.record], Path(job.tablet_root), trades
             )
@@ -784,24 +959,161 @@ def run_worker(
     )
 
 
+def bot_end(seat: Any, bot: Any, reached_ms: int, end_line: str, path: int) -> BotEnd:
+    """The ``BotEnd`` of ``bot`` on ``seat`` at ``reached_ms`` on path ``path``, from its venue handle's own fills and refusals."""
+    from .clone.exchange.base import OrderSide
+
+    fills = list(bot.exchange.fills)
+    sales = [one for one in fills if one.side == OrderSide.SELL]
+    buys = [one for one in fills if one.side == OrderSide.BUY]
+    fees = sum(float(one.fee) for one in fills)
+    sold_usd = sum(float(one.amount) * float(one.price) for one in sales)
+    bought_usd = sum(float(one.amount) * float(one.price) for one in buys)
+    units_sold = sum(float(one.amount) for one in sales)
+    units_bought = sum(float(one.amount) for one in buys)
+    cash_moved = sold_usd - bought_usd - fees
+    opened = float(bot.exchange.opened_units)
+    return BotEnd(
+        bot_id=seat.bot_id,
+        symbol=str(seat.config.symbol),
+        mode=str(seat.config.mode.value),
+        start_ms=seat.start_ms,
+        reached_ms=min(reached_ms, seat.end_ms),
+        end_line=end_line,
+        sales=len(sales),
+        buys=len(buys),
+        units_sold=units_sold,
+        units_bought=units_bought,
+        cash_moved=cash_moved,
+        fees=fees,
+        refusals=tuple(sorted(bot.exchange.refusals.items())),
+        path=path,
+        units_opened=opened,
+        units_held=opened + (units_bought - units_sold if seat.rows else cash_moved),
+    )
+
+
+def unsent(*_message: Any) -> None:
+    """Take one message of a worker whose ``BackTestJob.shown`` is False, and send nothing."""
+
+
+def run_back_test_worker(
+    job: BackTestJob, send: Callable[..., None], stop: threading.Event
+) -> BackTestResult:
+    """Run ``job``'s bots on the copy with no fill laid over, under ``held_run`` in this worker's own log folder."""
+    from . import user_back_test
+    from .clone.core.emit_contracts import FILL_TOPIC
+    from .clone.core.event_bus import get_event_bus
+    from .clone.core.log_paths import get_log_root
+    from .clone.venue import MS_PER_S, run_window
+    from .run_process import LINE, UNOPENED_TEXT, WARNING_LEVEL, CopyProgress
+    from .run_process import copy_end_lines
+    from .sim_bus import held_run, new_sim_bus
+    from .tablet_check import iso_minute
+
+    symbols: dict[str, str] = {}
+    shipper = LogShipper(get_log_root(), send)
+    try:
+        with held_run(
+            job.run_name,
+            new_sim_bus(),
+            lambda bot_id: symbols.get(str(bot_id), ""),
+            job.start_s,
+        ):
+            hold_run_registry(job.run_name)
+            seats, unseated = user_back_test.free_seats(
+                job.records,
+                Path(job.tablet_root),
+                user_back_test.seat_terms(job.funding, job.budget_usd, job.weights),
+                job.path,
+            )
+            symbols.update({seat.bot_id: str(seat.config.symbol) for seat in seats})
+            feed = CopyFeed(send if job.shown else unsent)
+            joined: list = []
+            sent_at = [time.monotonic() - job.stats_every_s]
+
+            def hold(bots: list) -> None:
+                feed.hold(bots)
+                if len(job.records) > 1:
+                    joined.append(user_back_test.join_bots(bots, job.wires))
+
+            def beat(now_s: float, _fills: int) -> None:
+                for bot in feed.bots:
+                    name = job.named(str(bot.bot_id))
+                    send(PROGRESS, name, now_s, len(bot.exchange.fills))
+                feed.send_votes(now_s)
+                if time.monotonic() - sent_at[0] >= job.stats_every_s:
+                    feed.send_stats(now_s)
+                    sent_at[0] = time.monotonic()
+                shipper.ship()
+
+            start_s = min((seat.start_ms for seat in seats), default=0) / MS_PER_S
+            progress = CopyProgress(beat, WORKER_BEAT_S, start_s)
+
+            def step(now_s: float, fills: int) -> None:
+                feed.read_zone_counts()
+                progress.take(now_s, fills)
+
+            bots: list = []
+            if seats:
+                remove = get_event_bus().subscribe(FILL_TOPIC, feed.take_fill)
+                try:
+                    bots = run_window(
+                        seats,
+                        line=lambda text: send(LINE, text, WARNING_LEVEL),
+                        stop=stop.is_set,
+                        progress=step,
+                        on_bots=hold,
+                    )
+                finally:
+                    remove()
+                feed.send_votes(progress.last_s)
+                feed.send_stats(progress.last_s, ended=True)
+            reached_ms = round(progress.last_s * MS_PER_S)
+            lines = copy_end_lines(seats, bots, reached_ms, iso_minute)
+            ran = {str(bot.bot_id): (bot, line) for bot, line in zip(bots, lines)}
+            number = job.path_number
+            ends = [
+                BotEnd(bot_id=bot_id, symbol="", reason=reason, path=number)
+                for bot_id, reason in unseated.items()
+            ]
+            for seat in seats:
+                held = ran.get(seat.bot_id)
+                if held is None:
+                    symbol = str(seat.config.symbol)
+                    ends.append(
+                        BotEnd(seat.bot_id, symbol, reason=UNOPENED_TEXT, path=number)
+                    )
+                else:
+                    ends.append(bot_end(seat, held[0], reached_ms, held[1], number))
+            wires = user_back_test.joined_wires(joined[0] if joined else None)
+    finally:
+        shipper.ship()
+    return BackTestResult(tuple(ends), reached_ms, wires)
+
+
 def serve_worker() -> int:
-    """Take a ``WorkerJob`` on the pipe the last two arguments name, run it through ``run_worker`` and send its ``SeatResult`` back."""
+    """Take a ``WorkerJob`` or ``BackTestJob`` on the pipe the last two arguments name, run it, and send its result back."""
     from .run_process import FAILED, MessageSender, pipe_end, watch_stop
 
     control = pipe_end(int(sys.argv[-2]), readable=True)
     messages = pipe_end(int(sys.argv[-1]), readable=False)
     job = control.recv()
-    if not isinstance(job, WorkerJob):
+    if not isinstance(job, (WorkerJob, BackTestJob)):
         return 2
     if sys.platform != "win32":
         os.nice(WORKER_NICENESS)
     stop = threading.Event()
     threading.Thread(target=watch_stop, args=(control, stop), daemon=True).start()
     send = MessageSender(messages).send
+    result: Any
     try:
-        result = run_worker(job, send, stop)
+        if isinstance(job, BackTestJob):
+            result = run_back_test_worker(job, send, stop)
+        else:
+            result = run_worker(job, send, stop)
     except Exception as exc:
-        logger.exception("the worker of %s failed: %s", job.record.get("bot_id"), exc)
+        logger.exception("the worker of %s failed: %s", job.key, exc)
         send(FAILED, str(exc))
         return 1
     send(DONE, result)

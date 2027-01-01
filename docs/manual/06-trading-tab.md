@@ -126,7 +126,7 @@ After Scrumming / Accumulation is selected, next we are presented with Exchange,
 
 Exchange - A privately and federally licensed financial platform that allows API interfacing for remote or automated trade execution.
 
-Base Currency - This will be a National Currency, Stable Coin, or High Volume Crypto (A15, A14, BNB) for which multiple trading pairs are available on the selected exchange.
+Base Currency - This will be a National Currency, Stable Coin, or High Volume Crypto (BTC, ETH, BNB) for which multiple trading pairs are available on the selected exchange.
 
 Now: the list also offers a currency that the exchange quotes in only one market. The Base Currency row of [Select Asset Pair page](#select-asset-pair-page) explains it.
 
@@ -640,7 +640,7 @@ Code: `src/trading/scrumming_bot.py, in ScrummingBot.tick`
 
 ### Extractor Bot (Partially Built; Untested)
 
-The second type of bot offered within Acervator is the Extractor. These operate quite differently from Scrumming Bots and actually operate as Siblings of them. In fact, an Extractor Bot cannot even be called unless a corresponding Base Currency Scrumming Bot (e.g. A15:US dollars or A14:US dollars) is already active. This requirement is due to the core operating principle of the Extractor bot to acquire more of these base currencies by performing trades against available alternate currency pairings. It does this by using and blocking off a portion of the Parent’s position within an Extractor Tranche that represents an active position taken against one of the available alternate pairs. The Extractor Tranche remains open until its opposing accumulating (or Short Position if preferred by the user) or profit-taking trade is filled. Extractor Tranches can be of any size but should generally be a relatively small fraction of the Parent’s total position. A small fraction will allow the Extractor to take multiple positions if available and allowed by the specific user.
+The second type of bot offered within Acervator is the Extractor. These operate quite differently from Scrumming Bots and actually operate as Siblings of them. In fact, an Extractor Bot cannot even be called unless a corresponding Base Currency Scrumming Bot (e.g. BTC:US dollars or ETH:US dollars) is already active. This requirement is due to the core operating principle of the Extractor bot to acquire more of these base currencies by performing trades against available alternate currency pairings. It does this by using and blocking off a portion of the Parent’s position within an Extractor Tranche that represents an active position taken against one of the available alternate pairs. The Extractor Tranche remains open until its opposing accumulating (or Short Position if preferred by the user) or profit-taking trade is filled. Extractor Tranches can be of any size but should generally be a relatively small fraction of the Parent’s total position. A small fraction will allow the Extractor to take multiple positions if available and allowed by the specific user.
 
 Now: the bot is created only when exactly one Scrumming Bot on that exchange holds the base currency. The Extractor then claims its chunk and buys fixed Artillery rounds. It never shorts.
 
@@ -1236,30 +1236,51 @@ One square holds six segments: Crypto, Stock, Commodities, Forex, Indices and Fu
 
 Code: `src/gui/main_tabs/header_strip.py, in HeaderStripMixin.select_asset_class`; `src/gui/main_tabs/class_filter_tab.py, in ClassFilterTabMixin`; `src/gui/main_tabs/asset_class_surface.py, in class_state`
 
-A press on Stock does what a press on any sector does. Then the square shows the Stock layer in the same area. The layer holds 12 equal rectangles. Eleven of them hold the stock groups, and the twelfth holds two small arrows. The left arrow is red. A press on it shows the six sectors again, and Stock stays active. The right arrow is blue and greyed out, because the Stock layer has one page.
+A press on Stock, Forex, Commodities or Crypto does what a press on any sector does. Then the square shows that sector's layer in the same area. The layer holds 12 equal rectangles. Up to 11 of them hold the sector's groups, and the twelfth holds two small arrows. On the first page the left arrow is red. A press on it shows the six sectors again, and the sector stays active. The right arrow is blue while the layer has another page, and a press on it shows that page. On the last page the right arrow is greyed out. On the second page the left arrow is blue, and a press on it shows the first page again.
 
-Code: `src/gui/main_tabs/asset_class_surface.py, in group_buttons`; `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_group_layer`; `src/gui/main_tabs/header_strip.py, in HeaderStripMixin.close_class_layer`
+Code: `src/gui/main_tabs/asset_class_surface.py, in group_buttons`; `src/gui/main_tabs/asset_class_surface.py, in arrow_cell`; `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_group_pages`; `src/gui/main_tabs/header_strip.py, in HeaderStripMixin.close_class_layer`
 
-A press on a group filters the tabs again, as a sector press does. Each tab that follows the sector then keeps only the bots and trades whose stock is in that group. The bot lists, Swarm, Charts, the header figures, Paper, Sim and History follow the group. The Inspector's next Stocks scan walks only the stocks of that group. A tab with nothing to show names the group in its note. A press on Stock again shows every group, and the red arrow does too.
+Stock has 11 groups on one page. Forex has three groups on one page: Major, Minor and Exotic. Commodities has five groups on one page: Energy, Industrial Metals, Precious Metals, Agriculture and Livestock. Crypto has 18 groups on two pages, one for each tag the sector map gives its coins. Indices and Futures / Perps have no groups, so a press on either opens no layer.
 
-Code: `src/gui/main_tabs/class_filter_tab.py, in ClassFilterTabMixin.select_class_group`; `src/gui/main_tabs/class_filter_surface.py, in rows_in_group`; `src/trading/stock_groups.py, in members_of`
+One function names the groups of each sector, and every place that shows or filters a group reads it. A second function gives the group of one market.
+
+Code: `src/trading/sector_groups.py, in sector_groups`; `src/trading/sector_groups.py, in group_reader`
 
 ```python
-    members = group_members(key, picked)
-    return [
-        one
-        for one in held
-        if isinstance(one, dict) and symbol_base(one.get("symbol")) in members
-    ]
+    key = asset_class_named(asset_class)
+    if key == CLASS_STOCKS:
+        from .stock_groups import STOCK_GROUPS
+
+        return tuple(STOCK_GROUPS)
+    if key in (CLASS_FOREX, CLASS_COMMODITIES):
+        from .ata_asset_maps import MAPS
+
+        return tuple(key_words(name) for name in MAPS.get(key, {}))
+    if key == CLASS_CRYPTO:
+        return crypto_groups(crypto_tags())
+    return ()
 ```
 
-A stock's group comes from the Stocks list. When no stock is filed under a group yet, a press on Stock reads the Stocks list away from the window's thread. It uses the reader of the Inspector's Stocks scan. Then it files the stock of each Stock bot that the list does not hold. The status bar says what it waits for, and the tabs filter again when the read is done. A stock that no group holds stays under Stock, in no group. No SEC request goes out until the SEC contact is set.
+A market's group comes from its sector's own source. A stock takes the group that the Stocks list files it under. A currency pair is Major when both currencies are major currencies and one of them is the dollar. It is Minor when both are major currencies and neither is the dollar, and Exotic when only one is a major currency. A commodity takes the sector of its row in the commodity map, or the sector of its contract's root. A coin takes the tag that the sector map gives it.
 
-Code: `src/gui/main_tabs/class_filter_tab.py, in ClassFilterTabMixin._read_class_groups`; `src/gui/main_tabs/class_filter_surface.py, in read_groups`; `src/gui/main_tabs/market_inspector_surface.py, in stocks_markets`
+Code: `src/trading/sector_groups.py, in forex_group`; `src/trading/sector_groups.py, in commodity_group`; `src/trading/sector_groups.py, in crypto_tags`
 
-The Electron shell draws the same layer from the same cells. A press there redraws the shell's square, as a sector press there does.
+A press on a group filters the tabs again, as a sector press does. Each tab that follows the sector then keeps only the bots and trades whose market is in that group. The bot lists, Swarm, Charts, the header figures, Paper, Sim and History follow the group. The Inspector's scans follow its own Sector and Sub-sector buttons, so a group press here does not narrow them. A tab with nothing to show names the group in its note. A press on the sector again shows every group, and the red arrow does too. A press on a blue arrow changes the page and keeps the group.
 
-Code: `src/gui/main_tabs/header_strip_surface.py, in mode_card`; `src/gui/web/header_strip.js, in ArrowCell`
+Code: `src/gui/main_tabs/class_filter_tab.py, in ClassFilterTabMixin.select_class_group`; `src/gui/main_tabs/class_filter_surface.py, in rows_in_group`; `src/gui/main_tabs/class_filter_surface.py, in in_group`
+
+```python
+    kept = in_group(key, picked)
+    return [one for one in held if isinstance(one, dict) and kept(one.get("symbol"))]
+```
+
+A stock's group comes from the Stocks list. When no stock is filed under a group yet, a press on Stock reads the Stocks list away from the window's thread. It uses the reader of the Inspector's Stocks scan. Then it files the stock of each Stock bot that the list does not hold. The status bar says what it waits for, and the tabs filter again when the read is done. A stock that no group holds stays under Stock, in no group. No SEC request goes out until the SEC contact is set. Only a press on Stock starts this read.
+
+Code: `src/gui/main_tabs/class_filter_tab.py, in ClassFilterTabMixin._read_class_groups`; `src/gui/main_tabs/class_filter_surface.py, in files_stocks`; `src/gui/main_tabs/market_inspector_surface.py, in stocks_markets`
+
+The Electron shell draws the same layers from the same cells, one page at a time. A press there redraws the shell's square, as a sector press there does. Each arrow's press carries the page it shows.
+
+Code: `src/gui/main_tabs/header_strip_surface.py, in mode_card`; `src/gui/main_tabs/header_strip_surface.py, in arrow_press`; `src/gui/web/header_strip.js, in ArrowCell`
 
 The Privacy Mode button sits under the square, level with the main tabs, and spans the square's width. It shows while the Live tab or the Paper tab is shown, so it hides on the Charts tab. A press hides every registered field, or shows them all again when all are hidden. The button reads Privacy: On only when all are hidden, and Privacy: Off otherwise. Its mouse-over starts with Privacy Mode.
 
@@ -2591,7 +2612,7 @@ Code: `src/gui/indicator_panel.py, in IndicatorVotingPanel._setup_ui`
 | Bot selector | Picks the bot whose votes draw. It lists every Scrumming bot, on every class. Each entry is the bot's pair alone, with no bot id. Where two bots trade one pair, the later ones read the pair with #2, #3 and on, in the order the bot list holds them. On Live that is the order the bots were added. Each entry sits centred in its field, in the closed selector and in the open list, in both builds. The closed selector draws no drop-down arrow in either build. | `src/gui/indicator_panel.py, in IndicatorVotingPanel.update_bot_list`; `src/gui/main_tabs/indicator_panel_surface.py, in selector_labels`; `src/gui/main_tabs/indicator_panel_surface.py, in SELECTOR_TEXT_ALIGNMENT` |
 | Previous, next | Step the selector one bot, and stop at each end. | `src/gui/indicator_panel.py, in IndicatorVotingPanel._step_bot` |
 | Staleness label | An amber line that names the stored votes and their age, or the cause when no votes exist. | `src/gui/indicator_panel.py, in IndicatorVotingPanel.show_no_data` |
-| Rate strip | The A15 and A14 prices in dollars, the small units per dollar and per cent, and the source. | `src/gui/indicator_panel.py, in IndicatorVotingPanel.update_currency_rates` |
+| Rate strip | The two base coins' prices in dollars, their small units per dollar and per cent, and the source. | `src/gui/indicator_panel.py, in IndicatorVotingPanel.update_currency_rates` |
 | Privacy dot | Masks the selector text. The votes stay visible. | `src/gui/indicator_panel.py, in IndicatorVotingPanel._apply_privacy_mask` |
 | TF column | One row per timeframe: the bot's own, plus its phantoms', shortest first. | `src/gui/main_tabs/indicator_panel_surface.py, in timeframe_rows` |
 | Twelve voter columns | BB, VTX, MACD, SRsi, Ichi, Vol, Sling, ADX, STrd, ZSc, KER and RSI. Each cell shows the vote's direction and confidence. ADX, ZSc and KER show their raw readings instead. A cell's mouse-over shows its vote, then the readings that fit within twenty words. | `src/gui/main_tabs/indicator_panel_surface.py, in indicator_cell_text`; `src/gui/main_tabs/indicator_panel_surface.py, in indicator_cell_tooltip` |
@@ -2801,7 +2822,7 @@ Code: `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/bot_wizard.p
 
 | Row | What it does | Code |
 | --- | --- | --- |
-| Sub-sector | This row shows for a stock bot on the Live tab only, as the page's first row. The Paper and Sim wizards do not show it. It offers All sub-sectors, then the 11 stock groups. A pick keeps in Target Asset only the stocks that the Stocks list files under that group. A stock the list does not hold shows under All sub-sectors only. When no stock is filed yet, the page reads the Stocks list away from the window's thread, and lists the markets again when the read is done. | `src/gui/main_tabs/bot_wizard_surface.py, in sub_sector_items`; `src/gui/main_tabs/bot_wizard_surface.py, in markets_in_sub_sector`; `src/gui/bot_wizard.py, in AssetSelectionPage._build_sub_sector_row` |
+| Sub-sector | This row is the page's first row for a sector with groups: Stock, Forex, Commodities and Crypto. It shows on the Live, Paper and Sim tabs, in both builds. It offers All sub-sectors, then the groups of the sector. It opens on the group pressed in the square, so Target Asset already lists only that group's markets. With no group pressed, it opens on All sub-sectors. A pick keeps in Target Asset only the markets of that group. A stock the Stocks list does not hold shows under All sub-sectors only. When no stock is filed yet, the Live page reads the Stocks list away from the window's thread, and lists the markets again when the read is done. | `src/gui/main_tabs/bot_wizard_surface.py, in sub_sector_items`; `src/gui/main_tabs/bot_wizard_surface.py, in sub_sector_pick`; `src/gui/main_tabs/bot_wizard_surface.py, in markets_in_sub_sector`; `src/gui/bot_wizard.py, in _sub_sector_box` |
 | Exchange | Lists the stored venues that serve the class. When you pick one, the page lists the markets [the market record](#the-market-record) holds for that venue in that class. It does this in both builds, and it asks the venue nothing. The Qt build reads the record away from the window's thread. Its status line says what it waits for, and Next waits until the rows arrive. | `src/gui/main_window.py, in MainWindow._matching_exchanges`; `src/gui/bot_wizard.py, in AssetSelectionPage._fetch_markets`; `src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows` |
 | No venue picked | +Bot refuses before the wizard opens when no stored venue serves the class. So only the Electron shell's bridge can ask for a wizard with no venue. Then the page's checks say that no venue is named, and read no venue's rules. Finish refuses. | `src/gui/main_window.py, in MainWindow._create_bot`; `src/gui/main_tabs/bot_wizard_surface.py, in unnamed_venue_reason` |
 | Base Currency | Lists seven fixed currencies first. Then it lists every other currency that the venue quotes a market in, even a currency with only one market. It opens on a currency the venue quotes. | `src/gui/main_tabs/bot_wizard_surface.py, in base_items_for`; `src/gui/main_tabs/bot_wizard_surface.py, in opening_base_index` |
@@ -2920,7 +2941,7 @@ One table names the variants that own each rule, option and message. Only a Whol
 
 Code: `src/trading/bot_variants.py, in ITEM_OWNERS`
 
-Paper, a Back Test and a Portfolio Battery walk read the bot's variant the same way. There, a sale marks Standing Tranches, and a buy meets the opening minimum, only on a Whole Unit Scrumming bot. A bot's save holds Standing Profits only while the bucket holds money. It holds Open Position At only while that setting is above 0. A bot that the +Fleet menu makes from a preset takes the Open Position At of that preset only on a Whole Unit Scrumming market. The save of a bot of any other variant names neither of the two.
+Paper and a Portfolio Battery walk read the bot's variant the same way. There, a sale marks Standing Tranches, and a buy meets the opening minimum, only on a Whole Unit Scrumming bot. A bot's save holds Standing Profits only while the bucket holds money. It holds Open Position At only while that setting is above 0. A bot that the +Fleet menu makes from a preset takes the Open Position At of that preset only on a Whole Unit Scrumming market. The save of a bot of any other variant names neither of the two.
 
 Code: `src/simulator/back_test.py, in variant_owns`; `src/trading/stack_math.py, in saved_standing_profits`; `src/trading/container/config.py, in saved_config`; `src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.takes_open_position_at`
 

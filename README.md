@@ -717,15 +717,9 @@ detail list is bounded at twenty entries per tranche and everything older folds
 into a rolled total, which keeps the sums exact without letting the record grow
 without limit.
 
-`src/trading/scrumming/wire_routing.py` — `_WIRE_CREDIT_CAP`
-
-```python
-_WIRE_CREDIT_CAP = 20
-if not isinstance(wc, list) or len(wc) <= _WIRE_CREDIT_CAP:
-    return 0
-overflow = wc[:-_WIRE_CREDIT_CAP]
-del wc[:-_WIRE_CREDIT_CAP]
-```
+`src/trading/scrumming/wire_routing.py, in _roll_wire_credit_overflow` keeps the
+newest 20 entries of a tranche's `wire_credits` and folds every older entry into
+`wire_credits_rolled`, which keeps their count and their dollars.
 
 How much of an arriving inflow a bot stacks onto an open position is its own
 setting, and it defaults to one percent.
@@ -972,17 +966,10 @@ stack rung can sell them, and they grow no target. Each later fold in the regime
 adds a row at its own lower price. No setting sizes a row, because the fold
 measures it from the sale's own dollars.
 
-`src/trading/scrumming/sizing.py` — `shadow_take_units`
-
-```python
-take = math.fsum(
-    bought * float(one.get(SHADOW_SALE_USD_KEY, 0.0) or 0.0) / spent
-    - units_at_scrum(one) * share
-    for one in marked
-)
-extra = bought - math.fsum(units_at_scrum(one) for one in eligible) * share
-return max(0.0, min(take, extra))
-```
+`src/trading/scrumming/sizing.py, in shadow_take_units` gives each marked sale
+its share of the units bought, in proportion to that sale's dollars, less the
+units held at its scrum. It answers the smaller of that sum and the units left
+past the eligible rows, and never less than zero.
 
 A Shadow Tranche holds no wire credit. A credit may land on a marked fold
 tranche and is spent inside it. The units it buys stay with the parent, under
@@ -1035,24 +1022,6 @@ when no tranche is queued, and the context it reads already counts them. Charge
 Up is the same test with a threshold: hold the fold until enough tranches are
 eligible, then release them together. It is a new gate class in the existing
 chain, and it needs no new context field.
-
-*Proposed, not present, in `src/trading/gate_chain.py`:*
-
-```python
-class ChargeUpGate(Gate):
-    """FOLD-only: hold until ``min_tranches`` rows are queued, then release."""
-
-    name = "charge_up"
-    side = "fold"
-
-    def __init__(self, min_tranches: int = 1) -> None:
-        self.min_tranches = int(min_tranches)
-
-    def evaluate(self, ctx: GateContext) -> GateResult:
-        if ctx.n_fold_tranches >= self.min_tranches:
-            return GateResult(passed=True)
-        return GateResult(passed=False, blocker_message="charging")
-```
 
 The gate enters the fold chain before the hysteresis gate, and the gate
 vocabulary gains one fold label, taking the row from nineteen lights to twenty.
@@ -1418,11 +1387,14 @@ Inspector's proposals at build time, so no proposal reaches the back test. Live
 is the Trading tab renamed, and it is third in the canonical order, behind Sim
 and Paper.
 
-The Simulator runs three modes. Validation snaps each recorded YTD trade onto
-the Stone Tablet candle whose period holds it, reruns the shipped scrum and
-fold chains there, and reports how many of the nineteen gate lights read the
-same as the recorded ones. Back Test walks a bot over a Stone Tablet tape
-through those same chains, keeping units, cash and tranches. Portfolio Battery
+The Simulator runs three modes. Validation runs the Simulator's own copy of
+Live's bots over each bot's Stone Tablets, with the fills of the History data
+laid over the run. It then lists how the copy answered each candle where a
+recorded trade occurred (`src/simulator/run_process.py, in run_on_copy`). Back
+Test runs the copy's bots over the Stone Tablets with no History trade laid
+over the run. It makes the price paths that the user sets, each forward and
+then backward with noise, and it reports each bot's lowest, middle and highest
+units held (`src/simulator/user_back_test.py, in run`). Portfolio Battery
 walks every symbol of the 35 portfolios over its RA-StoneTablet and reports
 each run against buy and hold.
 
@@ -1740,7 +1712,8 @@ unbuilt. Two of the four are built, and the page each of the two has is mapped
 above.
 
 **Simulator.** His own heading for it reads *Simulator Tab (Hot Mess; Complete
-Rebuild In Progress)*. The heading predates the rebuild. It is built.
+Rebuild In Progress)*. The rebuild is in progress. The tab draws, and its
+three modes run. Issue #117 lists the rows that are still open.
 
 `src/gui/main_tabs/simulator_tab_surface.py` — the tab's own record
 
@@ -1760,11 +1733,7 @@ Built)*. The heading predates the build. It is built.
 ```python
 HEADING = "Paper"
 ISSUE = 19
-BUILT = True
 ```
-
-That file holds `HEADING` and `ISSUE`. No module on disk holds `BUILT` for this
-tab. The module `paper_trader_tab_surface` that carried it is gone.
 
 Issue [#19](https://github.com/Acervator-LLC/ACERVATOR/issues/19).
 

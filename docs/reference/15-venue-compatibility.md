@@ -173,18 +173,13 @@ Every commodity row this tree carries is a US-listed fund share, so an equity
 broker serves that class. The four spot metal rows name no venue at all, and
 the fund rows name a price source rather than a place to send an order.
 
-```python
-# src/trading/ata_asset_maps.py, in METALS_SPOT
-METALS_SPOT: tuple[AssetListing, ...] = tuple(
-    AssetListing(symbol=one, quote=USD, form=FORM_SPOT)
-    for one in ("XAU/USD", "XAG/USD", "XPT/USD", "XPD/USD")
-)
-
-# src/trading/ata_asset_maps.py, in METALS_PHYSICAL
-METALS_PHYSICAL: tuple[AssetListing, ...] = tuple(
-    AssetListing(symbol=one, quote=USD, venue=VENUE_YAHOO, ticker=one, form=FORM_ETF)
-    for one in ("GLD", "SLV", "PPLT", "PALL")
-)
+```
+src/trading/ata_asset_maps.py, in METALS_SPOT       gold, silver, platinum and palladium,
+                                                    each a spot listing quoted in dollars,
+                                                    with no venue
+src/trading/ata_asset_maps.py, in METALS_PHYSICAL   GLD, SLV, PPLT and PALL, each a fund
+                                                    share quoted in dollars, with Yahoo as
+                                                    its price source
 ```
 
 OVERTAKEN, and the table and the sentences above are kept as written. The
@@ -324,7 +319,7 @@ COMMODITY_FUTURES_ASSET_TYPES: frozenset = frozenset(
 
 **A stock whose ticker is already a crypto pair is not recorded.** Fifteen of
 one equity call's thousand rows named a symbol the crypto list already held,
-`BTC/USDC` among them. The crypto market keeps the symbol and the equity is
+a crypto pair against a dollar stablecoin among them. The crypto market keeps the symbol and the equity is
 left out, so no crypto market can be replaced by a stock.
 
 | what the recording holds for Coinbase | before | after |
@@ -344,8 +339,8 @@ the same increments, minimums and ticks. An equity row carries the four figures
 an order needs, read from the venue's own product record.
 
 ```
-ZBH/USDC    stock   amount increment 1e-05   minimum 1e-05   tick 0.01
-BTC/USD     crypto  amount increment 1e-08   minimum 1e-08   tick 0.01
+ZBH in a dollar stablecoin     stock   amount increment 1e-05   minimum 1e-05   tick 0.01
+a crypto asset in dollars      crypto  amount increment 1e-08   minimum 1e-08   tick 0.01
 ```
 
 ## What the platform reads from each venue
@@ -504,7 +499,7 @@ figures that decide whether a scrum can run.
 | coinbase, spot | units of the base currency | the product's own increment field | the product's own minimum size field | Coinbase Create a new order and Get Product, read 2026-09-17 |
 | coinbase, US futures | not stated by the pages read | not stated by the pages read | not stated by the pages read | Coinbase developer documentation, Advanced Trade US derivatives, read 2026-09-24 |
 | the other fourteen crypto venues | units of the base currency | published per product by each venue, not stated by the pages read | published per product by each venue, not stated by the pages read | each venue's own product record |
-| Alpaca | either a share quantity or a dollar amount, never both in one order | nine decimal places of a share | 1.00 USD on a buy | Alpaca fractional trading documentation, read 2026-09-24 |
+| Alpaca | either a share quantity or a dollar amount, never both in one order | nine decimal places of a share | $1.00 on a buy | Alpaca fractional trading documentation, read 2026-09-24 |
 | Interactive Brokers | a share or contract quantity | not stated by the pages read; a minimum price increment is published per contract | not stated by the pages read; an oversized order is refused with error 201 | Interactive Brokers TWS API order limitations and minimum increment pages, read 2026-09-24 |
 | Schwab | not stated by the pages read | not stated by the pages read | not stated by the pages read | Schwab Trader API developer portal, read 2026-09-24 |
 | tastytrade | not stated by the pages read | not stated by the pages read | not stated by the pages read | tastytrade API documentation, read 2026-09-24 |
@@ -537,7 +532,7 @@ table TradersPost publishes for the brokers it connects.
 | kraken, kucoin, okx, gateio, bitget, mexc, bitfinex, gemini, bitstamp, cryptocom | yes | yes | nine decimal places. Each venue's own documentation, read 2026-09-24 |
 | binance, bybit | yes, and the address is refused from the United States | yes | nine decimal places. Each venue's own documentation, read 2026-09-24. The refusal is a tree reading dated 2026-08-28, at `src/exchange/ccxt_connector.py, in US_IP_BLOCKED_EXCHANGES` |
 | poloniex, huobi | yes, and a United States account is restricted | yes | nine decimal places. Each venue's own documentation, read 2026-09-24. The restriction is a tree reading dated 2026-08-28, at `src/exchange/ccxt_connector.py, in US_ACCOUNT_RESTRICTED_EXCHANGES` |
-| Alpaca | yes | yes | nine decimal places on a share quantity. The 1.00 USD floor is published for a buy, and the tree sends a share quantity and never a dollar amount, at `src/stocks/alpaca_connector.py, in place_order`. Alpaca fractional trading documentation, read 2026-09-24 |
+| Alpaca | yes | yes | nine decimal places on a share quantity. The $1.00 floor is published for a buy, and the tree sends a share quantity and never a dollar amount, at `src/stocks/alpaca_connector.py, in place_order`. Alpaca fractional trading documentation, read 2026-09-24 |
 | Webull | yes | yes | two decimal places on a share quantity, which is finer than one dollar on any share this fleet holds. The fractional-support table TradersPost publishes, read 2026-09-24 |
 | Interactive Brokers | yes | no | a quantity order rounds down to whole shares, and a fraction is reached only by naming a cash amount. Interactive Brokers TWS API documentation, read 2026-09-24 |
 | Schwab | yes | no | the Trader API places no fractional order at all. Schwab Trader API developer portal, read 2026-09-24 |
@@ -699,13 +694,9 @@ The verdict column above is per venue and was read from published pages. A
 market answers the same question from the figures its own record carries, and
 the Market Inspector's ticker rows draw that answer.
 
-```python
-def tradeable_answer(
-    rules: Any,
-    price: Optional[float] = None,
-    excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
-) -> str:
-```
+`src/trading/scrumming/sizing.py, in tradeable_answer` takes a market's rules, an
+optional price and a scrum excess in dollars, and answers one sentence. The
+excess defaults to the reference excess worked out from the assumed pair below.
 
 ### One rule, four answers
 
@@ -744,16 +735,11 @@ Target Balance and interval.
 
 `src/trading/scrumming/sizing.py` — the assumed pair and the bot's own excess
 
-```python
-ASSUMED_TARGET_BALANCE_USD = 350.0
-ASSUMED_SCRUMMING_INTERVAL_PCT = 5.0
-
-REFERENCE_SCRUM_EXCESS_USD = scrumming_interval_usd(
-    ASSUMED_TARGET_BALANCE_USD, ASSUMED_SCRUMMING_INTERVAL_PCT
-)
-
-
-def bot_scrum_excess_usd(target_balance: Any, scrumming_interval_pct: Any) -> float:
+```
+the assumed Target Balance      350.0 dollars
+the assumed interval            ASSUMED_SCRUMMING_INTERVAL_PCT = 5.0
+the reference excess            scrumming_interval_usd of the two
+bot_scrum_excess_usd            one bot's excess, from its own Target Balance and interval
 ```
 
 Four readers pass the asking bot's own excess now.
@@ -827,7 +813,7 @@ The refusal the operator reads on the Console names both figures, so a price
 that moved and a price that did not are told apart.
 
 ```
-PRE-FLIGHT REJECTED: SELL A14/USD notional $0.3631 (0.0001000000 x
+PRE-FLIGHT REJECTED: SELL <a crypto base against the dollar> notional $0.3631 (0.0001000000 x
 $3630.98000000) is below min_cost $10.0000. Priced at $3630.98000000 on a
 price tick of 0.01. API not called.
 ```
@@ -1494,13 +1480,11 @@ and no screen exposes it. One function reads one market's record and answers wit
 a variant name, and the order path acts on that name at the single site every
 live order passes. A record nothing has read selects the bot as written.
 
+`src/trading/scrumming/sizing.py, in venue_variant` takes a market's rules, an
+optional price and a scrum excess in dollars, the reference excess unless a bot
+passes its own. Its body:
+
 ```python
-# src/trading/scrumming/sizing.py, in venue_variant
-def venue_variant(
-    rules: Any,
-    price: Optional[float] = None,
-    excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
-) -> str:
     if rules is None or not getattr(rules, "read", False):
         return VARIANT_NONE
     if tradeable_answer(rules, price, excess_usd) == TRADEABLE_NO:
@@ -2035,10 +2019,10 @@ Two sentences, one per failure, read off a run with every socket refused and the
 home redirected.
 
 ```
-coinbase refuses a MARKET BUY on A15/USD with no price:
+coinbase refuses a MARKET BUY on <A15 against the dollar> with no price:
   fetch_ticker raised RuntimeError: ticker endpoint down
 
-coinbase refuses a MARKET BUY on A15/USD with no price:
+coinbase refuses a MARKET BUY on <A15 against the dollar> with no price:
   fetch_ticker served no last and no ask price
 ```
 
@@ -2210,7 +2194,7 @@ and the refusal names the market, the units the order carries, one unit's price
 and what two units cost.
 
 ```
-PRE-FLIGHT REJECTED: BUY AAPL/USD: a whole-unit position opens at 2 units and
+PRE-FLIGHT REJECTED: BUY <AAPL against the dollar>: a whole-unit position opens at 2 units and
 this order carries 1. One unit prices at $100.00000000, so 2 units cost
 $200.0000. API not called.
 ```
@@ -2248,16 +2232,9 @@ The variant was declared and nothing held it. It is held for a market whose own
 rule reads whole, and a market that can be held in fractions keeps the refusal
 it had.
 
-```python
-# src/trading/scrumming/sizing.py, in variant_holds_market
-def variant_holds_market(
-    rules: Any,
-    asset_class: str = "",
-    venue: str = "",
-    price: Optional[float] = None,
-    excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
-) -> bool:
-```
+`src/trading/scrumming/sizing.py, in variant_holds_market` takes a market's rules,
+its sector, its venue, an optional price and a scrum excess in dollars, the
+reference excess unless a bot passes its own, and answers True or False.
 
 OVERTAKEN, and the comment it quotes is kept as written: the module recorded
 that the whole-unit variant "waits on the scrum trigger's ruling". The ruling is
@@ -3403,7 +3380,7 @@ three signed headers `signed_headers` already builds.
 | what | the published figure |
 | --- | --- |
 | summary | `Get Crypto Trading Pairs` on the first path, `Get Trading Pairs` on the second |
-| parameter `symbol` | optional, repeated, upper case; `?symbol=BTC-USD&symbol=ETH-USD` |
+| parameter `symbol` | optional, repeated, upper case; `?symbol=BASE-QUOTE&symbol=BASE-QUOTE`, with two crypto-dollar pairs as its example |
 | no `symbol` sent | "this endpoint will return all tradable currency pairs" |
 | parameter `limit` | optional page size; "Maximum value is determined by system configuration" |
 | parameter `cursor` | optional; the value taken from `next` or `previous` |
@@ -3423,9 +3400,9 @@ Every field of both is published as a string. Seven fields appear on both, and
 
 | the published key | what the venue calls it | where it lands |
 | --- | --- | --- |
-| `symbol` | "Symbol for this currency pair", example `BTC-USD` | `AssetInfo.symbol`, through `unified_symbol` |
-| `asset_code` | "Asset currency code", example `BTC` | `AssetInfo.base` |
-| `quote_code` | "Quote currency code", example `USD` | `AssetInfo.quote` |
+| `symbol` | "Symbol for this currency pair", its example a crypto-dollar pair in the form `BASE-QUOTE` | `AssetInfo.symbol`, through `unified_symbol` |
+| `asset_code` | "Asset currency code", its example that pair's crypto code | `AssetInfo.base` |
+| `quote_code` | "Quote currency code", its example the dollar's code | `AssetInfo.quote` |
 | `asset_increment` | "The precision of the order of the currency quantity increment" | `MarketRules.amount_increment` |
 | `quote_increment` | "The precision of the currency price increment" | `MarketRules.price_increment` and `MarketRules.quote_increment` |
 | `max_order_size` | "The largest quantity a user can place for the coin per order" | read and held, and `MarketRules` carries no maximum field |
@@ -3436,7 +3413,7 @@ Two keys appear on one version only.
 | the published key | the version | what the venue calls it | where it lands |
 | --- | --- | --- | --- |
 | `min_order_size` | the first path | "The smallest quantity a user has to place for the coin per order" | `MarketRules.min_amount` |
-| `min_order_amount` | the fee-tier path | "The minimum order amount in quote currency (e.g., USD) required for fee tier orders" | `MarketRules.min_cost` |
+| `min_order_amount` | the fee-tier path | "The minimum order amount in quote currency", its example the dollar, "required for fee tier orders" | `MarketRules.min_cost` |
 | `is_api_tradable` | the fee-tier path | "Indicates whether the trading pair is supported on API trading v2 endpoints" | `MarketRules.read`, and the pair is still charted |
 
 No record carries both minimums. A bot on the first path sizes against a
@@ -4966,7 +4943,7 @@ category=SPOT                3389 rows   stock 2809, crypto  578, metal 2
 category=USDT-FUTURES         820 rows   crypto 478, stock  332, metal 7,
                                          commodity 3
 category=COIN-FUTURES          24 rows   crypto  24
-category=USDC-FUTURES          49 rows   crypto  49
+category=<stablecoin>-FUTURES   49 rows   crypto  49
 category=MARGIN               321 rows   crypto 321
                              ----
                              4603 rows
@@ -5058,8 +5035,10 @@ a contract. Bitget's own Place Order page states the size unit per order type.
 
 > **Spot/Margin market buy orders**: the unit is quote coin
 > **Limit and market sell orders**: the unit is base coin
-> **USDT/USDC-Futures**: The unit is base coin
 > **COIN-Futures**: The unit is quote coin
+
+For its two stablecoin-margined futures lines, the same page gives the unit as
+base coin.
 
 `src/trading/scrumming/sizing.py, at CITED_CASH_MARKET_BUY` now holds the
 venue, so `src/trading/scrumming/sizing.py, in whole_unit_buy_needs_limit`
@@ -5178,9 +5157,11 @@ needs no key. The venue's own API documentation states the field and its whole
 vocabulary.
 
 > The asset category of the instrument's base asset (the first segment of the
-> instrument ID). For example, for BTC-USDT-SWAP, the instCategory represents
-> the asset category of BTC. 1: Crypto 3: Stocks 4: Commodities 5: Forex
+> instrument ID). [...] 1: Crypto 3: Stocks 4: Commodities 5: Forex
 > 6: Bonds "": Not available
+
+The sentence left out gives a crypto perpetual swap as its example, whose
+category is the category of its crypto base.
 
 The record is read four times, once per instrument type, because the venue
 refuses a call that names none.
@@ -5233,10 +5214,10 @@ commodity instruments" and marked a breaking change:
 Twenty-seven markets read as forex and every one was a ticker collision.
 
 ```
-RON/EUR RON/USDC RON/USDT      Ronin, read as the Romanian leu
-SCR/EUR SCR/USDC SCR/USDT      Scroll, read as the Seychellois rupee
-AMD/USDT:USDT                  Advanced Micro Devices, read as the Armenian dram
-AMD/USD:USD-310711             the same company, dated
+RON against the euro, a dollar stablecoin and USDT   Ronin, read as the Romanian leu
+SCR against the euro, a dollar stablecoin and USDT   Scroll, read as the Seychellois rupee
+AMD/USDT:USDT                                        Advanced Micro Devices, read as the Armenian dram
+AMD dated, against the dollar, code 310711           the same company, dated
 NOK/USDT:USDT                  Nokia, read as the Norwegian krone
 eighteen more                  a dollar or euro stablecoin against a currency
                                or against another stablecoin
@@ -5463,7 +5444,7 @@ is the venue's own naming for its Unified Tokenized Stock product: its
 [listing page](https://www.okx.com/en-us/help/okx-to-list-unified-tokenized-stocks-for-spot-trading)
 states each asset is "named by an uppercase 'X' prefixed to the stock ticker
 (e.g., XAAPL, XTSLA)". The prefix alone does not identify the product — six
-crypto codes also carry it, `XRP` and `XLM` among them — and the venue's own
+crypto codes also carry it — and the venue's own
 category number does.
 
 OKX's
@@ -5705,7 +5686,7 @@ pub:map:currency:undl        95 rows      pub:info:pair:securities    0 rows
 argument is None, so handing it any mapping switches that reading off.
 
 ```
-XAUT/USD   published None -> commodities      published {} -> crypto
+XAUT in dollars   published None -> commodities      published {} -> crypto
 EUR/USDT   published None -> forex            published {} -> crypto
 ```
 
@@ -5750,9 +5731,9 @@ bitfinex it is Mantle.
 
 | Market | Base | The venue's own label | Recorded now |
 | --- | --- | --- | --- |
-| MNT/USD, MNT/USDT | MNT | "Mantle", network ETH | crypto |
-| USDC/USD, USDC/USDT | USDC | "USDc", network ETH | crypto |
-| USDT/USD | USDT | "Tether USDt" | crypto |
+| MNT against the dollar and against USDT | MNT | "Mantle", on a smart-contract network | crypto |
+| a dollar stablecoin against the dollar and against USDT | that stablecoin | the venue's own name for it, on the same network | crypto |
+| USDT against the dollar | USDT | "Tether USDt" | crypto |
 | EUR/USDT, EUR/USDT:USDT | EUR | "Euro" | forex |
 | GBP/USDT, GBP/USDT:USDT | GBP | "Pound Sterling" | forex |
 
@@ -5790,12 +5771,12 @@ Read with the transport replaced, so nothing left the machine and no credential
 was used.
 
 ```
-BTC/USD        buy  market   {"symbol":"tBTCUSD","amount":"0.001","type":"EXCHANGE MARKET"}
-BTC/USD        sell market   {"symbol":"tBTCUSD","amount":"-0.001","type":"EXCHANGE MARKET"}
-BTC/USD        buy  limit    {"symbol":"tBTCUSD","amount":"0.001","price":"50000","type":"EXCHANGE LIMIT"}
-XAUT/USD       buy  market   {"symbol":"tXAUT:USD","amount":"0.01","type":"EXCHANGE MARKET"}
-EUR/USDT       buy  market   {"symbol":"tEURUST","amount":"10","type":"EXCHANGE MARKET"}
-BTC/USDT:USDT  buy  market   {"symbol":"tBTCF0:USTF0","amount":"1","type":"MARKET"}
+crypto/dollar spot     buy  market   {"symbol":"t<BASE><QUOTE>","amount":"0.001","type":"EXCHANGE MARKET"}
+crypto/dollar spot     sell market   {"symbol":"t<BASE><QUOTE>","amount":"-0.001","type":"EXCHANGE MARKET"}
+crypto/dollar spot     buy  limit    {"symbol":"t<BASE><QUOTE>","amount":"0.001","price":"50000","type":"EXCHANGE LIMIT"}
+XAUT in dollars        buy  market   {"symbol":"tXAUT:<QUOTE>","amount":"0.01","type":"EXCHANGE MARKET"}
+EUR/USDT               buy  market   {"symbol":"tEURUST","amount":"10","type":"EXCHANGE MARKET"}
+crypto/USDT perpetual  buy  market   {"symbol":"t<BASE>F0:USTF0","amount":"1","type":"MARKET"}
 ```
 
 One path, `POST /v2/auth/w/order/submit`, for spot and for derivatives. `amount`
@@ -5843,7 +5824,7 @@ Four of those articles carry the same sentence:
 and the venue's own
 [primary-listing article](https://support.bitfinex.com/hc/en-us/articles/26351974497305-Understanding-Primary-Listing-and-Secondary-Trading-on-Bitfinex-Securities)
 places secondary trading on "the Bitfinex Securities markets", with a wallet
-balance of 100,000 USD required of an individual member in each offering.
+balance of $100,000 required of an individual member in each offering.
 
 That platform refuses the operator separately. Its own
 [restrictions article](https://support.bitfinex.com/hc/en-us/articles/4405999041945-Bitfinex-Securities-Restrictions-Prohibited-Persons-and-Prohibited-Jurisdictions)
@@ -5870,7 +5851,7 @@ Bitfinex publishes no amount step: its precision mode is significant digits, so
 `src/trading/scrumming/sizing.py, in recorded_unit_rule` answers None on all 288
 rows and `src/trading/scrumming/sizing.py, at CITED_UNIT_RULES` holds no
 bitfinex row, which leaves every market fractional. The minimum is published and
-is recorded - 0.00004 BTC, 0.002 XAUT, 2 EUR, 0.0004 UK 100 - so
+is recorded - 0.00004 of one crypto base, 0.002 XAUT, 2 EUR, 0.0004 UK 100 - so
 `src/trading/scrumming/sizing.py, in tradeable_answer` has the figure it reads.
 
 `src/exchange/timeframes.py, at _AVAILABILITY` needed no change. Its bitfinex
@@ -6001,7 +5982,7 @@ list. That branch never sets a status, which is where `active` comes from, and
 the quote list omits `RLUSD`.
 
 Gemini publishes `RLUSD` as the quote currency on 77 of the 348 rows its own
-`GET /v1/symbols/details/all` serves. `2ZRLUSD` ends in `USD`, so the parser read
+`GET /v1/symbols/details/all` serves. `2ZRLUSD` ends in the dollar's code, so the parser read
 the base as `2ZRL`, a code gemini publishes on no row. The market id stayed
 `2zrlusd`, so an order still routed, and two commodity rows were lost:
 `PAXGRLUSD` read base `PAXGRL`, which no metal table answers. ccxt's own broken-
@@ -6009,7 +5990,7 @@ pair list also dropped `eurusd` and `eurusdc`, and gemini serves both as
 `"status":"open"` today.
 
 `src/exchange/ccxt_connector.py, at GEMINI_QUOTE_CURRENCIES` is ccxt's own list
-with `RLUSD` ahead of `USD`, so the longer quote matches first.
+with `RLUSD` ahead of the dollar's own code, so the longer quote matches first.
 `src/exchange/ccxt_connector.py, at GEMINI_BROKEN_PAIRS` is ccxt's own list
 without those two euro pairs; the entries kept are the ones a renamed currency
 code would duplicate a symbol for, `MATIC` reading as `POL` and `EFIL` as `FIL`.
@@ -6102,13 +6083,13 @@ limit order with `timeInForce` IOC, and ccxt turns that into the venue's own
 option array. Read with the transport replaced, so no request left the machine:
 
 ```
-BTC/USD        buy  limit  {"symbol":"btcusd","amount":"0.001","price":"50000","side":"buy","type":"exchange limit"}
-BTC/USD        sell limit  {"symbol":"btcusd","amount":"0.001","price":"200000","side":"sell","type":"exchange limit"}
-BTC/USD        buy  IOC    {"symbol":"btcusd","amount":"0.001","price":"999999","side":"buy","type":"exchange limit","options":["immediate-or-cancel"]}
-PAXG/USD       buy  limit  {"symbol":"paxgusd","amount":"0.0001","price":"9000","side":"buy","type":"exchange limit"}
-AUD/USD        buy  limit  {"symbol":"audusd","amount":"1","price":"1","side":"buy","type":"exchange limit"}
-BTC/USDC:USDC  buy  limit  {"symbol":"btcusdcperp","amount":"0.0001","price":"200000","side":"buy","type":"exchange limit"}
-BTC/USD        buy  market REFUSED  gemini createOrder() allows limit orders only
+crypto/dollar spot        buy  limit  {"symbol":"<base><quote>","amount":"0.001","price":"50000","side":"buy","type":"exchange limit"}
+crypto/dollar spot        sell limit  {"symbol":"<base><quote>","amount":"0.001","price":"200000","side":"sell","type":"exchange limit"}
+crypto/dollar spot        buy  IOC    {"symbol":"<base><quote>","amount":"0.001","price":"999999","side":"buy","type":"exchange limit","options":["immediate-or-cancel"]}
+PAXG in dollars           buy  limit  {"symbol":"paxg<quote>","amount":"0.0001","price":"9000","side":"buy","type":"exchange limit"}
+AUD in dollars            buy  limit  {"symbol":"aud<quote>","amount":"1","price":"1","side":"buy","type":"exchange limit"}
+crypto/stablecoin perp    buy  limit  {"symbol":"<base><stablecoin>perp","amount":"0.0001","price":"200000","side":"buy","type":"exchange limit"}
+crypto/dollar spot        buy  market REFUSED  gemini createOrder() allows limit orders only
 ```
 
 `amount` carries a **unit count in the base currency** on both sides and in
@@ -6194,7 +6175,7 @@ currency markets. `GET /v1/pricefeed` is gemini's own credential-free feed:
 | PAXGUSD | 4201.22 | a troy ounce of gold | commodities |
 | XAUTUSD | 4175.2197 | a troy ounce of gold | commodities |
 
-`USD1`, `USDC` and `USDT` all redeem onto `USD` in
+`USD1`, a dollar stablecoin and `USDT` all redeem onto the dollar in
 `src/exchange/ccxt_connector.py, at TOKEN_UNDERLYING_CODES`, and all three are
 quoted against the dollar, so no pair holds two currencies.
 `src/trading/scrumming/sizing.py, at CITED_VENUE_BASE_SECTORS` gains three
@@ -6205,8 +6186,8 @@ either, because `TOKEN_UNDERLYING_CODES` redeems both onto `XAU`.
 
 Control, run through the production reader: `market_asset_class` with the venue
 named answers crypto for all three dollar tokens and forex with it unnamed,
-while `venue_base_sector` answers nothing for `("gemini", "AUD")`, for
-`("gemini", "BTC")`, for `("bitfinex", "USD1")` and for `("", "USDT")`.
+while `venue_base_sector` answers nothing for `("gemini", "AUD")`, for gemini
+with a crypto base, for `("bitfinex", "USD1")` and for `("", "USDT")`.
 
 ### The sectors gemini does not reach, and the venue's own reason
 
@@ -6235,15 +6216,15 @@ under neither sector, and both counts are now grounded in the venue's own pages.
 
 | Sector | Markets | What they are | Variant |
 | --- | --- | --- | --- |
-| crypto | 322 | spot pairs against USD, GUSD, RLUSD, USDC, USDT, EUR, GBP, SGD, BTC, ETH and SOL | Crypto Scrumming, built |
+| crypto | 322 | spot pairs against eleven quotes: the dollar, GUSD, RLUSD, a dollar stablecoin, USDT, EUR, GBP, SGD and three crypto bases | Crypto Scrumming, built |
 | commodities | 8 | Pax Gold and Tether Gold, each on four quotes | Commodity Scrumming, built |
-| forex | 4 | the Australian dollar and the euro, each against the dollar and against USDC | Forex Scrumming, built |
-| futures and perpetuals | 13 | linear perpetuals on AVAX, BTC, ETH, HYPE, SOL, TRUMP and XRP | Futures Scrumming, built |
+| forex | 4 | the Australian dollar and the euro, each against the dollar and against a dollar stablecoin | Forex Scrumming, built |
+| futures and perpetuals | 13 | linear perpetuals on seven crypto bases | Futures Scrumming, built |
 
 `src/trading/scrumming/sizing.py, in sector_variant` names a built variant for
 every one of the 347 markets and `variant_built` refuses none.
 `src/trading/scrumming/sizing.py, in recorded_unit_rule` reads 345 of them as
-fractional and 2 as whole: `XRP/GUSD:GUSD` and `XRP/USDC:USDC`, whose published
+fractional and 2 as whole: one crypto base's two perpetuals, in GUSD and in a dollar stablecoin, whose published
 amount step is 1.0. `src/exchange/timeframes.py` offers the venue seven
 timeframes and that row is exact — the recorded set equals ccxt's published set,
 nothing either way.
@@ -6341,7 +6322,7 @@ tuple of records per venue rather than one record, because kucoin needs two.
 
 | host | path | rows | the code field | the sector field | its words |
 | ---- | ---- | ---- | -------------- | ---------------- | --------- |
-| `api.kucoin.com` | `/api/v2/symbols` | 968 | `baseCurrency` | `market` | USDS 867, BTC 50, ALTS 20, DeFi 16, Stocks 5, KCS 4, FIAT 4, Meme 2 |
+| `api.kucoin.com` | `/api/v2/symbols` | 968 | `baseCurrency` | `market` | USDS 867, one crypto base's own zone 50, ALTS 20, DeFi 16, Stocks 5, KCS 4, FIAT 4, Meme 2 |
 | `api-futures.kucoin.com` | `/api/v1/contracts/active` | 691 | `baseCurrency` | `assetClass` | CRYPTO 527, STOCK 155, METAL 6, COMMODITY 3 |
 
 The futures host names the exchange behind each equity contract as well:
@@ -6349,9 +6330,10 @@ The futures host names the exchange behind each equity contract as well:
 HK.STOCK on 15, KR.STOCK on 5 and JP.STOCK on 1.
 
 Of the eight spot words, one names a family: `Stocks` holds the five xStock
-pairs. `FIAT` names the quote and not the base — its four rows are BTC-EUR,
-ETH-EUR, USDC-EUR and USDT-EUR — so it maps onto `NO_PUBLISHED_FAMILY`, because
-reading it as forex off the base code would make every bitcoin pair a currency
+pairs. `FIAT` names the quote and not the base — its four rows are two crypto
+bases, a dollar stablecoin and USDT, each against the euro — so it maps onto
+`NO_PUBLISHED_FAMILY`, because reading it as forex off the base code would make
+every crypto pair in that word a currency
 pair. `CRYPTO` and `Stocks` each resolve through
 `src/trading/ata_spm.py, in asset_class_named` on their own, so every word of
 both vocabularies is named in the record and none resolves by accident.
@@ -6401,10 +6383,10 @@ kucoin, each the venue's own word.
 | market | its sector | why no base code can carry it |
 | ------ | ---------- | ----------------------------- |
 | BNC/USDT | crypto | BNC is two assets. The spot token is the one kucoin's own `/api/v3/currencies` calls "Bifrost". The perpetual BNCUSDTM carries `assetClass` STOCK, `marketType` NASDAQ and `subMarketType` US.STOCK, and prices off `binance_index`, `binance_futures` and `finnhub`, an equity vendor |
-| USDC/EUR | forex | USDC also bases USDC/USDT, a dollar token against a dollar token, which holds no second currency |
-| USDT/EUR | forex | USDT also bases USDT/USDC, the same case |
+| a dollar stablecoin against the euro | forex | that stablecoin also bases a pair against USDT, a dollar token against a dollar token, which holds no second currency |
+| USDT/EUR | forex | USDT also bases a pair against that stablecoin, the same case |
 
-KuCoin names the three legs "USD Coin", "Tether" and "Euro" on its own currency
+KuCoin names the three legs by the stablecoin's own name, "Tether" and "Euro" on its own currency
 list, and groups both euro pairs under its own spot word FIAT. They are the legs
 of the bitfinex EUR/USDT row this program already reads as forex, swapped.
 
@@ -6426,11 +6408,11 @@ currency, and nine of them are not a currency market.
 | SCR | SCR/USDT, SCR/USDT:USDT | `fullName` "Scroll" | forex | crypto |
 | BOB | BOB/USDT | `fullName` "bob" | forex | crypto |
 | MNT | MNT/USDT | `fullName` "Mantle Network" | forex | crypto |
-| USD1 | USD1/USDT | `fullName` "World Liberty Financial USD" | forex | crypto |
+| USD1 | USD1/USDT | `fullName` its issuer's name and the dollar's code | forex | crypto |
 | USDS | USDS/USDT | `fullName` "USDS Stablecoin" | forex | crypto |
-| USDC | USDC/USDT, USDC/USDT:USDT | `fullName` "USD Coin" | forex | crypto |
-| USDT | USDT/USDC | `fullName` "Tether" | forex | crypto |
-| USDC, USDT | USDC/EUR, USDT/EUR | "USD Coin" and "Tether" against "Euro" | forex | forex |
+| a dollar stablecoin | against USDT, spot and perpetual | `fullName` the stablecoin's own name | forex | crypto |
+| USDT | against that stablecoin | `fullName` "Tether" | forex | crypto |
+| that stablecoin, USDT | each against the euro | the stablecoin's own name and "Tether" against "Euro" | forex | forex |
 
 NOK is the sharpest. KuCoin's currency list calls NOK "Norwegian Krone", because
 NOK is a deposit currency there. Its only market is the perpetual NOKUSDTM,
@@ -6597,7 +6579,7 @@ issue's row 5 built applies to one kucoin market.
 This issue's second open decision does not bite here. KuCoin lists no token for
 a national currency other than the dollar: of the ten codes in
 `src/exchange/ccxt_connector.py, at TOKEN_UNDERLYING_CODES`, only PAXG, XAUT,
-USD1, USDC, USDS and USDT base a kucoin market, and no euro, sterling, Australian
+USD1, a dollar stablecoin, USDS and USDT base a kucoin market, and no euro, sterling, Australian
 dollar or Singapore dollar token is listed.
 
 Two limits remain, stated plainly. No reading used a credential, so nothing here
@@ -6629,8 +6611,8 @@ asset_class   CRYPTO 13   COMMODITIES 4   ETF 2   FX 1   none 251
 market_type   SPOT 251    PERPETUAL 20
 ```
 
-Its own launch page names the same four families in words — "FX: EUR/USD",
-"Equity indices: QQQ, EWY", "Commodities: Gold, Silver, WTI, Brent" and a crypto
+Its own launch page names the same four families in words — "FX", with the
+euro against the dollar, "Equity indices: QQQ, EWY", "Commodities: Gold, Silver, WTI, Brent" and a crypto
 list carrying PAXG. So `ETF` names an index and not a company, and the two
 markets record under indices.
 
@@ -6640,8 +6622,8 @@ venue. Driven over all 271 markets, it gains six and costs four.
 
 | the record gains | the record costs |
 | ---------------- | ---------------- |
-| BRENT, GOLD, SILVER, WTI reach commodities | `GBP/USD` and `SGD/USD` fall from forex to crypto |
-| QQQ and EWY reach indices | `PAXG/USD` and `PAXG/EUR` fall from commodities to crypto |
+| BRENT, GOLD, SILVER, WTI reach commodities | the pound and the Singapore dollar, each against the dollar, fall from forex to crypto |
+| QQQ and EWY reach indices | PAXG against the dollar and `PAXG/EUR` fall from commodities to crypto |
 
 `src/trading/scrumming/sizing.py, at CITED_VENUE_BASE_SECTORS` and
 `src/trading/scrumming/sizing.py, at CITED_VENUE_MARKET_SECTORS` take the six
@@ -6661,20 +6643,22 @@ indices               0       2
 Six of the fifteen markets read as forex before were not currency markets, and
 two currency markets were missed. Bitstamp's own `/api/v2/currencies/` settles
 each base: it serves 170 rows and names `type` `fiat` on four codes alone —
-`EUR` "Euro", `GBP` "British Pound", `SGD` "Singapore dollar" and `USD` "U.S.
-dollar" — and `crypto` on every other.
+`EUR` "Euro", `GBP` "British Pound", `SGD` "Singapore dollar" and the dollar's
+own code, "U.S. dollar" — and `crypto` on every other.
 
 | market | was | is | the venue's own words |
 | ------ | --- | -- | --------------------- |
-| `MNT/USD`, `MNT/EUR` | forex | crypto | `MNT` is "Mantle", not the Mongolian tugrik |
+| `MNT` against the dollar, `MNT/EUR` | forex | crypto | `MNT` is "Mantle", not the Mongolian tugrik |
 | `EURC/EUR` | forex | crypto | a euro token against the euro, one currency |
-| `USDC/USD`, `USDT/USD` | forex | crypto | "USDC" and "Tether" against the dollar |
-| `USDC/USDT` | forex | crypto | two dollar tokens, no currency |
-| `EURCV/USDC`, `EURCV/USDT` | crypto | forex | "EUR CoinVertible" against a dollar token |
-| `PAXG/USD:USD` | commodities | crypto | the venue files this contract under `CRYPTO` |
+| a dollar stablecoin and USDT, each against the dollar | forex | crypto | the stablecoin's own name and "Tether" against the dollar |
+| that stablecoin against USDT | forex | crypto | two dollar tokens, no currency |
+| `EURCV` against that stablecoin, `EURCV/USDT` | crypto | forex | "EUR CoinVertible" against a dollar token |
+| the PAXG perpetual in dollars | commodities | crypto | the venue files this contract under `CRYPTO` |
 
-The nine remaining currency markets are `EUR/USD`, its perpetual, `GBP/USD`,
-`SGD/USD`, `USDC/EUR`, `USDT/EUR`, `EURC/USDC`, `XSGD/USD` and `XSGD/USDT`.
+The nine remaining currency markets are the euro against the dollar, its
+perpetual, the pound and the Singapore dollar against the dollar, that
+stablecoin and `USDT` against the euro, `EURC` against that stablecoin, `XSGD`
+against the dollar and `XSGD/USDT`.
 
 The last row of the table above is overtaken, and the row is kept as written.
 That perpetual now records under futures_perps.
@@ -6696,7 +6680,7 @@ answers 251 markets, every one spot. The filter is two-sided: the venue's
 `BitstampEntityEnum` accepts `US_INC`, `UK_LTD`, `EUROPE_SA` and `UK`, and
 refuses twenty other names with "cannot be deserialized to
 BitstampEntityEnum". `EUROPE_SA` answers 217 and withholds 34 that `US_INC`
-serves, `PAXG/USD` and `PAXG/EUR` among them.
+serves, PAXG against the dollar and `PAXG/EUR` among them.
 
 Derivatives, in the venue's own words:
 
@@ -6726,8 +6710,8 @@ Bitstamp publishes two buy routes, each with its own unit:
 
 | route | the venue's own words |
 | ----- | --------------------- |
-| Market Buy Order | "Amount in base currency (Example: For BTC/USD pair, amount is quoted in BTC)" |
-| Instant Buy Order | "Amount in counter currency (Example: For BTC/USD pair, amount is quoted in USD)" |
+| Market Buy Order | "Amount in base currency", its example a crypto-dollar pair whose amount is quoted in the crypto base |
+| Instant Buy Order | "Amount in counter currency", its example the same pair with the amount quoted in dollars |
 
 `ccxt.bitstamp.create_order` sends `privatePostBuyMarketPair` for a market order
 and reaches `privatePostBuyInstantPair` only where the caller names the
@@ -6770,7 +6754,7 @@ the row — and only its comment changed, because the row carried no reading.
 currency list names each one as a currency or as the token of one, and each
 bases a market the scan would otherwise pick as a crypto to scrum: `SGD`
 "Singapore dollar", `XSGD` "StraitsX Singapore Dollar", `EURCV` "EUR
-CoinVertible", `RLUSD` "Ripple USD", `USDG` "Global Dollar", `VEUR` "VNX Euro",
+CoinVertible", `RLUSD` Ripple's dollar token, `USDG` "Global Dollar", `VEUR` "VNX Euro",
 `VCHF` "VNX Swiss Franc" and `UST` "TerraUSD". Measured over the dollar-quoted
 spot markets of ten venues, 8 markets leave bitstamp's universe, 6 kraken's, 3
 gemini's, 2 each on gateio, bitget, okx and okxus, 1 each on coinbase and
@@ -6880,9 +6864,9 @@ sector. It names a sector for 171 of the venue's 587 base codes. Driven over all
 
 | the record gains | the record corrects |
 | ---------------- | ------------------- |
-| 129 equity perpetuals reach stocks | `AMD/USD:USD` leaves forex for stocks — AMD is Advanced Micro Devices, not the Armenian dram |
-| 3 pre-IPO perpetuals reach stocks | `NOK/USD:USD` leaves forex for stocks — NOK is Nokia, not the Norwegian krone |
-| 28 index perpetuals reach indices | `USD1/USD`, `USDS/USD` and `USDT/USD` leave forex for crypto, each a dollar token against the dollar |
+| 129 equity perpetuals reach stocks | the AMD perpetual in dollars leaves forex for stocks — AMD is Advanced Micro Devices, not the Armenian dram |
+| 3 pre-IPO perpetuals reach stocks | the NOK perpetual in dollars leaves forex for stocks — NOK is Nokia, not the Norwegian krone |
+| 28 index perpetuals reach indices | `USD1`, `USDS` and `USDT`, each against the dollar, leave forex for crypto, each a dollar token against the dollar |
 | 4 commodity perpetuals reach commodities | |
 
 A record switches off the metal and currency code-set reading for the whole
@@ -6892,8 +6876,8 @@ back: PAXG and XAUT each base four markets that redeem for gold, and EURC bases
 one that holds a euro token against the dollar.
 
 `src/trading/scrumming/sizing.py, at CITED_VENUE_MARKET_SECTORS` gains no row.
-Of the venue's 587 base codes, three carry two `product_type` words — BTC, ETH
-and SHIB — and both words resolve to the same empty family, so no base code on
+Of the venue's 587 base codes, three crypto codes carry two `product_type`
+words, and both words resolve to the same empty family, so no base code on
 this venue names two sectors.
 
 ### What the recording answers
@@ -6970,10 +6954,10 @@ page states in one line: "Order type: LIMIT or MARKET". One endpoint,
 alike.
 
 ```
-BTC/USD      market buy   {'instrument_name': 'BTC_USD', 'side': 'BUY',
+crypto/dollar spot  market buy   {'instrument_name': '<BASE>_<QUOTE>', 'side': 'BUY',
                            'quantity': '0.001', 'broker_id': 'CCXT',
                            'spot_margin': 'SPOT', 'type': 'MARKET'}
-AAPL/USD:USD market buy   {'instrument_name': 'AAPLUSD-PERP', 'side': 'BUY',
+AAPL perpetual      market buy   {'instrument_name': 'AAPLUSD-PERP', 'side': 'BUY',
                            'quantity': '1', 'broker_id': 'CCXT',
                            'type': 'MARKET'}
 ```
@@ -7156,9 +7140,9 @@ its own price feed settle every one:
 | `SCR` | "Scroll" | 0.02577 | a rupee near 0.068 |
 | `TOP` | "TOP Network" | 0.0000695 | a pa'anga near 0.42 |
 | `RON` | "RONIN" | — | a leu near 0.23 |
-| `BOB` | in the venue's `BTC Ecosystem` zone | 0.004636 | a boliviano near 0.145 |
+| `BOB` | in the venue's zone named for one crypto base's ecosystem | 0.004636 | a boliviano near 0.145 |
 | `COP` | in the venue's `DeFi` zone | 0.0003055 | — |
-| `USD`, `USD1`, `USDC`, `USDS` | dollar tokens quoted in dollar tokens | 1.001 and near | — |
+| the dollar's code, `USD1`, a dollar stablecoin, `USDS` | dollar tokens quoted in dollar tokens | 1.001 and near | — |
 | `ALL` | priced off `BINANCE_FUTURE` alone | — | — |
 
 Three codes the same reading drops are the real cost, and three
@@ -7171,9 +7155,10 @@ Three codes the same reading drops are the real cost, and three
 | `MXN` | `MXNUSDT` reads 0.0564, the Mexican peso, in the same zone |
 
 Two `CITED_VENUE_MARKET_SECTORS` rows take two more, at the grain the venue
-publishes them on. `USDC` bases four spot markets and one perpetual, and only
-`USDC/EUR` at 0.893 and `USDC/BRL` at 5.025 hold a national currency, so the base
-code cannot carry them — the reading KuCoin's own `USDC/EUR` row already took.
+publishes them on. A dollar stablecoin bases four spot markets and one
+perpetual, and only its euro pair at 0.893 and its real pair at 5.025 hold a
+national currency, so the base code cannot carry them — the reading KuCoin's own
+row for that stablecoin against the euro already took.
 
 A third market row is the one base code mexc's two hosts give to two different
 assets. Spot `EWT` is "Energy Web", a crypto token; contract `EWT_USDT` is the
@@ -7210,17 +7195,17 @@ supplies that price on a MARKET BUY alone. Composed with no credential reaching
 the venue:
 
 ```
-BTC/EUR buy  market  price None     quantity=0.001
-BTC/EUR buy  market  price 50000    quoteOrderQty=50
-BTC/EUR sell market  price None     quantity=0.001
-BTC/EUR buy  limit   price 50000    quantity=0.001  price=50000
+crypto/EUR buy  market  price None     quantity=0.001
+crypto/EUR buy  market  price 50000    quoteOrderQty=50
+crypto/EUR sell market  price None     quantity=0.001
+crypto/EUR buy  limit   price 50000    quantity=0.001  price=50000
 ```
 
 So mexc joins `CITED_CASH_MARKET_BUY`, the fifth member, and it is the first
 venue there whose unit is set by the price this program supplies rather than by
 the venue's own default. Its contract route takes no cash field at all: the same
-composition on `BTC/USDT:USDT` read
-`{"symbol":"BTC_USDT","vol":1.0,"type":6,"openType":2,"side":1}` on both sides.
+composition on a crypto perpetual in USDT read
+`{"symbol":"<BASE>_USDT","vol":1.0,"type":6,"openType":2,"side":1}` on both sides.
 
 ### The contract order route, in the venue's two references
 
@@ -7275,9 +7260,8 @@ beside `coinbase`, so a key without the wallet scope still loads 3087 markets.
 ### Ten coin-margined perpetuals still refuse
 
 `ccxt.mexc` sets its own `fetchMarkets` option to spot and linear swap, and ten
-inverse perpetuals load anyway: `BTC/USD:BTC`, `ETH/USD:ETH`, `XRP/USD:XRP`,
-`SOL/USD:SOL`, `DOGE/USD:DOGE`, `SUI/USD:SUI`, `ADA/USD:ADA`, `LINK/USD:LINK`,
-`AVAX/USD:AVAX` and `LTC/USD:LTC`. Each is margined in the coin it tracks, so
+inverse perpetuals load anyway, each on a crypto base against the dollar. Each
+is margined in the coin it tracks, so
 `src/trading/scrumming/sizing.py, in permits_size_shapes` reads true and the only
 shape the record leaves is a cash amount in the quote currency, on the buy and on
 the sell alike. `size_shape_refusal` answers for all ten:
@@ -7388,7 +7372,7 @@ after  74 of 74 carry a sector
         crypto 72, commodities 1, stocks 1
 ```
 
-The one commodity is `PAXG/USD`, Pax Gold, and
+The one commodity is PAXG against the dollar, Pax Gold, and
 `src/trading/scrumming/sizing.py, in CITED_VENUE_BASE_SECTORS` carries it,
 beside the cryptocom row for the same token. The record costs nothing: of the 73
 coin pairs Alpaca's own table marks, 72 keep crypto and the gold token moves to
@@ -7441,10 +7425,9 @@ The whole-share floor is the record's own. `size_increment` reads
 `min_trade_increment` first and `WHOLE_SHARE_INCREMENT` where the record reads
 `fractionable` False, which `recorded_unit_rule` answers whole units for, which
 `VARIANT_WHOLE_UNIT` holds. Driven on the venue's own two published records: a
-record with `fractionable` False reads whole and `BTC/USD` with
-`min_trade_increment` 0.0001 reads fractional. The cash floor is published too,
-in its own words: "we enforce a minimum 1 USD notional amount for Buy entry
-orders."
+record with `fractionable` False reads whole and a crypto-dollar pair with
+`min_trade_increment` 0.0001 reads fractional. The cash floor is published too:
+the venue enforces a minimum notional amount of one dollar for buy entry orders.
 
 ### A time in force three of Alpaca's own pages refuse
 
@@ -7464,9 +7447,9 @@ the venue takes for the market. Driven on both symbol shapes with no request
 sent:
 
 ```
-BTC/USD  day -> gtc    AAPL  day -> day
-BTC/USD  gtc -> gtc    AAPL  gtc -> gtc
-BTC/USD  ioc -> ioc    AAPL  ioc -> ioc
+crypto/dollar  day -> gtc    AAPL  day -> day
+crypto/dollar  gtc -> gtc    AAPL  gtc -> gtc
+crypto/dollar  ioc -> ioc    AAPL  ioc -> ioc
 ```
 
 A whole-share equity order is unchanged, which is the control: the substitution
@@ -7558,7 +7541,7 @@ trade, and the same call narrowed to another market answers none.
 So three of the four blank figures now have a reading — realised profit, cost
 basis and the unrealised figure — and the fee total does not. That last one is
 Alpaca's own absence, named in its own words: the fee is posted as its own
-activity, `FEE` "Fee denominated in USD" and `CFEE` "Crypto fee", and
+activity, `FEE` a fee in dollars and `CFEE` "Crypto fee", and
 "Fees are currently calculated and posted end of day. If you query on same day
 of trade you might not get results." No fee reaches a fill, so `Trade.fee` is
 0.0 however the ledger is paged.
@@ -7651,8 +7634,9 @@ out to be the reading method and not the venue. A 401 on
 172 bytes for an invented family on the same prefix, so it is the host's auth
 gate and names no path. And the crypto bar route's own symbol pattern
 `^[A-Z]+x?/[A-Z]+$` admits a lowercase `x`, the tokenised-equity convention, but
-`AAPLx/USD` and the invented `ZZZZ/USD` both answer `{"bars":{}}` at 11 bytes
-while `PAXG/USD` answers 121 bytes with a price of 4185.0. An empty answer
+`AAPLx` and the invented `ZZZZ`, each against the dollar, both answer
+`{"bars":{}}` at 11 bytes while PAXG against the dollar answers 121 bytes with a
+price of 4185.0. An empty answer
 carries nothing; a priced one does.
 
 ### The arithmetic, offered minus connectable on Alpaca
@@ -7803,7 +7787,7 @@ declares, and the page's own headline reads "Access to over 65 currency pairs".
 
 ### The sector each market reaches
 
-- **crypto** — 8 dated contracts over four underliers: `/BTC` and `/MBT` on bitcoin, `/ETH` and `/MET` on ether, `/SOL` and `/MSL` on solana, `/XRP` and `/MXP` on XRP. Spot crypto is a separate account at Charles Schwab Premier Bank, and its own FAQ reads "you cannot currently buy and sell individual cryptocurrencies through a Schwab brokerage account".
+- **crypto** — 8 dated contracts over four crypto underliers, a full-size and a micro contract on each. Spot crypto is a separate account at Charles Schwab Premier Bank, and its own FAQ reads "you cannot currently buy and sell individual cryptocurrencies through a Schwab brokerage account".
 - **stocks** — "most U.S.-listed stocks and ETFs", beside the 55 single-stock futures.
 - **commodities** — 47 contracts, `/GC` gold, `/SI` silver, `/HG` copper, `/CL` crude, `/NG` natural gas, `/ZC` corn, `/ZW` wheat, `/ZS` soybean, `/LE` live cattle and `/HE` lean hog among them.
 - **indices** — 14 contracts: `/ES` and `/MES` on the S&P 500, `/NQ` and `/MNQ` on the Nasdaq-100, `/RTY` and `/M2K` on the Russell 2000, `/YM` and `/MYM` on the Dow, `/VX` and `/VXM` on the VIX, `/NKD` and `/MNK` on the Nikkei 225, `/EMD` on the S&P Mid-Cap 400, `/MME` on MSCI Emerging Markets.
@@ -8093,7 +8077,7 @@ An order into commodities, indices or futures_perps carries the flag.
 
 | ibkr's own page | its own sentence |
 | --- | --- |
-| Fractional Trading | "Invest as little as USD 1" |
+| Fractional Trading | invest as little as one dollar |
 | the same page's Get Started list | Trader Workstation, IBKR Mobile on four devices, Client Portal |
 | order-type Notes & Limitations | "Interacive Brokers APIs do not support fractional or cash quantity trading with exception to Cryptocurrencies and Forex trading." |
 | the minimum-order FAQ | "You can place trades with an order size as low as 1 share, 1 contract, 1 unit of currency." |
@@ -8138,7 +8122,7 @@ crypto market order onto the record's own tick.
 `src/stocks/ibkr_connector.py, in published_time_in_force` names `IOC` on a
 crypto market order, which is the only value the page allows there.
 
-A crypto bot names its market as `BTC/USD`, and the venue keys every record by
+A crypto bot names its market as `BASE/QUOTE`, a crypto base against the dollar, and the venue keys every record by
 contract id. The connector asks the search route for the base's contract whose
 sections name `CRYPTO`. It then reads that contract's record and names it with
 the symbol.
@@ -8237,7 +8221,7 @@ reason: a broker "names no fee on a fill". That is false of this venue, whose
 execution record carries "Commissions incurred by the execution" among its 28
 fields. `src/stocks/broker_exchange.py, in FILL_FEE_FIELD` is now read, and
 `src/stocks/ibkr_connector.py, in fill_record` maps `commission` onto it. Driven
-on the venue's own example execution: the fee reads 1.01 in USD, and a record
+on the venue's own example execution: the fee reads 1.01 in dollars, and a record
 naming no fee still reads 0.0 with an empty currency.
 
 ### The fill ledger — a window, not a walk
@@ -8304,15 +8288,15 @@ the New York State Department of Financial Services.
 | code | the equity reading | the currency reading | which wins, and why |
 | --- | --- | --- | --- |
 | `NOK` | Nokia, a listed ADR | the Norwegian krone, 1 of ibkr's own 28 currency legs | **both, and the symbol says which.** A bare code is the equity; a pair is two codes joined by a dot |
-| `SGD` | none | the Singapore dollar, the first leg of its own `USD.SGD` example | the currency |
+| `SGD` | none | the Singapore dollar, the second leg of its own example, the dollar against the Singapore dollar | the currency |
 | `AMD` | Advanced Micro Devices | the Armenian dram | the equity. `AMD` names 0 of the 28 legs |
 | `COP` | ConocoPhillips | the Colombian peso | the equity. `COP` names 0 of the 28 legs |
 
 `src/stocks/ibkr_connector.py, in currency_pair_symbol` takes the venue's own
 symbology: a dot with a member of `CURRENCY_LEGS` on each side. Driven on seven
-codes: `NOK`, `SGD`, `AMD`, `COP` and `AMD.USD` each answer False and `USD.NOK`
-and `NOK.SEK` each answer True, so a bare `NOK` record reads stocks and a
-`USD.NOK` record reads forex. One base-keyed row is needed and it is not a
+codes: `NOK`, `SGD`, `AMD`, `COP` and AMD dotted to the dollar each answer
+False, and the dollar dotted to `NOK` and `NOK.SEK` each answer True, so a bare
+`NOK` record reads stocks and the dollar-krone record reads forex. One base-keyed row is needed and it is not a
 collision: `("ibkr", "PAXG")` records commodities, because the token is on ibkr's
 own 20-token crypto table and redeems for gold.
 
@@ -8371,8 +8355,8 @@ currency forex pair. This will dictate size with cash quantity trades." So
 alternative. The row's conclusion holds — `UNIT_RULES` needs no third member —
 and the reason it gives needs replacing.
 
-The 25,000 figure is a spread penalty and not a floor: "a minimum size of USD
-25,000, or equivalent, is imposed on all IdealPro orders. Orders below this size
+The 25,000 figure is a spread penalty and not a floor: "a minimum size of"
+$25,000 "or equivalent, is imposed on all IdealPro orders. Orders below this size
 are considered odd lots… Odd lot marketable limit orders will still be accepted."
 So `MarketRules.min_amount` carries no ibkr forex row.
 
@@ -8414,11 +8398,11 @@ Driven with the home redirected and no venue contacted.
 The order bodies, read off the composition with nothing sent:
 
 ```
-BTC   market buy   {"conid":479624278,"orderType":"MKT","side":"BUY","tif":"IOC","quantity":2.0,"secType":"CRYPTO"}
-BTC   limit buy    {"conid":479624278,"orderType":"LMT","side":"BUY","tif":"DAY","quantity":2.0,"secType":"CRYPTO","price":100000.0}
+crypto  market buy   {"conid":479624278,"orderType":"MKT","side":"BUY","tif":"IOC","quantity":2.0,"secType":"CRYPTO"}
+crypto  limit buy    {"conid":479624278,"orderType":"LMT","side":"BUY","tif":"DAY","quantity":2.0,"secType":"CRYPTO","price":100000.0}
 AAPL  market buy   {"conid":265598,"orderType":"MKT","side":"BUY","tif":"DAY","quantity":2.0,"secType":"STK"}
 USGOLD limit buy   {"conid":69067924,"orderType":"LMT","side":"BUY","tif":"DAY","quantity":2.0,"secType":"CMDTY","price":4100.0,"manualIndicator":false}
-USD.SGD market buy {"conid":37928772,"orderType":"MKT","side":"BUY","tif":"DAY","quantity":2.0,"secType":"CASH"}
+dollar.SGD market buy {"conid":37928772,"orderType":"MKT","side":"BUY","tif":"DAY","quantity":2.0,"secType":"CASH"}
 ES    market buy   {"conid":495512563,"orderType":"MKT","side":"BUY","tif":"DAY","quantity":2.0,"secType":"FUT","manualIndicator":false}
 ```
 
@@ -8426,11 +8410,11 @@ The variant each market selects, driven at $100 a unit:
 
 | market | sector | variant | mechanic |
 | --- | --- | --- | --- |
-| BTC | crypto | Crypto Scrumming | the venue declares no market order |
+| a crypto base | crypto | Crypto Scrumming | the venue declares no market order |
 | PAXG | commodities | Commodity Scrumming | the venue declares no market order |
 | AAPL | stocks | Whole Unit Scrumming | the venue's smallest order costs more than the excess |
 | USGOLD | commodities | Whole Unit Scrumming | the venue's smallest order costs more than the excess |
-| USD.SGD | forex | Forex Scrumming | no order-formatting difference |
+| the dollar against the Singapore dollar | forex | Forex Scrumming | no order-formatting difference |
 | ES | indices | Index Scrumming | the venue expires this market on a date |
 | GC | commodities | Commodity Scrumming | the venue expires this market on a date |
 
@@ -8653,8 +8637,8 @@ the names holding `currency-pair` number **0** and `index` **0**, where
 Its own live data names five types, read over 52 prefix queries and 791 records:
 Equity 494, Future 296, Cryptocurrency 1, and `Index` and `Currency Pair` on an
 exact symbol — `SPX`, `VIX`, `NDX`, `RUT`, `XSP` and `DJX` all read `Index`, and
-`EUR/USD`, `USD/JPY`, `GBP/USD`, `SGD/JPY`, `USD/NOK` and `EUR/GBP` all read
-`Currency Pair`. So those two types are real markets that take no order, and
+six currency pairs, four of them on the dollar with `SGD/JPY` and `EUR/GBP`, all
+read `Currency Pair`. So those two types are real markets that take no order, and
 `src/stocks/tastytrade_connector.py, in tradable_market` keeps them out of the
 recording while `in order_body` raises on a leg naming one.
 
@@ -8782,15 +8766,13 @@ order leg and an index is not.
 
 ### The crypto sector, read whole
 
-Its own Available Cryptocurrencies page names **26 coins** — AAVE, ADA, ALGO,
-APT, ARB, AVAX, BAT, BCH, BTC, COMP, DOGE, DOT, ETC, ETH, HBAR, LINK, LTC, PEPE,
-POL, SHIB, SOL, SUI, UNI, XLM, XRP and XTZ, each as `<CODE>/USD` and traded
-"through Zero Hash". **26 of 26 answer live** as `Cryptocurrency`, and two
+Its own Available Cryptocurrencies page names **26 coins**, each against the
+dollar and traded "through Zero Hash". **26 of 26 answer live** as `Cryptocurrency`, and two
 invented coins answer nothing.
 
-The four tokens it names for funding are not markets. Quoted whole: it accepts
-"USDC", "USDT", "PYUSD" and "RLUSD" "when funding an individual crypto-enabled
-account", and **0 of the 4** answer as a `<CODE>/USD` market. So
+The four tokens it names for funding are not markets. It accepts four dollar
+stablecoins "when funding an individual crypto-enabled account", and **0 of the
+4** answer as a market against the dollar. So
 `src/trading/scrumming/sizing.py, in CITED_VENUE_BASE_SECTORS` gains no row for
 them, and `PAXG` and `XAUT` name 0 of the 26, so no gold-token row either.
 
@@ -8804,8 +8786,8 @@ settle **T+3**." `CITED_VENUE_SETTLEMENT` holds one float per pair, so the row i
 the longest of the three, 4.0: a shorter figure would let a Thursday sale fund a
 buy the venue has not funded.
 
-The fee is a rate. Its own pricing table: "Cryptocurrency (BTC/ETH) **0.75%** per
-total purchase to open / to close" and "All other cryptocurrencies **1%**".
+The fee is a rate. Its own pricing table charges **0.75%** per total purchase to
+open or to close on its two largest coins, and "All other cryptocurrencies **1%**".
 
 ### The session, and the door a time in force opens
 
@@ -8947,13 +8929,13 @@ account and enable cryptocurrency trading."
 
 | code | the equity reading | the currency reading | which wins, and why |
 | --- | --- | --- | --- |
-| `NOK` | "Nokia Corporation Sponsored American Depositary Shares", XNYS, `Equity` | the Norwegian krone, a leg of `USD/NOK` and `NOK/SEK` | both, and the symbol says which |
+| `NOK` | "Nokia Corporation Sponsored American Depositary Shares", XNYS, `Equity` | the Norwegian krone, a leg of its dollar pair and `NOK/SEK` | both, and the symbol says which |
 | `SGD` | none — the exact code answers no record | the Singapore dollar, a leg of `SGD/JPY`, "SGD/JPY Spot Forex Pair" | the currency, and only as a leg |
 | `AMD` | "Advanced Micro Devices, Inc. - Common Stock", XNAS, `Equity` | the Armenian dram | the equity; `AMD` legs 0 of its own pairs |
 | `COP` | "ConocoPhillips Common Stock", XNYS, `Equity` | the Colombian peso | the equity; `COP` legs 0 of its own pairs |
 
 tastytrade writes a currency market as two codes joined by a slash, a crypto
-market the same way with a `/USD` quote, a futures contract with a leading slash,
+market the same way with the dollar as its quote, a futures contract with a leading slash,
 and an equity as a bare code. So
 `src/trading/scrumming/sizing.py, in CITED_VENUE_MARKET_SECTORS` needs **0**
 tastytrade rows, and `src/exchange/market_inspector_fetcher.py, in
@@ -9236,7 +9218,7 @@ carried as an order symbol             0
 A futures order's `symbol` is never the bare product code. Quoted whole from the
 contract record's own schema: "Futures contract symbol used in trading and market
 data, e.g. front-month or continuous contract code such as ESZ5, ESmain, etc."
-So `MCD` is McDonald's as an equity symbol and Micro CAD/USD only as a futures
+So `MCD` is McDonald's as an equity symbol and the micro Canadian-dollar contract only as a futures
 `code`; the order carries `MCDZ6` or `MCDmain`. `MET`, `SIL` and `MES` read the
 same way. The second decider is `instrument_type`, required on every order and
 on every instrument record, so a symbol never has to carry its sector.
@@ -9431,8 +9413,8 @@ listed fund share.
 | `FOREX` | **0** |
 
 `CURRENCY` names 4 and none of them is a pair: the field is the order's own
-settlement currency, "The currency used for the order request USD, EUR, GBP, HKD,
-JPY, CAD". Reading that as forex would have been the mistake.
+settlement currency, "The currency used for the order request", one of six: the
+dollar, EUR, GBP, HKD, JPY and CAD. Reading that as forex would have been the mistake.
 
 ### The fractional rule, which has now inverted six times
 
@@ -9543,8 +9525,9 @@ tenth, Micros, repeats 28 of their rows and adds none.
 | Interest rates | futures_perps | 11 |
 | Cryptocurrencies | crypto | 8 |
 
-43 + 15 + 13 + 11 + 8 = 90, and the 91st code the pattern matched is `/USD`,
-which is a fragment of the pair name "Micro EUR/USD" and not a contract.
+43 + 15 + 13 + 11 + 8 = 90, and the 91st code the pattern matched is a slash and
+the dollar's code, a fragment of the name of the micro euro-dollar contract and
+not a contract.
 
 **Forex is the sector the screen was missing, seven venues running.** The fifteen
 are `/6A` Australian Dollar, `/6B` British Pound, `/6C` Canadian Dollar, `/6E`
@@ -9563,8 +9546,8 @@ and a venue is now listed only under a sector where it trades a market.
 
 Quoted whole from E*TRADE's own crypto account page and its FAQ:
 
-> "Buy and sell BTC, ETH, and SOL with the same best-in-class trading experience
-> you enjoy today."
+> "Buy and sell" [three crypto coins] "with the same best-in-class trading
+> experience you enjoy today."
 
 > "Any US-based client or prospective client can login to E*TRADE, open an
 > individual brokerage account and a separate, non-brokerage linked zerohash
@@ -10129,7 +10112,7 @@ a desk's own window is refused by name.
 
 A crypto **fund share** takes the equity session and not the ticket's hours, so
 `order_window` reads `src/stocks/fidelity_connector.py, in crypto_symbol` before
-the product word. Driven at 00:30 Eastern: FBTC passes and BTC/USD is refused.
+the product word. Driven at 00:30 Eastern: the crypto fund share passes and its coin against the dollar is refused.
 
 Control: an equity record carries no window refusal at any of those hours, and a
 record given no moment carries none either.
@@ -10150,18 +10133,17 @@ date that occurs on trade date plus 1 business days (T+1)."
 
 ### crypto — five assets, a 1% fee and a 23-hour day
 
-Fidelity Crypto lists five assets, each named on its own pages: bitcoin (BTC),
-ethereum (ETH), litecoin (LTC), solana (SOL) and the Fidelity Digital Dollar
-(FIDD). Crypto also reaches the equity route as a fund share: "Spot crypto ETPs
-(exchange-traded products) are offered by Fidelity Brokerage Services" — FBTC,
-FETH and FSOL by name.
+Fidelity Crypto lists five assets, each named on its own pages: four crypto
+coins and the Fidelity Digital Dollar (FIDD). Crypto also reaches the equity
+route as a fund share: "Spot crypto ETPs (exchange-traded products) are offered
+by Fidelity Brokerage Services" — three fund shares by name.
 
 | figure | the venue's own words |
 | --- | --- |
 | order types | "The Fidelity Crypto® account supports market and limit orders" |
 | time in force | "limit orders are good for the day and expire at midnight (12 a.m. ET)" |
 | minimum | "Fidelity Crypto® supports trade sizes as low as $1" |
-| maximum | "$5,000,000 for bitcoin (BTC), ethereum (ETH), and Fidelity Digital Dollar (FIDD) / $2,000,000 for solana (SOL) / $1,000,000 for litecoin (LTC)" |
+| maximum | $5,000,000 for two crypto coins and the Fidelity Digital Dollar (FIDD), $2,000,000 for a third coin and $1,000,000 for a fourth |
 | fee | "the trading fee on buy and sell transactions as 1% of the market value of executed orders" |
 | hours | "Trading in Fidelity Crypto® accounts is available 23 hours a day, from 1 a.m. ET until midnight" |
 | cash cap | "you can buy crypto with up to 95% of your available cash when placing buy orders in coin amounts" |
@@ -10180,7 +10162,7 @@ publish. That is the reading the Schwab unit established.
 Digital Dollar (FIDD) is a stablecoin pegged 1:1 to the US dollar and issued by
 Fidelity Digital Assets as an ERC-20 token on the Ethereum network."
 `CITED_VENUE_BASE_SECTORS` takes `("fidelity", "FIDD")` as crypto, the reading it
-already takes for gemini's `USD1` and bitfinex's `USDC`. No fidelity symbol needs
+already takes for gemini's `USD1` and bitfinex's dollar stablecoin. No fidelity symbol needs
 `STABLECOIN_DENYLIST` in `src/exchange/market_inspector_fetcher.py`, which denies
 a quote leg and not a base.
 
@@ -10324,7 +10306,7 @@ so a missing paragraph would have been seen.
 The only exceptions are the summary clause, quoted whole:
 
 > "Fidelity Crypto® for IRAs currently isn't available in California or Oregon,
-> and customers in Oregon can't buy, sell, or deposit solana (SOL). Fidelity
+> and customers in Oregon can't buy, sell, or deposit" [one of its coins]. "Fidelity
 > Crypto® and Fidelity Crypto® for IRAs currently aren't available in Guam,
 > Puerto Rico, U.S. Virgin Islands, or outside the U.S."
 
@@ -10341,8 +10323,8 @@ One eligibility rule is a dollar and not a place: the metals desk needs $2,500.
 Every Fidelity symbol outside the crypto ticket is a security, so `NOK` is
 Nokia, `AMD` is Advanced Micro Devices and `COP` is ConocoPhillips. No currency
 leg exists in any route because no route exists: `currency pair` names **0** of
-888,215 characters. The five crypto symbols are BTC, ETH, LTC, SOL and FIDD, and
-FIDD is the one that needs a reading, which it takes on its base.
+888,215 characters. The five crypto symbols are four coins and FIDD, and FIDD is
+the one that needs a reading, which it takes on its base.
 
 ### Products placed once, neither over- nor under-refused
 
@@ -10566,10 +10548,10 @@ Driven at a reference price of 100, against one real market per venue:
 | kucoin | `AAOI/USDT:USDT` | whole | Whole Unit Scrumming | True |
 | mexc | `AALON/USDT` | fractional | Stock Scrumming | True |
 | mexc | `AALSTOCK/USDT:USDT` | whole | Whole Unit Scrumming | True |
-| cryptocom | `AAOI/USD:USD` | fractional | Stock Scrumming | True |
+| cryptocom | the AAOI perpetual in dollars | fractional | Stock Scrumming | True |
 
-Driven over all 4562 markets at the same reference price, against
-`src/trading/scrumming/sizing.py, at REFERENCE_SCRUM_EXCESS_USD` of 17.50:
+Driven over all 4562 markets at the same reference price, against the reference
+scrum excess in `src/trading/scrumming/sizing.py` of 17.50:
 
 | venue | markets | Stock Scrumming | Whole Unit Scrumming | held | refused |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -10662,7 +10644,7 @@ that reads every market the same way.
 OKX's own documentation defines the field: "lotSz String Lot size ... If it is
 SPOT / MARGIN, the value is the quantity in base currency." Its Unified Tokenized
 Stock Trading Terms and Conditions name the other one: "Instruments are priced
-per share (Scaled Quantity), aligned to a tick size of USD 0.01; Minimum order
+per share (Scaled Quantity), aligned to a tick size of" $0.01; "Minimum order
 size (minSz) is determined by OKX and may be updated from time to time." The word
 "fractional" appears 0 times on that page, so the published `lotSz` is the whole
 of the venue's answer.
@@ -10712,8 +10694,8 @@ before and after.
   read `fractional` and selected `Stock Scrumming`. A real MEXC stock contract's
   rules, copied with the step set to `0.01`, read the same pair.
 - Gemini's zero is not a blind instrument: the same reading over all 347 Gemini
-  markets reported 345 fractional and 2 whole, the two being `XRP/GUSD:GUSD` and
-  `XRP/USDC:USDC`.
+  markets reported 345 fractional and 2 whole, the two being one crypto base's
+  perpetuals in GUSD and in a dollar stablecoin.
 - Bitget's 66 is not a rounding: its 3141 stock rows were joined to a ccxt market
   record by venue symbol id with 0 unmatched, and the recorded step read back
   `1.0` on exactly the 66 rows whose `quantityPrecision` is `0`.
@@ -11092,11 +11074,11 @@ markets the Target Asset row holds before the operator touches anything.
 | sector | recorded | drawn before | drawn now | opens on |
 | --- | --- | --- | --- | --- |
 | Crypto | 896 | 20 | 20 | USDT |
-| Stocks | 1032 | 0 | 364 | USDC |
-| Commodities | 25 | 0 | 6 | USDC |
-| Forex | 20 | 0 | 8 | USDC |
-| Indices | 6 | 0 | 6 | USDC |
-| Futures / Perps | 168 | 0 | 94 | USDC |
+| Stocks | 1032 | 0 | 364 | a dollar stablecoin |
+| Commodities | 25 | 0 | 6 | a dollar stablecoin |
+| Forex | 20 | 0 | 8 | a dollar stablecoin |
+| Indices | 6 | 0 | 6 | a dollar stablecoin |
+| Futures / Perps | 168 | 0 | 94 | a dollar stablecoin |
 
 Crypto is the control. It quotes 20 markets in `USDT`, so it opened on a list
 already and its count does not move.
@@ -11369,7 +11351,7 @@ it before the minimum cost is measured, and names the move on the Console when
 the price changes:
 
 ```
-PRICED ON THE VENUE'S TICK: SELL A14/USD 92.6200000000 at $1.23456789 books at
+PRICED ON THE VENUE'S TICK: SELL <A14 against the dollar> 92.6200000000 at $1.23456789 books at
 $1.23000000 on a price tick of 0.01.
 ```
 
@@ -11433,7 +11415,7 @@ order**, on the one site every live order passes, and the Console names the
 market's own published figures and the sector and venue the table does not cite.
 
 ```
-PRE-FLIGHT REJECTED: SELL A14/USD amount 92.6218980951 cannot be sized to this
+PRE-FLIGHT REJECTED: SELL <A14 against the dollar> amount 92.6218980951 cannot be sized to this
 market: no size rule for the pair. The venue published a size increment of None
 and a minimum size of None, and no rule is cited for crypto on kraken. The
 market is still read and still charted. API not called.

@@ -50,11 +50,11 @@ Six real decisions written through `LogManager.log_gate_decision` with the home
 redirected.
 
 ```
-trade/gate/kucoin/crypto/gate.log          1 line   BTC/USDT
+trade/gate/kucoin/crypto/gate.log          1 line   a crypto base against USDT
 trade/gate/kucoin/stocks/gate.log          1 line   AAPL/USDT:USDT
 trade/gate/kucoin/commodities/gate.log     1 line   XAUT/USDT
-trade/gate/kucoin/forex/gate.log           1 line   USDC/EUR
-trade/gate/kucoin/futures_perps/gate.log   1 line   ETH/USDT:USDT
+trade/gate/kucoin/forex/gate.log           1 line   a dollar stablecoin against the euro
+trade/gate/kucoin/futures_perps/gate.log   1 line   a crypto perpetual in USDT
 trade/gate/kucoin/indices/gate.log         1 line   SPY/USDT:USDT
 ```
 
@@ -108,7 +108,7 @@ reachable as ccxt implicit methods.
 
 | host | path | rows | code field | sector field | the words it publishes |
 |---|---|---|---|---|---|
-| `api.kucoin.com` | `/api/v2/symbols` | 968 | `baseCurrency` | `market` | USDS 867, BTC 50, ALTS 20, DeFi 16, Stocks 5, KCS 4, FIAT 4, Meme 2 |
+| `api.kucoin.com` | `/api/v2/symbols` | 968 | `baseCurrency` | `market` | USDS 867, one crypto base's own zone 50, ALTS 20, DeFi 16, Stocks 5, KCS 4, FIAT 4, Meme 2 |
 | `api-futures.kucoin.com` | `/api/v1/contracts/active` | 691 | `baseCurrency` | `assetClass` | CRYPTO 527, STOCK 155, METAL 6, COMMODITY 3 |
 
 The futures host also names the exchange behind each equity contract:
@@ -155,9 +155,9 @@ recovered by a citation at the grain of the market.
 crypto as the published sector for all 527 crypto perpetuals, overriding
 `in is_contract_market` and emptying the futures sector. `FIAT` resolves to
 nothing on its own, and it must still be named, because it groups the pairs
-**quoted** in a fiat currency — BTC-EUR, ETH-EUR, USDC-EUR and USDT-EUR, keyed
-by the bases BTC, ETH, USDC and USDT — so reading it as forex off the base code
-would make every bitcoin pair a currency pair. Every word of both vocabularies
+**quoted** in a fiat currency — two crypto bases, a dollar stablecoin and USDT,
+each against the euro and keyed by its base — so reading it as forex off the
+base code would make every crypto pair in that word a currency pair. Every word of both vocabularies
 is named in the record.
 
 ### The record order matters, and the existing rule makes it safe
@@ -182,11 +182,11 @@ currency. Nine are not a currency market.
 | SCR | SCR/USDT, SCR/USDT:USDT | `fullName` "Scroll" | forex | crypto |
 | BOB | BOB/USDT | `fullName` "bob" | forex | crypto |
 | MNT | MNT/USDT | `fullName` "Mantle Network" | forex | crypto |
-| USD1 | USD1/USDT | `fullName` "World Liberty Financial USD" | forex | crypto |
+| USD1 | USD1/USDT | `fullName` its issuer's name and the dollar's code | forex | crypto |
 | USDS | USDS/USDT | `fullName` "USDS Stablecoin" | forex | crypto |
-| USDC | USDC/USDT, USDC/USDT:USDT | `fullName` "USD Coin" | forex | crypto |
-| USDT | USDT/USDC | `fullName` "Tether" | forex | crypto |
-| USDC, USDT | USDC/EUR, USDT/EUR | "USD Coin", "Tether", "Euro" | forex | forex |
+| a dollar stablecoin | against USDT, spot and perpetual | `fullName` the stablecoin's own name | forex | crypto |
+| USDT | against that stablecoin | `fullName` "Tether" | forex | crypto |
+| that stablecoin, USDT | each against the euro | the stablecoin's own name, "Tether", "Euro" | forex | forex |
 
 `NOK` is the sharpest. KuCoin's currency list calls NOK "Norwegian Krone",
 because NOK is a deposit currency there. Its only **market** is the perpetual
@@ -223,26 +223,28 @@ kucoin, each the venue's own word.
 | market | sector | why no base code can carry it |
 |---|---|---|
 | BNC/USDT | crypto | the perpetual under the same code is an equity contract |
-| USDC/EUR | forex | USDC also bases USDC/USDT, a dollar token against a dollar token |
-| USDT/EUR | forex | USDT also bases USDT/USDC, the same case |
+| a dollar stablecoin against the euro | forex | that stablecoin also bases a pair against USDT, a dollar token against a dollar token |
+| USDT/EUR | forex | USDT also bases a pair against that stablecoin, the same case |
 
-`USDC/EUR` holds a dollar token against a national currency, which
-`TOKEN_UNDERLYING_CODES` and `FIAT_CURRENCY_CODES` already read as forex. They
-are the legs of the bitfinex `EUR/USDT` row this program already keeps as forex,
-swapped. KuCoin names the three legs "USD Coin", "Tether" and "Euro" on its own
-currency list and groups both euro pairs under its own spot word FIAT.
+The stablecoin's euro pair holds a dollar token against a national currency,
+which `TOKEN_UNDERLYING_CODES` and `FIAT_CURRENCY_CODES` already read as forex.
+They are the legs of the bitfinex `EUR/USDT` row this program already keeps as
+forex, swapped. KuCoin names the three legs by the stablecoin's own name,
+"Tether" and "Euro" on its own currency list and groups both euro pairs under
+its own spot word FIAT.
 
 **The citation's two-sided control runs through the production function.**
 `market_asset_class(record, published, "kucoin")` answers crypto for BNC/USDT
-and forex for USDC/EUR; `market_asset_class(record, published, "")` answers
-stocks and crypto, the un-cited reading. `venue_market_sector` answers None for
-`("kucoin", "BTC/USDT")`, for `("kucoin", "BNC/USDT:USDT")`, for
-`("gemini", "USDC/EUR")` and for `("", "USDC/EUR")`.
+and forex for the stablecoin's euro pair; `market_asset_class(record, published,
+"")` answers stocks and crypto, the un-cited reading. `venue_market_sector`
+answers None for kucoin with a crypto base against USDT, for
+`("kucoin", "BNC/USDT:USDT")`, and for the stablecoin's euro pair under gemini
+and under no venue.
 
 ### This issue's second decision does not bite here
 
-Of the ten codes in `at TOKEN_UNDERLYING_CODES`, only PAXG, XAUT, USD1, USDC,
-USDS and USDT base a kucoin market. No euro, sterling, Australian dollar or
+Of the ten codes in `at TOKEN_UNDERLYING_CODES`, only PAXG, XAUT, USD1, a dollar
+stablecoin, USDS and USDT base a kucoin market. No euro, sterling, Australian dollar or
 Singapore dollar token is listed, so kucoin raises no national-currency token
 against a dollar stablecoin.
 
@@ -255,9 +257,9 @@ the same spot endpoint, and the library sends the unit.
 
 ```
 spot      POST https://api.kucoin.com/api/v1/orders
-          {"clientOid":"...","side":"buy","symbol":"BTC-USDT","type":"market","size":"0.001"}
-          {"clientOid":"...","side":"sell","symbol":"BTC-USDT","type":"market","size":"0.001"}
-          {"clientOid":"...","side":"buy","symbol":"BTC-USDT","type":"market","funds":"50"}   only with cost
+          {"clientOid":"...","side":"buy","symbol":"<BASE>-USDT","type":"market","size":"0.001"}
+          {"clientOid":"...","side":"sell","symbol":"<BASE>-USDT","type":"market","size":"0.001"}
+          {"clientOid":"...","side":"buy","symbol":"<BASE>-USDT","type":"market","funds":"50"}   only with cost
 contract  POST https://api-futures.kucoin.com/api/v1/orders
           {"clientOid":"...","side":"buy","symbol":"AAPLUSDTM","type":"market","leverage":1,"size":1}
 unified   POST https://api.kucoin.com/api/ua/v1/unified/order/place
@@ -390,7 +392,7 @@ alone, so `in venue_variant` answers the expiry mechanic and the close path row
 | stocks | **yes** | nothing. 160 markets: 155 equity perpetuals the venue labels NASDAQ, and 5 spot xStock pairs |
 | commodities | **yes** | nothing. 12 markets: gold on four pairs, and the silver, palladium, platinum, copper, Brent, WTI and natural-gas perpetuals |
 | futures and perpetuals | **yes** | nothing. 527 markets, of which 5 refuse on the unbuilt cash-amount variant |
-| forex | **yes** | nothing. 2 markets: USD Coin and Tether against the euro |
+| forex | **yes** | nothing. 2 markets: a dollar stablecoin and Tether against the euro |
 | indices | **no market, offered** | the venue publishes no index word, and labels its thirteen index-fund and sector-fund contracts STOCK |
 
 Indices is not a block. The door exists and the venue walks through it as

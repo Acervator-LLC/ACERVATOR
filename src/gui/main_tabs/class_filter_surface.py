@@ -10,7 +10,7 @@ class the header strip group last selected and ``active`` answers it.
 
 from __future__ import annotations
 
-from typing import Any, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from .asset_class_surface import (
     class_groups,
@@ -80,13 +80,24 @@ def symbol_base(symbol: Any) -> str:
     return str(symbol or "").split(SYMBOL_SEPARATOR)[0].strip().upper()
 
 
-def group_members(name: Any, group: Any) -> frozenset:
-    """The symbols ``members_of`` files under ``group``, empty where ``class_groups`` of ``name`` lacks it."""
-    if str(group or "") not in class_groups(name):
-        return frozenset()
-    from ...trading.stock_groups import members_of
+def in_group(name: Any, group: Any) -> Callable[[Any], bool]:
+    """Whether one market symbol files under ``group`` by ``in_groups``; none where ``class_groups`` lacks it."""
+    picked = str(group or "")
+    if picked not in class_groups(name):
+        return lambda _symbol: False
+    return in_groups(name, (picked,))
 
-    return members_of(group)
+
+def in_groups(name: Any, groups: Any) -> Callable[[Any], bool]:
+    """Whether one market symbol files under one of ``groups`` by ``group_reader``, an empty group meaning none."""
+    held = class_groups(name)
+    picked = {str(one) for one in groups or () if str(one) in held or not str(one)}
+    if not picked:
+        return lambda _symbol: False
+    from ...trading.sector_groups import group_reader
+
+    reader = group_reader(normalise(name))
+    return lambda symbol: reader(symbol) in picked
 
 
 def held_group(name: Any = None, group: Any = None) -> str:
@@ -98,23 +109,26 @@ def held_group(name: Any = None, group: Any = None) -> str:
 
 
 def rows_in_group(rows: Any, name: Any = None, group: Any = None) -> list:
-    """The ``rows`` whose ``symbol_base`` is among ``group_members`` of ``held_group``, every row for no group."""
+    """The ``rows`` whose ``symbol`` is ``in_group`` of ``held_group``, every row for no group."""
     key = normalise(name) if name is not None else active()
     picked = held_group(key, group)
     held = list(rows or [])
     if not picked:
         return held
-    members = group_members(key, picked)
-    return [
-        one
-        for one in held
-        if isinstance(one, dict) and symbol_base(one.get("symbol")) in members
-    ]
+    kept = in_group(key, picked)
+    return [one for one in held if isinstance(one, dict) and kept(one.get("symbol"))]
+
+
+def files_stocks(name: Any) -> bool:
+    """True for the Stocks class alone, the one class whose groups ``read_groups`` files."""
+    from ...trading.ata_spm import CLASS_STOCKS
+
+    return normalise(name) == CLASS_STOCKS
 
 
 def groups_unread(name: Any, symbols: Any = ()) -> bool:
-    """True where ``class_groups`` of ``name`` is not empty and ``filed_rows`` lacks a ``symbols`` base or every row."""
-    if not class_groups(name):
+    """True where ``files_stocks`` holds and ``filed_rows`` lacks a ``symbols`` base or every row."""
+    if not files_stocks(name):
         return False
     from ...trading.stock_groups import filed_rows
 
@@ -125,7 +139,7 @@ def groups_unread(name: Any, symbols: Any = ()) -> bool:
 
 def read_groups(name: Any, symbols: Any = ()) -> int:
     """Read the screener's stocks once, else the portfolio's, then ``grouped`` each unfiled ``symbols`` base."""
-    if not class_groups(name):
+    if not files_stocks(name):
         return 0
     from ...trading import ata_asset_maps
     from ...trading.stock_groups import filed_rows, grouped
