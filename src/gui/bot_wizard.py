@@ -112,6 +112,34 @@ def _target_entered(box, page) -> None:
     page.completeChanged.emit()
 
 
+def _sub_sector_box(form, sector, on_change) -> Optional["QComboBox"]:
+    """Add the Sub-sector row ``sub_sector_items`` fills for ``sector`` to ``form``, open on ``opening_sub_sector_index``."""
+    from .main_tabs.bot_wizard_surface import (
+        ROW_LABELS,
+        SUB_SECTOR_COMBO,
+        TOOL_TIPS,
+        opening_sub_sector_index,
+        sub_sector_items,
+    )
+
+    items = sub_sector_items(sector)
+    if not items:
+        return None
+    box = QComboBox()
+    for label, value in items:
+        box.addItem(label, value)
+    box.setCurrentIndex(opening_sub_sector_index(sector))
+    box.currentIndexChanged.connect(on_change)
+    set_description(box, TOOL_TIPS[SUB_SECTOR_COMBO])
+    form.addRow(ROW_LABELS[SUB_SECTOR_COMBO], box)
+    return box
+
+
+def _picked_group(box) -> str:
+    """The group ``box`` shows, empty for ``ALL_SUB_SECTORS_TEXT`` or no box."""
+    return "" if box is None else str(box.currentData() or "")
+
+
 def _base_labels(markets) -> list:
     """Every entry the Base Currency drop-down offers over ``markets``, through
     ``bot_wizard_surface.base_items_for``.
@@ -319,26 +347,11 @@ if _HAS_QT:
                 self._on_exchange_changed()
 
         def _build_sub_sector_row(self, form) -> None:
-            """Open ``form`` on the Sub-sector row while ``sub_sector_items`` holds any, then start ``read_sub_sectors``."""
-            from .main_tabs.bot_wizard_surface import (
-                ROW_LABELS,
-                SUB_SECTOR_COMBO,
-                TOOL_TIPS,
-                sub_sector_items,
-            )
+            """Open ``form`` on ``_sub_sector_box``, then start ``read_sub_sectors`` while ``groups_unread`` holds."""
             from .main_tabs.class_filter_surface import groups_unread
 
-            items = sub_sector_items(self._sector)
-            if not items:
-                return
-            box = QComboBox()
-            for label, value in items:
-                box.addItem(label, value)
-            box.currentIndexChanged.connect(self._filter_assets)
-            set_description(box, TOOL_TIPS[SUB_SECTOR_COMBO])
-            form.addRow(ROW_LABELS[SUB_SECTOR_COMBO], box)
-            self._sub_sector = box
-            if groups_unread(self._sector):
+            self._sub_sector = _sub_sector_box(form, self._sector, self._filter_assets)
+            if self._sub_sector is not None and groups_unread(self._sector):
                 self._read_sub_sectors()
 
         def _read_sub_sectors(self) -> None:
@@ -369,10 +382,8 @@ if _HAS_QT:
             wait.start()
 
         def _picked_sub_sector(self) -> str:
-            """The group the Sub-sector row shows, empty for All sub-sectors or no row."""
-            if self._sub_sector is None:
-                return ""
-            return str(self._sub_sector.currentData() or "")
+            """The group ``_picked_group`` reads off the Sub-sector row."""
+            return _picked_group(self._sub_sector)
 
         def _on_exchange_changed(self):
             eid = self._exchange.currentData()
