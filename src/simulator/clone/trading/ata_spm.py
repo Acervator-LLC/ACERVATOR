@@ -64,6 +64,9 @@ ASSET_CLASSES = (
     CLASS_FUTURES_PERPS,
 )
 
+#: The classes ``SectorBoard.compute_all`` walks one Sub-sector at a time.
+GROUP_WALK_CLASSES = (CLASS_STOCKS,)
+
 #: What ``asset_class_named`` answers for a name no live or retired class holds.
 NO_ASSET_CLASS = ""
 
@@ -308,9 +311,23 @@ NO_TIMEFRAME_TEXT = "No timeframe ticked."
 NO_ASSET_TEXT = "No asset source wired for {asset_class}."
 TICKER_UNHELD_FORMAT = "No class lists ticker {ticker}. Pick one the field offers."
 CLASS_MOVED_TEXT = (
-    "ATA-SPM ticker {ticker} is listed under {placed}; the class box moves "
+    "ATA-SPM ticker {ticker} is listed under {placed}; the timeframe row moves "
     "from {chosen} to {placed}"
 )
+#: What an empty-field Scan Now or a Scan All says while no Sector button is lit.
+NO_SECTOR_LIT_TEXT = "No Sector button is lit. Light one to scan it."
+#: One lit Sector in a press line: its class, its lit Sub-sectors, its timeframes.
+LIT_SECTOR_FORMAT = "{asset_class} on {timeframes}"
+LIT_GROUPS_FORMAT = "{asset_class} ({groups}) on {timeframes}"
+LIT_NAMES_FORMAT = "{asset_class} ({groups})"
+LIT_SECTOR_JOIN = "; "
+LIT_GROUP_JOIN = ", "
+NO_SECTOR_LIT_LIST_TEXT = "no Sector lit"
+#: The name of one Sub-sector's walk inside a Sector that Scan All walks by group.
+GROUP_WALK_FORMAT = "{asset_class}: {group}"
+#: The Sub-sector key for the rows filed under no group, walked last.
+UNFILED_GROUP = ""
+UNFILED_GROUP_TEXT = "no group"
 UNLISTED_TEXT = "No configured venue lists {symbols}."
 UNSERVED_TEXT = "No venue serves {labels}."
 #: The zone line for the sizes the one venue a scan read serves no candle of.
@@ -373,12 +390,11 @@ PROGRESS_FAILED_LOG = "ATA-SPM progress callable failed on %s: %s"
 
 #: The lines one Scan Now press writes, in the order its phases run.
 SCAN_PRESSED_TEXT = (
-    "ATA-SPM scan pressed: {asset_class} on {timeframes}, ticker '{ticker}', "
-    "target {hits} hit(s)"
+    "ATA-SPM scan pressed: {sectors}, ticker '{ticker}', target {hits} hit(s)"
 )
 SCAN_BUSY_TEXT = "ATA-SPM scan pressed while a scan is running; press ignored"
 SCAN_ALL_PRESSED_TEXT = (
-    "ATA-SPM scan all pressed: {classes}, every timeframe, no hit target"
+    "ATA-SPM scan all pressed: {sectors}, every timeframe, no hit target"
 )
 NO_TIMEFRAME_LIST_TEXT = "no timeframe"
 TIMEFRAME_LIST_JOIN = " "
@@ -706,6 +722,13 @@ class ScanProgress:
     #: This sector's place in an all-sectors walk, ``NO_SECTORS_WALKED`` outside one.
     at: int = NO_SECTORS_WALKED
     sectors: int = NO_SECTORS_WALKED
+    #: The ``Sector.name`` walked, empty where it is the class itself.
+    sector: str = ""
+
+    @property
+    def walked(self) -> str:
+        """The name the counter draws: ``sector`` where given, else ``asset_class``."""
+        return self.sector or self.asset_class
 
     @property
     def text(self) -> str:
@@ -716,12 +739,12 @@ class ScanProgress:
         if self.total <= NO_MARKETS_READ:
             if walking:
                 return SCAN_ALL_LISTING_FORMAT.format(
-                    asset_class=self.asset_class, at=self.at, sectors=self.sectors
+                    asset_class=self.walked, at=self.at, sectors=self.sectors
                 )
-            return SCAN_LISTING_FORMAT.format(asset_class=self.asset_class)
+            return SCAN_LISTING_FORMAT.format(asset_class=self.walked)
         if walking:
             return SCAN_ALL_PROGRESS_FORMAT.format(
-                asset_class=self.asset_class,
+                asset_class=self.walked,
                 at=self.at,
                 sectors=self.sectors,
                 read=self.read,
@@ -729,7 +752,7 @@ class ScanProgress:
                 hits=self.hits,
             )
         return SCAN_PROGRESS_FORMAT.format(
-            asset_class=self.asset_class,
+            asset_class=self.walked,
             read=self.read,
             total=self.total,
             hits=self.hits,
@@ -738,28 +761,29 @@ class ScanProgress:
 
 class WalkProgress:
     """The ``progress`` an all-sectors walk reports through: each sector's
-    ``ScanProgress`` carrying its place among ``classes`` and the hits of
+    ``ScanProgress`` carrying its place among ``names`` and the hits of
     every sector so far, so one count rises over the whole walk.
     """
 
-    def __init__(self, progress: Optional[Callable], classes: Any) -> None:
+    def __init__(self, progress: Optional[Callable], names: Any) -> None:
         self._progress = progress
-        self._classes = [str(one) for one in classes]
+        self._names = [str(one) for one in names]
         self._hits: dict = {}
 
-    def place_of(self, asset_class: Any) -> int:
+    def place_of(self, name: Any) -> int:
         """The sector's place in the walk, counted from one."""
-        asked = str(asset_class)
-        return self._classes.index(asked) + 1 if asked in self._classes else 1
+        asked = str(name)
+        return self._names.index(asked) + 1 if asked in self._names else 1
 
-    def listing(self, asset_class: Any) -> None:
-        """Say one sector's market list is being read."""
+    def listing(self, asset_class: Any, name: Any = "") -> None:
+        """Say the market list of the sector ``name``, of ``asset_class``, is being read."""
         self.take(
             ScanProgress(
                 asset_class=str(asset_class),
                 read=NO_MARKETS_READ,
                 total=NO_MARKETS_READ,
                 hits=0,
+                sector=str(name or asset_class),
             )
         )
 
@@ -767,7 +791,7 @@ class WalkProgress:
         """Hand the host one ``ScanProgress`` with the walk's place and its hits."""
         if self._progress is None:
             return
-        self._hits[str(progress.asset_class)] = int(progress.hits)
+        self._hits[progress.walked] = int(progress.hits)
         self._progress(
             ScanProgress(
                 asset_class=progress.asset_class,
@@ -777,8 +801,9 @@ class WalkProgress:
                 line=progress.line,
                 symbol=progress.symbol,
                 panel=progress.panel,
-                at=self.place_of(progress.asset_class),
-                sectors=len(self._classes),
+                at=self.place_of(progress.walked),
+                sectors=len(self._names),
+                sector=progress.walked,
             )
         )
 
@@ -1329,6 +1354,21 @@ def markets_of(class_source: Any, asset_class: Any) -> MarketOrder:
     return MarketOrder(listings=list(answered or []))
 
 
+def kept_order(
+    group_source: Any, order: MarketOrder, asset_class: Any, groups: Any
+) -> MarketOrder:
+    """``order`` kept by ``group_source`` to ``groups`` of ``asset_class``; no groups or no source keeps it whole."""
+    held = tuple(groups or ())
+    if group_source is None or not held:
+        return order
+    try:
+        answered = group_source(order, asset_class, held)
+    except Exception as exc:  # noqa: BLE001 - the source is host-supplied
+        logger.debug(CLASS_READ_FAILED_LOG, asset_class, exc)
+        return MarketOrder()
+    return answered if isinstance(answered, MarketOrder) else MarketOrder()
+
+
 def is_listed(listing: Any) -> bool:
     """True while a row names a venue; a bare name states none and reads listed."""
     return bool(getattr(listing, "listed", True))
@@ -1451,7 +1491,13 @@ def evaluate(
             sector=sector.name,
             asset_class=sector.asset_class,
             ticker=sector.ticker,
-            venue=str(getattr(rows[0], "venue", "") or "") if rows else "",
+            venue=SYMBOL_SEPARATOR.join(
+                dict.fromkeys(
+                    str(getattr(one, "venue", "") or "")
+                    for one in rows
+                    if getattr(one, "venue", "")
+                )
+            ),
             assets=assets,
             unlisted=tuple(symbol_of(one) for one in rows if not is_listed(one)),
             unserved=(
@@ -1627,6 +1673,7 @@ def _tell_progress(
                 line=line,
                 symbol=str(symbol),
                 panel=panel_rows_for([scan], symbol) if symbol else {},
+                sector=str(scan.sector),
             )
         )
     except Exception as exc:  # noqa: BLE001 - the callable is host-supplied
@@ -2130,7 +2177,9 @@ class SectorBoard:
     """The sectors the ATA-SPM zone holds, and the run its last scan left.
 
     Every host owning an ATA-SPM zone keeps one of these, so the sector
-    field, the class box, the four check boxes and Scan Now behave alike.
+    field, the Sector toggles, the four check boxes and Scan Now behave alike.
+    ``selected`` maps each lit Sector to its lit Sub-sectors, none meaning the
+    whole Sector; ``layer`` names the Sector whose Sub-sectors show.
     """
 
     def __init__(self) -> None:
@@ -2138,6 +2187,10 @@ class SectorBoard:
         self.text = ""
         self.asset_class = CLASS_CRYPTO
         self.timeframes: tuple = timeframes_for(CLASS_CRYPTO)
+        self.class_ticks: dict = {}
+        self.selected: dict = {}
+        self.layer = ""
+        self.layer_page = 0
         self.run: Optional[AtaSpmRun] = None
         self.note = ""
         #: Where the running scan stands, None while none runs.
@@ -2183,24 +2236,102 @@ class SectorBoard:
         self.text = str(text or "").strip()
         self.note = ""
 
-    def set_class(self, at: Any, name: Any) -> bool:
-        """Take the asset class named, and answer whether it was accepted.
+    def show_class(self, name: Any) -> bool:
+        """Make ``name`` the class whose four timeframes the row offers, each class keeping its own ticks."""
+        asked = asset_class_named(name)
+        if not asked:
+            return False
+        if asked != self.asset_class:
+            self.class_ticks[self.asset_class] = tuple(self.timeframes)
+            self.asset_class = asked
+            self.timeframes = tuple(self.class_ticks.get(asked, timeframes_for(asked)))
+        return True
 
-        ``asset_class_named`` resolves the name, so a retired class name still
-        lands on the class holding its markets and a name outside both is
-        refused, leaving no sector with a class that has no timeframes.
-        """
+    def lit_classes(self) -> tuple:
+        """The lit Sectors, in ``ASSET_CLASSES`` order."""
+        return tuple(one for one in ASSET_CLASSES if one in self.selected)
+
+    def groups_of(self, name: Any) -> tuple:
+        """The lit Sub-sectors of one Sector, empty where it walks whole or is dark."""
+        return tuple(self.selected.get(asset_class_named(name), ()))
+
+    def toggle_sector(self, name: Any, groups: Any = ()) -> bool:
+        """Light a dark Sector, opening its layer where it has ``groups``, or darken a lit one; answer whether lit."""
         self.note = ""
         asked = asset_class_named(name)
         if not asked:
             return False
-        self.asset_class = asked
-        self.timeframes = timeframes_for(asked)
-        sector = self.sector_at(at)
-        if sector is not None and not sector.ticker:
-            sector.asset_class = asked
-            sector.timeframes = timeframes_for(asked)
+        if asked in self.selected:
+            del self.selected[asked]
+            if self.layer == asked:
+                self.close_layer()
+            return False
+        self.selected[asked] = ()
+        self.show_class(asked)
+        if tuple(groups or ()):
+            self.layer = asked
+            self.layer_page = 0
         return True
+
+    def toggle_group(self, group: Any, groups: Any = ()) -> bool:
+        """Light or darken one of ``groups``, the ``layer`` Sector's Sub-sectors, and answer whether it is lit."""
+        self.note = ""
+        held = tuple(str(one) for one in groups or ()) if self.layer else ()
+        asked = str(group or "")
+        if asked not in held:
+            return False
+        lit = set(self.selected.get(self.layer, ()))
+        lit.symmetric_difference_update({asked})
+        self.selected[self.layer] = tuple(one for one in held if one in lit)
+        return asked in lit
+
+    def turn_page(self, page: Any) -> int:
+        """Show page ``page`` of the ``layer`` Sector's Sub-sectors, and answer it."""
+        self.layer_page = max(int(page), 0) if type(page) is int else 0
+        return self.layer_page
+
+    def close_layer(self) -> None:
+        """Show the Sector buttons again; every Sector and Sub-sector stays as lit."""
+        self.layer = ""
+        self.layer_page = 0
+
+    def lit_text(self, at: Any = 0) -> str:
+        """Each lit Sector as ``LIT_SECTOR_FORMAT`` or ``LIT_GROUPS_FORMAT`` words it, for a press line."""
+        parts = []
+        for asset_class in self.lit_classes():
+            ticks = TIMEFRAME_LIST_JOIN.join(
+                timeframe_label(one) for one in self._ticks_for(asset_class, at)
+            )
+            groups = LIT_GROUP_JOIN.join(self.groups_of(asset_class))
+            parts.append(
+                (LIT_GROUPS_FORMAT if groups else LIT_SECTOR_FORMAT).format(
+                    asset_class=asset_class,
+                    groups=groups,
+                    timeframes=ticks or NO_TIMEFRAME_LIST_TEXT,
+                )
+            )
+        return LIT_SECTOR_JOIN.join(parts) or NO_SECTOR_LIT_LIST_TEXT
+
+    def lit_names(self) -> str:
+        """Each lit Sector, with its lit Sub-sectors in ``LIT_NAMES_FORMAT``, for the Scan All press line."""
+        parts = []
+        for asset_class in self.lit_classes():
+            groups = LIT_GROUP_JOIN.join(self.groups_of(asset_class))
+            parts.append(
+                LIT_NAMES_FORMAT.format(asset_class=asset_class, groups=groups)
+                if groups
+                else asset_class
+            )
+        return LIT_SECTOR_JOIN.join(parts) or NO_SECTOR_LIT_LIST_TEXT
+
+    def _ticks_for(self, asset_class: str, at: Any) -> tuple:
+        """The ticks one Sector scans on: the entry on screen's, else its class's own."""
+        sector = self.sector_at(at)
+        if sector is not None and sector.asset_class == asset_class:
+            return tuple(sector.timeframes)
+        if asset_class == self.asset_class:
+            return tuple(self.timeframes)
+        return tuple(self.class_ticks.get(asset_class, timeframes_for(asset_class)))
 
     def toggle_timeframe(self, at: Any, key: Any) -> bool:
         """Tick or untick one timeframe, and answer its state.
@@ -2257,6 +2388,7 @@ class SectorBoard:
         at: Any = 0,
         progress: Optional[Callable] = None,
         history_source: Optional[Callable] = None,
+        group_source: Optional[Callable] = None,
     ) -> tuple:
         """The scans this press holds, the index to show, the ``run`` and a note.
 
@@ -2265,33 +2397,60 @@ class SectorBoard:
         answers rows for scans that whole sector under the name
         ``sector_key_of`` reads off the rows, anything else answers
         ``TICKER_UNHELD_FORMAT`` and runs nothing, and an empty ``self.text``
-        scans what ``class_source`` lists for ``asset_class`` until
-        ``hit_target`` hits; nothing on the board is written until ``take``.
-        Each press with text writes ``TICKER_RESOLVED_PIN`` once, and
-        ``progress`` and ``history_source`` reach ``run``. The sectors a Scan
-        All left are not walked again: this press holds the others and its own.
+        scans what ``class_source`` lists for each lit Sector, kept by
+        ``group_source`` to its lit Sub-sectors, until ``hit_target`` hits; no
+        lit Sector answers ``NO_SECTOR_LIT_TEXT``. Nothing on the board is
+        written until ``take``. Each press with text writes
+        ``TICKER_RESOLVED_PIN`` once, and ``progress`` and ``history_source``
+        reach ``run``. The sectors a Scan All left, and a by-volume scan of a
+        dark Sector, are not walked again.
         """
-        sectors = [one for one in self.sectors if not one.walk_all]
+        sectors = [
+            one
+            for one in self.sectors
+            if not one.walk_all
+            and (one.hit_target <= NO_HIT_TARGET or one.asset_class in self.selected)
+        ]
         added = NO_NEW_SECTOR
         named = self.text
         ticked = self.ticked_at(at)
         if named:
             placed = market_of(market_source, named, self.asset_class)
-            rows = [] if placed is not None else self._sector_rows(asset_source, named)
+            held, rows = (
+                ("", [])
+                if placed is not None
+                else self._typed_sector(asset_source, named)
+            )
             if placed is not None:
                 self._say_resolved(named, placed.asset_class, placed=placed)
                 added = self._market_at(sectors, placed, ticked)
             elif rows:
                 key = sector_key_of(rows, named)
-                self._say_resolved(named, self.asset_class, sector=key)
-                added = self._sector_at(sectors, key, ticked)
+                self._say_resolved(named, held, sector=key)
+                added = self._sector_at(sectors, key, self._ticks_for(held, at), held)
             else:
                 note = TICKER_UNHELD_FORMAT.format(ticker=named)
                 self._say_resolved(named, "", refusal=note)
                 return (sectors, added, None, note)
         elif class_source is not None:
-            order = markets_of(class_source, self.asset_class)
-            added = self._volume_at(sectors, order, hits_target(hit_target), ticked)
+            if not self.selected:
+                return (sectors, added, None, NO_SECTOR_LIT_TEXT)
+            target = hits_target(hit_target)
+            for asset_class in self.lit_classes():
+                order = kept_order(
+                    group_source,
+                    markets_of(class_source, asset_class),
+                    asset_class,
+                    self.groups_of(asset_class),
+                )
+                shown = self._volume_at(
+                    sectors,
+                    order,
+                    target,
+                    self._ticks_for(asset_class, at),
+                    asset_class,
+                )
+                added = shown if added == NO_NEW_SECTOR else added
         found = (
             run(
                 sectors,
@@ -2334,19 +2493,27 @@ class SectorBoard:
             },
         )
 
-    def _sector_rows(self, asset_source: Any, named: str) -> list:
-        """The rows ``asset_source`` answers for ``named`` as a sector of the class."""
-        asked = Sector(name=named, asset_class=self.asset_class)
-        return _listings_for(asset_source, asked)
+    def _typed_sector(self, asset_source: Any, named: str) -> tuple:
+        """The class and rows ``asset_source`` answers for ``named``, the lit Sectors asked first."""
+        walk = list(self.lit_classes()) + [self.asset_class, *ASSET_CLASSES]
+        for asset_class in dict.fromkeys(walk):
+            rows = _listings_for(
+                asset_source, Sector(name=named, asset_class=asset_class)
+            )
+            if rows:
+                return asset_class, rows
+        return "", []
 
-    def _sector_at(self, sectors: list, named: str, ticked: tuple) -> int:
-        """The index one new sector took in ``sectors``, ``NO_NEW_SECTOR`` when held."""
+    def _sector_at(
+        self, sectors: list, named: str, ticked: tuple, asset_class: str
+    ) -> int:
+        """The index one new sector of ``asset_class`` took in ``sectors``, ``NO_NEW_SECTOR`` when held."""
         if any(one.name == named and not walks_order(one) for one in sectors):
             return NO_NEW_SECTOR
         sectors.append(
             Sector(
                 name=named,
-                asset_class=self.asset_class,
+                asset_class=asset_class,
                 timeframes=ticked,
             )
         )
@@ -2376,24 +2543,34 @@ class SectorBoard:
         return len(sectors) - 1
 
     def _volume_at(
-        self, sectors: list, order: MarketOrder, target: int, ticked: tuple
+        self,
+        sectors: list,
+        order: MarketOrder,
+        target: int,
+        ticked: tuple,
+        asset_class: str,
     ) -> int:
-        """The index of ``asset_class``'s by-volume scan in ``sectors``.
+        """The index of ``asset_class``'s by-volume scan in ``sectors``, named for its lit Sub-sectors.
 
         A held one takes ``order`` and ``target`` again, so a re-press reads
         the class's markets as they rank now; a new one is appended.
         """
+        key = asset_class
+        groups = LIT_GROUP_JOIN.join(self.groups_of(key))
+        name = (
+            GROUP_WALK_FORMAT.format(asset_class=key, group=groups) if groups else key
+        )
         for at, one in enumerate(sectors):
-            if one.hit_target > NO_HIT_TARGET and one.asset_class == self.asset_class:
-                one.name = self.asset_class
+            if one.hit_target > NO_HIT_TARGET and one.asset_class == key:
+                one.name = name
                 one.listings = tuple(order.listings)
                 one.order = order
                 one.hit_target = target
                 return at
         sectors.append(
             Sector(
-                name=self.asset_class,
-                asset_class=self.asset_class,
+                name=name,
+                asset_class=key,
                 timeframes=ticked,
                 listings=tuple(order.listings),
                 hit_target=target,
@@ -2405,7 +2582,7 @@ class SectorBoard:
     def take(self, sectors: Any, added: Any, found: Any, note: Any = "") -> int:
         """Write what ``compute`` answered onto the board, and answer ``added``.
 
-        The class box follows the entry ``added`` names, so a placed market
+        The timeframe row follows the entry ``added`` names, so a placed market
         moves it to the class that lists the market, and ``progress`` clears.
         """
         self.sectors = list(sectors)
@@ -2420,9 +2597,30 @@ class SectorBoard:
                     self.chart_calls[vote.symbol] = chart_call(vote, pull)
         shown = int(added)
         if shown != NO_NEW_SECTOR and 0 <= shown < len(self.sectors):
-            self.asset_class = self.sectors[shown].asset_class
+            self.show_class(self.sectors[shown].asset_class)
             self.timeframes = tuple(self.sectors[shown].timeframes)
         return shown
+
+    def walk_plan(self, group_names: Optional[Callable] = None) -> list:
+        """One ``(name, asset_class, groups)`` walk per lit Sector, a ``GROUP_WALK_CLASSES`` Sector one per Sub-sector."""
+        plan: list = []
+        for asset_class in self.lit_classes():
+            groups = self.groups_of(asset_class)
+            if asset_class not in GROUP_WALK_CLASSES or group_names is None:
+                plan.append((asset_class, asset_class, groups))
+                continue
+            walked = groups or (*group_names(asset_class), UNFILED_GROUP)
+            plan.extend(
+                (
+                    GROUP_WALK_FORMAT.format(
+                        asset_class=asset_class, group=one or UNFILED_GROUP_TEXT
+                    ),
+                    asset_class,
+                    (one,),
+                )
+                for one in walked
+            )
+        return plan
 
     def compute_all(
         self,
@@ -2433,24 +2631,37 @@ class SectorBoard:
         class_source: Optional[Callable] = None,
         progress: Optional[Callable] = None,
         history_source: Optional[Callable] = None,
+        group_source: Optional[Callable] = None,
+        group_names: Optional[Callable] = None,
     ) -> tuple:
         """The scans a Scan All press holds, the index to show, the ``run`` and a note.
 
-        One ``walk_all`` sector per class in ``ASSET_CLASSES``, on every
-        timeframe ``timeframes_for`` lists for it and every market
-        ``class_source`` lists, replaces what the board held; ``run`` walks
-        every one of them with no hit target and ``history_source``.
-        ``progress`` reads each sector's place in the walk and the hits of
-        every sector so far. Nothing on the board is written until ``take``.
+        One ``walk_all`` sector per ``walk_plan`` entry over ``group_names``,
+        on every timeframe ``timeframes_for`` lists for its class and every
+        market ``class_source`` lists, kept by ``group_source`` to its
+        Sub-sectors, replaces what the board held; ``run`` walks every one of
+        them with no hit target and ``history_source``. Each class's list is
+        read once, and a Sub-sector walk that keeps no market for the rows
+        filed under no group is left out. No lit Sector answers
+        ``NO_SECTOR_LIT_TEXT`` and runs nothing. Nothing on the board is
+        written until ``take``.
         """
-        walk = WalkProgress(progress, ASSET_CLASSES)
+        if not self.selected:
+            return (list(self.sectors), NO_NEW_SECTOR, None, NO_SECTOR_LIT_TEXT)
+        plan = self.walk_plan(group_names)
+        listing = WalkProgress(progress, self.lit_classes())
+        orders: dict = {}
+        for asset_class in self.lit_classes():
+            listing.listing(asset_class)
+            orders[asset_class] = markets_of(class_source, asset_class)
         sectors: list = []
-        for asset_class in ASSET_CLASSES:
-            walk.listing(asset_class)
-            order = markets_of(class_source, asset_class)
+        for name, asset_class, groups in plan:
+            order = kept_order(group_source, orders[asset_class], asset_class, groups)
+            if groups == (UNFILED_GROUP,) and not order.listings:
+                continue
             sectors.append(
                 Sector(
-                    name=asset_class,
+                    name=name,
                     asset_class=asset_class,
                     timeframes=timeframes_for(asset_class),
                     listings=tuple(order.listings),
@@ -2458,6 +2669,7 @@ class SectorBoard:
                     walk_all=True,
                 )
             )
+        walk = WalkProgress(progress, [one.name for one in sectors])
         found = run(
             sectors,
             asset_source,
@@ -2481,6 +2693,7 @@ class SectorBoard:
         at: Any = 0,
         progress: Optional[Callable] = None,
         history_source: Optional[Callable] = None,
+        group_source: Optional[Callable] = None,
     ) -> int:
         """``compute`` and ``take`` on one thread, answering the index to show.
 
@@ -2497,6 +2710,7 @@ class SectorBoard:
             at,
             progress,
             history_source,
+            group_source,
         )
         return self.take(sectors, added, found, note)
 

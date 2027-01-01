@@ -59,8 +59,12 @@ STEP_BACK_KEY = "step-back"
 STEP_NEXT_KEY = "step-next"
 ENTRY_KEY = "zone-entry"
 TICKER_FIELD_KEY = surface.TICKER_FIELD_PART
-CLASS_BOX_KEY = "class-box"
-VENUE_BOX_KEY = surface.VENUE_BOX_PART
+#: The three Sector toggle row parts, each press handled by ``surface.toggle_press``.
+TOGGLE_KEYS = (
+    surface.SECTOR_TOGGLE_PART,
+    surface.SUB_SECTOR_TOGGLE_PART,
+    surface.TOGGLE_ARROW_PART,
+)
 TIMEFRAME_BOX_KEY = "timeframe-box"
 SCAN_NOW_KEY = "scan-now"
 SCAN_ALL_KEY = surface.SCAN_ALL_PART
@@ -500,13 +504,9 @@ if _HAS_QT and _HAS_WEBENGINE:
             elif key == TICKER_FIELD_KEY:
                 self._screen.set_sector_text(request.get("value"))
                 self.push()
-            elif key == CLASS_BOX_KEY:
-                self._screen.set_sector_class(request.get("value"))
-                self._fill_venue_box()
-                self.push()
-            elif key == VENUE_BOX_KEY:
-                self._set_scan_venue(request.get("value"))
-                self.push()
+            elif key in TOGGLE_KEYS:
+                self._screen.press_toggle(key, request.get("value"))
+                self._render_ata_row()
             elif key == TIMEFRAME_BOX_KEY:
                 self._screen.toggle_timeframe(request.get("value"))
                 self.push()
@@ -533,9 +533,10 @@ if _HAS_QT and _HAS_WEBENGINE:
                 self._screen.open_credentials(request.get("value"))
                 self.push()
             elif key == ASSET_CATEGORY_KEY:
-                self._screen.set_sector_class(request.get("value"))
-                self._fill_venue_box()
-                self.push()
+                self._screen.press_toggle(
+                    surface.SECTOR_TOGGLE_PART, request.get("value")
+                )
+                self._render_ata_row()
             elif key in CREDENTIAL_KEYS:
                 self._take_credential_text(request.get("value"))
             elif key == CREDENTIAL_HELD_KEY:
@@ -650,7 +651,7 @@ if _HAS_QT and _HAS_WEBENGINE:
             self.push()
 
         def _render_ata_row(self) -> None:
-            """Redraw the sector field, the class box and the four check boxes.
+            """Redraw the Sector toggles, the sector field and the four check boxes.
 
             ``ata_spm_skin`` carries them into the page, where the Qt tab
             writes its own widgets instead.
