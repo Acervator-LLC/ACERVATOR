@@ -595,16 +595,19 @@ One function counts the fills in this record. Each count of fills that the platf
 
 Code: `src/exchange/history_store.py, in fill_count`
 
-A fill is one row of the record: a venue fill, or the part of a booked piece that no venue fill of its order holds yet. The function counts the rows whose time is in a span. When the caller gives no start, the span starts at 00:00 UTC on 1 January of this year. A row with no time falls in no span. The function keeps no count, so each figure is counted again each time it is read.
+A fill is one row of the record: a venue fill, or the part of a booked piece that no venue fill of its order holds yet. The function counts the rows whose time is in a span. When the caller gives no start, the span starts where the record opens, at 00:00 UTC on 12 April 2026, and runs across years. A row with no time falls in no span. The function keeps no count, so each figure is counted again each time it is read.
 
-Code: `src/exchange/history_store.py, in market_rows`; `src/exchange/history_store.py, in year_start_s`
+Code: `src/exchange/history_store.py, in market_rows`; `src/exchange/history_store.py, in RECORD_START_S`
 
 ```python
+RECORD_START_S = datetime(2026, 4, 12, tzinfo=timezone.utc).timestamp()
+
+
 def fill_count(
-    rows: Iterable[dict], start_s: Optional[float] = None, end_s: float = math.inf
+    rows: Iterable[dict], start_s: float = RECORD_START_S, end_s: float = math.inf
 ) -> int:
-    begin = year_start_s(time.time()) if start_s is None else float(start_s)
-    stamps = (finite(row.get("timestamp")) for row in rows)
+    begin = float(start_s)
+    stamps = (finite(row.get(TIMESTAMP_KEY)) for row in rows)
     return sum(1 for at in stamps if at is not None and begin <= at < end_s)
 ```
 
@@ -617,9 +620,9 @@ The table gives each figure and the span it counts.
 | TRADES / FILLS PER DAY | From 00:00 today on this computer's clock | `src/exchange/history_store.py, in line_counts` |
 | The fills of one order in the Exchanges window | That order, from the History start date | `src/gui/main_tabs/venue_tree_surface.py, in order_cells` |
 | History's summary line and page counter | The From and To dates and the filters | `src/exchange/history_read_contract.py, in summary_text`; `src/exchange/history_read_contract.py, in page_label` |
-| The Validation run's first line | This year | `src/simulator/ytd_trade_source.py, in YtdTradeSource.named_span` |
-| The Generate From YTD line of the Sim tab | This year | `src/simulator/ytd_trade_source.py, in YtdTradeSource.recorded_bots` |
-| The manual build's history store line | This year, the years before, and the record's window | `tools/build_product_manual.py, in record_reading` |
+| The Validation run's first line | From 12 April 2026 | `src/simulator/ytd_trade_source.py, in YtdTradeSource.named_span` |
+| The Generate From YTD line of the Sim tab | From 12 April 2026 | `src/simulator/ytd_trade_source.py, in YtdTradeSource.recorded_bots` |
+| The manual build's history store line | From 12 April 2026 to the minute the build reads the store, before 12 April 2026, and the record's window | `tools/build_product_manual.py, in record_reading` |
 
 ### The trading variables log
 

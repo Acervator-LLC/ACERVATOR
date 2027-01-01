@@ -614,8 +614,10 @@ no finding      the file defines the symbol
 
 A sentence that states a whole number of fills states a count the History store
 holds. Rule T012 counts the store's rows with
-`src/exchange/history_store.py, in fill_count`, over the span the sentence names
-or over the year to date. It reports at high a stated count that differs.
+`src/exchange/history_store.py, in fill_count`, over the span the sentence names.
+Where the sentence names no span, or names YTD, the year to date, to date or so
+far, the span is the record, from `src/exchange/history_store.py, in RECORD_START_S`
+to the read moment. It reports at high a stated count that differs.
 
 ```
 dev_harness/harness/truth_archetype.py, in fill_claims
@@ -625,8 +627,10 @@ dev_harness/harness/truth_archetype.py, in fill_claims
     such as orders or rows
 dev_harness/harness/truth_archetype.py, in fill_span
     reads a year, a month, a day, a range of days, before or since a year or
-    a day, today, yesterday and the year to date, all in UTC, and ends the
-    span at a read moment such as read at 17:03 UTC on 31 December 2026
+    a day, today, yesterday and this year, all in UTC; reads the record from
+    RECORD_START_S where no span, YTD, the year to date, to date or so far is
+    named; and ends the span at a read moment such as read at 17:03 UTC on
+    31 December 2026
 dev_harness/harness/truth_archetype.py, in store_rows
     reads each market file under the folder --history names, else
     trade/history under the log root, through read_lines and market_rows,

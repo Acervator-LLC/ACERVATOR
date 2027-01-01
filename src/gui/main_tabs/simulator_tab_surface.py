@@ -97,7 +97,7 @@ ACTION_TOOLTIPS = {
         "Copies the live fleet's bots into the Simulator. The live fleet is only read."
     ),
     GENERATE_FROM_YTD_ACTION: (
-        "Builds simulated bots from this year's recorded trade files for the venue."
+        "Builds simulated bots from the venue's recorded trades over the whole record."
     ),
     CREATE_NEW_BOTS_ACTION: "Makes new simulated bots on the chosen Stone Tablet's market.",
     RUN_PORTFOLIO_ACTION: "Runs the chosen portfolio over the chosen span.",
@@ -121,7 +121,7 @@ MODE_TEXT = {
 }
 MODE_TOOLTIPS = {
     MODE_VALIDATION: (
-        "Reruns the gate checks behind this year's recorded trades on Stone Tablet "
+        "Reruns the gate checks behind the whole record's trades on Stone Tablet "
         "candles and reports how often they agree."
     ),
     MODE_BACK_TEST: (
