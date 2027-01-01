@@ -792,12 +792,3 @@ def stocks_matching(
         if held == wanted:
             kept.append(one)
     return kept
-
-
-def members_of(group: Any) -> frozenset:
-    """The upper-case symbols of the ``filed_rows`` that ``stocks_matching`` keeps
-    for ``group``."""
-    return frozenset(
-        str(one.symbol).strip().upper()
-        for one in stocks_matching(filed_rows(), group=group)
-    )

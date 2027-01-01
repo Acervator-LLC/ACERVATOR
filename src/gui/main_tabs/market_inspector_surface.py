@@ -424,7 +424,7 @@ LIST_TAIL_JOIN = "; "
 EMPTY_ORDER_META_FORMAT = "no market listed: {source}"
 #: What one walked market's activity line adds: the list its row came from.
 MARKET_SOURCE_FORMAT = "{line} · listed by {source}"
-STOCKS_GROUP_SOURCE_FORMAT = "{source}, the {group} group only"
+GROUP_SOURCE_FORMAT = "{source}, the {group} group only"
 FUTURES_ORDER_SOURCE_FORMAT = "{source}, {expiring} expiring, {perpetual} perpetual"
 FUTURES_REFUSED_SOURCE_FORMAT = "no contract list: {refusal}"
 FUTURES_NONE_IN_CLASS_FORMAT = "{venue} lists no contract market in {asset_class}"
@@ -3554,23 +3554,24 @@ def index_markets(pace: Any = None) -> Any:
     return listed_order(found, {}, ata_spm.MAP_ORDER_SOURCE_TEXT)
 
 
-def stocks_in_group(order: Any, group: Any) -> Any:
-    """``order`` kept to the listings ``stocks_matching`` holds for ``group``, unchanged for no group."""
+def markets_in_group(order: Any, asset_class: Any, group: Any) -> Any:
+    """``order`` kept to the listings ``in_group`` holds for ``group`` of ``asset_class``, unchanged for no group."""
     from dataclasses import replace
 
-    from ...trading.stock_groups import stocks_matching
+    from .class_filter_surface import in_group
 
     picked = str(group or "")
     if not picked:
         return order
-    kept = stocks_matching(order.listings, group=picked)
+    kept_symbol = in_group(asset_class, picked)
+    kept = [one for one in order.listings if kept_symbol(ata_spm.symbol_of(one))]
     held = {ata_spm.symbol_of(one) for one in kept}
     return replace(
         order,
         listings=kept,
         figures={name: value for name, value in order.figures.items() if name in held},
         unfigured=sum(1 for name in held if name not in order.figures),
-        source=STOCKS_GROUP_SOURCE_FORMAT.format(source=order.source, group=picked),
+        source=GROUP_SOURCE_FORMAT.format(source=order.source, group=picked),
     )
 
 
@@ -3712,13 +3713,14 @@ def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
     """Every market one class holds as an ``ata_spm.MarketOrder``, largest first.
 
     Each class reads its own sources, and a ``FUTURES_CLASSES`` class adds the venue's contracts through ``merge_orders``.
+    ``markets_in_group`` then keeps the ``held_group`` the header layer holds for the class.
     """
+    from .class_filter_surface import held_group
+
     if str(asset_class) == ata_spm.CLASS_CRYPTO:
         base = crypto_markets(reads)
     elif str(asset_class) == ata_spm.CLASS_STOCKS:
-        from .class_filter_surface import held_group
-
-        base = stocks_in_group(stocks_markets(reads), held_group(asset_class))
+        base = stocks_markets(reads)
     elif ata_spm.asset_class_named(asset_class) == ata_spm.CLASS_FOREX:
         base = forex_markets()
     elif ata_spm.asset_class_named(asset_class) == ata_spm.CLASS_COMMODITIES:
@@ -3737,10 +3739,12 @@ def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
             listing_volumes(rows, pace),
             VENUE_ORDER_SOURCE_FORMAT.format(venue=ORDER_VENUE_JOIN.join(venues)),
         )
+    group = held_group(asset_class)
     if ata_spm.asset_class_named(asset_class) not in FUTURES_CLASSES:
         base.deploy = ata_asset_maps.deployability_line(asset_class)
-        return base
-    return merge_orders(base, futures_markets(asset_class, reads), asset_class)
+        return markets_in_group(base, asset_class, group)
+    merged = merge_orders(base, futures_markets(asset_class, reads), asset_class)
+    return markets_in_group(merged, asset_class, group)
 
 
 def fold_ticker(typed: Any) -> str:

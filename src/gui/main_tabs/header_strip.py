@@ -262,8 +262,9 @@ class HeaderStripMixin:
         self._class_group_buttons = {}
         for key in asset_classes():
             if has_group_layer(key):
-                self._class_layer_pages[key] = self._build_group_layer(key)
-                holder.add_page(self._class_layer_pages[key])
+                self._class_layer_pages[key] = self._build_group_pages(key)
+                for page in self._class_layer_pages[key]:
+                    holder.add_page(page)
 
         holder.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         holder.set_side(group_side_px())
@@ -279,8 +280,14 @@ class HeaderStripMixin:
         self._class_group_widget = holder
         return holder
 
-    def _build_group_layer(self, key: str) -> QWidget:
-        """Build one class's layer page: each ``group_buttons`` cell at its place in a ``QGridLayout``."""
+    def _build_group_pages(self, key: str) -> list:
+        """One ``_build_group_layer`` page for each page ``layer_page_count`` gives ``key``."""
+        from .asset_class_surface import layer_page_count
+
+        return [self._build_group_layer(key, at) for at in range(layer_page_count(key))]
+
+    def _build_group_layer(self, key: str, at: int = 0) -> QWidget:
+        """Build page ``at`` of one class's layer: each ``group_buttons`` cell at its place in a ``QGridLayout``."""
         from .asset_class_surface import (
             LAYER_CELLS,
             display_name,
@@ -291,7 +298,7 @@ class HeaderStripMixin:
         )
 
         page = QWidget()
-        page.setAccessibleName(f"{display_name(key)} groups")
+        page.setAccessibleName(f"{display_name(key)} groups, page {at + 1}")
         rows, columns = grid_shape(LAYER_CELLS)
         grid = QGridLayout(page)
         grid.setContentsMargins(*grid_margins_px(LAYER_CELLS))
@@ -302,8 +309,8 @@ class HeaderStripMixin:
         for at in range(rows):
             grid.setRowStretch(at, 1)
         segment_w, segment_h = segment_size_px(LAYER_CELLS)
-        held: dict = {}
-        for model in group_buttons(key):
+        held: dict = self._class_group_buttons.setdefault(key, {})
+        for model in group_buttons(key, "", at):
             if "arrows" in model:
                 cell: QWidget = self._arrow_pair(model)
             else:
@@ -323,11 +330,10 @@ class HeaderStripMixin:
                 1,
                 int(model["column_span"]),
             )
-        self._class_group_buttons[key] = held
         return page
 
     def _arrow_pair(self, model: dict) -> QFrame:
-        """Build the layer's arrow cell, where a press on ``ARROW_BACK`` runs ``_on_layer_back``."""
+        """Build the layer's arrow cell: ``ARROW_BACK`` runs ``_on_layer_back``, any other arrow ``_on_layer_page``."""
         from .asset_class_surface import ARROW_BACK
 
         frame = QFrame()
@@ -347,6 +353,10 @@ class HeaderStripMixin:
             set_description(button, arrow["tooltip"])
             if arrow["role"] == ARROW_BACK:
                 button.clicked.connect(self._on_layer_back)
+            else:
+                button.clicked.connect(
+                    partial(self._on_layer_page, model["class"], int(arrow["page"]))
+                )
             row.addWidget(button)
         row.addStretch(1)
         return frame
@@ -448,14 +458,19 @@ class HeaderStripMixin:
         self._sync_group_buttons()
         self._status_log.log(group_log(self._asset_class, ""), "info")
 
-    def _show_class_page(self, key: Any) -> None:
-        """Draw ``key``'s page from ``_class_layer_pages``, else the sector page."""
+    def _show_class_page(self, key: Any, at: int = 0) -> None:
+        """Draw page ``at`` of ``key``'s ``_class_layer_pages``, else the sector page."""
         holder = getattr(self, "_class_group_widget", None)
         if holder is None:
             return
-        page = (getattr(self, "_class_layer_pages", None) or {}).get(key)
-        holder.show_page(page if page is not None else self._class_sector_page)
+        pages = (getattr(self, "_class_layer_pages", None) or {}).get(key) or []
+        held = pages[min(max(at, 0), len(pages) - 1)] if pages else None
+        holder.show_page(held if held is not None else self._class_sector_page)
         self._sync_group_buttons()
+
+    def _on_layer_page(self, key: str, at: int) -> None:
+        """Draw page ``at`` of ``key``'s layer for a blue arrow's press, keeping the active group."""
+        self._show_class_page(key, at)
 
     def _sync_group_buttons(self) -> None:
         """Check the button ``active_group`` names on every layer, and clear the rest."""

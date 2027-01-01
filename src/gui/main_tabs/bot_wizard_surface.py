@@ -572,12 +572,10 @@ COMBO_DEFAULT_INDEX[READ_COMBO_NAME] = len(COMBO_FIELDS[READ_COMBO_NAME]) - 1
 #: ``base_items_for`` refills off the picked venue's own market rows.
 BASE_COMBO_NAME = "base"
 
-#: The first row of a stock wizard's asset page, which ``sub_sector_items`` fills.
+#: The first row of the asset page for a sector with groups, which ``sub_sector_items`` fills.
 SUB_SECTOR_COMBO = "sub_sector"
 ALL_SUB_SECTORS_TEXT = "All sub-sectors"
-SUB_SECTOR_TOOLTIP = (
-    "Narrows Target Asset to the stocks the Stocks list files under one sub-sector."
-)
+SUB_SECTOR_TOOLTIP = "Narrows Target Asset to the markets of one sub-sector."
 COMBO_FIELDS[SUB_SECTOR_COMBO] = ((ALL_SUB_SECTORS_TEXT, ""),)
 COMBO_DEFAULT_INDEX[SUB_SECTOR_COMBO] = 0
 
@@ -592,16 +590,38 @@ def sub_sector_items(sector: Any) -> list:
     return [[ALL_SUB_SECTORS_TEXT, EMPTY_TEXT]] + [[one, one] for one in groups]
 
 
+def sub_sector_pick(sector: Any) -> str:
+    """The group ``active_group`` holds while ``sector`` is the active class, else empty."""
+    from .class_filter_surface import active, active_group
+
+    return active_group() if normalise_sector(sector) == active() else EMPTY_TEXT
+
+
+def opening_sub_sector_index(sector: Any) -> int:
+    """The ``sub_sector_items`` position of ``sub_sector_pick``, else 0 for ``ALL_SUB_SECTORS_TEXT``."""
+    picked = sub_sector_pick(sector)
+    values = [value for _label, value in sub_sector_items(sector)]
+    return values.index(picked) if picked and picked in values else 0
+
+
+def market_row_symbol(row: Any) -> str:
+    """One market row's ``MARKET_SYMBOL_KEY``, else its base and quote joined by a slash."""
+    held = bag_text(row, MARKET_SYMBOL_KEY)
+    if held:
+        return held
+    return f"{bag_text(row, MARKET_BASE_KEY)}/{bag_text(row, MARKET_QUOTE_KEY)}"
+
+
 def markets_in_sub_sector(rows: Any, sector: Any, sub_sector: Any) -> list:
-    """The market ``rows`` whose base ``group_members`` files under ``sub_sector``, every row for none."""
-    from .class_filter_surface import group_members
+    """The market ``rows`` whose ``market_row_symbol`` is ``in_group`` of ``sub_sector``, every row for none."""
+    from .class_filter_surface import in_group
 
     held = [row for row in (readable_list(rows) or []) if isinstance(row, dict)]
     picked = str(sub_sector or EMPTY_TEXT)
     if not picked:
         return held
-    members = group_members(normalise_sector(sector), picked)
-    return [row for row in held if bag_text(row, MARKET_BASE_KEY).upper() in members]
+    kept = in_group(normalise_sector(sector), picked)
+    return [row for row in held if kept(market_row_symbol(row))]
 
 
 def read_sub_sectors(sector: Any) -> int:
@@ -2212,14 +2232,17 @@ class BotWizardModel:
         details_options: Any = DETAILS_OPTION_NAMES,
         variant_row: Any = False,
         sub_sector_row: Any = False,
+        group_sector: Any = "",
     ) -> None:
         """Lay out the five pages from ``exchanges`` and ``defaults``, the targets
         kept to ``sector``'s products, the layer New Bot was pressed on.
 
-        ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page offers.
+        ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page
+        offers, and ``group_sector`` the sector whose groups the Sub-sector row offers.
         """
         self.variant_row = bool(variant_row)
         self.sub_sector_row = bool(sub_sector_row)
+        self.group_sector = normalise_sector(group_sector or sector)
         self.variant_text = EMPTY_TEXT
         self.calls: list[list] = []
         named = readable_list(details_options) or []
@@ -2275,8 +2298,12 @@ class BotWizardModel:
         self.read_timeframe_items = list(COMBO_FIELDS[READ_COMBO_NAME])
         self.base_items = list(COMBO_FIELDS["base"])
         self.sub_sector_items = (
-            sub_sector_items(self.sector) if self.sub_sector_row else []
+            sub_sector_items(self.group_sector) if self.sub_sector_row else []
         )
+        if self.sub_sector_items:
+            self.combo_indexes[SUB_SECTOR_COMBO] = opening_sub_sector_index(
+                self.group_sector
+            )
         self.exchange_index = 0 if self.exchanges else -1
         self.pool_exchange_index = 0 if self.exchanges else -1
         self.target_symbols: list[str] = []
@@ -2339,7 +2366,13 @@ class BotWizardModel:
             self.calls.append([COMBO_CLEAR, SUB_SECTOR_COMBO])
             for label, data in self.sub_sector_items:
                 self.calls.append([COMBO_ADD_ITEM, SUB_SECTOR_COMBO, label, data])
-            self.calls.append([COMBO_SET_CURRENT_INDEX, SUB_SECTOR_COMBO, 0])
+            self.calls.append(
+                [
+                    COMBO_SET_CURRENT_INDEX,
+                    SUB_SECTOR_COMBO,
+                    self.combo_indexes[SUB_SECTOR_COMBO],
+                ]
+            )
         for name, text in TEXT_FIELDS.items():
             self.calls.append([TEXT_SET_TEXT, name, text])
         self._apply_stored_target_balance()
@@ -2663,7 +2696,7 @@ class BotWizardModel:
                 for row in rows
                 if row.get(MARKET_QUOTE_KEY) == base and bag_text(row, MARKET_BASE_KEY)
             ],
-            self.sector,
+            self.group_sector,
             picked,
         )
         kept.sort(
@@ -3740,11 +3773,13 @@ def build_view_model(
     details_options: Any = DETAILS_OPTION_NAMES,
     variant_row: Any = False,
     sub_sector_row: Any = False,
+    group_sector: Any = "",
 ) -> dict:
     """Give back the whole wizard state as one serialisable dict, ``sector``
     deciding both the target list and the unit rule the pages state.
 
-    ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page offers.
+    ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page
+    offers, and ``group_sector`` the sector whose groups the Sub-sector row offers.
     """
     model = drive_model(
         BotWizardModel(
@@ -3756,6 +3791,7 @@ def build_view_model(
             details_options,
             variant_row,
             sub_sector_row,
+            group_sector,
         ),
         dict(steps or {}),
     )
@@ -3877,11 +3913,13 @@ def view_model(
     details_options: Any = DETAILS_OPTION_NAMES,
     variant_row: Any = False,
     sub_sector_row: Any = False,
+    group_sector: Any = "",
 ) -> dict:
     """Answer the ``bot_wizard.state`` request through ``build_view_model``,
     which lays out fresh pages from ``params`` on every call.
 
-    ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page offers.
+    ``details_options`` names the ``DETAILS_OPTIONS`` rows the parameter page
+    offers, and ``group_sector`` the sector whose groups the Sub-sector row offers.
     """
     steps = {name: params.get(name) for name in STEP_NAMES}
     return build_view_model(
@@ -3894,6 +3932,7 @@ def view_model(
         details_options,
         variant_row,
         sub_sector_row,
+        group_sector,
     )
 
 

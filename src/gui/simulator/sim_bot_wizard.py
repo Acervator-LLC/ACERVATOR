@@ -90,6 +90,12 @@ if _HAS_QT:
             self._markets = dict(markets or {})
             form = QFormLayout(self)
 
+            from ..bot_wizard import _sub_sector_box
+            from ..main_tabs.class_filter_surface import active
+
+            self._sector = active()
+            self._sub_sector = _sub_sector_box(form, self._sector, self._filter_assets)
+
             self._exchange = QComboBox()
             for exch in exchanges:
                 eid = _market_text(exch.get("exchange_id"))
@@ -166,15 +172,22 @@ if _HAS_QT:
             return [dict(row) for row in self._markets.get(exchange_id, [])]
 
         def _filter_assets(self):
+            from ..bot_wizard import _picked_group
+            from ..main_tabs.bot_wizard_surface import markets_in_sub_sector
+
             eid = self._exchange.currentData()
             base = self._base.currentText().strip().upper()
             markets = self._markets_cache.get(eid, [])
             self._target.clear()
-            filtered = [
-                m
-                for m in markets
-                if m.get("quote") == base and _market_text(m.get("base"))
-            ]
+            filtered = markets_in_sub_sector(
+                [
+                    m
+                    for m in markets
+                    if m.get("quote") == base and _market_text(m.get("base"))
+                ],
+                self._sector,
+                _picked_group(self._sub_sector),
+            )
             # Cached volume only, since a network fetch here blocks the GUI thread.
             filtered.sort(
                 key=lambda m: as_finite_float(m.get("volume")) or VOLUME_REFUSED_USD,
