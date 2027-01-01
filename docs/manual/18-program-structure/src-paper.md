@@ -1,10 +1,10 @@
 # Structure Map of src/paper
 
-Reference. One chart for each of the 11 Python modules in `src/paper/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 12 Python modules in `src/paper/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/paper/__init__.py
 
-Imported by 12. Imports 0.
+Imported by 13. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -19,6 +19,7 @@ flowchart LR
     n_src_gui_paper_paper_settings_tab_py["src/gui/paper/paper_settings_tab.py"] --> n_src_paper___init___py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_paper___init___py
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_paper___init___py
+    n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"] --> n_src_paper___init___py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_paper___init___py
     n_tests_conftest_py["tests/conftest.py"] --> n_src_paper___init___py
 ```
@@ -43,7 +44,7 @@ flowchart LR
 
 ### src/paper/fleet_source.py
 
-Imported by 12. Imports 21.
+Imported by 11. Imports 21.
 
 ```mermaid
 flowchart LR
@@ -56,7 +57,6 @@ flowchart LR
     n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_paper_fleet_source_py
     n_src_gui_paper_paper_settings_tab_py["src/gui/paper/paper_settings_tab.py"] --> n_src_paper_fleet_source_py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_paper_fleet_source_py
-    n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_paper_fleet_source_py
     n_src_paper_paper_bot_manager_py["src/paper/paper_bot_manager.py"] --> n_src_paper_fleet_source_py
     n_src_paper_paper_bot_view_py["src/paper/paper_bot_view.py"] --> n_src_paper_fleet_source_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_paper_fleet_source_py
@@ -178,21 +178,40 @@ flowchart LR
     n_src_paper_paper_log_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
 ```
 
+### src/paper/paper_options.py
+
+Imported by 3. Imports 6.
+
+```mermaid
+flowchart LR
+    n_src_paper_paper_options_py["src/paper/paper_options.py"]
+    n_src_gui_paper_paper_bot_wizard_surface_py["src/gui/paper/paper_bot_wizard_surface.py"] --> n_src_paper_paper_options_py
+    n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"] --> n_src_paper_paper_options_py
+    n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_paper_paper_options_py
+    n_src_paper_paper_options_py --> n_src_core___init___py["src/core/__init__.py"]
+    n_src_paper_paper_options_py --> n_src_core_io_utils_py["src/core/io_utils.py"]
+    n_src_paper_paper_options_py --> n_src_core_settings_py["src/core/settings.py"]
+    n_src_paper_paper_options_py --> n_src_paper_paper_paths_py["src/paper/paper_paths.py"]
+    n_src_paper_paper_options_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_paper_paper_options_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
+```
+
 ### src/paper/paper_paths.py
 
-Imported by 3. Imports 0.
+Imported by 4. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_paper_paper_paths_py["src/paper/paper_paths.py"]
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_paper_paper_paths_py
     n_src_paper_paper_log_py["src/paper/paper_log.py"] --> n_src_paper_paper_paths_py
+    n_src_paper_paper_options_py["src/paper/paper_options.py"] --> n_src_paper_paper_paths_py
     n_tests_conftest_py["tests/conftest.py"] --> n_src_paper_paper_paths_py
 ```
 
 ### src/paper/paper_run.py
 
-Imported by 3. Imports 32.
+Imported by 3. Imports 33.
 
 ```mermaid
 flowchart LR
@@ -210,6 +229,7 @@ flowchart LR
     n_src_paper_paper_run_py --> n_src_paper_fake_balance_py["src/paper/fake_balance.py"]
     n_src_paper_paper_run_py --> n_src_paper_fleet_source_py["src/paper/fleet_source.py"]
     n_src_paper_paper_run_py --> n_src_paper_paper_log_py["src/paper/paper_log.py"]
+    n_src_paper_paper_run_py --> n_src_paper_paper_options_py["src/paper/paper_options.py"]
     n_src_paper_paper_run_py --> n_src_paper_paper_wire_py["src/paper/paper_wire.py"]
     n_src_paper_paper_run_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_paper_paper_run_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]

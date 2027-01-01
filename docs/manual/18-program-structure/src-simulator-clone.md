@@ -6,7 +6,7 @@ Reference. One chart for each of the 2 Python modules the Simulator's copy owns 
 
 ### src/simulator/clone/bubble.py
 
-Imported by 81. Imports 0.
+Imported by 83. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -37,7 +37,6 @@ flowchart LR
     n_src_simulator_clone_exchange_credential_state_py["src/simulator/clone/exchange/credential_state.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone_exchange_currency_rate_monitor_py["src/simulator/clone/exchange/currency_rate_monitor.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone_exchange_data_pool_py["src/simulator/clone/exchange/data_pool.py"] --> n_src_simulator_clone_bubble_py
-    n_src_simulator_clone_exchange_fetch_stall_py["src/simulator/clone/exchange/fetch_stall.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone_exchange_fill_history_py["src/simulator/clone/exchange/fill_history.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone_exchange_fleet_clock_py["src/simulator/clone/exchange/fleet_clock.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone_exchange_history_helpers_py["src/simulator/clone/exchange/history_helpers.py"] --> n_src_simulator_clone_bubble_py
@@ -59,6 +58,7 @@ flowchart LR
     n_src_simulator_clone_trading_candle_feed_py["src/simulator/clone/trading/candle_feed.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone_trading_capital_reservation_py["src/simulator/clone/trading/capital_reservation.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone_trading_container_aggregation_py["src/simulator/clone/trading/container/aggregation.py"] --> n_src_simulator_clone_bubble_py
+    n_src_simulator_clone_trading_container_restore_py["src/simulator/clone/trading/container/restore.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone_trading_extractor_bot_py["src/simulator/clone/trading/extractor_bot.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone_trading_indicators_types_py["src/simulator/clone/trading/indicators/types.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone_trading_live_log_reader_py["src/simulator/clone/trading/live_log_reader.py"] --> n_src_simulator_clone_bubble_py
@@ -86,17 +86,19 @@ flowchart LR
     n_src_simulator_clone_trading_ta_engine_py["src/simulator/clone/trading/ta_engine.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone_trading_trade_grader_py["src/simulator/clone/trading/trade_grader.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"] --> n_src_simulator_clone_bubble_py
+    n_src_simulator_directed_back_test_py["src/simulator/directed_back_test.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_market_rules_reader_py["src/simulator/market_rules_reader.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_sim_options_py["src/simulator/sim_options.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"] --> n_src_simulator_clone_bubble_py
+    n_src_simulator_ytd_snapshot_py["src/simulator/ytd_snapshot.py"] --> n_src_simulator_clone_bubble_py
 ```
 
 ### src/simulator/clone/venue.py
 
-Imported by 3. Imports 24.
+Imported by 3. Imports 28.
 
 ```mermaid
 flowchart LR
@@ -119,13 +121,17 @@ flowchart LR
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading___init___py["src/simulator/clone/trading/__init__.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_container___init___py["src/simulator/clone/trading/container/__init__.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_container_config_py["src/simulator/clone/trading/container/config.py"]
+    n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_container_fleet_changes_py["src/simulator/clone/trading/container/fleet_changes.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_extractor_bot_py["src/simulator/clone/trading/extractor_bot.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_otd_math_py["src/simulator/clone/trading/otd_math.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_scrumming___init___py["src/simulator/clone/trading/scrumming/__init__.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_scrumming_sizing_py["src/simulator/clone/trading/scrumming/sizing.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_scrumming_bot_py["src/simulator/clone/trading/scrumming_bot.py"]
+    n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_stack_math_py["src/simulator/clone/trading/stack_math.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_stone_tablets___init___py["src/simulator/clone/trading/stone_tablets/__init__.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_stone_tablets_registry_py["src/simulator/clone/trading/stone_tablets/registry.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_clone_trading_stone_tablets_storage_py["src/simulator/clone/trading/stone_tablets/storage.py"]
     n_src_simulator_clone_venue_py --> n_src_simulator_market_rules_reader_py["src/simulator/market_rules_reader.py"]
+    n_src_simulator_clone_venue_py --> n_src_simulator_ytd_snapshot_py["src/simulator/ytd_snapshot.py"]
+    n_src_simulator_clone_venue_py --> n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"]
 ```

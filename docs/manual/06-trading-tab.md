@@ -1358,9 +1358,9 @@ The two button rows share the height of the news line's row and the data pool li
 
 Code: `src/gui/widgets/exchange_tab.py, in ExchangeTab._place_add_buttons`; `src/gui/widgets/exchange_tab.py, in ExchangeTab._place_to_edges`
 
-A press on +Fleet opens the fleet menu on that exchange. [The fleet menu](#the-fleet-menu) describes it.
+A press on +Fleet opens the fleet menu on that exchange, in both builds. [The fleet menu](#the-fleet-menu) describes it. The React page hands the press to the program through one list of venue presses, which the Paper tab reads too.
 
-Code: `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet`
+Code: `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet`; `src/gui/main_tabs/exchange_tab_surface.py, in PRESS_PARAMS`; `src/gui/react_exchange_tab.py, in ExchangeTabReact.new_fleet`
 
 The table lists the controls and lines on an exchange page.
 
@@ -1368,7 +1368,7 @@ Code: `src/gui/widgets/exchange_tab.py, in ExchangeTab`; `src/gui/react_exchange
 
 | Control | What it does | Code |
 | --- | --- | --- |
-| Get Started tab | Shows until the class has an exchange. It holds a heading that says no exchange is set up, an Add Exchange button and a hint. | `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
+| Get Started tab | Shows until the class has an exchange. It holds a heading that says no exchange is set up, an Add Exchange button and a hint. The Paper tab builds the same card. | `src/gui/main_tabs/trading_tab.py, in make_layer`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
 | +Exchange | Sits under the next-to-last main tab, left of +Bot, in the Market Sector's colour. A press opens Settings on the Exchanges page. The button is grey when no exchange the platform supports serves the class. | `src/gui/main_window.py, in MainWindow._add_exchange`; `src/gui/main_tabs/asset_class_surface.py, in add_exchange_enabled` |
 | Exchange sub-tabs | One page for each stored exchange, on every class layer the exchange serves. The tabs follow the stored exchange list, and they change when a Settings window closes. A press shows that exchange's page. | `src/gui/main_window.py, in MainWindow._sync_exchange_tabs`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._show_exchange_tab` |
 | A page for an exchange a saved bot names | Comes even when Settings does not list the exchange. It comes at the next redraw: when the 5-second fleet block lands, or every 2 seconds while no block lands. | `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/gui/main_window.py, in MainWindow._setup_refresh_timer` |

@@ -125,10 +125,7 @@ TABLE_PRESS_PARAMS: tuple[str, ...] = (
 #: The request fields that carry a press on the venue page: its add block, its
 #: command bar and its run button.
 VENUE_PRESS_PARAMS: tuple[str, ...] = (
-    venue_surface.NEW_BOT_PARAM,
-    venue_surface.NEW_FLEET_PARAM,
-    venue_surface.ADD_EXCHANGE_PARAM,
-    venue_surface.COMMAND_PARAM,
+    *venue_surface.PRESS_PARAMS,
     tab_surface.RUN_PARAM,
 )
 
