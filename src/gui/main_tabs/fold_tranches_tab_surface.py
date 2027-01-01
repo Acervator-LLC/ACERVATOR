@@ -86,23 +86,31 @@ def spendable_check_text(
     return SPENDABLE_UNREAD_TEXT
 
 
+#: What joins the lines ``header_lines`` breaks a column name onto.
+HEADER_LINE_JOIN = "\n"
+
+
+def header_lines(name: Any, room_px: float, measure: Any) -> str:
+    """``name`` broken at its spaces onto as few lines as fit ``room_px`` by ``measure``, in ``HEADER_LINE_JOIN``."""
+    lines: list = []
+    for word in str(name).split():
+        joined = f"{lines[-1]} {word}" if lines else word
+        if lines and measure(joined) <= room_px:
+            lines[-1] = joined
+        else:
+            lines.append(word)
+    return HEADER_LINE_JOIN.join(lines) if lines else str(name)
+
+
 def fold_dollar_cell(tranche: dict, bot: Any) -> str:
     """One Fold Tranche's dollar cell: ``fold_tranche_usd`` at ``bot_dollar_rate`` of ``bot`` in ``LISTED_FORMAT``, else ``NO_VALUE_TEXT``."""
     usd = fold_tranche_usd(tranche, bot_dollar_rate(bot))
     return NO_VALUE_TEXT if usd is None else LISTED_FORMAT.format(usd=usd)
 
 
-def budget_rows(bot: Any) -> list:
-    """The readout's ``[label, text, style, tooltip]`` rows: ``bot_tranche_budget``, ``wire_field_text``, ``surplus_past_cap_text``, ``standing_profits_text`` where ``owns_standing_profits``, then ``fold_check``."""
-    budget = bot_tranche_budget(bot)
-    spendable = bot_spendable_usd(bot)
-    verdict = fold_check(budget.fold_usd, budget.fold_unread, spendable)
-    check_style = (
-        COLOUR_STYLE_FORMAT.format(colour=FOLD_OVER_ALLOTMENT_FG_HEX)
-        if verdict == OVER_SPENDABLE
-        else NO_CELL_COLOR
-    )
-    rows = [
+def tranche_budget_rows(budget: Any) -> list:
+    """The Fold, Stack and Total Tranche Budget ``[label, text, style, tooltip]`` rows of one ``bot_tranche_budget`` answer."""
+    return [
         [
             FOLD_BUDGET_ROW,
             budget_text(budget.fold_usd),
@@ -121,6 +129,21 @@ def budget_rows(bot: Any) -> list:
             BUDGET_STYLE_FORMAT.format(colour=FOLD_RATIO_AMBER_FG_HEX),
             unread_note(TOTAL_KINDS, budget.total_unread) or TOTAL_BUDGET_TOOLTIP,
         ],
+    ]
+
+
+def budget_rows(bot: Any) -> list:
+    """The readout's ``[label, text, style, tooltip]`` rows: ``tranche_budget_rows``, ``wire_field_text``, ``surplus_past_cap_text``, ``standing_profits_text`` where ``owns_standing_profits``, then ``fold_check``."""
+    budget = bot_tranche_budget(bot)
+    spendable = bot_spendable_usd(bot)
+    verdict = fold_check(budget.fold_usd, budget.fold_unread, spendable)
+    check_style = (
+        COLOUR_STYLE_FORMAT.format(colour=FOLD_OVER_ALLOTMENT_FG_HEX)
+        if verdict == OVER_SPENDABLE
+        else NO_CELL_COLOR
+    )
+    rows = [
+        *tranche_budget_rows(budget),
         [WIRE_FIELD_ROW, wire_field_text(bot), NO_CELL_COLOR, WIRE_FIELD_TOOLTIP],
         [
             SURPLUS_PAST_CAP_ROW,
@@ -494,6 +517,7 @@ MIN_REBUY_COLUMN_HEADER = "Min rebuy $"
 STATUS_COLUMN_HEADER = "Status"
 SOURCE_COLUMN_HEADER = "Source"
 FIRE_COLUMN_HEADER = "Fire"
+DELETE_COLUMN_HEADER = "Delete"
 ARBITER_COLUMN_HEADER = "Arbiter"
 COLUMNS = (
     "#",
@@ -507,6 +531,7 @@ COLUMNS = (
     STATUS_COLUMN_HEADER,
     SOURCE_COLUMN_HEADER,
     FIRE_COLUMN_HEADER,
+    DELETE_COLUMN_HEADER,
     ARBITER_COLUMN_HEADER,
 )
 PROJECTED_COLUMN_INDEX = COLUMNS.index(PROJECTED_COLUMN_HEADER)
@@ -516,6 +541,7 @@ MIN_REBUY_COLUMN_INDEX = COLUMNS.index(MIN_REBUY_COLUMN_HEADER)
 STATUS_COLUMN_INDEX = COLUMNS.index(STATUS_COLUMN_HEADER)
 SOURCE_COLUMN_INDEX = COLUMNS.index(SOURCE_COLUMN_HEADER)
 FIRE_COLUMN_INDEX = COLUMNS.index(FIRE_COLUMN_HEADER)
+DELETE_COLUMN_INDEX = COLUMNS.index(DELETE_COLUMN_HEADER)
 ARBITER_COLUMN_INDEX = COLUMNS.index(ARBITER_COLUMN_HEADER)
 COLUMN_COUNT = len(COLUMNS)
 
@@ -533,7 +559,7 @@ TABLE_ROW_NUMBERS_HIDDEN = True
 COLUMN_TOOLTIPS = (
     "Position of this tranche in the fold queue.",
     "Time since the scrum created this tranche.",
-    "Units this tranche buys back, against the units its scrum sold.",
+    "Units assigned to this tranche. The mouse-over names the sale that opened it.",
     (
         "This tranche's dollars at the bot's dollar rate: its sale's dollars plus "
         "the wire credits fed into it."
@@ -554,6 +580,7 @@ COLUMN_TOOLTIPS = (
     "Price gate only. A minus is the fall still needed.",
     "The action that created this tranche.",
     "Buy this tranche back now. Moves real money.",
+    "Clear this one tranche, as Clear Fold Tranches does. Places no order.",
     "Who may close this Extractor Tranche.",
 )
 
@@ -567,7 +594,6 @@ EXTRACTOR_ROW_NUMBER = "EXT"
 
 QUEUE_NUMBER_FORMAT = "{number}"
 UNITS_FORMAT = "{units:.6f}"
-UNITS_ALIGNED_FORMAT = "{units:.6f} of {event_units:.6f}"
 UNITS_TOOLTIP_FORMAT = (
     "Aligned to {event_id}, which sold {event_units:.6f} units "
     "for ${event_usd:,.4f}."
@@ -585,10 +611,8 @@ COARSE_AGE_DAYS_FORMAT = "{days}d {hours}h"
 COARSE_AGE_HOURS_FORMAT = "{hours}h {minutes}m"
 COARSE_AGE_MINUTES_FORMAT = "{minutes}m"
 
-STATUS_PRICE_OK_FORMAT = "Price-OK ({delta:+.2f}% vs OTD)"
-STATUS_NEED_PRICE_FORMAT = "Need price ≤ OTD ({delta:+.2f}%)"
-STATUS_BELOW_REF_FORMAT = "Below ref ({delta:+.2f}%)"
-STATUS_ABOVE_REF_FORMAT = "Above ref ({delta:+.2f}%)"
+STATUS_REACHED_FORMAT = "Reached {delta:+.2f}%"
+STATUS_NEEDS_FORMAT = "Needs {delta:+.2f}%"
 
 MIN_REBUY_TOOLTIP_FORMAT = (
     "A guide, not a trigger: sell ref ${ref:.8f} less "
@@ -1740,9 +1764,7 @@ def sort_order(chosen: Any) -> str:
 
 
 def units_cell(tranche: dict) -> list:
-    """The Units cell and its tooltip: the tranche's own units against the
-    units its opposing event sold, and an em dash where either is unreadable.
-    """
+    """The Units cell, the units assigned to ``tranche``, and a tooltip naming the sale that opened it."""
     units = finite_number(tranche.get(UNITS_KEY, 0))
     event_units = finite_number(tranche.get(EVENT_UNITS_KEY))
     event_usd = finite_number(tranche.get(EVENT_USD_KEY))
@@ -1752,7 +1774,7 @@ def units_cell(tranche: dict) -> list:
     if event_units is None or event_units <= 0.0 or not event_id:
         return [UNITS_FORMAT.format(units=units), UNITS_NO_EVENT_TOOLTIP]
     return [
-        UNITS_ALIGNED_FORMAT.format(units=units, event_units=event_units),
+        UNITS_FORMAT.format(units=units),
         UNITS_TOOLTIP_FORMAT.format(
             event_id=event_id,
             event_units=event_units,
@@ -1829,25 +1851,20 @@ def status_cell(
     """
     if otd_pct is None:
         return [NO_VALUE_TEXT, NO_CELL_COLOR, None]
-    if price > 0 and ref is not None and ref > 0 and otd_pct > 0:
+    if price > 0 and ref is not None and ref > 0 and otd_pct >= 0:
         threshold = rebuy_guide(ref, otd_pct, restore)
         delta = status_move_pct(price, threshold)
         if price <= threshold:
             return [
-                STATUS_PRICE_OK_FORMAT.format(delta=delta),
+                STATUS_REACHED_FORMAT.format(delta=delta),
                 STATUS_OK_HEX,
                 STATUS_TOOLTIP,
             ]
         return [
-            STATUS_NEED_PRICE_FORMAT.format(delta=delta),
+            STATUS_NEEDS_FORMAT.format(delta=delta),
             STATUS_WAIT_HEX,
             STATUS_TOOLTIP,
         ]
-    if price > 0 and ref is not None and ref > 0:
-        delta = (price - ref) / ref * 100.0
-        if price < ref:
-            return [STATUS_BELOW_REF_FORMAT.format(delta=delta), STATUS_OK_HEX, None]
-        return [STATUS_ABOVE_REF_FORMAT.format(delta=delta), STATUS_WAIT_HEX, None]
     return [NO_VALUE_TEXT, NO_CELL_COLOR, None]
 
 
@@ -1893,6 +1910,7 @@ def fold_row_cells(
         status_cell(price, ref, otd_pct, restore)[0],
         source_label(tranche),
         BLANK_LINE,
+        BLANK_LINE,
         ARBITER_NOT_APPLICABLE,
     ]
 
@@ -1935,6 +1953,7 @@ def extractor_row_cells(row: dict, now: float) -> list:
         EXTRACTOR_SOURCE_FORMAT.format(
             pair=str(row.get(EXTRACTOR_PAIR_KEY, "") or UNKNOWN_CHILD_ID)
         ),
+        NO_VALUE_TEXT,
         NO_VALUE_TEXT,
         arbiter_label(row.get(EXTRACTOR_ARBITER_KEY)),
     ]
@@ -2025,9 +2044,31 @@ def clear_fold_figure(value: Optional[float], figure_format: Any) -> str:
     return figure_format.format(figure=value)
 
 
-def clear_fold_figures(bot: Any) -> list:
-    """``[count, usd, units]`` of the ``clearable_fold_tranches`` in ``bot``'s queue, the fold tranches a Clear discards."""
-    cleared = clearable_fold_tranches(getattr(bot, FOLD_TRANCHES_ATTRIBUTE, None))
+#: The mouse-over of a Fold row's delete button.
+DELETE_BUTTON_TOOLTIP = (
+    "Clear this one tranche, as Clear Fold Tranches does. Places no order."
+)
+
+#: The mouse-over of a delete button drawn off because the clear keeps its tranche.
+DELETE_KEPT_TOOLTIP = "The clear keeps a tranche marked for a Shadow Tranche."
+
+#: What a delete reads when its tranche left the queue or the clear keeps it.
+DELETE_NOT_CLEARABLE_FORMAT = (
+    "Fold Tranche #{number} is no longer in the queue, or the clear keeps it. "
+    "Nothing was cleared."
+)
+
+
+def fold_delete_allowed(tranche: Any) -> bool:
+    """True where ``clearable_fold_tranches`` discards ``tranche``, so its delete button is on."""
+    return bool(clearable_fold_tranches([tranche]))
+
+
+def clear_fold_figures(bot: Any, only: Any = None) -> list:
+    """``[count, usd, units]`` of the ``clearable_fold_tranches`` a Clear discards from ``bot``'s queue, or from ``only`` alone."""
+    queue = list(getattr(bot, FOLD_TRANCHES_ATTRIBUTE, None) or [])
+    chosen = queue if only is None else [one for one in queue if one is only]
+    cleared = clearable_fold_tranches(chosen)
     return [
         len(cleared),
         bot_fold_budget(bot, cleared),
@@ -2440,6 +2481,7 @@ class FoldTranchesTabModel:
         self.extractor_row_count = 0
         self.fold_row_count = 0
         self.fire_numbers: list = []
+        self.delete_enabled: list = []
         self.arbiter_ids: list = []
         self.table_shown = False
         self.empty_shown = False
@@ -2515,6 +2557,7 @@ class FoldTranchesTabModel:
         self.row_backgrounds = []
         self.cell_tooltips = []
         self.fire_numbers = []
+        self.delete_enabled = []
         self.arbiter_ids = []
         self.buttons = []
         self.table_shown = False
@@ -2669,8 +2712,10 @@ class FoldTranchesTabModel:
             )
             self.row_backgrounds.append(FOLD_TRANCHE_BG_HEX)
             self.fire_numbers.append(queue_index + 1)
+            self.delete_enabled.append(fold_delete_allowed(tranche))
             self.calls.append([BUILD_ROW, queue_index, queue_index + 1])
         for one in rows:
+            self.delete_enabled.append(False)
             self.rows.append(extractor_row_cells(one, self.now))
             self.cell_tooltips.append(row_tooltips(EXTRACTOR_PROJECTION_CELLS))
             self.row_colors.append(extractor_row_colors())
@@ -3442,6 +3487,14 @@ def build_view_model(
             "arbiter_column": ARBITER_COLUMN_INDEX,
             "arbiter_header": ARBITER_COLUMN_HEADER,
             "fire_column": FIRE_COLUMN_INDEX,
+            "delete_column": DELETE_COLUMN_INDEX,
+            "delete_enabled": list(model.delete_enabled),
+            "delete_button": {
+                "tooltip": DELETE_BUTTON_TOOLTIP,
+                "kept_tooltip": DELETE_KEPT_TOOLTIP,
+                "style_sheet": fire_button_style(),
+                "inset_px": TRANCHE_FIRE_BTN_INSET_PX,
+            },
             "row_count": len(model.rows),
             "fold_row_count": model.fold_row_count,
             "extractor_row_count": model.extractor_row_count,
@@ -3606,10 +3659,8 @@ def build_view_model(
             "coarse_age_days": COARSE_AGE_DAYS_FORMAT,
             "coarse_age_hours": COARSE_AGE_HOURS_FORMAT,
             "coarse_age_minutes": COARSE_AGE_MINUTES_FORMAT,
-            "status_price_ok": STATUS_PRICE_OK_FORMAT,
-            "status_need_price": STATUS_NEED_PRICE_FORMAT,
-            "status_below_ref": STATUS_BELOW_REF_FORMAT,
-            "status_above_ref": STATUS_ABOVE_REF_FORMAT,
+            "status_reached": STATUS_REACHED_FORMAT,
+            "status_needs": STATUS_NEEDS_FORMAT,
             "colour_style": COLOUR_STYLE_FORMAT,
             "unreadable_suffix": UNREADABLE_SUFFIX_FORMAT,
             "cap_text": CAP_TEXT_FORMAT,

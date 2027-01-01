@@ -21,21 +21,46 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..main_tabs.fold_tranches_tab_surface import MINIMUM_SECTION_PX
+from ..main_tabs.fold_tranches_tab_surface import (
+    FIRE_POLL_GIVE_UP_S,
+    MINIMUM_SECTION_PX,
+    bot_venue_name,
+)
 from ..main_tabs.stack_tranches_tab_surface import (
     ALIGNMENT_ROW_LABEL,
     SHADOW_ROW_LABEL,
     STACK_COLUMN_TOOLTIPS,
     STACK_COLUMNS,
+    STACK_DELETE_COLUMN_INDEX,
+    STACK_DELETE_KEPT_TOOLTIP,
+    STACK_DELETE_TOOLTIP,
+    STACK_FIRE_COLUMN_INDEX,
+    STACK_FIRE_CONFIRM_FORMAT,
+    STACK_FIRE_CONFIRM_TITLE,
+    STACK_FIRE_DISPATCHED_FORMAT,
+    STACK_FIRE_DISPATCHED_TITLE,
+    STACK_FIRE_FILLED_TITLE,
+    STACK_FIRE_OFF_TOOLTIP,
+    STACK_FIRE_PLACED_TITLE,
+    STACK_FIRE_REFUSED_TITLE,
+    STACK_FIRE_RESULT_FORMAT,
+    STACK_FIRE_TOOLTIP,
+    STACK_TRANCHE_GONE_FORMAT,
     StackTable,
     compose_event_alignment_row,
     compose_shadow_rows,
+    stack_budget_rows,
     stack_table,
 )
 from .. import design_system as ds
 from ..descriptions import STACK_TRANCHES_TAB_DESCRIPTIONS
 from ..tooltips import set_description
-from .fold_chrome import _TrancheRowBorderDelegate
+from .fold_chrome import (
+    _TrancheRowBorderDelegate,
+    fit_tranche_headers,
+    install_budget_rows,
+    tranche_row_button,
+)
 from .fold_tokens import (
     FOLD_TRANCHE_BG_HEX,
     FOLD_TRANCHE_FG_HEX,
@@ -71,6 +96,41 @@ def fill_stack_table(table: QTableWidget, detail: StackTable) -> None:
             table.setItem(row, column, item)
 
 
+def install_stack_row_buttons(
+    table: QTableWidget,
+    detail: StackTable,
+    tranches: list,
+    on_fire: Callable[[dict, int], Any],
+    on_delete: Callable[[dict, int], Any],
+) -> None:
+    """Put each Stack row's Fire and delete ``tranche_row_button`` in ``table``, pressing ``on_fire`` or ``on_delete``."""
+    for row, number in enumerate(detail.numbers):
+        if number is None:
+            continue
+        rung = tranches[number - 1]
+        for column, enabled, tips, press in (
+            (
+                STACK_FIRE_COLUMN_INDEX,
+                bool(detail.fire_on[row]),
+                (STACK_FIRE_TOOLTIP, STACK_FIRE_OFF_TOOLTIP),
+                on_fire,
+            ),
+            (
+                STACK_DELETE_COLUMN_INDEX,
+                bool(detail.delete_on[row]),
+                (STACK_DELETE_TOOLTIP, STACK_DELETE_KEPT_TOOLTIP),
+                on_delete,
+            ),
+        ):
+            button = tranche_row_button(
+                STACK_COLUMNS[column], tips[0] if enabled else tips[1], enabled
+            )
+            button.clicked.connect(
+                lambda _checked=False, act=press, tr=rung, shown=number: act(tr, shown)
+            )
+            table.setCellWidget(row, column, button)
+
+
 class StackTranchesTabMixin:
     """The Stack Tranches tab of ``BotLiveSettingsDialog``.
 
@@ -80,6 +140,7 @@ class StackTranchesTabMixin:
     """
 
     # BotLiveSettingsDialog supplies these; the annotations create no attribute.
+    _bm: Any
     _bot: Any
     _configure_form: Callable[..., Any]
     _format_age: Callable[..., Any]
@@ -201,7 +262,19 @@ class StackTranchesTabMixin:
         return lines
 
     def _on_clear_stack_tranches(self: BotLiveSettingsDialog) -> None:
-        """Confirm, then call ``bot.clear_stack_tranches``.
+        """Run ``_clear_stack_tranches`` over every Stack Tranche, the Clear Stack Tranches button's press."""
+        self._clear_stack_tranches()
+
+    def _on_delete_stack_tranche_clicked(
+        self: BotLiveSettingsDialog, rung: dict, number: int
+    ) -> None:
+        """Run ``_clear_stack_tranches`` over ``rung`` alone, the press of row ``number``'s delete button."""
+        self._clear_stack_tranches(rung, number)
+
+    def _clear_stack_tranches(
+        self: BotLiveSettingsDialog, only: Any = None, number: Any = None
+    ) -> None:
+        """Confirm, then call ``bot.clear_stack_tranches`` over every Stack Tranche, or ``only`` alone.
 
         A tranche ``holds_live_order`` reads is kept, and the confirm box
         states that count.
@@ -212,6 +285,15 @@ class StackTranchesTabMixin:
 
         bot = self._bot
         tranches = list(getattr(bot, "_stack_tranches", []) or [])
+        if only is not None:
+            tranches = [_t for _t in tranches if _t is only]
+            if not tranches:
+                QMessageBox.information(
+                    self,
+                    "Clear stack tranches",
+                    STACK_TRANCHE_GONE_FORMAT.format(number=number),
+                )
+                return
         _live = [_t for _t in tranches if holds_live_order(_t)]
         _droppable = len(tranches) - len(_live)
         if not _droppable:
@@ -265,7 +347,7 @@ class StackTranchesTabMixin:
             return
 
         try:
-            report = bot.clear_stack_tranches(reason="operator (GUI)")
+            report = bot.clear_stack_tranches(reason="operator (GUI)", only=only)
         except Exception as exc:
             logger.exception("clear_stack_tranches failed: %s", exc)
             QMessageBox.critical(
@@ -294,6 +376,122 @@ class StackTranchesTabMixin:
                 ]
             ),
         )
+
+    def _on_fire_stack_tranche_clicked(
+        self: BotLiveSettingsDialog, rung: dict, number: int
+    ) -> None:
+        """Confirm, then schedule ``bot.manual_fire_stack_tranche`` for ``rung`` on the manager's loop."""
+        import asyncio as _asyncio
+
+        from ...trading.bot_container import as_finite_float
+        from ...trading.stack_math import rung_open_units
+
+        QMessageBox = self._message_boxes()
+        bot = self._bot
+        tranches = list(getattr(bot, "_stack_tranches", []) or [])
+        idx = next((at for at, one in enumerate(tranches) if one is rung), None)
+        if idx is None:
+            QMessageBox.warning(
+                self,
+                STACK_FIRE_REFUSED_TITLE,
+                STACK_TRANCHE_GONE_FORMAT.format(number=number),
+            )
+            return
+        firing = getattr(bot, "manual_fire_stack_tranche", None)
+        if not callable(firing):
+            QMessageBox.warning(
+                self,
+                STACK_FIRE_REFUSED_TITLE,
+                "This bot type does not fire Stack Tranches.",
+            )
+            return
+        answer = QMessageBox.question(
+            self,
+            STACK_FIRE_CONFIRM_TITLE,
+            STACK_FIRE_CONFIRM_FORMAT.format(
+                number=number,
+                units=rung_open_units(rung),
+                price=as_finite_float(rung.get("price")) or 0.0,
+            ),
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        loop = getattr(self._bm, "_async_loop", None) if self._bm else None
+        if loop is None:
+            QMessageBox.warning(
+                self,
+                "Async loop unavailable",
+                "Bot manager async loop not running. Is the trading platform "
+                "fully started? Try again after launch completes.",
+            )
+            return
+        try:
+            future = _asyncio.run_coroutine_threadsafe(firing(idx), loop)
+        except Exception as exc:
+            QMessageBox.warning(
+                self,
+                "Schedule failed",
+                f"Could not schedule the sale:\n\n{type(exc).__name__}: {exc}",
+            )
+            return
+        QMessageBox.information(
+            self,
+            STACK_FIRE_DISPATCHED_TITLE,
+            STACK_FIRE_DISPATCHED_FORMAT.format(
+                number=number, venue=bot_venue_name(bot)
+            ),
+        )
+        self._watch_stack_fire(future, number)
+
+    def _watch_stack_fire(
+        self: BotLiveSettingsDialog, future: Any, number: int
+    ) -> None:
+        """Poll ``future`` every 500 ms for up to ``FIRE_POLL_GIVE_UP_S``, then show its answer and rebuild the tab."""
+        import time as _clock
+
+        from PySide6.QtCore import QTimer
+
+        QMessageBox = self._message_boxes()
+        started = _clock.monotonic()
+        timer = QTimer(self)
+        timer.setInterval(500)
+
+        def _check() -> None:
+            if not future.done():
+                if _clock.monotonic() - started > FIRE_POLL_GIVE_UP_S:
+                    timer.stop()
+                return
+            timer.stop()
+            try:
+                result = future.result(timeout=0.1)
+            except Exception as exc:
+                QMessageBox.warning(
+                    self,
+                    STACK_FIRE_REFUSED_TITLE,
+                    STACK_FIRE_RESULT_FORMAT.format(
+                        number=number, reason=f"{type(exc).__name__}: {exc}"
+                    ),
+                )
+                return
+            answered = result if isinstance(result, dict) else {}
+            reason = str(answered.get("reason") or "no answer")
+            if answered.get("applied"):
+                title = STACK_FIRE_FILLED_TITLE
+            elif answered.get("placed"):
+                title = STACK_FIRE_PLACED_TITLE
+            else:
+                title = STACK_FIRE_REFUSED_TITLE
+            self._refresh_stack_tranches_tab()
+            QMessageBox.information(
+                self,
+                title,
+                STACK_FIRE_RESULT_FORMAT.format(number=number, reason=reason),
+            )
+
+        timer.timeout.connect(_check)
+        timer.start()
 
     def _on_clear_stack_lifetime_counters(self: BotLiveSettingsDialog) -> None:
         """Confirm, then call ``bot.clear_stack_lifetime_counters``.
@@ -438,6 +636,7 @@ class StackTranchesTabMixin:
         sf.addRow("Pending tranches:", QLabel(str(len(pending))))
         sf.addRow("Filled tranches:", QLabel(str(len(filled))))
         sf.addRow("Cancelled tranches:", QLabel(str(len(cancelled))))
+        install_budget_rows(sf, stack_budget_rows(self._bot))
 
         pending_size_str = f"{pending_size_total:,.6f} base units"
         if pending_size_unreadable:
@@ -579,13 +778,6 @@ class StackTranchesTabMixin:
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         table.horizontalHeader().setMinimumSectionSize(MINIMUM_SECTION_PX)
         table.setRowCount(len(detail.rows))
-        table.setFixedHeight(
-            fold_table_max_height_px(
-                len(detail.rows),
-                table.horizontalHeader().sizeHint().height(),
-                fold_table_chrome_px(table),
-            )
-        )
         table.setAlternatingRowColors(True)
         table.setEditTriggers(QTableWidget.NoEditTriggers)
         # Held on self: setItemDelegate does not take ownership of the delegate.
@@ -594,6 +786,21 @@ class StackTranchesTabMixin:
         configure_tranche_row_numbers(table)
         table.setShowGrid(False)
         fill_stack_table(table, detail)
+        install_stack_row_buttons(
+            table,
+            detail,
+            tranches,
+            self._on_fire_stack_tranche_clicked,
+            self._on_delete_stack_tranche_clicked,
+        )
+        fit_tranche_headers(table)
+        table.setFixedHeight(
+            fold_table_max_height_px(
+                len(detail.rows),
+                table.horizontalHeader().sizeHint().height(),
+                fold_table_chrome_px(table),
+            )
+        )
         table.setMinimumWidth(fold_table_natural_width_px(table))
         dg.addWidget(table)
 

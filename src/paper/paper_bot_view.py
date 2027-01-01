@@ -51,6 +51,7 @@ SEND_NAMES = (
     "clear_pending_wire_credits",
     "clear_lifetime_tranche_counters",
     "manual_fire_tranche",
+    "manual_fire_stack_tranche",
     "toggle_tranche_arbiter",
     "clear_stack_tranches",
     "clear_stack_lifetime_counters",
