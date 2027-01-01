@@ -1,19 +1,136 @@
 # Structure Map of the Scripts
 
-Reference. One chart for each of the 88 scripts in `src/gui/web/`.
+Reference. One chart for each of the 95 scripts in `src/gui/web/` and `desktop/`.
 A script calls another through a name that the other puts on the page's global object.
 No maintained call-graph tool reads such a call.
 jelly 0.13.0, run over these scripts on 2026-11-30, read 0 of them.
 madge and dependency-cruiser read only import lines.
-Scripts here that hold an import line: 1.
+Scripts here that hold an import line: 2.
 
 This page comes from the name reading in `tools/butterfly_charts.py, in script_edges`.
 It finds 264 global names that exactly one script defines.
 It draws 202 arrows, each from a script to the script that defines a name it uses.
-An arrow marked loads runs from a page, the shell's manifest or a Python module to a script it names.
+An arrow marked loads runs from a page, the shell's manifest, the shell's main script or a Python module to a script it names.
 
 A second reading on 2026-11-30 parsed each script with espree 11.2.0 and kept only names written as identifiers. It found the same 285 names and 190 of the 223 arrows. Each of the other 33 starts from a script that holds the name in a string and reads the global object through that string.
 A call planted in a copy of `src/gui/web/system_status_tab.js`, reading `window.acervatorTokens`, which `src/gui/web/design_tokens.js` defines, drew one more arrow, between those two scripts. The arrow left when the call was removed.
+
+### desktop/preload.js
+
+Loaded by 1. Used by 0. Uses 0.
+
+```mermaid
+flowchart LR
+    n_desktop_preload_js["desktop/preload.js"]
+    n_desktop_main_js["desktop/main.js"] -->|loads| n_desktop_preload_js
+```
+
+### desktop/renderer/boot.js
+
+Loaded by 1. Used by 0. Uses 4.
+
+```mermaid
+flowchart LR
+    n_desktop_renderer_boot_js["desktop/renderer/boot.js"]
+    n_desktop_renderer_index_html["desktop/renderer/index.html"] -->|loads| n_desktop_renderer_boot_js
+    n_desktop_renderer_boot_js --> n_desktop_renderer_panel_host_js["desktop/renderer/panel_host.js"]
+    n_desktop_renderer_boot_js --> n_desktop_renderer_tab_bar_js["desktop/renderer/tab_bar.js"]
+    n_desktop_renderer_boot_js --> n_src_gui_web_design_tokens_js["src/gui/web/design_tokens.js"]
+    n_desktop_renderer_boot_js --> n_src_gui_web_history_panel_js["src/gui/web/history_panel.js"]
+```
+
+### desktop/renderer/module_errors.js
+
+Loaded by 1. Used by 2. Uses 0.
+
+```mermaid
+flowchart LR
+    n_desktop_renderer_module_errors_js["desktop/renderer/module_errors.js"]
+    n_desktop_renderer_index_html["desktop/renderer/index.html"] -->|loads| n_desktop_renderer_module_errors_js
+    n_desktop_renderer_module_loader_js["desktop/renderer/module_loader.js"] --> n_desktop_renderer_module_errors_js
+    n_desktop_renderer_panel_host_js["desktop/renderer/panel_host.js"] --> n_desktop_renderer_module_errors_js
+```
+
+### desktop/renderer/module_loader.js
+
+Loaded by 1. Used by 0. Uses 2.
+
+```mermaid
+flowchart LR
+    n_desktop_renderer_module_loader_js["desktop/renderer/module_loader.js"]
+    n_desktop_renderer_index_html["desktop/renderer/index.html"] -->|loads| n_desktop_renderer_module_loader_js
+    n_desktop_renderer_module_loader_js --> n_desktop_renderer_module_errors_js["desktop/renderer/module_errors.js"]
+    n_desktop_renderer_module_loader_js --> n_desktop_renderer_module_manifest_js["desktop/renderer/module_manifest.js"]
+```
+
+### desktop/renderer/module_manifest.js
+
+Loaded by 1. Used by 2. Uses 0.
+
+```mermaid
+flowchart LR
+    n_desktop_renderer_module_manifest_js["desktop/renderer/module_manifest.js"]
+    n_desktop_renderer_index_html["desktop/renderer/index.html"] -->|loads| n_desktop_renderer_module_manifest_js
+    n_desktop_renderer_module_loader_js["desktop/renderer/module_loader.js"] --> n_desktop_renderer_module_manifest_js
+    n_desktop_renderer_panel_host_js["desktop/renderer/panel_host.js"] --> n_desktop_renderer_module_manifest_js
+```
+
+### desktop/renderer/panel_host.js
+
+Loaded by 7. Used by 25. Uses 2.
+
+```mermaid
+flowchart LR
+    n_desktop_renderer_panel_host_js["desktop/renderer/panel_host.js"]
+    n_desktop_renderer_index_html["desktop/renderer/index.html"] -->|loads| n_desktop_renderer_panel_host_js
+    n_src_gui_react_charts_tab_py["src/gui/react_charts_tab.py"] -->|loads| n_desktop_renderer_panel_host_js
+    n_src_gui_react_empty_tab_py["src/gui/react_empty_tab.py"] -->|loads| n_desktop_renderer_panel_host_js
+    n_src_gui_react_main_window_py["src/gui/react_main_window.py"] -->|loads| n_desktop_renderer_panel_host_js
+    n_src_gui_react_system_status_tab_py["src/gui/react_system_status_tab.py"] -->|loads| n_desktop_renderer_panel_host_js
+    n_src_gui_react_trading_tab_py["src/gui/react_trading_tab.py"] -->|loads| n_desktop_renderer_panel_host_js
+    n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] -->|loads| n_desktop_renderer_panel_host_js
+    n_desktop_renderer_boot_js["desktop/renderer/boot.js"] --> n_desktop_renderer_panel_host_js
+    n_desktop_renderer_tab_bar_js["desktop/renderer/tab_bar.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_bot_live_settings_js["src/gui/web/bot_live_settings.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_bot_swarm_tab_js["src/gui/web/bot_swarm_tab.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_bot_visualizer_js["src/gui/web/bot_visualizer.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_class_note_js["src/gui/web/class_note.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_console_tab_js["src/gui/web/console_tab.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_header_strip_js["src/gui/web/header_strip.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_history_tab_js["src/gui/web/history_tab.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_indicator_panel_js["src/gui/web/indicator_panel.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_market_inspector_js["src/gui/web/market_inspector.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_market_inspector_tab_js["src/gui/web/market_inspector_tab.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_market_inspector_topologies_js["src/gui/web/market_inspector_topologies.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_native_chart_js["src/gui/web/native_chart.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_sim_bot_live_settings_js["src/gui/web/sim_bot_live_settings.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_sim_indicator_panel_js["src/gui/web/sim_indicator_panel.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_sim_market_inspector_tab_js["src/gui/web/sim_market_inspector_tab.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_sim_status_log_js["src/gui/web/sim_status_log.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_sim_trading_tab_js["src/gui/web/sim_trading_tab.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_simulator_tab_js["src/gui/web/simulator_tab.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_spendable_profits_js["src/gui/web/spendable_profits.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_status_log_js["src/gui/web/status_log.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_system_status_tab_js["src/gui/web/system_status_tab.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_trade_charts_tab_js["src/gui/web/trade_charts_tab.js"] --> n_desktop_renderer_panel_host_js
+    n_src_gui_web_trading_tab_js["src/gui/web/trading_tab.js"] --> n_desktop_renderer_panel_host_js
+    n_desktop_renderer_panel_host_js --> n_desktop_renderer_module_errors_js["desktop/renderer/module_errors.js"]
+    n_desktop_renderer_panel_host_js --> n_desktop_renderer_module_manifest_js["desktop/renderer/module_manifest.js"]
+```
+
+### desktop/renderer/tab_bar.js
+
+Loaded by 2. Used by 1. Uses 2.
+
+```mermaid
+flowchart LR
+    n_desktop_renderer_tab_bar_js["desktop/renderer/tab_bar.js"]
+    n_desktop_renderer_index_html["desktop/renderer/index.html"] -->|loads| n_desktop_renderer_tab_bar_js
+    n_src_gui_react_main_window_py["src/gui/react_main_window.py"] -->|loads| n_desktop_renderer_tab_bar_js
+    n_desktop_renderer_boot_js["desktop/renderer/boot.js"] --> n_desktop_renderer_tab_bar_js
+    n_desktop_renderer_tab_bar_js --> n_desktop_renderer_panel_host_js["desktop/renderer/panel_host.js"]
+    n_desktop_renderer_tab_bar_js --> n_src_gui_web_main_window_js["src/gui/web/main_window.js"]
+```
 
 ### src/gui/web/alerts_tab.js
 
