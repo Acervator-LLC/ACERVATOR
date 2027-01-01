@@ -10,7 +10,11 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Optional
 
+from .price_paths import PathSetting
+
 logger = logging.getLogger("acervator.simulator.sim_options")
+#: The Back Test's ``PathSetting`` before the user stores one.
+DEFAULT_BACK_TEST_PATHS = PathSetting()
 
 OPTIONS_FILE = "sim_options.json"
 #: How many Simulator bots run at once, a whole number of at least 1.
@@ -33,6 +37,11 @@ PHANTOM_FIELDS = (
     "default_phantom_timeframe",
     "default_lock_candle_count",
 )
+#: The Back Test's ``PathSetting``, under ``PATH_COUNT_FIELD``, ``NOISE_LOW_FIELD`` and ``NOISE_HIGH_FIELD``.
+BACK_TEST_PATHS_KEY = "back_test_paths"
+PATH_COUNT_FIELD = "count"
+NOISE_LOW_FIELD = "noise_low_pct"
+NOISE_HIGH_FIELD = "noise_high_pct"
 
 
 def options_path() -> Path:
@@ -109,6 +118,38 @@ def store_pause_live(on: bool, path: Optional[Path] = None) -> None:
     if type(on) is not bool:
         raise ValueError(f"{PAUSE_LIVE_KEY} takes True or False, not {on!r}")
     _store_option(PAUSE_LIVE_KEY, on, _options_at(path))
+
+
+def back_test_paths(path: Optional[Path] = None) -> PathSetting:
+    """The ``PathSetting`` under ``BACK_TEST_PATHS_KEY`` of ``path``, else ``options_path``; ``DEFAULT_BACK_TEST_PATHS`` where ``path_setting`` refuses it."""
+    from .price_paths import path_setting
+
+    held = (_read_options(_options_at(path)) or {}).get(BACK_TEST_PATHS_KEY)
+    stored = held if isinstance(held, dict) else {}
+    try:
+        return path_setting(
+            stored.get(PATH_COUNT_FIELD),
+            stored.get(NOISE_LOW_FIELD),
+            stored.get(NOISE_HIGH_FIELD),
+        )
+    except ValueError:
+        return DEFAULT_BACK_TEST_PATHS
+
+
+def store_back_test_paths(setting: PathSetting, path: Optional[Path] = None) -> None:
+    """Write ``setting``, read through ``path_setting``, under ``BACK_TEST_PATHS_KEY`` of ``path``, else ``options_path``."""
+    from .price_paths import path_setting
+
+    checked = path_setting(setting.count, setting.low_pct, setting.high_pct)
+    _store_option(
+        BACK_TEST_PATHS_KEY,
+        {
+            PATH_COUNT_FIELD: checked.count,
+            NOISE_LOW_FIELD: checked.low_pct,
+            NOISE_HIGH_FIELD: checked.high_pct,
+        },
+        _options_at(path),
+    )
 
 
 def _weights_key(key: str) -> str:
