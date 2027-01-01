@@ -357,7 +357,9 @@ Five archetypes, one per domain:
 - `gui_archetype.py` — PySide6 widget source through a static AST pass, ruff and
   bandit, and screen JavaScript, CSS and HTML through eslint, stylelint and
   html-validate. It rejects a colour read back from `styleSheet()`, and two
-  sibling windows or panels of one kind drawn in different styles.
+  sibling windows or panels of one kind drawn in different styles. It renders
+  every screen that loads the file under review, in each build that loads it,
+  and rejects empty background in a row of siblings or under a group title.
 - `ta_archetype.py` — indicator source against its published formula, under rule
   ids TA000 through TA011.
 - `watchdog_archetype.py` — the out-of-process crash watchdog, checking that
