@@ -1,4 +1,4 @@
-"""``RunVotes`` and ``CopyFill``: a run's votes and fills in plain values, sent from a run's process to the Sim tab."""
+"""``RunVotes``, ``CopyFill`` and ``CopyStats``: a run's votes, fills and bot figures, sent from its process to the Sim tab."""
 
 from __future__ import annotations
 
@@ -46,6 +46,22 @@ class CopyFill:
     def is_sale(self) -> bool:
         """True when ``side`` is ``FILL_SELL``."""
         return self.side == FILL_SELL
+
+
+@dataclass(frozen=True)
+class CopyStats:
+    """One copy bot's ``stats``, ``scrumming_state`` and ``extractor_state`` at ``ts_ms`` on its run's clock, with its ``state`` mark."""
+
+    bot_id: str
+    symbol: str
+    timeframe: str
+    ts_ms: int
+    state: str
+    stats: dict = field(default_factory=dict)
+    scrumming_state: dict = field(default_factory=dict)
+    extractor_state: Optional[dict] = None
+    zone_count: Any = None
+    zone_state: Any = None
 
 
 def plain(value: Any) -> Any:

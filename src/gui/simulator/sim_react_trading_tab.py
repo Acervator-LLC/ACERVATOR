@@ -83,14 +83,14 @@ to stop before the walk's next tick; Start Run at
 the corner reaches ``_start_run_pressed``, which refuses with the in-flight
 line while a run or a Battery is in flight, runs ``_run_battery`` under Run
 Portfolio's chooser in Portfolio Battery mode, and in Validation or Back Test
-mode reaches ``_start_run`` over the venue on show, which moves every
-scrumming bot on that exchange to ``running``
+mode reaches ``_start_run`` over the venue on show, which under Validation
+moves every scrumming bot on that exchange to ``running``
 through ``SimBotManager.start``, fires ``fleet_changed``, writes the started
 line and starts a ``run_process.RunProcess``, ``run_process.validate`` or
-``back_test.run`` over the tab's tablets, a Back Test run carrying the mode's
-``wire_manager`` so a fold routes its share to another sim bot as the tape
-walks, each fill crossing on ``run_trade``
-to ``log_trade`` and the outcome on ``run_finished`` to ``_take_run``, which
+``user_back_test.run`` over the tab's tablets, a Back Test run covering every
+bot on that exchange and carrying the mode's ``run_process.WireRows`` so a sale
+routes its share to another copy bot, each fill crossing on ``run_copy_fill``
+or ``run_trade`` to ``log_trade`` and the outcome on ``run_finished`` to ``_take_run``, which
 moves the run's bots to ``stopped``, writes the run's wire rows and ledgers
 back through ``_hold_run_wires`` and writes the run's lines and the report
 line, and Stop on a run row reaches ``_stop_run``, which asks the process to
@@ -1796,12 +1796,13 @@ if _HAS_WEBENGINE:
             self.log(report_line(report), "success")
 
         def _run_bots(self, exchange_id: str) -> list[SimBot]:
-            """Every held scrumming bot on ``exchange_id``, the fleet a run
-            covers."""
+            """The held bots on ``exchange_id`` a run covers: every bot under Back Test, the scrumming bots otherwise."""
+            every = self.mode() == sim.MODE_BACK_TEST
             return [
                 one
                 for one in self._fleet_source.bots()
-                if one.exchange_id == exchange_id and one.mode == SCRUMMING_MODE
+                if one.exchange_id == exchange_id
+                and (every or one.mode == SCRUMMING_MODE)
             ]
 
         def _start_run_pressed(self) -> None:
@@ -1811,9 +1812,9 @@ if _HAS_WEBENGINE:
             for Validation and Back Test, ``_run_battery`` under Run
             Portfolio's chooser for Portfolio Battery; each press emits
             ``START_PRESSED_SIGNAL`` with its outcome and the venue's
-            scrumming rows reading ``running`` after it, every run bot under
+            ``_run_bots`` rows reading ``running`` after it, every run bot under
             a started Validation and the count before the press otherwise, a
-            Back Test row moving when its own walk starts."""
+            Back Test row moving when its copy bot's first ``CopyStats`` arrives."""
             venue = self._current_venue_id()
             mode = self.mode()
             run_bots = self._run_bots(venue)
@@ -1863,26 +1864,29 @@ if _HAS_WEBENGINE:
             ``exchange_id``: under Validation each bot to ``running`` through
             ``SimBotManager.start`` and ``fleet_changed`` at the press, the
             copy's run being one pass over the fleet; under Back Test nothing
-            moves at the press, each row reading ``running`` when its own
-            walk's opening snapshot reaches ``_take_bot_stats``; then the YTD
+            moves at the press, each row reading ``running`` when its copy
+            bot's first ``CopyStats`` reaches ``_take_bot_stats``; then the YTD
             root line when Validation's YTD directory is not ready, the
-            started line (under Back Test carrying ``back_test.fleet_cost``
-            over the tab's tablets: the candles, the files, the evaluations
-            and the minutes) and a ``run_process.RunProcess`` running the
-            mode's runner; a venue holding no scrumming bot writes one line
-            and starts nothing. Answers ``START_OUTCOME_NO_BOT`` or
+            started line (under Back Test carrying ``user_back_test.tape_cost``
+            over the tab's tablets: the seated bots, the candles and the
+            files) and a ``run_process.RunProcess`` running the
+            mode's runner; a venue holding no bot the run covers writes one
+            line and starts nothing. Answers ``START_OUTCOME_NO_BOT`` or
             ``START_OUTCOME_STARTED``.
 
-            A Back Test run is handed ``wire_manager``, the mode's saved wire
-            topology and ledgers, so a fold on one sim bot routes its share to
-            another while the tape walks; Validation is handed none, because a
+            A Back Test run is handed ``run_process.WireRows``, the mode's saved
+            wire rows and ledger rows, so a sale on one copy bot routes its share
+            to another; Validation is handed none, because a
             wire belongs to the fleet of the mode it was pushed into."""
             bots = self._run_bots(exchange_id)
             if not bots:
                 self.log(tab_surface.run_no_bot_line(mode, exchange_id), "warning")
                 return tab_surface.START_OUTCOME_NO_BOT
             wires = (
-                self._fleet_source.wire_manager()
+                run_process.WireRows(
+                    tuple(self._fleet_source.wire_rows()),
+                    tuple(self._fleet_source.wire_ledger_rows()),
+                )
                 if mode == sim.MODE_BACK_TEST
                 else None
             )
@@ -1904,7 +1908,9 @@ if _HAS_WEBENGINE:
                 if state != ROOT_READY:
                     self.log(tab_surface.ytd_root_line(state, source.root()), "warning")
             else:
-                cost = back_test.fleet_cost(bots, self._tablet_source)
+                from ...simulator import user_back_test
+
+                cost = user_back_test.tape_cost(bots, self._tablet_source.entries())
             self.log(
                 tab_surface.run_started_line(
                     mode, exchange_id, len(bots), back_test.run_budget_usd(bots), cost
@@ -1992,15 +1998,18 @@ if _HAS_WEBENGINE:
             self._refresh_replay(follow_run=True)
 
         def _hold_run_wires(self) -> dict:
-            """Take the finished run's wire manager onto the fleet through
-            ``hold_wire_manager`` and ``save`` it, so a simulated wire and what
-            it carried survive the next launch; answers the row counts held.
+            """Take the finished run's ``WireRows`` onto the fleet through
+            ``wire_manager_of`` and ``hold_wire_manager`` and ``save`` it, so a
+            simulated wire and what it carried survive the next launch; answers
+            the row counts held.
 
-            A Validation run holds no manager and nothing is written."""
-            manager = self._run.get("wires")
-            if manager is None:
+            A Validation run holds no rows and nothing is written."""
+            rows = self._run.get("wires")
+            if rows is None:
                 return {"wires": 0, "ledgers": 0}
-            held = self._fleet_source.hold_wire_manager(manager)
+            held = self._fleet_source.hold_wire_manager(
+                tab_surface.wire_manager_of(rows)
+            )
             self._fleet_source.save()
             return held
 
@@ -2060,7 +2069,8 @@ if _HAS_WEBENGINE:
 
         def _take_bot_stats(self, snapshot: Any) -> None:
             """Write one ``BotStatsSnapshot`` into the held record through
-            ``FleetSource.write_stats`` on the GUI thread; a ``running`` mark
+            ``FleetSource.write_stats`` on the GUI thread, a walk's snapshot or a
+            copy bot's ``CopyStats`` alike; a ``running`` mark
             moves the bot through ``SimBotManager.start`` with Live's
             ``✓ Bot <id> RUNNING.`` line and pushes the rows at once, a
             ``stopped`` mark moves it through ``SimBotManager.stop`` with the
@@ -2076,7 +2086,10 @@ if _HAS_WEBENGINE:
                 self._zone_states[bot_id] = state
             try:
                 self._fleet_source.write_stats(
-                    bot_id, snapshot.stats, snapshot.scrumming_state
+                    bot_id,
+                    snapshot.stats,
+                    snapshot.scrumming_state,
+                    extractor_state=getattr(snapshot, "extractor_state", None),
                 )
                 if snapshot.state == back_test.RUNNING_STATE:
                     self._bot_manager.start(bot_id)
