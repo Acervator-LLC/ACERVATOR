@@ -12,7 +12,15 @@ from typing import Optional
 
 from ..core.io_utils import atomic_write_json
 from ..core.log_paths import gate_log_files, pnl_day_files
-from ..exchange.history_store import NAMED_FROM_KEY, HistoryStore, finite, order_key
+from ..exchange.history_store import (
+    ANY_BOT,
+    BOT_KEY,
+    NAMED_FROM_KEY,
+    HistoryStore,
+    finite,
+    order_bot,
+    order_key,
+)
 from .gate_row_facts import (
     BOOKING_SPAN_S,
     FIRE_MARK,
@@ -262,6 +270,18 @@ def named_pieces(order: StoredOrder, bot_id: str, kinds: str) -> list:
     return rows
 
 
+def unnamed_orders(store: HistoryStore) -> tuple[int, int]:
+    """The orders no piece names in ``store``: those ``order_bot`` gives no bot, then those it gives their market's bot."""
+    no_bot: set = set()
+    market_bot: set = set()
+    for exchange, symbol in store.markets():
+        for row in store.market_history(exchange, symbol, 0.0):
+            if row[BOT_KEY]:
+                continue
+            (market_bot if order_bot(row, ANY_BOT) else no_bot).add(order_key(row))
+    return len(no_bot), len(market_bot)
+
+
 def write_once(store: HistoryStore, trade_dir: Path) -> Optional[dict]:
     """Append ``named_pieces`` for each unnamed order one bot alone ties, unless ``DONE_FILE`` exists; answers counts, None where skipped."""
     root = Path(store.root)
@@ -293,6 +313,7 @@ def write_once(store: HistoryStore, trade_dir: Path) -> Optional[dict]:
         landed = landed and added == len(rows)
         fills += added
         markets += int(added > 0)
+    unnamed_no_bot, unnamed_market_bot = unnamed_orders(store)
     counts = {
         "written_s": time.time(),
         "records": len(records),
@@ -300,7 +321,9 @@ def write_once(store: HistoryStore, trade_dir: Path) -> Optional[dict]:
         "fills": fills,
         "markets": markets,
         "two_bots": two_bots,
-        "unnamed": sum(1 for one in orders if not one.named) - named,
+        "unnamed": unnamed_no_bot + unnamed_market_bot,
+        "unnamed_no_bot": unnamed_no_bot,
+        "unnamed_market_bot": unnamed_market_bot,
     }
     if not landed:
         logger.warning(
@@ -321,7 +344,9 @@ def counts_line(counts: dict) -> str:
         f"{counts['orders']} order(s) written into {counts['markets']} market "
         f"file(s), from {counts['records']} gate and profit and loss row(s); "
         f"{counts['unnamed']} order(s) stay unnamed, {counts['two_bots']} of them "
-        f"tied to two bots; this write runs once"
+        f"tied to two bots: History reads {counts['unnamed_no_bot']} of them as no "
+        f"bot's and {counts['unnamed_market_bot']} as their market's bot's; this "
+        f"write runs once"
     )
 
 
@@ -345,5 +370,6 @@ __all__ = [
     "pnl_records",
     "stored_orders",
     "tied_bots",
+    "unnamed_orders",
     "write_once",
 ]

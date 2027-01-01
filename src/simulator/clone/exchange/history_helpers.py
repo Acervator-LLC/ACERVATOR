@@ -412,17 +412,19 @@ async def fetch_all_history_chunked(
 
 
 def resolve_bot_id_for_row(bot_manager: Any, row: dict) -> str:
-    """The id ``row`` holds under ``BOT_KEY``, else the first ``market_of`` bot on its exchange and symbol, else ''."""
-    from .history_store import BOT_KEY
+    """``order_bot`` of ``row``, the first ``market_of`` bot on its exchange and symbol as its market's bot."""
+    from .history_store import order_bot
 
-    booked = str(row.get(BOT_KEY, "") or "")
-    if booked:
-        return booked
     market = (str(row.get("exchange", "") or ""), str(row.get("symbol", "") or ""))
-    for bot in _bots_of(bot_manager):
-        if market_of(bot) == market:
-            return str(getattr(bot, "bot_id", "") or "")
-    return ""
+    first = next(
+        (
+            str(getattr(bot, "bot_id", "") or "")
+            for bot in _bots_of(bot_manager)
+            if market_of(bot) == market
+        ),
+        "",
+    )
+    return order_bot(row, first)
 
 
 def _parse_entry_ts(s: str) -> Optional[float]:
