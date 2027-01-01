@@ -656,6 +656,8 @@ class TabletVenue(ExchangeInterface):
         self.booked: list[RecordFill] = []
         self.beyond: list[Trade] = []
         self.target_of: Optional[Callable[[], float]] = None
+        #: The units ``SeatRun.fund`` deposited for this handle's bot: its asset, or an Extractor's base currency.
+        self.opened_units = 0.0
         self._taken: set[int] = set()
         self._beyond_ids: set[str] = set()
 
@@ -1245,14 +1247,16 @@ class SeatRun:
     paused_by_seat: bool = False
 
     def fund(self) -> None:
-        """Deposit ``target_usd`` in units at ``open_price``, else the market's price, and ``opening_cash``; with no ``market``, deposit ``pool_units``."""
+        """Deposit ``target_usd`` in units at ``open_price``, else the market's price, and ``opening_cash``; with no ``market``, deposit ``pool_units``; keep the units in ``opened_units``."""
         if self.market is None:
             currency = str(self.seat.config.base_currency or "").upper()
-            self.account.deposit(currency, pool_units(self.seat.config, self.account))
+            self.handle.opened_units = pool_units(self.seat.config, self.account)
+            self.account.deposit(currency, self.handle.opened_units)
             return
         target_usd = self.target_usd()
         price = self.seat.open_price or self.market.price()
-        self.account.deposit(self.market.base, target_usd / price)
+        self.handle.opened_units = target_usd / price
+        self.account.deposit(self.market.base, self.handle.opened_units)
         self.account.deposit(self.market.quote, opening_cash(self.seat, target_usd))
 
     def target_usd(self) -> float:

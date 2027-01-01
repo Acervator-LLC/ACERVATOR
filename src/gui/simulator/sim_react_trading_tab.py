@@ -1871,7 +1871,9 @@ if _HAS_WEBENGINE:
             over the tab's tablets: the seated bots, the candles and the
             files) and a ``run_process.RunProcess`` running the
             mode's runner; a venue holding no bot the run covers writes one
-            line and starts nothing. Answers ``START_OUTCOME_NO_BOT`` or
+            line and starts nothing. Under Back Test ``ask_price_paths`` first
+            asks the run's ``PathSetting``, and Cancel there starts nothing.
+            Answers ``START_OUTCOME_NO_BOT``, ``START_OUTCOME_CANCELLED`` or
             ``START_OUTCOME_STARTED``.
 
             A Back Test run is handed ``run_process.WireRows``, the mode's saved
@@ -1882,6 +1884,18 @@ if _HAS_WEBENGINE:
             if not bots:
                 self.log(tab_surface.run_no_bot_line(mode, exchange_id), "warning")
                 return tab_surface.START_OUTCOME_NO_BOT
+            paths = None
+            if mode == sim.MODE_BACK_TEST:
+                from ...simulator import user_back_test
+                from . import sim_price_paths_choice
+
+                candles = user_back_test.tape_cost(
+                    bots, self._tablet_source.entries()
+                ).candles
+                paths = sim_price_paths_choice.ask_price_paths(self, candles)
+                if paths is None:
+                    self.log(sim_price_paths_choice.CANCELLED_TEXT, "warning")
+                    return tab_surface.START_OUTCOME_CANCELLED
             wires = (
                 run_process.WireRows(
                     tuple(self._fleet_source.wire_rows()),
@@ -1938,6 +1952,7 @@ if _HAS_WEBENGINE:
                     weights=(
                         back_test.run_weights() if mode == sim.MODE_BACK_TEST else None
                     ),
+                    paths=paths,
                 ),
                 run_process.run_handlers(
                     self._run,

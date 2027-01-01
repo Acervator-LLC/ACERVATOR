@@ -74,10 +74,19 @@ class WorkerJob:
         """``key`` alone, the one bot this job's ``Worker`` runs."""
         return (self.key,)
 
+    @property
+    def worker_names(self) -> tuple[str, ...]:
+        """``bot_ids``, the names this job's ``Worker`` sends ``PROGRESS`` under."""
+        return self.bot_ids
+
+
+#: One bot of one path among a run's workers: the bot id, then the path's number.
+PATH_NAME_FORMAT = "{bot_id} path {number}"
+
 
 @dataclass(frozen=True)
 class BackTestJob:
-    """What one User Directed Back Test worker runs: the run's name, each bot's seated ``records``, their tablets, ``funding`` and ``wires``."""
+    """What one User Directed Back Test worker runs: the run's name, each bot's seated ``records``, their tablets, ``funding``, ``wires`` and ``path``."""
 
     run_name: str
     records: tuple
@@ -90,6 +99,10 @@ class BackTestJob:
     wires: Any = None
     #: ``RunJob.weights``, the TA Weights each Scrumming bot of ``records`` votes at.
     weights: Optional[dict] = None
+    #: The ``price_paths.PricePath`` each seat plays; None plays each tablet forward alone.
+    path: Any = None
+    #: True where this job's worker sends its bots' fills, votes and figures to the tab.
+    shown: bool = True
 
     @property
     def bot_ids(self) -> tuple[str, ...]:
@@ -97,9 +110,25 @@ class BackTestJob:
         return tuple(str(one.get("bot_id") or "") for one in self.records)
 
     @property
+    def path_number(self) -> int:
+        """The number of ``path``, 0 with none."""
+        return int(self.path.number) if self.path is not None else 0
+
+    def named(self, bot_id: str) -> str:
+        """``bot_id`` under ``PATH_NAME_FORMAT`` with ``path_number``; ``bot_id`` alone with no ``path``."""
+        if self.path is None:
+            return str(bot_id)
+        return PATH_NAME_FORMAT.format(bot_id=bot_id, number=self.path_number)
+
+    @property
+    def worker_names(self) -> tuple[str, ...]:
+        """``named`` of each of ``bot_ids``, the names this job's ``Worker`` sends ``PROGRESS`` under."""
+        return tuple(self.named(one) for one in self.bot_ids)
+
+    @property
     def key(self) -> str:
-        """The first of ``bot_ids``, which names this job's ``Worker``."""
-        return self.bot_ids[0] if self.bot_ids else ""
+        """The first of ``worker_names``, which names this job's ``Worker``."""
+        return self.worker_names[0] if self.bot_ids else ""
 
 
 @dataclass(frozen=True)
@@ -122,6 +151,12 @@ class BotEnd:
     refusals: tuple = ()
     #: Why the bot did not run, empty where it ran.
     reason: str = ""
+    #: The number of the ``price_paths.PricePath`` the bot played, 0 with none.
+    path: int = 0
+    #: The units ``SeatRun.fund`` deposited: the bot's asset, or an Extractor's base currency.
+    units_opened: float = 0.0
+    #: ``units_opened`` and the bot's own fills: its asset's units, or an Extractor's base currency.
+    units_held: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -509,7 +544,7 @@ class Worker:
         self.job = job
         self.root = root
         self.bot_id = job.key
-        self.bot_ids = job.bot_ids
+        self.bot_ids = job.worker_names
         self.process: Any = None
         self.control: Any = None
         self.messages: Any = None
@@ -924,8 +959,8 @@ def run_worker(
     )
 
 
-def bot_end(seat: Any, bot: Any, reached_ms: int, end_line: str) -> BotEnd:
-    """The ``BotEnd`` of ``bot`` on ``seat`` at ``reached_ms``, from its venue handle's own fills and refusals."""
+def bot_end(seat: Any, bot: Any, reached_ms: int, end_line: str, path: int) -> BotEnd:
+    """The ``BotEnd`` of ``bot`` on ``seat`` at ``reached_ms`` on path ``path``, from its venue handle's own fills and refusals."""
     from .clone.exchange.base import OrderSide
 
     fills = list(bot.exchange.fills)
@@ -934,6 +969,10 @@ def bot_end(seat: Any, bot: Any, reached_ms: int, end_line: str) -> BotEnd:
     fees = sum(float(one.fee) for one in fills)
     sold_usd = sum(float(one.amount) * float(one.price) for one in sales)
     bought_usd = sum(float(one.amount) * float(one.price) for one in buys)
+    units_sold = sum(float(one.amount) for one in sales)
+    units_bought = sum(float(one.amount) for one in buys)
+    cash_moved = sold_usd - bought_usd - fees
+    opened = float(bot.exchange.opened_units)
     return BotEnd(
         bot_id=seat.bot_id,
         symbol=str(seat.config.symbol),
@@ -943,12 +982,19 @@ def bot_end(seat: Any, bot: Any, reached_ms: int, end_line: str) -> BotEnd:
         end_line=end_line,
         sales=len(sales),
         buys=len(buys),
-        units_sold=sum(float(one.amount) for one in sales),
-        units_bought=sum(float(one.amount) for one in buys),
-        cash_moved=sold_usd - bought_usd - fees,
+        units_sold=units_sold,
+        units_bought=units_bought,
+        cash_moved=cash_moved,
         fees=fees,
         refusals=tuple(sorted(bot.exchange.refusals.items())),
+        path=path,
+        units_opened=opened,
+        units_held=opened + (units_bought - units_sold if seat.rows else cash_moved),
     )
+
+
+def unsent(*_message: Any) -> None:
+    """Take one message of a worker whose ``BackTestJob.shown`` is False, and send nothing."""
 
 
 def run_back_test_worker(
@@ -979,9 +1025,10 @@ def run_back_test_worker(
                 job.records,
                 Path(job.tablet_root),
                 user_back_test.seat_terms(job.funding, job.budget_usd, job.weights),
+                job.path,
             )
             symbols.update({seat.bot_id: str(seat.config.symbol) for seat in seats})
-            feed = CopyFeed(send)
+            feed = CopyFeed(send if job.shown else unsent)
             joined: list = []
             sent_at = [time.monotonic() - job.stats_every_s]
 
@@ -992,7 +1039,8 @@ def run_back_test_worker(
 
             def beat(now_s: float, _fills: int) -> None:
                 for bot in feed.bots:
-                    send(PROGRESS, str(bot.bot_id), now_s, len(bot.exchange.fills))
+                    name = job.named(str(bot.bot_id))
+                    send(PROGRESS, name, now_s, len(bot.exchange.fills))
                 feed.send_votes(now_s)
                 if time.monotonic() - sent_at[0] >= job.stats_every_s:
                     feed.send_stats(now_s)
@@ -1024,17 +1072,20 @@ def run_back_test_worker(
             reached_ms = round(progress.last_s * MS_PER_S)
             lines = copy_end_lines(seats, bots, reached_ms, iso_minute)
             ran = {str(bot.bot_id): (bot, line) for bot, line in zip(bots, lines)}
+            number = job.path_number
             ends = [
-                BotEnd(bot_id=bot_id, symbol="", reason=reason)
+                BotEnd(bot_id=bot_id, symbol="", reason=reason, path=number)
                 for bot_id, reason in unseated.items()
             ]
             for seat in seats:
                 held = ran.get(seat.bot_id)
                 if held is None:
                     symbol = str(seat.config.symbol)
-                    ends.append(BotEnd(seat.bot_id, symbol, reason=UNOPENED_TEXT))
+                    ends.append(
+                        BotEnd(seat.bot_id, symbol, reason=UNOPENED_TEXT, path=number)
+                    )
                 else:
-                    ends.append(bot_end(seat, held[0], reached_ms, held[1]))
+                    ends.append(bot_end(seat, held[0], reached_ms, held[1], number))
             wires = user_back_test.joined_wires(joined[0] if joined else None)
     finally:
         shipper.ship()
