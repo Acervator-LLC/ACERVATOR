@@ -1036,24 +1036,6 @@ Up is the same test with a threshold: hold the fold until enough tranches are
 eligible, then release them together. It is a new gate class in the existing
 chain, and it needs no new context field.
 
-*Proposed, not present, in `src/trading/gate_chain.py`:*
-
-```python
-class ChargeUpGate(Gate):
-    """FOLD-only: hold until ``min_tranches`` rows are queued, then release."""
-
-    name = "charge_up"
-    side = "fold"
-
-    def __init__(self, min_tranches: int = 1) -> None:
-        self.min_tranches = int(min_tranches)
-
-    def evaluate(self, ctx: GateContext) -> GateResult:
-        if ctx.n_fold_tranches >= self.min_tranches:
-            return GateResult(passed=True)
-        return GateResult(passed=False, blocker_message="charging")
-```
-
 The gate enters the fold chain before the hysteresis gate, and the gate
 vocabulary gains one fold label, taking the row from nineteen lights to twenty.
 A threshold of one reproduces present behaviour exactly. Issue #433 carries the
@@ -1743,7 +1725,8 @@ unbuilt. Two of the four are built, and the page each of the two has is mapped
 above.
 
 **Simulator.** His own heading for it reads *Simulator Tab (Hot Mess; Complete
-Rebuild In Progress)*. The heading predates the rebuild. It is built.
+Rebuild In Progress)*. The rebuild is in progress. The tab draws, and its
+three modes run. Issue #117 lists the rows that are still open.
 
 `src/gui/main_tabs/simulator_tab_surface.py` — the tab's own record
 
@@ -1763,11 +1746,7 @@ Built)*. The heading predates the build. It is built.
 ```python
 HEADING = "Paper"
 ISSUE = 19
-BUILT = True
 ```
-
-That file holds `HEADING` and `ISSUE`. No module on disk holds `BUILT` for this
-tab. The module `paper_trader_tab_surface` that carried it is gone.
 
 Issue [#19](https://github.com/Acervator-LLC/ACERVATOR/issues/19).
 
