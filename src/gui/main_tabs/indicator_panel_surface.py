@@ -543,7 +543,9 @@ def timing_outcome(held: dict) -> Optional[tuple[str, str]]:
 
 
 def timing_words(held: dict) -> tuple[str, str]:
-    """The short words the row draws for ``held``, a zone state's fields with its ``phase``, and the full words its tooltip gives."""
+    """The row's short words for ``held``, and its tooltip words, the phase short where full words pass ``DESCRIPTION_WORD_LIMIT``."""
+    from ..descriptions import DESCRIPTION_WORD_LIMIT
+
     if not held:
         return TIMING_NO_READING_TEXT, TIMING_NO_READING_TEXT
     phase = phases.state_figures(held.get("phase"))
@@ -562,10 +564,11 @@ def timing_words(held: dict) -> tuple[str, str]:
     outcome = timing_outcome(held)
     if outcome is None:
         return short, full
-    return (
-        TIMING_OUTCOME_FORMAT.format(phase=short, outcome=outcome[0]),
-        TIMING_OUTCOME_FORMAT.format(phase=full, outcome=outcome[1]),
-    )
+    said = TIMING_OUTCOME_FORMAT.format(phase=full, outcome=outcome[1])
+    tip = TIMING_FORMAT.format(title=TIMING_TITLE_TEXT, words=said)
+    if len(tip.split()) > DESCRIPTION_WORD_LIMIT:
+        said = TIMING_OUTCOME_FORMAT.format(phase=short, outcome=outcome[1])
+    return TIMING_OUTCOME_FORMAT.format(phase=short, outcome=outcome[0]), said
 
 
 def counted_state(fields: dict, count: Any) -> dict:

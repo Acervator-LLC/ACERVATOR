@@ -50,8 +50,8 @@ STOP_RUN_TEXT = "Stop Run"
 #: The description the run button carries, keyed by its action.
 RUN_TOOLTIPS = {
     START_RUN_ACTION: (
-        "Starts the paper run over every paper bot held now, and opens the paper "
-        "ledger. It ticks each running paper bot. No order reaches an exchange."
+        "Starts the paper run over every paper bot held now and opens the paper "
+        "ledger. No order reaches an exchange."
     ),
     STOP_RUN_ACTION: "Stops the paper run. The paper bots keep their records.",
 }
@@ -65,9 +65,8 @@ RUN_THREAD_NAME = paper_run.RUN_THREAD_NAME
 #: The fleet menu's Load Live Fleet button: its words and its description.
 LOAD_LIVE_FLEET_TEXT = "Load Live Fleet"
 LOAD_LIVE_FLEET_TOOLTIP = (
-    "Copies every bot of the saved fleet file on this computer into Paper, each "
-    "idle. The file is read and never written. Where no saved fleet file is "
-    "found, a file picker asks where one is."
+    "Copies each saved fleet bot into Paper, idle, reading the file only. If it is "
+    "missing, a picker asks where."
 )
 
 #: The file picker's title, and the file kinds it lists.

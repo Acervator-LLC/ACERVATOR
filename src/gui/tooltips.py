@@ -40,6 +40,9 @@ __all__ = [
 Describable = Union[QWidget, QTableWidgetItem, QTreeWidgetItem]
 """The three things on a screen that carry a description of their own."""
 
+warned_texts: set[str] = set()
+"""Each over-limit text ``set_description`` has logged in this launch."""
+
 
 def word_count(text: str) -> int:
     """Returns the words in ``text``, counting a line break as a word break."""
@@ -49,14 +52,11 @@ def word_count(text: str) -> int:
 def set_description(
     widget: Describable, text: str, column: Optional[int] = None
 ) -> None:
-    """Sets ``text`` as the description ``widget`` shows under the pointer.
-
-    ``column`` names one column of a tree item, or one tab of a tab book; a
-    ``text`` over ``DESCRIPTION_WORD_LIMIT`` words is still set and reaches ``logger``.
-    """
+    """Sets ``text`` on ``widget``, or its tab or column ``column``, logging an over-limit ``text`` once per launch."""
     body = str(text)
     counted = word_count(body)
-    if counted > DESCRIPTION_WORD_LIMIT:
+    if counted > DESCRIPTION_WORD_LIMIT and body not in warned_texts:
+        warned_texts.add(body)
         logger.warning(
             "description of %d words, limit %d: %.60s",
             counted,
