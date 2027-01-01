@@ -19,6 +19,12 @@ from typing import Any, Optional
 
 from ...core.event_bus import LINE_KIND_TRADE
 from ...core.log_paths import get_log_root
+from ...exchange.public_market import (
+    CONNECTOR_ROUTE,
+    KEYLESS_ROUTE,
+    PUBLIC_ROUTE,
+    UNREAD_ROUTE,
+)
 from ...paper import paper_run
 from ...simulator.back_test import FOLD, SCRUM
 from ...trading.container.config import BotState
@@ -50,8 +56,8 @@ STOP_RUN_TEXT = "Stop Run"
 #: The description the run button carries, keyed by its action.
 RUN_TOOLTIPS = {
     START_RUN_ACTION: (
-        "Starts the paper run over every paper bot held now, and opens the paper "
-        "ledger. It ticks each running paper bot. No order reaches an exchange."
+        "Starts the paper run over every paper bot held now and opens the paper "
+        "ledger. No order reaches an exchange."
     ),
     STOP_RUN_ACTION: "Stops the paper run. The paper bots keep their records.",
 }
@@ -65,9 +71,8 @@ RUN_THREAD_NAME = paper_run.RUN_THREAD_NAME
 #: The fleet menu's Load Live Fleet button: its words and its description.
 LOAD_LIVE_FLEET_TEXT = "Load Live Fleet"
 LOAD_LIVE_FLEET_TOOLTIP = (
-    "Copies every bot of the saved fleet file on this computer into Paper, each "
-    "idle. The file is read and never written. Where no saved fleet file is "
-    "found, a file picker asks where one is."
+    "Copies each saved fleet bot into Paper, idle, reading the file only. If it is "
+    "missing, a picker asks where."
 )
 
 #: The file picker's title, and the file kinds it lists.
@@ -84,10 +89,32 @@ LOAD_NONE_CHOSEN_FORMAT = (
 
 #: The Trading Gate Activity lines +Exchange writes.
 ADD_VENUE_FORMAT = (
-    "+Exchange: {name} now has a paper page. Paper reads its public prices."
+    "+Exchange: {name} now has a paper page. {route} Paper sends it no order."
 )
-NO_VENUE_LEFT_FORMAT = "+Exchange: every {name} venue already has a paper page."
+NO_VENUE_LEFT_FORMAT = (
+    "+Exchange: every authorized {name} {noun} already has a paper page."
+)
+NO_AUTHORIZED_FORMAT = (
+    "+Exchange: this computer holds no authorized API for {article} {name} {noun}. "
+    "Save the {noun} and its API keys in Settings."
+)
+OFFERED_FORMAT = (
+    "+Exchange lists {venues}: each authorized {name} {noun} with no paper page."
+)
 ADD_VENUE_CANCELLED_TEXT = "+Exchange cancelled."
+
+#: How Paper reads a venue, by the ``route`` of the venue's ``public_market`` reader.
+ROUTE_LINES = {
+    PUBLIC_ROUTE: "Paper reads its public market data, which needs no key.",
+    KEYLESS_ROUTE: (
+        "Paper reads its market data through a ccxt connection that holds no key."
+    ),
+    CONNECTOR_ROUTE: (
+        "Paper reads its market data through the connection Live holds signed in "
+        "for it, and holds no key of its own."
+    ),
+    UNREAD_ROUTE: "No reader serves it, so each read is refused.",
+}
 
 
 def button_name(action: str) -> str:
@@ -188,8 +215,9 @@ EXCHANGE_CHOICE_TITLE = "+Exchange: add a paper venue"
 EXCHANGE_CHOICE_ROW_LABEL = "Exchange:"
 EXCHANGE_CHOICE_MIN_WIDTH_PX = 350
 EXCHANGE_PROMPT_FORMAT = (
-    "Choose the venue Paper adds a page for. Paper reads its public prices and "
-    "holds no key. Venues: {options}"
+    "Choose the venue Paper adds a page for. Each venue listed holds an "
+    "authorized API on this computer. Paper holds no key and sends no order. "
+    "Venues: {options}"
 )
 
 
@@ -224,28 +252,55 @@ def exchange_prompt_text(options: Any) -> str:
     return EXCHANGE_PROMPT_FORMAT.format(options=", ".join(str(one) for one in options))
 
 
-def add_venue_options(asset_class: Any, seated: Any) -> list:
-    """The venues ``venues_for_class`` names for ``asset_class``, less ``seated``, sorted."""
+def no_authorized(_sector: Any = "") -> list:
+    """No authorized exchange, the source a Paper tab holds until ``set_authorized_source`` hands the window's."""
+    return []
+
+
+def add_venue_options(asset_class: Any, seated: Any, authorized: Any) -> list:
+    """The venues ``venues_for_class`` names for ``asset_class`` that ``authorized`` holds, less ``seated``, sorted."""
     from ..main_tabs import asset_class_surface as acs
 
-    held = {str(one) for one in seated or ()}
+    offered = {str(one) for one in authorized or ()}
+    offered -= {str(one) for one in seated or ()}
     return sorted(
-        str(one) for one in acs.venues_for_class(asset_class) if str(one) not in held
+        str(one) for one in acs.venues_for_class(asset_class) if str(one) in offered
     )
 
 
-def add_venue_line(exchange_id: Any) -> str:
-    """The Trading Gate Activity line +Exchange writes for ``exchange_id``."""
-    return ADD_VENUE_FORMAT.format(
-        name=live.exchange_display_name({"exchange_id": str(exchange_id)})
-    )
-
-
-def no_venue_left_line(asset_class: Any) -> str:
-    """The line +Exchange writes when every venue of ``asset_class`` already has a paper page."""
+def offered_line(asset_class: Any, options: Any) -> str:
+    """The log line naming the venues a +Exchange press offers for ``asset_class``."""
     from ..main_tabs import asset_class_surface as acs
 
-    return NO_VENUE_LEFT_FORMAT.format(name=acs.display_name(asset_class))
+    key = acs.normalise(asset_class)
+    return OFFERED_FORMAT.format(
+        venues=", ".join(
+            live.exchange_display_name({"exchange_id": str(one)}) for one in options
+        ),
+        name=acs.display_name(key),
+        noun=acs.venue_noun(key),
+    )
+
+
+def add_venue_line(exchange_id: Any, route: Any) -> str:
+    """The Trading Gate Activity line +Exchange writes for ``exchange_id``, with ``ROUTE_LINES`` of ``route``."""
+    return ADD_VENUE_FORMAT.format(
+        name=live.exchange_display_name({"exchange_id": str(exchange_id)}),
+        route=ROUTE_LINES.get(str(route), ROUTE_LINES[UNREAD_ROUTE]),
+    )
+
+
+def empty_choice_line(asset_class: Any, authorized: Any) -> str:
+    """The +Exchange line for an empty ``add_venue_options``: ``NO_AUTHORIZED_FORMAT``, or ``NO_VENUE_LEFT_FORMAT`` once one is authorized."""
+    from ..main_tabs import asset_class_surface as acs
+
+    key = acs.normalise(asset_class)
+    name = acs.display_name(key)
+    noun = acs.venue_noun(key)
+    served = {str(one) for one in acs.venues_for_class(key)}
+    if served & {str(one) for one in authorized or ()}:
+        return NO_VENUE_LEFT_FORMAT.format(name=name, noun=noun)
+    return NO_AUTHORIZED_FORMAT.format(article=acs.article(name), name=name, noun=noun)
 
 
 def load_live_fleet_line(answer: dict) -> str:
@@ -411,6 +466,60 @@ def feed_line(summary: dict) -> tuple[str, str]:
         or summary.get("answered", 0) < summary.get("records", 0)
     )
     return text, ("warning" if short else "info")
+
+
+#: The line one ``read_venue`` writes, and the parts that name what did not answer.
+VENUE_FEED_FORMAT = (
+    "Feed: {exchange} answered {products} product(s); {symbol} answered {price} "
+    "and {candles}."
+)
+VENUE_NO_PRODUCTS_FORMAT = (
+    "Feed: {exchange} answered no product list, so no price or candle was read. "
+    "The API Interaction Log names the cause."
+)
+VENUE_PRICE_FORMAT = "a last price of {price}"
+VENUE_NO_PRICE_TEXT = "no last price"
+VENUE_CANDLES_FORMAT = "{count} {timeframe} candle(s)"
+VENUE_NO_CANDLE_READ_TEXT = "no candle, because the venue publishes no candle read"
+
+
+def venue_feed_line(summary: dict) -> tuple[str, str]:
+    """The line and level for one ``read_venue`` ``summary``, ``warning`` unless a price and candles answered."""
+    from ...core.fmt import fmt_price_coerced
+
+    exchange = live.exchange_display_name(
+        {"exchange_id": str(summary.get("exchange") or "")}
+    )
+    if not summary.get("products"):
+        return VENUE_NO_PRODUCTS_FORMAT.format(exchange=exchange), "warning"
+    last = summary.get("last")
+    count = int(summary.get("candles") or 0)
+    candles = (
+        VENUE_CANDLES_FORMAT.format(count=count, timeframe=summary.get("timeframe"))
+        if summary.get("publishes_candles")
+        else VENUE_NO_CANDLE_READ_TEXT
+    )
+    text = VENUE_FEED_FORMAT.format(
+        exchange=exchange,
+        products=summary.get("products"),
+        symbol=summary.get("symbol"),
+        price=(
+            VENUE_PRICE_FORMAT.format(price=fmt_price_coerced(last))
+            if last
+            else VENUE_NO_PRICE_TEXT
+        ),
+        candles=candles,
+    )
+    return text, ("info" if last and count else "warning")
+
+
+def feed_summary_line(summary: dict) -> tuple[str, str]:
+    """The line and level for one feed ``summary``: ``venue_feed_line`` for ``read_venue``, else ``feed_line``."""
+    from ...paper.paper_exchange import VENUE_READ
+
+    if summary.get("read") == VENUE_READ:
+        return venue_feed_line(summary)
+    return feed_line(summary)
 
 
 #: The prefix ``_NotifyStub.notify`` puts on the line it writes.

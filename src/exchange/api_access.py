@@ -1,4 +1,4 @@
-"""Whether ``SettingsManager`` stores the keys a bot's Start reads, and which bots wait for them."""
+"""Whether ``SettingsManager`` stores the keys a bot's Start reads, which exchanges hold them, and which bots wait."""
 
 from __future__ import annotations
 
@@ -62,6 +62,16 @@ def api_access_required(settings: Any, exchange_id: Any, sector: Any = "") -> bo
     if not entry:
         return True
     return not all(entry.get(name) for name in start_key_fields(exchange_id, sector))
+
+
+def authorized_venues(settings: Any, sector: Any = "") -> list[str]:
+    """Each ``list_exchanges`` id ``api_access_required`` passes on ``sector``, sorted; none while ``settings`` is None."""
+    if settings is None:
+        return []
+    listed = {str(one.get("exchange_id") or "") for one in settings.list_exchanges()}
+    return sorted(
+        eid for eid in listed - {""} if not api_access_required(settings, eid, sector)
+    )
 
 
 def active_states() -> tuple[str, str]:

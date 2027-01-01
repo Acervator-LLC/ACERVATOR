@@ -224,7 +224,7 @@ PROJECTED_NO_VWAP = (
 )
 PROJECTED_ABOVE_VWAP_FORMAT = (
     "No growth: Min rebuy ${threshold:.8f} sits at or above the venue VWAP "
-    "${vwap:.8f}, so this Fold Tranche's Surplus grows no Target."
+    "${vwap:.8f}, so this Surplus grows no Target."
 )
 PROJECTED_STANDING = (
     "No growth: this Standing Tranche's Surplus goes to Standing Profits and "
@@ -396,11 +396,12 @@ def fold_projected_accumulation(
 
 
 def projection_cells(projection: Projection, tooltip_format: str) -> list:
-    """``[text, tooltip]`` for the ``PROJECTION_COLUMNS`` cells of ``projection``, its ``held`` text first, or a dash and its reason in each."""
+    """``[text, tooltip]`` per ``PROJECTION_COLUMNS`` cell: ``held`` first, then the arithmetic while ``fitted`` has room; else a dash and reason."""
+    from ..descriptions import fitted
+
     if projection.figure is None:
         return [[NO_VALUE_TEXT, projection.reason] for _name in PROJECTION_COLUMNS]
-    held = f"{projection.held} " if projection.held else ""
-    tooltip = held + tooltip_format.format(
+    worked = tooltip_format.format(
         sale=projection.sale_price,
         price=projection.price,
         dollars=projection.dollars,
@@ -411,8 +412,16 @@ def projection_cells(projection: Projection, tooltip_format: str) -> list:
         gain=projection.gain,
         room=projection.room,
     )
-    if projection.quote_to_usd != 1.0:
-        tooltip += PROJECTED_QUOTE_TOOLTIP_FORMAT.format(quote=projection.quote_to_usd)
+    quote = (
+        PROJECTED_QUOTE_TOOLTIP_FORMAT.format(quote=projection.quote_to_usd)
+        if projection.quote_to_usd != 1.0
+        else ""
+    )
+    tooltip = (
+        fitted(projection.held, " " + worked, quote)
+        if projection.held
+        else fitted(worked, quote)
+    )
     return [
         [PROJECTED_FORMAT.format(units=projection.figure), tooltip],
         [USD_FORMAT.format(usd=projection.surplus), tooltip],
@@ -610,9 +619,8 @@ MIN_REBUY_TOOLTIP_FORMAT = (
     "{otd_pct:.2f}% is ${guide:.8f}. A fold-back still needs TA."
 )
 MIN_REBUY_SHORT_TOOLTIP_FORMAT = (
-    "A guide, not a trigger: sell ref ${ref:.8f} less {otd_pct:.2f}% is "
-    "${floor:.8f}, and this tranche's own dollars restore its units only at "
-    "${guide:.8f}. A fold-back still needs TA."
+    "Guide, not trigger: sell ref ${ref:.8f} less {otd_pct:.2f}% is ${floor:.8f}; "
+    "its dollars restore its units only at ${guide:.8f}. Needs TA."
 )
 MIN_REBUY_UNREAD_TOOLTIP = (
     "No guide: a distance setting holds no number, so no fold fires. "
@@ -704,9 +712,8 @@ WIRE_FIELD_TOOLTIP = (
 )
 WIRE_FIELD_FORMAT = "{stored} / {distributed}"
 STANDING_PROFITS_TOOLTIP = (
-    "The Surplus of folds that paid Standing Tranches, under one whole unit's "
-    "price. It funds the Standing Tranche with the lowest Min rebuy $ once it "
-    "buys one whole unit there, buy fee included."
+    "Standing Tranches' Surplus, under one unit's price. At a whole unit, fee "
+    "included, it funds the lowest Min rebuy $."
 )
 STANDING_PROFITS_FORMAT = "{profits} for {count} Standing Tranche(s)"
 SURPLUS_PAST_CAP_TOOLTIP = (

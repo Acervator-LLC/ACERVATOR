@@ -123,19 +123,16 @@ COLUMNS: tuple[HistoryColumn, ...] = (
         11,
         "gates",
         "Gates",
-        "Join against the ~/.acervator_logs/trade/gate/<exchange>/"
-        "<sector>/gate.log entries within ±60s of the trade. Hover "
-        "any cell for the full scrum/fold arm state + blocker list "
-        "at trade time.",
+        "Joined from ~/.acervator_logs/trade/gate/<exchange>/<sector>/gate.log "
+        "within ±60s of the trade. Hover a cell for each side's arm state and "
+        "blockers.",
     ),
     HistoryColumn(
         12,
         "voting",
         "Voting",
-        "Join against ~/.acervator_logs/trade/voting.log "
-        "snapshots. Hover any cell for the per-indicator "
-        "direction / confidence / timeframe / weight roll-up "
-        "the panel saw at trade time.",
+        "Joined from ~/.acervator_logs/trade/voting.log snapshots. Hover a cell "
+        "for the vote counts, net score and strongest indicator at trade time.",
     ),
 )
 

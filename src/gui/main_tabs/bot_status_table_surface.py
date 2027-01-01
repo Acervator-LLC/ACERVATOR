@@ -51,7 +51,7 @@ from ...trading.target_bands import (
     manual_fire_dust_band,
 )
 from .. import design_system as ds
-from ..descriptions import fitted
+from ..descriptions import DESCRIPTION_WORD_LIMIT, fitted
 from .table_cells_surface import (
     NO_TARGET_TEXT,
     POSITION_BLANK_TEXT,
@@ -207,13 +207,12 @@ MODE_TIP_FORMAT = "Mode: {mode}\nState: {state}"
 TOOLTIP_LINE_GAP = "\n"
 #: The ``BotContainer.get_status`` key naming why a bot sends no order.
 HOLD_REASON_KEY = "hold_reason"
-HELD_LINE_FORMAT = "HELD: {reason}."
-HELD_TIP_FORMAT = HELD_LINE_FORMAT + "\n{tooltip}"
+HELD_LINE_FORMAT = "HELD: {cause}."
 #: What ``shown_state`` answers for a bot whose ``HOLD_REASON_KEY`` names a hold.
 STATE_HELD = "held"
 #: The ``BotContainer.get_status`` key naming why a bot's first buy waits.
 FIRST_BUY_HOLD_KEY = "first_buy_hold"
-FIRST_BUY_LINE_FORMAT = "FIRST BUY WAITS: {words}."
+FIRST_BUY_LINE_FORMAT = "FIRST BUY WAITS: {cause}."
 
 SKIP_LOG_FORMAT = (
     "BotStatusTable.update_bots received non-scrumming "
@@ -704,14 +703,12 @@ def shown_state(status: Any) -> str:
 
 
 def held_tooltip(tooltip: Any, status: Any) -> str:
-    """``tooltip`` under ``HELD_LINE_FORMAT`` during a hold, the line alone for an
-    empty ``tooltip``, and ``tooltip`` unchanged with no hold."""
+    """``tooltip`` with no hold, else ``HELD_LINE_FORMAT`` over the hold and ``tooltip`` under it while ``fitted`` has room."""
     hold = hold_of(status)
     if not hold:
         return str(tooltip)
-    if not tooltip:
-        return HELD_LINE_FORMAT.format(reason=hold)
-    return HELD_TIP_FORMAT.format(reason=hold, tooltip=tooltip)
+    line = cause_fitted(HELD_LINE_FORMAT, hold)
+    return fitted(line, TOOLTIP_LINE_GAP + str(tooltip)) if tooltip else line
 
 
 def first_buy_hold_of(status: Any) -> str:
@@ -721,14 +718,18 @@ def first_buy_hold_of(status: Any) -> str:
 
 def first_buy_line(words: Any) -> str:
     """``FIRST_BUY_LINE_FORMAT`` over ``words``, empty while no first-buy hold stands."""
-    return FIRST_BUY_LINE_FORMAT.format(words=words) if words else EMPTY_TEXT
+    return FIRST_BUY_LINE_FORMAT.format(cause=words) if words else EMPTY_TEXT
 
 
 def symbol_tooltip(tooltip: Any, status: Any) -> str:
-    """``held_tooltip`` of ``tooltip``, then ``first_buy_line`` of ``first_buy_hold_of`` on its own line."""
+    """``held_tooltip`` of ``tooltip``, then the first-buy hold cut to the words left, on its own line."""
     held = held_tooltip(tooltip, status)
-    line = first_buy_line(first_buy_hold_of(status))
-    return held + TOOLTIP_LINE_GAP + line if line else held
+    words = first_buy_hold_of(status)
+    if not words:
+        return held
+    left = DESCRIPTION_WORD_LIMIT - len(held.split())
+    line = cause_fitted(FIRST_BUY_LINE_FORMAT, words, budget=left)
+    return fitted(held, TOOLTIP_LINE_GAP + line)
 
 
 #: The line under the Detail window's header naming what became of the newest press.
@@ -1076,12 +1077,11 @@ def blockers_text(blockers: list) -> str:
 CAUSE_CUT_MARK = "…"
 
 
-def cause_fitted(head_format: str, cause: Any, **fields: Any) -> str:
-    """``head_format`` over ``fields`` and ``cause``, the cause cut to the words
-    ``DESCRIPTION_WORD_LIMIT`` leaves it and ended with ``CAUSE_CUT_MARK`` where cut."""
-    from ..descriptions import DESCRIPTION_WORD_LIMIT
-
-    room = DESCRIPTION_WORD_LIMIT - len(head_format.format(cause="", **fields).split())
+def cause_fitted(
+    head_format: str, cause: Any, budget: int = DESCRIPTION_WORD_LIMIT, **fields: Any
+) -> str:
+    """``head_format`` over ``fields`` and ``cause``, cut to the words ``budget`` leaves, ending ``CAUSE_CUT_MARK`` where cut."""
+    room = budget + 1 - len(head_format.format(cause=CAUSE_CUT_MARK, **fields).split())
     words = str(cause).split()
     if len(words) <= room:
         return head_format.format(cause=" ".join(words), **fields)
@@ -1249,7 +1249,7 @@ def manual_fire_dispute(
 
 
 #: The Fire tooltip for a press that would send nothing, naming the bot's own refusal.
-FIRE_TIP_MANUAL_PRESS_FORMAT = MANUAL_FIRE_HEADLINE + ": {refusal}."
+FIRE_TIP_MANUAL_PRESS_FORMAT = MANUAL_FIRE_HEADLINE + ": {cause}."
 
 
 def manual_press_refusal_of(status: Any) -> str:
@@ -1301,7 +1301,7 @@ def manual_fire_noop_tooltip(
     if dispute is not None:
         return FIRE_TIP_MANUAL_DISPUTED_FORMAT.format(**dispute)
     if press_refusal:
-        return FIRE_TIP_MANUAL_PRESS_FORMAT.format(refusal=press_refusal)
+        return cause_fitted(FIRE_TIP_MANUAL_PRESS_FORMAT, press_refusal)
     reading = ammo if isinstance(ammo, dict) else {}
     return FIRE_TIP_MANUAL_NOOP_FORMAT.format(
         magnitude=abs(float(reading.get("delta", NO_DELTA) or NO_DELTA)),
