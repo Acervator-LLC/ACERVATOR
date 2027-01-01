@@ -4620,7 +4620,7 @@ Code: `src/trading/logo_library.py, in underlying_base`
 
 | The exchange lists | Filed as | When | Code |
 | ------------------ | -------- | ---- | ---- |
-| 1000A10 | A10 | A10 is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
+| 1000 and the code of a recorded crypto asset | that code | the asset is recorded | `src/trading/logo_library.py, in underlying_base` |
 | 1000MOG | MOG | MOG is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
 | 1000SHIB | SHIB | SHIB is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
 | 00 | 00 | nothing is left after the digits | `src/trading/logo_library.py, in underlying_base` |

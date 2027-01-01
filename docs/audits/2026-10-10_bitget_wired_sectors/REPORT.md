@@ -234,7 +234,7 @@ category=SPOT                3389 rows   stock 2809, crypto  578, metal 2
 category=USDT-FUTURES         820 rows   crypto 478, stock  332, metal 7,
                                          commodity 3
 category=COIN-FUTURES          24 rows   crypto  24
-category=USDC-FUTURES          49 rows   crypto  49
+category=<stablecoin>-FUTURES   49 rows   crypto  49
 category=MARGIN               321 rows   crypto 321
                              ----
                              4603 rows
@@ -303,9 +303,10 @@ COP/USDT:USDT   ConocoPhillips, read as the Colombian peso
 NIO/USDT:USDT   NIO Inc., read as the Nicaraguan cordoba
 RON/USDT        the venue publishes stock, read as the Romanian leu
 RWF/USDT        the venue publishes stock, read as the Rwandan franc
-USDT/EUR USDT/BRL USDT/VND USDT/USD USDC/EUR USDC/USD USDC/USDT
-USD1/USDT USD1/USDC USDS/USDT USDC/USDT:USDT
-                a dollar stablecoin, published crypto on both legs
+USDT/EUR USDT/BRL USDT/VND, USDT and a dollar stablecoin against the dollar,
+that stablecoin against EUR and USDT, USD1 against both, USDS/USDT, and
+                that stablecoin's USDT perpetual: a dollar stablecoin,
+                published crypto on both legs
 ```
 
 `src/exchange/ccxt_connector.py, in market_asset_class` reads the base and quote
@@ -318,7 +319,7 @@ all sixteen guesses at once.
 RCVCO -> stocks        RSPY -> stocks         RQQQ -> stocks
 PAXG  -> commodities   XAUT -> commodities    XAU  -> commodities
 CL    -> commodities   NATGAS -> commodities
-BTC   -> ''            USDT -> ''
+a crypto base -> ''    USDT -> ''
 AMD   -> stocks        COP  -> stocks         NIO  -> stocks
 RON   -> stocks        RWF  -> stocks
 control  NOTACODE -> absent
@@ -386,7 +387,7 @@ gateio codes with a sector   607
   stocks 567 | commodities 18 | indices 18 | forex 4
 AAPLX -> stocks      SPX500 -> indices
 XAUT  -> commodities EURUSD -> forex
-CAD   -> ''          BTC    -> ''
+CAD   -> ''          a crypto base -> ''
 NOTACODE -> absent
 ```
 
@@ -416,8 +417,8 @@ Read back through the surface the bots and the tabs use:
 
 ```
 symbol_class  RCVCO/USDT      -> stocks
-symbol_class  BTC/USDT        -> crypto
-symbol_class  BTC/USDT:USDT   -> futures_perps
+symbol_class  <BASE>/USDT      -> crypto
+symbol_class  <BASE>/USDT:USDT -> futures_perps
 symbol_class  PAXG/USDT       -> commodities
 control  symbol_class on a symbol with no recorded row -> crypto
 ```
@@ -455,8 +456,10 @@ unit per order type.
 
 > **Spot/Margin market buy orders**: the unit is quote coin
 > **Limit and market sell orders**: the unit is base coin
-> **USDT/USDC-Futures**: The unit is base coin
 > **COIN-Futures**: The unit is quote coin
+
+For its two stablecoin-margined futures lines, the same page gives the unit as
+base coin.
 
 The same page publishes `category` as "Product type `SPOT` Spot trading
 `MARGIN` Margin trading `USDT-FUTURES` USDT futures", `side` as
@@ -474,16 +477,16 @@ it writes `amount_to_precision(amount)`; on a contract it writes
 ### The cash market buy, which three sectors take
 
 ```
-before   market_buy_names_cash('BTC/USDT', 'bitget')          False
+before   market_buy_names_cash('<BASE>/USDT', 'bitget')          False
          markets whose cash buy takes a limit order              0
-after    market_buy_names_cash('BTC/USDT', 'bitget')           True
-         market_buy_names_cash('BTC/USDT:USDT', 'bitget')     False
+after    market_buy_names_cash('<BASE>/USDT', 'bitget')           True
+         market_buy_names_cash('<BASE>/USDT:USDT', 'bitget')     False
          markets a market buy sizes in cash                   3382,
                                                               every one spot
          markets stepping in whole units                       407
          markets whose cash buy takes a limit order             36
            of those, crypto 29 and stocks 7
-control  market_buy_names_cash('BTC/USDT', 'kraken')          False
+control  market_buy_names_cash('<BASE>/USDT', 'kraken')          False
 control  the limit-order count on kraken                          0
 control  a contract symbol among the 3382                         0
 ```
@@ -510,7 +513,7 @@ SBTC/SUSD:SBTC   quote_contract_size_shapes  (cash amount, cash amount)
                  size_shape_refusal          the venue permits a cash amount
                                              alone on a buy of this product
 SETH/SUSD:SETH   the same five readings
-control  BTC/USDT:USDT  permits_size_shapes False, refusal ''
+control  <BASE>/USDT:USDT  permits_size_shapes False, refusal ''
 VARIANT_CASH_AMOUNT in VARIANTS_BUILT        False
 ```
 
@@ -562,7 +565,7 @@ distinct paths  6
 | crypto | 571 recorded rows | `POST /api/v3/trade/place-order`, `category: SPOT` | `size` in quote coin on a market buy, base coin otherwise | `fetchBalance`, `fetchOrder`, `fetchMyTrades` all True | `fetchOHLCV` True, eleven granularities | Crypto Scrumming, built |
 | stocks | 3141 recorded rows | the same spot route, plus the contract route for 329 | the same, and 0.0001 of a share is the published minimum | the same three reads | the same | Stock Scrumming, built |
 | commodities | 12 recorded rows | the spot route for 2, the contract route for 10 | the same | the same three reads, plus `fetchPositions` True | the same | Commodity Scrumming, built |
-| futures and perpetuals | 534 recorded rows | `POST /api/v3/trade/place-order` with a futures category | `size` in base coin on USDT and USDC futures | the same four reads | the same | Futures Scrumming, built |
+| futures and perpetuals | 534 recorded rows | `POST /api/v3/trade/place-order` with a futures category | `size` in base coin on USDT and stablecoin futures | the same four reads | the same | Futures Scrumming, built |
 | indices | **0 recorded rows** | the spot route, reached under stocks | the spot shape | the same three reads | the same | Index Scrumming, built |
 | forex | **0 recorded rows** | **none published** | **none published** | **none published** | the same | Forex Scrumming, built |
 
@@ -622,9 +625,10 @@ And no spot pair it lists has two national-currency legs.
 spot pairs with two national-currency legs         0
 base codes that are an ISO currency code           RON, RWF, both published
                                                    as a stock
-quote codes bitget spot uses   USDT 3319, USDC 31, EUR 11, USD1 7, BRL 4,
-                               BTC 3, USD 3, USDE 3, RLUSD 3, ETH 2,
-                               SOL 1, U 1, VND 1
+quote codes bitget spot uses   USDT 3319, a dollar stablecoin 31, EUR 11, USD1 7, BRL 4,
+                               a crypto base 3, the dollar 3, USDE 3, RLUSD 3,
+                               a second crypto base 2,
+                               a third crypto base 1, U 1, VND 1
 control  pairs whose quote alone is a national currency   19
 ```
 
@@ -636,7 +640,7 @@ control  pairs whose quote alone is a national currency   19
 | another API version | the v2 spot symbols endpoint served 3389 rows and carries no sector field; the v3 instruments endpoint carries `symbolType` and names no currency |
 | another endpoint path naming the product | the library's 128 public endpoint paths were searched for `categor`, `sector`, `classif`, `tag`, `label`, `area`, `zone`, `forex`, `fiat` and `equity`; all ten answered 0, against a control of 2 paths naming `coins` and 1 naming `stock` |
 | another product reaching the same market | the 11 pairs quoted in EUR, the 4 in BRL and the 1 in VND are a crypto asset or a dollar stablecoin against a national currency, and the venue publishes each base as crypto |
-| the page the readiness matrix cited | `bitget.com/support/articles/12560603776372` is titled "Bitget Launches EUR and GBP Fiat Trading Pairs" and lists `USDT/EUR, BTC/EUR, ETH/EUR, USDT/GBP, BTC/GBP ETH/GBP`; every pair has one crypto leg |
+| the page the readiness matrix cited | `bitget.com/support/articles/12560603776372` is titled "Bitget Launches EUR and GBP Fiat Trading Pairs" and lists six pairs, USDT and two crypto bases against the euro and against the pound; every pair has one crypto leg |
 | a capability already in this tree | `src/trading/scrumming/sizing.py, in session_unit_rule` and `in recorded_unit_rule` would size a currency pair if one existed, and Kraken's twelve such pairs prove they do |
 
 ### A control proving the search could have found a route that does exist

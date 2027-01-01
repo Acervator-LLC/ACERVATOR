@@ -90,7 +90,7 @@ The venue's own reference page publishes the whole vocabulary:
 Seven declared words, six on a live row. `EVENTS` names the venue's prediction
 markets, which `ASSET_CLASSES` does not draw, so it maps onto
 `NO_PUBLISHED_FAMILY`, exactly as OKX's "6: Bonds" does. The five rows with no
-field are the "only if applicable" clause: four dated futures and `SHIB/BTC`.
+field are the "only if applicable" clause: four dated futures and `SHIB` quoted in a crypto base.
 
 ### The venue's own words name the same families
 
@@ -121,16 +121,16 @@ over all 988 markets through
 
 | gained — 164 markets | corrected — 5 markets |
 | -------------------- | --------------------- |
-| 129 `EQUITY` perpetuals to stocks | `AMD/USD:USD` forex to stocks — Advanced Micro Devices |
-| 3 `PRE_IPO` perpetuals to stocks | `NOK/USD:USD` forex to stocks — Nokia |
-| 28 `EQUITY_IND` perpetuals to indices | `USD1/USD`, `USDS/USD`, `USDT/USD` forex to crypto |
+| 129 `EQUITY` perpetuals to stocks | the AMD perpetual in dollars, forex to stocks — Advanced Micro Devices |
+| 3 `PRE_IPO` perpetuals to stocks | the NOK perpetual in dollars, forex to stocks — Nokia |
+| 28 `EQUITY_IND` perpetuals to indices | `USD1`, `USDS` and `USDT`, each against the dollar, forex to crypto |
 | 4 `COMMODITIES` perpetuals to commodities | |
 
 | lost — 9 real markets | why |
 | --------------------- | --- |
-| `PAXG/USD`, `PAXG/EUR`, `PAXG/USDT`, `PAXG/USD:USD` | a record makes `published` non-None, which switches off `TOKEN_UNDERLYING_CODES` and `PRECIOUS_METAL_CODES`; PAXG redeems for gold |
-| `XAUT/USD`, `XAUT/BTC`, `XAUT/USDT`, `XAUT/USD:USD` | the same, XAUT redeems for gold |
-| `EURC/USD` | a euro token against the dollar, two currencies |
+| PAXG against the dollar, `PAXG/EUR`, `PAXG/USDT` and the PAXG perpetual in dollars | a record makes `published` non-None, which switches off `TOKEN_UNDERLYING_CODES` and `PRECIOUS_METAL_CODES`; PAXG redeems for gold |
+| XAUT against the dollar and against a crypto base, `XAUT/USDT` and the XAUT perpetual in dollars | the same, XAUT redeems for gold |
+| `EURC` against the dollar | a euro token against the dollar, two currencies |
 
 Three `CITED_VENUE_BASE_SECTORS` rows take all nine back:
 `("cryptocom","PAXG")` and `("cryptocom","XAUT")` to commodities,
@@ -162,9 +162,9 @@ control          gateio, bitget, okx, okxus and kucoin unchanged, each still
 **three** carry more than one `product_type`:
 
 ```
-BTC    DIGITAL_CURRENCIES 8   no field 2
-ETH    DIGITAL_CURRENCIES 10  no field 2
-SHIB   DIGITAL_CURRENCIES 3   no field 1
+a crypto base        DIGITAL_CURRENCIES 8   no field 2
+a second crypto base DIGITAL_CURRENCIES 10  no field 2
+SHIB                 DIGITAL_CURRENCIES 3   no field 1
 ```
 
 Both words resolve to the same empty family, so no base code on this venue names
@@ -201,7 +201,7 @@ this unit. The venue's own word is what undoes each.
 ```
 cryptocom dollar-quoted spot markets              537
 removed by STABLECOIN_DENYLIST already              7
-  EUR/USDT, EURC/USD, FRAX/USD, PYUSD/USD, PYUSD/USDT, USDS/USD, USDT/USD
+  EUR/USDT, PYUSD/USDT, and EURC, FRAX, PYUSD, USDS and USDT against the dollar
 universe after                                    530
 bases left that name a dollar: USD1, USDU           2
 ```
@@ -229,16 +229,16 @@ no branch that sets `notional`. Its capability map leaves
 Composed with no credential and nothing sent:
 
 ```
-BTC/USD      market buy   {'instrument_name': 'BTC_USD', 'side': 'BUY',
+crypto/dollar spot  market buy   {'instrument_name': '<BASE>_<QUOTE>', 'side': 'BUY',
                            'quantity': '0.001', 'broker_id': 'CCXT',
                            'spot_margin': 'SPOT', 'type': 'MARKET'}
-BTC/USD      market sell  {... 'side': 'SELL', 'quantity': '0.001' ...}
-BTC/USD      limit buy    {... 'quantity': '0.001', 'price': '50000',
+crypto/dollar spot  market sell  {... 'side': 'SELL', 'quantity': '0.001' ...}
+crypto/dollar spot  limit buy    {... 'quantity': '0.001', 'price': '50000',
                            'type': 'LIMIT'}
-AAPL/USD:USD market buy   {'instrument_name': 'AAPLUSD-PERP', 'side': 'BUY',
+AAPL perpetual      market buy   {'instrument_name': 'AAPLUSD-PERP', 'side': 'BUY',
                            'quantity': '1', 'broker_id': 'CCXT',
                            'type': 'MARKET'}
-XAU/USD:USD  market buy   {'instrument_name': 'XAUUSD-PERP', ... 'quantity': '1'}
+gold perpetual      market buy   {'instrument_name': 'XAUUSD-PERP', ... 'quantity': '1'}
 EUR/USDT     market buy   {'instrument_name': 'EUR_USDT', ... 'quantity': '10',
                            'spot_margin': 'SPOT'}
 ```
@@ -249,7 +249,7 @@ EUR/USDT     market buy   {'instrument_name': 'EUR_USDT', ... 'quantity': '10',
 ### `code_leg`
 
 cryptocom publishes `base_ccy` on all 988 rows, a bare code. Its `symbol`
-concatenates the legs — `1INCH_USD`, `1INCHUSD-PERP`, `BTCUSD-261127` — so a
+concatenates the legs — `1INCH_` and the dollar's code, `1INCHUSD-PERP`, `<BASE><QUOTE>-261127` — so a
 split on `-` reads `1INCHUSD` and a split on `_` reads nothing on a perpetual.
 **No `code_leg` is named.**
 
@@ -275,7 +275,7 @@ It now answers "market and limit" in all six.
 | sector | verdict | cost or ground |
 | ------ | ------- | -------------- |
 | crypto | **yes** | 561 markets, every one spot. 250 fractional steps and 311 whole |
-| forex | **yes** | 2 markets, both spot: `EUR/USDT`, the venue's own `CURRENCIES` row, and `EURC/USD` |
+| forex | **yes** | 2 markets, both spot: `EUR/USDT`, the venue's own `CURRENCIES` row, and `EURC` against the dollar |
 | commodities | **yes** | 16 markets. The 6 gold-token spot pairs are what a United States account reaches; the 8 `COMMODITIES` perpetuals and the 2 gold-token perpetuals are not |
 | stocks | **yes, and not for a US account** | 134 perpetual contracts, 131 `EQUITY` and 3 `PRE_IPO`. Offered, read, charted and sized. "The following locations are restricted from trading derivatives: ... United States US / USA" |
 | indices | **yes, and not for a US account** | 28 perpetual contracts, the venue's own `EQUITY_IND`. Same refusal |

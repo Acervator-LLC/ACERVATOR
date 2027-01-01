@@ -441,7 +441,7 @@ every term tried, while `close_time` returned 14 — so the instrument fires and
 the model is genuinely not there.
 
 Two things in that tree are worth the operator's attention, because neither is
-labelled. One connector's own example pair is `EUR-USD` and its order-status map
+labelled. One connector's own example pair is the euro against the dollar, and its order-status map
 carries `DONE_FOR_DAY` and a pending-approval state, which is traditional-market
 session vocabulary; it sits under the perpetual folder with no sector marker.
 Another connector reaches a regulated event-contract venue. The directory name is

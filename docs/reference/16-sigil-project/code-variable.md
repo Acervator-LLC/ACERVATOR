@@ -88,7 +88,7 @@ comes from. CODE.VARIABLE@1 can run these 38 rules:
 | DJ007 | django-all-with-model-form | Checks for the use of `fields = "__all__"` in Django `ModelForm` classes. | none |
 | DJ012 | django-unordered-body-content-in-model | Checks for the order of Model's inner classes, methods, and fields as per the [Django Style Guide]. | none |
 | E731 | lambda-assignment | Checks for lambda expressions which are assigned to a variable. | sometimes |
-| E741 | ambiguous-variable-name | Checks for the use of the characters 'l', 'O', or 'I' as variable names. | none |
+| E741 | ambiguous-variable-name | Checks for the use of the lowercase letter l, the capital letter o, or the capital letter I as variable names. | none |
 | F823 | undefined-local | Checks for undefined local variables. | none |
 | FURB187 | list-reverse-copy | Checks for list reversals that can be performed in-place in lieu of creating a new list. | always |
 | N803 | invalid-argument-name | Checks for argument names that do not follow the `snake_case` convention. | none |

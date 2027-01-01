@@ -167,13 +167,15 @@ Gemini publishes `RLUSD` as the quote currency on 77 of the 348 rows its own
 
 ```
 ccxt's own quoteCurrencies
-  USDT GUSD USD DAI EUR GBP SGD BTC ETH LTC BCH SOL USDC
+  13 codes: USDT GUSD DAI EUR GBP SGD BCH, the dollar, a dollar stablecoin
+  and four crypto bases
 
 the venue's own quote currencies, off its own 348 rows
-  BTC ETH EUR FIL GBP GUSD RLUSD SGD SOL USD USDC USDT
+  12 codes: EUR FIL GBP GUSD RLUSD SGD USDT, the dollar, a dollar stablecoin
+  and three crypto bases
 ```
 
-`2ZRLUSD` ends in `USD`, so the parser read the base as `2ZRL`. The market id
+`2ZRLUSD` ends in the dollar's code, so the parser read the base as `2ZRL`. The market id
 stayed `2zrlusd`, so an order still routed, and the legs on the screen were a
 code the venue publishes nowhere. Two commodity rows were lost with it:
 `PAXGRLUSD` read base `PAXGRL`, which no metal table answers. ccxt's own
@@ -182,7 +184,7 @@ today.
 
 ```
 GET /v1/symbols/details/eurusd
-  {"symbol":"EURUSD","quote_currency":"USD","tick_size":0.000001,
+  {"symbol":"EURUSD","quote_currency":"<the dollar's code>","tick_size":0.000001,
    "quote_increment":0.00001,"min_order_size":"0.1","status":"open",
    "product_type":"spot","contract_type":"vanilla","base_currency":"EUR"}
 ```
@@ -191,7 +193,7 @@ This issue's own row 11 cites "Gemini's euro-dollar market steps at a tenth",
 and `min_order_size` is 0.1.
 
 `src/exchange/ccxt_connector.py, at GEMINI_QUOTE_CURRENCIES` is ccxt's own list
-with `RLUSD` ahead of `USD`, so the longer quote matches first.
+with `RLUSD` ahead of the dollar's own code, so the longer quote matches first.
 `src/exchange/ccxt_connector.py, at GEMINI_BROKEN_PAIRS` is ccxt's own list
 without those two euro pairs. The entries kept are the ones a renamed currency
 code would duplicate a symbol for: `MATIC` resolves to `POL` and `EFIL` to
@@ -208,8 +210,9 @@ ccxt's own list      345            6     320      6             13            n
 the venue's own      347            8     318      8             13            none
 
 gained 79 symbols, lost 77, net 2 markets
-  79 gained: 77 moving onto the RLUSD quote, plus EUR/USD and EUR/USDC
-  77 lost:   every fabricated base, 2ZRL/USD through ZECRL/USD
+  79 gained: 77 moving onto the RLUSD quote, plus the euro against the dollar
+             and against a dollar stablecoin
+  77 lost:   every fabricated base, 2ZRL through ZECRL, each against the dollar
   0 symbols kept their name while their legs moved
   0 market ids changed
 ```
@@ -245,14 +248,14 @@ venue's own option array.
 ```
 one endpoint for every sector: POST https://api.gemini.com/v1/order/new
 
-BTC/USD        buy  limit  {"symbol":"btcusd","amount":"0.001","price":"50000","side":"buy","type":"exchange limit"}
-BTC/USD        sell limit  {"symbol":"btcusd","amount":"0.001","price":"200000","side":"sell","type":"exchange limit"}
-BTC/USD        buy  IOC    {"symbol":"btcusd","amount":"0.001","price":"999999","side":"buy","type":"exchange limit","options":["immediate-or-cancel"]}
-PAXG/USD       buy  limit  {"symbol":"paxgusd","amount":"0.0001","price":"9000","side":"buy","type":"exchange limit"}
-AUD/USD        buy  limit  {"symbol":"audusd","amount":"1","price":"1","side":"buy","type":"exchange limit"}
-BTC/USDC:USDC  buy  limit  {"symbol":"btcusdcperp","amount":"0.0001","price":"200000","side":"buy","type":"exchange limit"}
-BTC/USDC:USDC  sell limit  {"symbol":"btcusdcperp","amount":"0.0001","price":"10000","side":"sell","type":"exchange limit"}
-BTC/USD        buy  market REFUSED  ExchangeError: gemini createOrder() allows limit orders only
+crypto/dollar spot        buy  limit  {"symbol":"<base><quote>","amount":"0.001","price":"50000","side":"buy","type":"exchange limit"}
+crypto/dollar spot        sell limit  {"symbol":"<base><quote>","amount":"0.001","price":"200000","side":"sell","type":"exchange limit"}
+crypto/dollar spot        buy  IOC    {"symbol":"<base><quote>","amount":"0.001","price":"999999","side":"buy","type":"exchange limit","options":["immediate-or-cancel"]}
+PAXG in dollars           buy  limit  {"symbol":"paxg<quote>","amount":"0.0001","price":"9000","side":"buy","type":"exchange limit"}
+AUD in dollars            buy  limit  {"symbol":"aud<quote>","amount":"1","price":"1","side":"buy","type":"exchange limit"}
+crypto/stablecoin perp    buy  limit  {"symbol":"<base><stablecoin>perp","amount":"0.0001","price":"200000","side":"buy","type":"exchange limit"}
+crypto/stablecoin perp    sell limit  {"symbol":"<base><stablecoin>perp","amount":"0.0001","price":"10000","side":"sell","type":"exchange limit"}
+crypto/dollar spot        buy  market REFUSED  ExchangeError: gemini createOrder() allows limit orders only
 ```
 
 `amount` carries a unit count in the base currency on both sides and in every
@@ -409,7 +412,7 @@ GET /v1/symbols/details      404 EndpointNotFound
 GET /v1/symbols/details/all  200, 348 rows
 GET /v1/symbols              200, 348 ids
 GET /v1/pricefeed            200, prices
-GET /v1/network/btc          200, {"token":"BTC","network":["bitcoin"]}
+GET /v1/network/<code>       200, {"token":"<CODE>","network":["<its network>"]}
 ```
 
 The probe could find a page that exists.
@@ -422,11 +425,11 @@ because OKX publishes no base code on a contract type. Gemini publishes
 fields on 348 of 348 rows, the 13 perpetuals included.
 
 ```
-GET /v1/symbols/details/btcgusdperp
-  {"symbol":"BTCGUSDPERP","quote_currency":"GUSD","tick_size":0.0001,
+GET /v1/symbols/details/<base>gusdperp
+  {"symbol":"<BASE>GUSDPERP","quote_currency":"GUSD","tick_size":0.0001,
    "quote_increment":0.5,"min_order_size":"0.0001","status":"open",
    "product_type":"swap","contract_type":"linear",
-   "contract_price_currency":"GUSD","base_currency":"BTC"}
+   "contract_price_currency":"GUSD","base_currency":"<BASE>"}
 ```
 
 There is no code to split, and gemini takes no `AssetSectorRecord` at all, so
@@ -440,16 +443,16 @@ it settles each one.
 
 | market | base | quote | the venue's own price | what it is | sector recorded |
 | --- | --- | --- | --- | --- | --- |
-| AUDUSD | AUD | USD | 0.70147668 | the Australian dollar | forex |
-| AUDUSDC | AUD | USDC | not in the feed | the Australian dollar | forex |
-| EURUSD | EUR | USD | 1.15087 | the euro | forex |
-| EURUSDC | EUR | USDC | not in the feed | the euro | forex |
-| USD1USD | USD1 | USD | 0.99935 | a dollar token at par | crypto |
-| USDCUSD | USDC | USD | 0.99983 | a dollar token at par | crypto |
-| USDTUSD | USDT | USD | 0.999 | a dollar token at par | crypto |
-| USDTUSDC | USDT | USDC | not in the feed | a dollar token at par | crypto |
+| the Australian dollar against the dollar | AUD | the dollar | 0.70147668 | the Australian dollar | forex |
+| the Australian dollar against a dollar stablecoin | AUD | the stablecoin | not in the feed | the Australian dollar | forex |
+| the euro against the dollar | EUR | the dollar | 1.15087 | the euro | forex |
+| the euro against that stablecoin | EUR | the stablecoin | not in the feed | the euro | forex |
+| `USD1` against the dollar | USD1 | the dollar | 0.99935 | a dollar token at par | crypto |
+| that stablecoin against the dollar | the stablecoin | the dollar | 0.99983 | a dollar token at par | crypto |
+| `USDT` against the dollar | USDT | the dollar | 0.999 | a dollar token at par | crypto |
+| `USDT` against that stablecoin | USDT | the stablecoin | not in the feed | a dollar token at par | crypto |
 
-`USD1`, `USDC` and `USDT` all redeem onto `USD` in
+`USD1`, that stablecoin and `USDT` all redeem onto the dollar in
 `src/exchange/ccxt_connector.py, at TOKEN_UNDERLYING_CODES`, and all three are
 quoted against the dollar, so no pair holds two currencies.
 `src/trading/scrumming/sizing.py, at CITED_VENUE_BASE_SECTORS` gains three
@@ -464,19 +467,19 @@ feed prices them at 4201.22 and 4175.2197 a unit.
 
 ```
 market_asset_class(record, None, "gemini")   against   market_asset_class(record, None, "")
-  USDT/USD   crypto        forex
-  USDC/USD   crypto        forex
-  USD1/USD   crypto        forex
-  AUD/USD    forex         forex
-  EUR/USD    forex         forex
-  PAXG/USD   commodities   commodities
+  USDT, in dollars                  crypto        forex
+  the dollar stablecoin, in dollars crypto        forex
+  USD1, in dollars                  crypto        forex
+  AUD, in dollars                   forex         forex
+  EUR, in dollars                   forex         forex
+  PAXG, in dollars                  commodities   commodities
 
 venue_base_sector
-  ("gemini", "USDT")    crypto
-  ("gemini", "USDC")    crypto
-  ("gemini", "USD1")    crypto
-  ("gemini", "AUD")     None
-  ("gemini", "BTC")     None
+  ("gemini", "USDT")               crypto
+  gemini, the dollar stablecoin    crypto
+  ("gemini", "USD1")               crypto
+  ("gemini", "AUD")                None
+  gemini, a crypto base            None
   ("bitfinex", "USD1")  None
   ("", "USDT")          None
 ```
@@ -546,7 +549,7 @@ unbuilt                 0
 ```
 
 `src/trading/scrumming/sizing.py, in recorded_unit_rule` reads 345 of the 347 as
-fractional and 2 as whole: `XRP/GUSD:GUSD` and `XRP/USDC:USDC`, whose published
+fractional and 2 as whole: one crypto base's two perpetuals, in GUSD and in a dollar stablecoin, whose published
 amount step is 1.0. Gemini's precision mode is tick size, so the step the venue
 publishes under `tick_size` reaches the rule directly.
 
@@ -559,10 +562,10 @@ Four real decisions written through `LogManager.log_gate_decision`, home
 redirected.
 
 ```
-trade/gate/gemini/crypto/gate.log          1 line   BTC/USD
-trade/gate/gemini/commodities/gate.log     1 line   PAXG/USD
-trade/gate/gemini/forex/gate.log           1 line   EUR/USD
-trade/gate/gemini/futures_perps/gate.log   1 line   BTC/USDC:USDC
+trade/gate/gemini/crypto/gate.log          1 line   a crypto base in dollars
+trade/gate/gemini/commodities/gate.log     1 line   PAXG in dollars
+trade/gate/gemini/forex/gate.log           1 line   the euro in dollars
+trade/gate/gemini/futures_perps/gate.log   1 line   a crypto perpetual in a dollar stablecoin
 ```
 
 `gate_writer_keys` opened four distinct pairs, every row names its own sector in
@@ -573,10 +576,10 @@ lists all four, so a reader follows the writer.
 
 | Sector | Markets | What they are |
 | --- | --- | --- |
-| crypto | 322 | spot pairs against USD, GUSD, RLUSD, USDC, USDT, EUR, GBP, SGD, BTC, ETH and SOL |
+| crypto | 322 | spot pairs against eleven quotes: the dollar, GUSD, RLUSD, a dollar stablecoin, USDT, EUR, GBP, SGD and three crypto bases |
 | commodities | 8 | Pax Gold on four quotes and Tether Gold on four quotes |
-| forex | 4 | the Australian dollar and the euro, each against the dollar and against USDC |
-| futures and perpetuals | 13 | linear perpetuals on AVAX, BTC, ETH, HYPE, SOL, TRUMP and XRP |
+| forex | 4 | the Australian dollar and the euro, each against the dollar and against a dollar stablecoin |
+| futures and perpetuals | 13 | linear perpetuals on seven crypto bases |
 
 The read paths each sector needs are declared on the venue's own capability map.
 
