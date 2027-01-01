@@ -511,7 +511,7 @@ Code: `src/trading/market_inspector.py, in MarketInspector._find_opposing_pairs`
 
 #### What the Inspector finds and where it sends it
 
-Each Refresh reads the busiest markets on the venue the Exchange box names. It reads each market's daily candles, and its weekly candles too. Where the venue serves no weekly candles, the program builds them from the daily ones. [Fetching](08-tabs/market-inspector.md#fetching) describes the read.
+Each Refresh reads the busiest markets on every connected crypto venue, else on the public reads of the platform's public exchange. It reads each market's daily candles, and its weekly candles too. Where a venue serves no weekly candles, the program builds them from the daily ones. [Fetching](08-tabs/market-inspector.md#fetching) describes the read.
 
 Code: `src/exchange/market_inspector_fetcher.py, in fetch_htf_universe`; `src/exchange/market_inspector_fetcher.py, in _fetch_one_symbol`; `src/exchange/market_inspector_fetcher.py, in weekly_from_daily`
 

@@ -111,6 +111,8 @@ SECTOR_MAP_READ_LOG = "ata asset map: crypto sector map read failed: %s"
 FUTURES_SOURCE_FORMAT = "{venue} contract markets, 24 h quote volume"
 #: What ``futures_listings`` answers for a venue whose own reads list no contract.
 FUTURES_NONE_FORMAT = "{venue} offers no contract market"
+#: What joins the refusals of several venues' contract or stock lists into one.
+REFUSAL_JOIN = "; "
 FUTURES_REFUSED_LOG = "ata asset map: contract list refused: %s"
 FUTURES_FIGURES_LOG = "ata asset map: %s answered no ticker read: %s"
 
@@ -175,24 +177,36 @@ NO_VENUE = ""
 VENUE_RETRY_CODES = frozenset(RETRYABLE_HTTP_CODES - {RATE_LIMIT_HTTP_CODE})
 
 
-def scan_all_pace(venue: Any = NO_VENUE, on_hold: Any = None) -> ReadPace:
-    """Scan All's ``ReadPace`` over ``venue`` and ``VENUE_YAHOO``, reporting
+def paced_venues(venues: Any) -> tuple:
+    """The venue ids one walk reads: each of ``venues``, or ``NO_VENUE`` where it names none."""
+    held = tuple(str(one) for one in venues or () if str(one))
+    return held or (NO_VENUE,)
+
+
+def scan_all_pace(venues: Any = (), on_hold: Any = None) -> ReadPace:
+    """Scan All's ``ReadPace`` over each of ``venues`` and ``VENUE_YAHOO``, reporting
     holds to ``on_hold``."""
-    named = str(venue or NO_VENUE)
+    named = paced_venues(venues)
     return ReadPace(
-        {named: EXCHANGE_PACE_S, VENUE_YAHOO: YAHOO_PACE_S},
-        {named: EXCHANGE_RATE_LIMIT_WAIT_S, VENUE_YAHOO: YAHOO_RATE_LIMIT_WAIT_S},
+        {**dict.fromkeys(named, EXCHANGE_PACE_S), VENUE_YAHOO: YAHOO_PACE_S},
+        {
+            **dict.fromkeys(named, EXCHANGE_RATE_LIMIT_WAIT_S),
+            VENUE_YAHOO: YAHOO_RATE_LIMIT_WAIT_S,
+        },
         on_hold=on_hold,
     )
 
 
-def scan_now_pace(venue: Any = NO_VENUE, on_hold: Any = None) -> ReadPace:
+def scan_now_pace(venues: Any = (), on_hold: Any = None) -> ReadPace:
     """One Scan Now ``ReadPace``: no gap between reads, and the holds
     ``scan_all_pace`` keeps after a rate refusal."""
-    named = str(venue or NO_VENUE)
+    named = paced_venues(venues)
     return ReadPace(
         {},
-        {named: EXCHANGE_RATE_LIMIT_WAIT_S, VENUE_YAHOO: YAHOO_RATE_LIMIT_WAIT_S},
+        {
+            **dict.fromkeys(named, EXCHANGE_RATE_LIMIT_WAIT_S),
+            VENUE_YAHOO: YAHOO_RATE_LIMIT_WAIT_S,
+        },
         on_hold=on_hold,
     )
 
@@ -1305,17 +1319,33 @@ def contract_figures(venue: Any, source: Any, rows: Any) -> dict:
 
 
 def futures_listings(reads: Any) -> tuple[list, dict, str]:
-    """The contract rows the venue in ``reads`` lists as trading, their
-    ``contract_figures`` by symbol, and the refusal where it answered no row.
+    """The contract rows each venue in ``reads`` lists as trading, their
+    ``contract_figures`` by symbol, and the refusals where none answered a row.
 
-    Each read empties ``_FUTURES`` and ``_FUTURES_UNPLACED`` first, and no
-    venue named answers ``NO_VENUE_TEXT``.
+    Each read empties ``_FUTURES`` and ``_FUTURES_UNPLACED`` first, the first
+    venue keeps a symbol two venues list, and no venue named answers
+    ``NO_VENUE_TEXT``.
     """
     _FUTURES.clear()
     _FUTURES_UNPLACED.clear()
     if not reads:
         return [], {}, NO_VENUE_TEXT
-    venue, source = next(iter(dict(reads).items()))
+    rows: list = []
+    figures: dict = {}
+    refusals: list = []
+    for venue, source in dict(reads).items():
+        mine, figured, refusal = venue_contracts(venue, source)
+        rows.extend(mine)
+        figures.update(figured)
+        if refusal:
+            refusals.append(refusal)
+    if not rows:
+        return [], {}, REFUSAL_JOIN.join(refusals)
+    return rows, figures, ""
+
+
+def venue_contracts(venue: Any, source: Any) -> tuple[list, dict, str]:
+    """The contract rows one venue lists that ``_FUTURES`` holds no row for, their figures, and its refusal."""
     try:
         markets = contract_markets(source)
     except Exception as exc:
@@ -1581,19 +1611,20 @@ def venue_equities(reads: Any) -> tuple[tuple, str]:
     return (), held or VENUE_NO_EQUITY_FORMAT.format(venue=venue)
 
 
-def _venue_stock_names(reads: Any, found: ClassList) -> tuple[str, tuple]:
-    """The stock venue in ``reads``, its product source name and its stock symbols, its refusal held on ``found``."""
-    if not reads:
-        return "", ()
-    source = VENUE_PRODUCTS_FORMAT.format(venue=str(next(iter(dict(reads)))))
-    names, refusal = venue_equities(reads)
-    if not names:
-        found.refuse(source, refusal)
-    return source, names
+def _venue_stock_names(reads: Any, found: ClassList) -> list:
+    """Each stock venue in ``reads`` as its product source name and its stock symbols, each refusal held on ``found``."""
+    pairs: list = []
+    for venue, reader in dict(reads or {}).items():
+        source = VENUE_PRODUCTS_FORMAT.format(venue=str(venue))
+        names, refusal = venue_equities({venue: reader})
+        if not names:
+            found.refuse(source, refusal)
+        pairs.append((source, names))
+    return pairs
 
 
 def stock_list(reads: Any = None, timeout_s: float = SCREENER_TIMEOUT_S) -> ClassList:
-    """The screener's stocks, then the named stock venue's, then the first public directory's, grouped and named."""
+    """The screener's stocks, then each stock venue's, then the first public directory's, grouped and named."""
     from ..exchange.market_lists import NASDAQ_SOURCE, nasdaq_equities
     from .stock_groups import SEC_EXCHANGE_SOURCE, exchange_tickers
 
@@ -1603,7 +1634,7 @@ def stock_list(reads: Any = None, timeout_s: float = SCREENER_TIMEOUT_S) -> Clas
     found.figures.update(figures)
     if refusal:
         found.refuse(SCREENER_ROWS_SOURCE, refusal)
-    venue_source, venue_names = _venue_stock_names(reads, found)
+    venue_pairs = _venue_stock_names(reads, found)
     source, names, refusals = first_answer(
         [
             (SEC_EXCHANGE_SOURCE, lambda: exchange_tickers(timeout_s)),
@@ -1614,7 +1645,7 @@ def stock_list(reads: Any = None, timeout_s: float = SCREENER_TIMEOUT_S) -> Clas
         found.refuse(named, why)
     held = {str(one.symbol) for one in found.rows}
     fresh: list = []
-    for listed, named in ((venue_source, venue_names), (source, names)):
+    for listed, named in (*venue_pairs, (source, names)):
         fresh.extend(stock_row(one, listed) for one in named if one not in held)
         held.update(named)
     filed = grouped(fresh, {}, timeout_s) if fresh else []

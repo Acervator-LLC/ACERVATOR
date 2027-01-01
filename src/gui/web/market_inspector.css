@@ -33,6 +33,8 @@ body {
 [data-part="settings-button"],
 [data-part="venue-button"],
 [data-part="asset-category"],
+[data-part="sector-toggle"],
+[data-part="sub-sector-toggle"],
 [data-part="timeframe-box"],
 [data-part="connect-button"],
 [data-part="back-button"],
@@ -62,8 +64,8 @@ body {
   border-color: var(--grid);
 }
 
-/* The pressed button: a venue whose credential is held, the asset class a
- * scan uses, a ticked timeframe, and Settings while a page is open. Qt paints
+/* The pressed button: a venue whose credential is held, a lit Sector or
+ * Sub-sector, a ticked timeframe, and Settings while a page is open. Qt paints
  * the same two tokens through CHECKED_BUTTON_STYLE. */
 [data-scan-state] {
   background: var(--PRIMARY, var(--accent));
@@ -71,10 +73,25 @@ body {
   border-color: var(--PRIMARY, var(--accent));
 }
 
-/* The ATA-SPM sector field and its class box. The padding, the border width
- * and the widths come from the payload; this is colour and type only. */
+/* A Sector or Sub-sector label breaks at the line break its payload carries,
+ * as the Qt button draws it. */
+[data-part="sector-toggle"],
+[data-part="sub-sector-toggle"] {
+  white-space: pre-line;
+  line-height: 1.1;
+}
+
+/* The arrow pair draws its glyphs on the row's own ground, in the colour the
+ * payload gives each arrow, as the Qt arrow cell does. */
+[data-part="toggle-arrow"] button {
+  background: transparent;
+  border: none;
+  font-weight: bold;
+}
+
+/* The ATA-SPM ticker field. The padding, the border width and the widths come
+ * from the payload; this is colour and type only. */
 [data-part="ticker-field"],
-[data-part="class-box"],
 [data-part="settings-row"] input[type="password"],
 [data-part="setting-field"] {
   background: var(--bg);

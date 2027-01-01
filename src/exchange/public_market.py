@@ -1000,15 +1000,6 @@ def venue_reader(venue: str, connectors: Optional[dict] = None) -> Any:
     return VenueWithContracts(own, contracts)
 
 
-def venue_reads(venue: Any, connectors: Any = None) -> dict:
-    """The ``{venue: venue_reader}`` reads of one named venue, empty where none
-    is named."""
-    named = str(venue or "").strip()
-    if not named:
-        return {}
-    return {named: venue_reader(named, dict(connectors or {}))}
-
-
 #: The venues whose public reads have a record of their own; every other ccxt id reads through ``CcxtMarket``.
 PUBLIC_MARKETS: dict[str, Callable[[str], Any]] = {"coinbase": CoinbaseMarket}
 
@@ -1072,5 +1063,4 @@ __all__ = [
     "public_exchange",
     "public_market",
     "venue_reader",
-    "venue_reads",
 ]
