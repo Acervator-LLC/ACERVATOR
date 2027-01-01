@@ -466,7 +466,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_react_trading_tab.py
 
-Imported by 1. Imports 51.
+Imported by 1. Imports 52.
 
 ```mermaid
 flowchart LR
@@ -509,6 +509,7 @@ flowchart LR
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_portfolios_py["src/simulator/portfolios.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_read_only_connector_py["src/simulator/read_only_connector.py"]
+    n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_run_feed_py["src/simulator/run_feed.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_run_process_py["src/simulator/run_process.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_sim_api_log_py["src/simulator/sim_api_log.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_sim_bot_manager_py["src/simulator/sim_bot_manager.py"]
@@ -607,7 +608,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_trading_tab.py
 
-Imported by 1. Imports 50.
+Imported by 1. Imports 51.
 
 ```mermaid
 flowchart LR
@@ -649,6 +650,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_portfolios_py["src/simulator/portfolios.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_read_only_connector_py["src/simulator/read_only_connector.py"]
+    n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_run_feed_py["src/simulator/run_feed.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_run_process_py["src/simulator/run_process.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_sim_api_log_py["src/simulator/sim_api_log.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_sim_bot_manager_py["src/simulator/sim_bot_manager.py"]

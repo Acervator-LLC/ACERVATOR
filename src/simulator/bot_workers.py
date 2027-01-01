@@ -161,11 +161,13 @@ class BotEnd:
 
 @dataclass(frozen=True)
 class BackTestResult:
-    """What one ``BackTestJob``'s worker sends back: each bot's ``BotEnd``, the clock it reached, and its ``run_process.WireRows``."""
+    """What one ``BackTestJob``'s worker sends back: each bot's ``BotEnd``, the clock it reached, its ``run_process.WireRows`` and each ``MarketReading``."""
 
     bots: tuple
     reached_ms: int
     wires: Any = None
+    #: One ``user_back_test.MarketReading`` for each market the worker's venue accounts hold.
+    markets: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -767,17 +769,42 @@ def hold_run_registry(run_name: str) -> None:
 
 
 class CopyFeed:
-    """Sends ``VOTES`` and ``STATS`` for each copy bot ``hold`` keeps, and one ``COPY_FILL`` for each fill notice ``take_fill`` reads."""
+    """Sends ``VOTES``, ``STATS`` and ``RUN_CANDLES`` for each copy bot ``hold`` keeps, and one ``COPY_FILL`` for each fill notice ``take_fill`` reads."""
 
     def __init__(self, send: Callable[..., None]) -> None:
         self._send = send
         self.bots: list = []
         self.zone_counts: dict[str, Any] = {}
         self.started: set[str] = set()
+        #: The index of the newest candle ``send_candles`` sent, by venue and symbol.
+        self.charted: dict[tuple[str, str], int] = {}
 
     def hold(self, bots: list) -> None:
         """Keep ``bots``, the copy's bots ``run_window`` built, for ``send_votes``."""
         self.bots.extend(bots)
+
+    def send_candles(self) -> None:
+        """Send each open market of the held bots' accounts as ``RUN_CANDLES``: its candles closed since the last send, the newest ``CHART_CANDLES``."""
+        from .run_feed import CHART_CANDLES, RUN_CANDLES, RunCandles
+
+        accounts = {id(bot.exchange.account): bot.exchange.account for bot in self.bots}
+        for account in accounts.values():
+            for market in account.markets():
+                key = (account.exchange_id, market.symbol)
+                index = market.closed_index()
+                sent = self.charted.get(key, -1)
+                if index <= sent:
+                    continue
+                first = max(sent + 1, index + 1 - CHART_CANDLES)
+                rows = tuple(
+                    tuple(float(value) for value in row)
+                    for row in market.rows[first : index + 1]
+                )
+                self._send(
+                    RUN_CANDLES,
+                    RunCandles(account.exchange_id, market.base, market.symbol, rows),
+                )
+                self.charted[key] = index
 
     def read_zone_counts(self) -> None:
         """Hold each held bot's ``zone_count`` in ``zone_counts``, None for a bot with none."""
@@ -1041,6 +1068,8 @@ def run_back_test_worker(
                 for bot in feed.bots:
                     name = job.named(str(bot.bot_id))
                     send(PROGRESS, name, now_s, len(bot.exchange.fills))
+                if job.shown:
+                    feed.send_candles()
                 feed.send_votes(now_s)
                 if time.monotonic() - sent_at[0] >= job.stats_every_s:
                     feed.send_stats(now_s)
@@ -1067,9 +1096,14 @@ def run_back_test_worker(
                     )
                 finally:
                     remove()
+                if job.shown:
+                    feed.send_candles()
                 feed.send_votes(progress.last_s)
                 feed.send_stats(progress.last_s, ended=True)
             reached_ms = round(progress.last_s * MS_PER_S)
+            markets = user_back_test.market_readings(
+                bots, job.path, Path(job.tablet_root), feed.charted
+            )
             lines = copy_end_lines(seats, bots, reached_ms, iso_minute)
             ran = {str(bot.bot_id): (bot, line) for bot, line in zip(bots, lines)}
             number = job.path_number
@@ -1089,7 +1123,7 @@ def run_back_test_worker(
             wires = user_back_test.joined_wires(joined[0] if joined else None)
     finally:
         shipper.ship()
-    return BackTestResult(tuple(ends), reached_ms, wires)
+    return BackTestResult(tuple(ends), reached_ms, wires, markets)
 
 
 def serve_worker() -> int:

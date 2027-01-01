@@ -1522,7 +1522,7 @@ flowchart LR
 
 ### src/gui/main_tabs/simulator_tab_surface.py
 
-Imported by 10. Imports 29.
+Imported by 10. Imports 30.
 
 ```mermaid
 flowchart LR
@@ -1554,6 +1554,7 @@ flowchart LR
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_portfolios_py["src/simulator/portfolios.py"]
+    n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_run_feed_py["src/simulator/run_feed.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_sim_options_py["src/simulator/sim_options.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
