@@ -160,15 +160,22 @@ not a count        another noun after the number, such as orders, trades, piece
                    lines or rows; a number after up to, at most, at least, more
                    than, fewer than, over, under, about, around, nearly, past,
                    first, last, each, every or per, or before at a time, or
-                   fewer, or more or per; a year after in, since, before or from
+                   fewer, or more or per; a difference, a number after another,
+                   extra, by, lost, gained, added, dropped, removed or missed,
+                   or before more, fewer, less or short; a year after in, since,
+                   before or from
 undecided          a sentence naming a bot, a market, an order, a side, an
                    export, a record, a page, or a venue or base the store holds;
-                   another word between the number and fills; a time the rule
-                   does not read; no store; each is reported as T000
+                   another word between the number and fills; any time word the
+                   rule leaves unread, a time of day with no zone among them;
+                   two read moments; no store; each is reported as T000
 the span           none named, this year, YTD or to date: the year to date; a
-                   year; before or since a year or a day; a month and year; a
+                   year; before or since a year or a day; a month and year; on a
                    day and year; from one day to another; today; yesterday;
                    every span in UTC
+a read moment      a UTC or GMT time of day beside a day and year, such as read
+                   at 17:03 UTC on 31 December 2026: the span ends there, and
+                   the year to date, today and yesterday are read at it
 the store          the folder after --history, else trade/history under
                    src/core/log_paths.py, in resolve_log_root; read, never
                    written; on a runner without it, every count is T000
@@ -178,14 +185,15 @@ dev_harness/harness/truth_archetype.py
   TruthArchetype._run_fill_counts   reports T012 for each count the store contradicts
   fill_claims                       finds each fill count and reads its span
   fill_span                         reads the span one count is stated over
+  _moment_of                        reads a read moment from its time and day
   store_rows                        reads each market file's rows, writing nothing
 
 harness_fixtures/truth_archetype/fill_counts/   run with --history and its history/
   history/             two invented market files: 2 rows before 2025, 7 in 2025
-  known_bad.md         one wrong count for each span form; 10 T012 rows
-  known_good.md        the counts the store holds; 0
-  near_miss.md         other nouns, limits, and counts in code and quotes; 0
-  undecided.md         a part of the store, a narrowing word, an unread span; 6 T000
+  known_bad.md         one wrong count for each span form and read moment; 14 T012
+  known_good.md        the counts the store holds, at each read moment; 0
+  near_miss.md         other nouns, limits, differences, counts in code and quotes; 0
+  undecided.md         a part, a narrowing word, an unread span or time; 9 T000
 ```
 
 **Measured 2026-09-14: this archetype sat in the tree, named in the project
