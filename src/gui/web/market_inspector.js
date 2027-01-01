@@ -473,10 +473,6 @@
   var TILE_TEXT = "text";
   var TILE_LINE_STYLE = "line_style";
   var TILE_CLOSE_VALUE = "close_value";
-  var CLASS_TOOLTIP = "class_tooltip";
-  var CLASS_WIDTH_PX = "class_width_px";
-  var VENUE_BOX_TOOLTIP = "venue_box_tooltip";
-  var VENUE_BOX_WIDTH_PX = "venue_box_width_px";
   var BOX_TOOLTIP_FORMAT = "box_tooltip_format";
   var BOX_ROW_PART = "box_row_part";
   var BOX_WIDTH_PX = "box_width_px";
@@ -487,26 +483,28 @@
   var ROW_SPACING_PX = "row_spacing_px";
   var SECTOR_TEXT = "sector_text";
   var SECTOR_CLASS = "sector_class";
-  var ASSET_CLASSES = "asset_classes";
-  var SCAN_VENUE = "scan_venue";
-  var VENUE_CHOICES = "venue_choices";
   var BOXES = "boxes";
   var FIELD_PADDING_PX = "field_padding_px";
   var FIELD_BORDER_PX = "field_border_px";
+  // The Sector toggle row across the top of the zone: its cells, its part and
+  // name, and the width and gap every cell takes.
+  var TOGGLES = "toggles";
+  var TOGGLES_PART = "toggles_part";
+  var TOGGLES_NAME = "toggles_name";
+  var TOGGLE_WIDTH_PX = "toggle_width_px";
+  var TOGGLE_SPACING_PX = "toggle_spacing_px";
 
   var ATA_SPM_FIELDS = [
-    ASSET_CLASSES,
-    SCAN_VENUE,
-    VENUE_CHOICES,
-    VENUE_BOX_TOOLTIP,
-    VENUE_BOX_WIDTH_PX,
+    TOGGLES,
+    TOGGLES_PART,
+    TOGGLES_NAME,
+    TOGGLE_WIDTH_PX,
+    TOGGLE_SPACING_PX,
     BOXES,
     BOX_GRID_WIDTH_PX,
     BOX_ROW_PART,
     BOX_TOOLTIP_FORMAT,
     BOX_WIDTH_PX,
-    CLASS_TOOLTIP,
-    CLASS_WIDTH_PX,
     FIELD_BORDER_PX,
     FIELD_PADDING_PX,
     ROW_SPACING_PX,
@@ -717,7 +715,6 @@
   var FIELDSET_TAG = "fieldset";
   var LEGEND_TAG = "legend";
 
-  var SELECT_TAG = "select";
   var OPTION_TAG = "option";
   var DATALIST_TAG = "datalist";
 
@@ -815,7 +812,6 @@
 
   var ATA_ROW_PART = "ata-row";
   var TICKER_FIELD_PART = "ticker-field";
-  var CLASS_BOX_PART = "class-box";
   var TIMEFRAME_BOX_PART = "timeframe-box";
   var SCAN_NOW_PART = "scan-now";
   var SCAN_ALL_PART = "scan-all";
@@ -952,7 +948,6 @@
   var NAME_TOKEN = "{name}";
 
   var SECTOR_TEXT_FIELD = "sector_text";
-  var SECTOR_CLASS_FIELD = "sector_class";
   var TOGGLE_TIMEFRAME_FIELD = "toggle_timeframe";
   var SCAN_NOW_FIELD = "scan_now";
   var SCAN_ALL_FIELD = "scan_all";
@@ -1574,10 +1569,11 @@
     var positionProps = { style: asLabel(styleOf(skin[POSITION_STYLE]), false) };
     positionProps[PART_ATTR] = POSITION_PART;
     positionProps[NAME_ATTR] = text(view[ZONE_KEY]);
-    // The running scan's counter sits at the row's right end, just above
-    // the entry, the place the Qt stepper gives its counter label.
-    var counterStyle = asLabel(styleOf(skin[POSITION_STYLE]), false);
-    counterStyle.marginLeft = AUTO;
+    // The running scan's counter takes the row from the position to the right
+    // edge and wraps there, as the Qt stepper's counter label does.
+    var counterStyle = asLabel(styleOf(skin[POSITION_STYLE]), true);
+    counterStyle.flex = ONE;
+    counterStyle.minWidth = ZERO;
     var counterProps = { style: counterStyle };
     counterProps[PART_ATTR] = COUNTER_PART;
     counterProps[NAME_ATTR] = text(view[ZONE_KEY]);
@@ -1819,33 +1815,6 @@
     var noteProps = { style: noteStyle };
     noteProps[PART_ATTR] = text(skin[TICKER_NOTE_PART]);
     return element(DIV_TAG, noteProps, note);
-  }
-
-  // ClassBox picks the asset class, which is what sets the four timeframes.
-  function ClassBox(props) {
-    var skin = props.skin;
-    var style = fieldStyle(skin, CLASS_WIDTH_PX);
-    var boxProps = {
-      style: style,
-      value: text(skin[SECTOR_CLASS]),
-      title: label(skin[CLASS_TOOLTIP]),
-      onChange: function (event) {
-        act(CLASS_BOX_PART, event.target.value);
-      }
-    };
-    boxProps[PART_ATTR] = CLASS_BOX_PART;
-    boxProps[ARIA_LABEL] = label(skin[CLASS_TOOLTIP]);
-    return element(
-      SELECT_TAG,
-      boxProps,
-      asList(skin[ASSET_CLASSES]).map(function (name) {
-        return element(
-          OPTION_TAG,
-          { key: text(name), value: text(name) },
-          text(name)
-        );
-      })
-    );
   }
 
   // TimeframeButton is one of the four timeframes the next scan runs on. It
@@ -2544,38 +2513,120 @@
     return element(DIV_TAG, lineProps, asList(children));
   }
 
-  // AtaRow is the ATA-SPM scan page: the sector line, then the timeframe
-  // buttons under their heading and Scan Now, Scan All and the way in to
-  // Level 1 in a left column, with the timer tiles in the region right of it.
-  var VENUE_BOX_PART = "venue-box";
+  // The fields of one toggle row cell and of one arrow in the arrow pair.
+  var TOGGLE_CELLS = "cells";
+  var TOGGLE_PART_FIELD = "part";
+  var TOGGLE_VALUE = "value";
+  var TOGGLE_TEXT = "text";
+  var TOGGLE_LIT = "lit";
+  var TOGGLE_TOOLTIP = "tooltip";
+  var TOGGLE_ARROWS = "arrows";
+  var ARROW_ROLE = "role";
+  var ARROW_ENABLED = "enabled";
+  var ARROW_PAGE = "page";
+  var ARROW_COLOUR = "colour";
+  var ARROW_ROLE_BACK = "back";
+  var TOGGLE_ARROW_PART = "toggle-arrow";
 
-  // VenueBox names the one venue every read of the scan comes from.
-  function VenueBox(props) {
+  // SectorToggle is one Sector or Sub-sector button of the toggle row. It
+  // draws on, in the pressed look, while its Sector or group is lit.
+  function SectorToggle(props) {
+    var cell = props.cell;
+    return element(PushButton, {
+      key: text(cell[TOGGLE_VALUE]),
+      model: props.model,
+      part: text(cell[TOGGLE_PART_FIELD]),
+      name: text(cell[TOGGLE_VALUE]),
+      label: text(cell[TOGGLE_TEXT]),
+      tooltip: text(cell[TOGGLE_TOOLTIP]),
+      width: props.skin[TOGGLE_WIDTH_PX],
+      height: props.skin[BUTTON_HEIGHT_PX],
+      value: text(cell[TOGGLE_VALUE]),
+      on: cell[TOGGLE_LIT] === true
+    });
+  }
+
+  // ToggleArrows is the arrow pair in a Sub-sector layer's last cell: the left
+  // arrow leaves the layer or steps back a page, the right one turns a page.
+  function ToggleArrows(props) {
     var skin = props.skin;
-    var style = fieldStyle(skin, VENUE_BOX_WIDTH_PX);
-    var boxProps = {
-      style: style,
-      value: text(skin[SCAN_VENUE]),
-      title: label(skin[VENUE_BOX_TOOLTIP]),
-      onChange: function (event) {
-        act(VENUE_BOX_PART, event.target.value);
-      }
-    };
-    boxProps[PART_ATTR] = VENUE_BOX_PART;
-    boxProps[ARIA_LABEL] = label(skin[VENUE_BOX_TOOLTIP]);
+    var style = { display: FLEX, flexDirection: ROW_WAY, flex: FLEX_NONE };
+    style.boxSizing = BORDER_BOX;
+    style.width = length(skin[TOGGLE_WIDTH_PX]);
+    style.height = length(skin[BUTTON_HEIGHT_PX]);
+    var pairProps = { style: style };
+    pairProps[PART_ATTR] = TOGGLE_ARROW_PART;
     return element(
-      SELECT_TAG,
-      boxProps,
-      asList(skin[VENUE_CHOICES]).map(function (name) {
-        return element(
-          OPTION_TAG,
-          { key: text(name), value: text(name) },
-          text(name)
-        );
+      DIV_TAG,
+      pairProps,
+      asList(props.cell[TOGGLE_ARROWS]).map(function (arrow) {
+        var held = isPlainObject(arrow) ? arrow : {};
+        var back = text(held[ARROW_ROLE]) === ARROW_ROLE_BACK;
+        var buttonProps = {
+          key: text(held[ARROW_ROLE]),
+          type: BUTTON_TYPE,
+          style: { flex: ONE, color: text(held[ARROW_COLOUR]) },
+          title: label(held[TOGGLE_TOOLTIP]),
+          disabled: held[ARROW_ENABLED] !== true,
+          onClick: function () {
+            act(
+              TOGGLE_ARROW_PART,
+              back ? ARROW_ROLE_BACK : Number(held[ARROW_PAGE]) || ZERO
+            );
+          }
+        };
+        buttonProps[PART_ATTR] = TOGGLE_ARROW_PART;
+        buttonProps[NAME_ATTR] = text(held[ARROW_ROLE]);
+        buttonProps[ARIA_LABEL] = label(held[TOGGLE_TOOLTIP]);
+        return element(BUTTON_TAG, buttonProps, text(held[TOGGLE_TEXT]));
       })
     );
   }
 
+  // SectorToggles is the row under the zone's title: the six Sectors, or one
+  // Sector's Sub-sectors and the arrow pair, breaking at the pane's width.
+  function SectorToggles(props) {
+    var skin = props.skin;
+    var held = objectField(skin, TOGGLES);
+    var style = {
+      display: FLEX,
+      flexDirection: ROW_WAY,
+      flexWrap: WRAP,
+      flex: FLEX_NONE,
+      alignItems: CENTER
+    };
+    style.gap = length(skin[TOGGLE_SPACING_PX]);
+    style.width =
+      PANE_WIDTH_HEAD + length(skin[TOGGLE_SPACING_PX]) + PANE_WIDTH_TAIL;
+    var rowProps = { style: style };
+    rowProps[PART_ATTR] = text(skin[TOGGLES_PART]);
+    rowProps[NAME_ATTR] = label(skin[TOGGLES_NAME]);
+    rowProps[ARIA_LABEL] = label(skin[TOGGLES_NAME]);
+    return element(
+      DIV_TAG,
+      rowProps,
+      asList(held[TOGGLE_CELLS]).map(function (cell) {
+        var one = isPlainObject(cell) ? cell : {};
+        if (text(one[TOGGLE_PART_FIELD]) === TOGGLE_ARROW_PART) {
+          return element(ToggleArrows, {
+            key: TOGGLE_ARROW_PART,
+            skin: skin,
+            cell: one
+          });
+        }
+        return element(SectorToggle, {
+          key: text(one[TOGGLE_VALUE]),
+          model: props.model,
+          skin: skin,
+          cell: one
+        });
+      })
+    );
+  }
+
+  // AtaRow is the ATA-SPM scan page: the Sector toggles, the ticker line, then
+  // the timeframe buttons under their heading and Scan Now, Scan All and the
+  // way in to Level 1 in a left column, with the timer tiles right of it.
   function AtaRow(props) {
     var model = props.model;
     var skin = objectField(model, ATA_SPM);
@@ -2603,10 +2654,13 @@
     return element(
       DIV_TAG,
       rowProps,
+      element(SectorToggles, {
+        key: TOGGLES_PART,
+        model: model,
+        skin: skin
+      }),
       ataLine(skin, skin[SECTOR_ROW_PART], [
-        element(TickerField, { key: TICKER_FIELD_PART, skin: skin }),
-        element(ClassBox, { key: CLASS_BOX_PART, skin: skin }),
-        element(VenueBox, { key: VENUE_BOX_PART, skin: skin })
+        element(TickerField, { key: TICKER_FIELD_PART, skin: skin })
       ]),
       element(TickerMatches, { key: TICKER_MATCH_LIST_ID, skin: skin }),
       element(TickerNote, { key: TICKER_NOTE, skin: skin }),
@@ -3639,7 +3693,15 @@
     });
   }
 
-  var SCAN_VENUE_FIELD = "scan_venue";
+  // The toggle row parts a press names, and the bridge field that carries one.
+  var SECTOR_TOGGLE_PART = "sector-toggle";
+  var SUB_SECTOR_TOGGLE_PART = "sub-sector-toggle";
+  var TOGGLE_PARTS = [
+    SECTOR_TOGGLE_PART,
+    SUB_SECTOR_TOGGLE_PART,
+    TOGGLE_ARROW_PART
+  ];
+  var TOGGLE_FIELD = "toggle";
 
   global.acervatorMarketInspectorAction = function (key, value) {
     if (!global.acervator || typeof global.acervator.call !== FUNCTION_KIND) {
@@ -3653,10 +3715,8 @@
       asked[TOGGLE_ZONE_FIELD] = value;
     } else if (key === TICKER_FIELD_PART) {
       asked[SECTOR_TEXT_FIELD] = value;
-    } else if (key === CLASS_BOX_PART) {
-      asked[SECTOR_CLASS_FIELD] = value;
-    } else if (key === VENUE_BOX_PART) {
-      asked[SCAN_VENUE_FIELD] = value;
+    } else if (TOGGLE_PARTS.indexOf(key) >= ZERO) {
+      asked[TOGGLE_FIELD] = [key, value];
     } else if (key === TIMEFRAME_BOX_PART) {
       asked[TOGGLE_TIMEFRAME_FIELD] = value;
     } else if (key === TIMER_CLOSE_PART) {
@@ -3670,7 +3730,7 @@
     } else if (key === settingsHeld()[VENUE_PART]) {
       asked[OPEN_CREDENTIALS_FIELD] = value;
     } else if (key === settingsHeld()[CATEGORY_PART]) {
-      asked[SECTOR_CLASS_FIELD] = value;
+      asked[TOGGLE_FIELD] = [SECTOR_TOGGLE_PART, value];
     } else if (credentialParts().indexOf(key) >= ZERO) {
       asked[CREDENTIAL_TEXT_FIELD] = value;
     } else if (key === settingsHeld()[HELD_PART]) {
@@ -3714,7 +3774,9 @@
     TickerField: TickerField,
     TickerMatches: TickerMatches,
     TickerNote: TickerNote,
-    ClassBox: ClassBox,
+    SectorToggles: SectorToggles,
+    SectorToggle: SectorToggle,
+    ToggleArrows: ToggleArrows,
     TimeframeButton: TimeframeButton,
     ScanNowButton: ScanNowButton,
     ScanAllButton: ScanAllButton,

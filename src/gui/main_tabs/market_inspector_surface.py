@@ -145,11 +145,14 @@ ATA_SPM_RUN_FORMAT = "{phase}. Ready to Send holds {count}."
 ATA_SPM_PHASE_KEY = "phase"
 ATA_SPM_READY_KEY = "ready_to_send"
 
-ATA_SPM_NO_SECTOR_TEXT = "No sector added. Name one and press Scan Now."
+ATA_SPM_NO_SECTOR_TEXT = (
+    "No sector scanned yet. Light a Sector button or name a ticker, then press "
+    "Scan Now."
+)
 TICKER_FIELD_PLACEHOLDER = "Ticker"
 TICKER_FIELD_TOOLTIP = (
-    "Name one market to read on demand. Typing offers the tickers the "
-    "sector menu beside it holds."
+    "Name one market to read on demand. Typing offers the tickers every "
+    "Sector holds, the Sector lit last first."
 )
 #: The ticker field takes the row's slack, so no other control's position
 #: follows from the width its own text happens to take.
@@ -215,11 +218,11 @@ FUTURES_CLASSES = tuple(
 )
 
 #: The list ``futures_listings`` reads, as the note under the field names it.
-FUTURES_PRESS_SOURCE = "the contract markets of the venue the Exchange box names"
+FUTURES_PRESS_SOURCE = "the contract markets of every connected venue"
 #: The lists ``ata_asset_maps.index_list`` and ``futures_listings`` read for indices, as the note names them.
 INDEX_PRESS_SOURCE = (
     "the St. Louis Fed's FRED API, the Wikipedia list of stock market indices "
-    "and the contract markets of the venue the Exchange box names"
+    "and the contract markets of every connected venue"
 )
 
 #: The classes whose list a press reads off a venue or a source, and what the note names.
@@ -233,7 +236,6 @@ CLASS_PRESS_SOURCES = {
 TICKER_EMPTY_SECTORS_FORMAT = "{sectors}: 0 market(s) listed, {reason}."
 EMPTY_SECTOR_JOIN = ", "
 TICKER_FIELD_PART = "ticker-field"
-CLASS_BOX_PART = "class-box"
 TICKER_NOTE_PART = "ticker-note"
 TICKER_MATCH_PART = "ticker-match"
 
@@ -245,27 +247,29 @@ TICKER_NOTE_STYLE = f"color: {TICKER_NOTE_COLOUR}; font-size: {TICKER_NOTE_SIZE_
 SCAN_NOW_LABEL = "Scan Now"
 SCAN_NOW_TOOLTIP = (
     "Scan the ticked timeframes now. The field reads one market; empty, it "
-    "reads the sector's own markets."
+    "reads the markets of the lit Sectors and Sub-sectors."
 )
 SCAN_ALL_LABEL = "Scan All"
 SCAN_ALL_TOOLTIP = (
-    "Scan every sector's markets on every timeframe, with no hit count to "
-    "stop at. The walk takes minutes."
+    "Scan every market of the lit Sectors and Sub-sectors on every timeframe, "
+    "with no hit count to stop at. The walk takes minutes."
 )
 #: The Scan All button, named so a reader can find it beside Scan Now.
 SCAN_ALL_PART = "scan-all"
-CLASS_BOX_TOOLTIP = "The asset class this sector holds. It sets the four timeframes."
-#: Wide enough for the longest class name, commodities, beside the menu's arrow.
-CLASS_BOX_WIDTH_PX = 120
-#: The Exchange box beside the class box: the one venue every read names.
-VENUE_BOX_PART = "venue-box"
-VENUE_BOX_TOOLTIP = (
-    "The venue this scan reads: its markets, its volumes, its candles and its "
-    "contract markets. No venue reads nothing."
+#: The Sector toggle row across the top of the ATA-SPM zone, and its three kinds of cell.
+SECTOR_TOGGLES_PART = "sector-toggles"
+SECTOR_TOGGLES_NAME = "Sectors and Sub-sectors"
+SECTOR_TOGGLE_PART = "sector-toggle"
+SUB_SECTOR_TOGGLE_PART = "sub-sector-toggle"
+TOGGLE_ARROW_PART = "toggle-arrow"
+SECTOR_TOGGLE_TOOLTIP = "Light {name} to scan it. Press it again to leave it out."
+SUB_SECTOR_TOGGLE_TOOLTIP = (
+    "Light {group} to scan only the lit groups of {name}. With none lit, all of "
+    "{name} is scanned."
 )
-VENUE_BOX_WIDTH_PX = CLASS_BOX_WIDTH_PX
-#: The Exchange box's entry naming no venue.
-NO_VENUE_CHOICE_TEXT = "no venue"
+#: A toggle's label longer than this breaks at its middle space, in both builds.
+TOGGLE_LABEL_CHARS = 14
+TOGGLE_LABEL_BREAK = "\n"
 
 #: The confirmation timer tiles, right of the Timeframe row: one per watched
 #: call, its pair line over its countdown, wrapped by the region's width.
@@ -399,7 +403,7 @@ LIST_SOURCE_PIN = "inspector.scan.list_source"
 
 #: What ``class_markets`` names as the source of each class's order.
 CRYPTO_LIST_FORMAT = (
-    "{markets} market(s) its product list trades less stablecoins, "
+    "{markets} market(s) the venues' product lists trade less stablecoins, "
     "{sectors} sector(s)"
 )
 CRYPTO_ORDER_SOURCE_FORMAT = "24 h quote volume on {venue}, {listed}"
@@ -424,7 +428,8 @@ LIST_TAIL_JOIN = "; "
 EMPTY_ORDER_META_FORMAT = "no market listed: {source}"
 #: What one walked market's activity line adds: the list its row came from.
 MARKET_SOURCE_FORMAT = "{line} · listed by {source}"
-GROUP_SOURCE_FORMAT = "{source}, the {group} group only"
+GROUP_SOURCE_FORMAT = "{source}, kept to {group}"
+GROUP_NAME_JOIN = ", "
 FUTURES_ORDER_SOURCE_FORMAT = "{source}, {expiring} expiring, {perpetual} perpetual"
 FUTURES_REFUSED_SOURCE_FORMAT = "no contract list: {refusal}"
 FUTURES_NONE_IN_CLASS_FORMAT = "{venue} lists no contract market in {asset_class}"
@@ -603,7 +608,7 @@ BUTTON_COLUMNS = 4
 
 
 #: The pressed look every checkable button on this screen draws: a venue whose
-#: credential is held, the asset class a scan uses, and a ticked timeframe.
+#: credential is held, a lit Sector or Sub-sector, and a ticked timeframe.
 #: The page paints the same two tokens through its ``data-scan-state`` rule,
 #: so neither side leaves the state to the platform's own default.
 CHECKED_BUTTON_STYLE = (
@@ -618,7 +623,7 @@ VENUE_TOOLTIP_FORMAT = "{target} credentials · {state}"
 CREDENTIAL_FIELD_TOOLTIP_FORMAT = (
     "{label} for {target}. Held in the vault when you leave the box."
 )
-CATEGORY_TOOLTIP_FORMAT = "Scan {name} sectors."
+CATEGORY_TOOLTIP_FORMAT = "Light {name} to scan it, as its Sector button does."
 CONNECT_TOOLTIP = "Sign in to this venue and hold the credential in the vault."
 BACK_TOOLTIP = "Leave this venue's page without signing in."
 ZONES_TOOLTIP = "Leave the accounts page for the three scan zones."
@@ -1066,7 +1071,7 @@ SOURCE_UNKNOWN = "?"
 
 STATUS_VENUE_FORMAT = "Live from {venue}  ·  {count} markets  ·  just now"
 STATUS_NO_VENUE_TEXT = (
-    "Refresh read nothing: no venue is named. Pick one in the Exchange box."
+    "Refresh read nothing: no connected venue lists crypto markets. Connect one."
 )
 STATUS_CACHE_FORMAT = "Snapshot {age} old  ·  {count} markets"
 STATUS_CACHE_FALLBACK_FORMAT = "  ·  fallback: {error}"
@@ -1245,9 +1250,7 @@ EXCHANGE_SOURCE_SET = "exchange.set"
 ATA_SOURCE_SET = "ata_run.set"
 ATA_SOURCES_SET = "ata_sources.set"
 SECTOR_TEXT_SET = "sector.text"
-SECTOR_CLASS_SET = "sector.class"
-SECTOR_CLASS_REFUSED = "sector.class_refused"
-SCAN_VENUE_SET = "sector.venue"
+TOGGLE_PRESSED = "sector.toggle"
 SCAN_HELD = "scan.held"
 TIMEFRAME_TOGGLED = "sector.timeframe"
 SCAN_NOW_RUN = "scan_now.run"
@@ -1286,9 +1289,7 @@ CALL_NAMES = (
     ATA_SOURCE_SET,
     ATA_SOURCES_SET,
     SECTOR_TEXT_SET,
-    SECTOR_CLASS_SET,
-    SECTOR_CLASS_REFUSED,
-    SCAN_VENUE_SET,
+    TOGGLE_PRESSED,
     SCAN_HELD,
     TIMEFRAME_TOGGLED,
     SCAN_NOW_RUN,
@@ -2450,9 +2451,10 @@ def setting_rows(settings: Any) -> list:
     ]
 
 
-def category_rows(asset_class: Any) -> list:
-    """One row per ``ata_spm.ASSET_CLASSES`` name, and whether a scan uses it now."""
-    return [[one, one == str(asset_class)] for one in ata_spm.ASSET_CLASSES]
+def category_rows(lit: Any) -> list:
+    """One row per ``ata_spm.ASSET_CLASSES`` name, and whether it is a lit Sector a scan walks."""
+    held = {str(one) for one in lit or ()}
+    return [[one, one in held] for one in ata_spm.ASSET_CLASSES]
 
 
 #: A word of a Level 1A line becomes a link only where it names a host and a
@@ -2653,7 +2655,7 @@ def credential_page(board: Any) -> dict:
     }
 
 
-def settings_page(board: Any, asset_class: Any = "") -> dict:
+def settings_page(board: Any, lit: Any = ()) -> dict:
     """Every value Level 1 and Level 1A are drawn from, and which one shows."""
     return {
         "open": bool(board.settings_open),
@@ -2691,7 +2693,7 @@ def settings_page(board: Any, asset_class: Any = "") -> dict:
         "venue_tooltip_format": VENUE_TOOLTIP_FORMAT,
         "category_tooltip_format": CATEGORY_TOOLTIP_FORMAT,
         "credential_rows": credential_rows(board.settings),
-        "category_rows": category_rows(asset_class),
+        "category_rows": category_rows(lit),
         "setting_rows": setting_rows(board.settings),
         "credential": credential_page(board),
         "credential_width_px": CREDENTIAL_FIELD_WIDTH_PX,
@@ -2712,7 +2714,7 @@ def settings_page(board: Any, asset_class: Any = "") -> dict:
     }
 
 
-def bucket_skin(board: Any, asset_class: Any = "") -> dict:
+def bucket_skin(board: Any, lit: Any = ()) -> dict:
     """Every value the Ready to Send buttons and the two account pages draw from."""
     bucket = board.bucket
     return {
@@ -2741,7 +2743,7 @@ def bucket_skin(board: Any, asset_class: Any = "") -> dict:
         "watching": len(board.follow_up.calls),
         "targets": list(ata_spm_push.TARGET_NAMES),
         "states": list(ata_spm_push.STATE_WORDS),
-        "settings": settings_page(board, asset_class),
+        "settings": settings_page(board, lit),
     }
 
 
@@ -3380,7 +3382,7 @@ def class_tickers(asset_class: Any) -> list:
 
 
 def class_volumes(asset_class: Any, reads: Any) -> dict:
-    """The 24 h quote volume per crypto symbol the venue in ``reads`` answers.
+    """The largest 24 h quote volume per crypto symbol any venue in ``reads`` answers.
 
     ``fetch_quote_volumes`` serves the figures its Refresh press read inside
     its cache window; every other class, and no venue, answer none.
@@ -3554,24 +3556,25 @@ def index_markets(pace: Any = None) -> Any:
     return listed_order(found, {}, ata_spm.MAP_ORDER_SOURCE_TEXT)
 
 
-def markets_in_group(order: Any, asset_class: Any, group: Any) -> Any:
-    """``order`` kept to the listings ``in_group`` holds for ``group`` of ``asset_class``, unchanged for no group."""
+def markets_in_group(order: Any, asset_class: Any, groups: Any) -> Any:
+    """``order`` kept to the listings ``in_groups`` holds for ``groups`` of ``asset_class``, unchanged for none."""
     from dataclasses import replace
 
-    from .class_filter_surface import in_group
+    from .class_filter_surface import in_groups
 
-    picked = str(group or "")
+    picked = tuple(str(one) for one in groups or ())
     if not picked:
         return order
-    kept_symbol = in_group(asset_class, picked)
+    kept_symbol = in_groups(asset_class, picked)
     kept = [one for one in order.listings if kept_symbol(ata_spm.symbol_of(one))]
     held = {ata_spm.symbol_of(one) for one in kept}
+    named = GROUP_NAME_JOIN.join(one or ata_spm.UNFILED_GROUP_TEXT for one in picked)
     return replace(
         order,
         listings=kept,
         figures={name: value for name, value in order.figures.items() if name in held},
         unfigured=sum(1 for name in held if name not in order.figures),
-        source=GROUP_SOURCE_FORMAT.format(source=order.source, group=picked),
+        source=GROUP_SOURCE_FORMAT.format(source=order.source, group=named),
     )
 
 
@@ -3590,23 +3593,24 @@ def futures_markets(asset_class: Any, reads: Any = None) -> Any:
     mine = [one for one in rows if one.asset_class == key]
     if not mine:
         why = refusal or FUTURES_NONE_IN_CLASS_FORMAT.format(
-            venue=next(iter(reads or {}), ""), asset_class=key
+            venue=ORDER_VENUE_JOIN.join(reads or {}), asset_class=key
         )
         return ata_spm.MarketOrder(
             source=FUTURES_REFUSED_SOURCE_FORMAT.format(refusal=why),
             unplaced=unplaced,
         )
+    venues = ORDER_VENUE_JOIN.join(dict.fromkeys(one.venue for one in mine))
     order = ranked_order(
         mine,
         {one.symbol: figures[one.symbol] for one in mine if one.symbol in figures},
         FUTURES_ORDER_SOURCE_FORMAT.format(
-            source=ata_asset_maps.FUTURES_SOURCE_FORMAT.format(venue=mine[0].venue),
+            source=ata_asset_maps.FUTURES_SOURCE_FORMAT.format(venue=venues),
             expiring=sum(1 for one in mine if one.form == ata_asset_maps.FORM_FUTURE),
             perpetual=sum(
                 1 for one in mine if one.form == ata_asset_maps.FORM_PERPETUAL
             ),
         ),
-        FUTURES_UNFIGURED_SOURCE_FORMAT.format(venue=mine[0].venue),
+        FUTURES_UNFIGURED_SOURCE_FORMAT.format(venue=venues),
     )
     order.unplaced = unplaced
     return order
@@ -3641,9 +3645,7 @@ def merge_orders(base: Any, joined: Any, asset_class: Any) -> Any:
 
 
 def crypto_markets(reads: Any) -> Any:
-    """The crypto ``ata_spm.MarketOrder``: every base ``trading_products``
-    lists less ``STABLECOIN_DENYLIST`` and the venue's stock records, by
-    ``class_volumes``, non-trading bases on ``dead``."""
+    """The crypto ``ata_spm.MarketOrder``: each base the first venue in ``reads`` trades, less stablecoins and stocks, by volume."""
     from ...exchange.market_inspector_fetcher import (
         NO_VENUE_TEXT,
         STABLECOIN_DENYLIST,
@@ -3658,37 +3660,46 @@ def crypto_markets(reads: Any) -> Any:
         return ata_spm.MarketOrder(
             source=CRYPTO_REFUSED_SOURCE_FORMAT.format(refusal=NO_VENUE_TEXT)
         )
-    venue = str(next(iter(reads)))
-    try:
-        trading = trading_products(reads)
-    except Exception as exc:
-        refusal = venue_refusal(venue, exc)
-        return ata_spm.MarketOrder(
-            source=CRYPTO_REFUSED_SOURCE_FORMAT.format(refusal=refusal)
-        )
-    if not trading:
-        empty = CRYPTO_NO_MARKET_FORMAT.format(
-            venue=venue, quotes=ORDER_VENUE_JOIN.join(DEFAULT_QUOTES)
-        )
-        return ata_spm.MarketOrder(
-            source=CRYPTO_REFUSED_SOURCE_FORMAT.format(refusal=empty)
-        )
-    served = exchange_timeframes(reads)
     tags = load_sector_map()
-    stocks = ata_asset_maps.class_bases(
-        market_table(reads[venue]), venue, ata_spm.CLASS_STOCKS
-    )
-    listed = sorted(
-        base for base in trading if base not in STABLECOIN_DENYLIST | stocks
-    )
-    dead = [base for base in listed if not trading[base]]
-    products = ata_asset_maps.VENUE_PRODUCTS_FORMAT.format(venue=venue)
+    placed: dict = {}
+    known: set = set()
+    refusals: list = []
+    for venue, source in dict(reads).items():
+        one_read = {venue: source}
+        try:
+            trading = trading_products(one_read)
+        except Exception as exc:
+            refusals.append(venue_refusal(str(venue), exc))
+            continue
+        if not trading:
+            refusals.append(
+                CRYPTO_NO_MARKET_FORMAT.format(
+                    venue=venue, quotes=ORDER_VENUE_JOIN.join(DEFAULT_QUOTES)
+                )
+            )
+            continue
+        served = exchange_timeframes(one_read)
+        stocks = ata_asset_maps.class_bases(
+            market_table(source), venue, ata_spm.CLASS_STOCKS
+        )
+        products = ata_asset_maps.VENUE_PRODUCTS_FORMAT.format(venue=venue)
+        for base, trades in trading.items():
+            if base in STABLECOIN_DENYLIST | stocks:
+                continue
+            known.add(base)
+            if trades and base not in placed:
+                placed[base] = (venue, served, products)
+    if not known:
+        return ata_spm.MarketOrder(
+            source=CRYPTO_REFUSED_SOURCE_FORMAT.format(
+                refusal=LIST_TAIL_JOIN.join(refusals)
+            )
+        )
     rows = [
         ata_asset_maps.exchange_listing(
             base, venue, served, tags.get(base, ""), source=products
         )
-        for base in listed
-        if trading[base]
+        for base, (venue, served, products) in sorted(placed.items())
     ]
     volumes = class_volumes(ata_spm.CLASS_CRYPTO, reads)
     figures = {
@@ -3699,24 +3710,25 @@ def crypto_markets(reads: Any) -> Any:
     held = CRYPTO_LIST_FORMAT.format(
         markets=len(rows), sectors=len({one.sector for one in rows if one.sector})
     )
+    if refusals:
+        held = LIST_TAIL_JOIN.join([held, *refusals])
+    venues = ORDER_VENUE_JOIN.join(dict.fromkeys(one.venue for one in rows))
     order = ranked_order(
         rows,
         figures,
-        CRYPTO_ORDER_SOURCE_FORMAT.format(venue=venue, listed=held),
-        CRYPTO_NO_FIGURE_SOURCE_FORMAT.format(venue=venue, listed=held),
+        CRYPTO_ORDER_SOURCE_FORMAT.format(venue=venues, listed=held),
+        CRYPTO_NO_FIGURE_SOURCE_FORMAT.format(venue=venues, listed=held),
     )
-    order.dead = dead
+    order.dead = sorted(known - set(placed))
     return order
 
 
 def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
     """Every market one class holds as an ``ata_spm.MarketOrder``, largest first.
 
-    Each class reads its own sources, and a ``FUTURES_CLASSES`` class adds the venue's contracts through ``merge_orders``.
-    ``markets_in_group`` then keeps the ``held_group`` the header layer holds for the class.
+    Each class reads its own sources over every venue in ``reads``, and a
+    ``FUTURES_CLASSES`` class adds their contracts through ``merge_orders``.
     """
-    from .class_filter_surface import held_group
-
     if str(asset_class) == ata_spm.CLASS_CRYPTO:
         base = crypto_markets(reads)
     elif str(asset_class) == ata_spm.CLASS_STOCKS:
@@ -3739,12 +3751,10 @@ def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
             listing_volumes(rows, pace),
             VENUE_ORDER_SOURCE_FORMAT.format(venue=ORDER_VENUE_JOIN.join(venues)),
         )
-    group = held_group(asset_class)
     if ata_spm.asset_class_named(asset_class) not in FUTURES_CLASSES:
         base.deploy = ata_asset_maps.deployability_line(asset_class)
-        return markets_in_group(base, asset_class, group)
-    merged = merge_orders(base, futures_markets(asset_class, reads), asset_class)
-    return markets_in_group(merged, asset_class, group)
+        return base
+    return merge_orders(base, futures_markets(asset_class, reads), asset_class)
 
 
 def fold_ticker(typed: Any) -> str:
@@ -3793,8 +3803,7 @@ def class_names(asset_class: Any, reads: Any = None) -> list:
 
 
 def scan_venues(asset_class: Any) -> list:
-    """The sorted venues the Exchange box offers for ``asset_class``:
-    ``venues_for_class``, plus ``crypto_venues`` for crypto and ``FUTURES_CLASSES``."""
+    """The sorted venues that serve ``asset_class``: ``venues_for_class``, plus ``crypto_venues`` for crypto and ``FUTURES_CLASSES``."""
     from .asset_class_surface import crypto_venues, venues_for_class
 
     key = ata_spm.asset_class_named(asset_class)
@@ -3804,39 +3813,152 @@ def scan_venues(asset_class: Any) -> list:
     return sorted(held)
 
 
-def venue_choices(asset_class: Any) -> list:
-    """The Exchange box's entries for one class: ``NO_VENUE_CHOICE_TEXT``,
-    then ``scan_venues``."""
-    return [NO_VENUE_CHOICE_TEXT, *scan_venues(asset_class)]
+def sector_reads(asset_class: Any, connectors: Any = None) -> dict:
+    """The ``venue_reader`` of each connected venue ``scan_venues`` offers, else ``PUBLIC_EXCHANGE``'s where offered."""
+    from ...exchange.public_market import PUBLIC_EXCHANGE, venue_reader
 
-
-def followed_venue(
-    asset_class: str,
-    named: str,
-    connected: tuple[str, ...],
-    before: Optional[tuple[str, ...]] = None,
-) -> str:
-    """The Exchange box's venue for ``asset_class`` once connected venues move
-    from ``before``, None for unchanged, to ``connected``."""
+    held = dict(connectors or {})
     offered = scan_venues(asset_class)
-    held = str(named or "")
-    live = {str(one) for one in connected or ()}
-    seen = live if before is None else {str(one) for one in before}
-    serving = [one for one in offered if one in live]
-    joined = [one for one in serving if one not in seen]
-    left = held in seen and held not in live
-    if held in serving or (held in offered and not joined and not left):
+    named = [one for one in offered if one in held]
+    if not named and PUBLIC_EXCHANGE in offered:
+        named = [PUBLIC_EXCHANGE]
+    return {one: venue_reader(one, held) for one in named}
+
+
+def scan_reads(connectors: Any = None) -> dict:
+    """Every class's ``sector_reads`` in one dict, for a walk's pace and its press lines."""
+    found: dict = {}
+    for one in ata_spm.ASSET_CLASSES:
+        found.update(sector_reads(one, connectors))
+    return found
+
+
+def ticker_reads(connectors: Any = None) -> dict:
+    """The crypto and Futures / Perps ``sector_reads``, which the ticker field's names and contracts come from."""
+    return {
+        **sector_reads(ata_spm.CLASS_CRYPTO, connectors),
+        **sector_reads(ata_spm.CLASS_FUTURES_PERPS, connectors),
+    }
+
+
+def symbol_reads(symbol: Any, connectors: Any = None) -> dict:
+    """The reads one scanned symbol's candles come through: a contract's own venue, else the crypto venues."""
+    listing = ata_asset_maps.listing_of(symbol)
+    if listing is None or listing.form not in ata_asset_maps.CONTRACT_FORMS:
+        return sector_reads(ata_spm.CLASS_CRYPTO, connectors)
+    reads = sector_reads(listing.asset_class, connectors)
+    own = {name: one for name, one in reads.items() if name == listing.venue}
+    return own or reads
+
+
+def sector_toggle_label(text: Any) -> str:
+    """``text`` broken at its middle space with ``TOGGLE_LABEL_BREAK`` when longer than ``TOGGLE_LABEL_CHARS``."""
+    held = str(text or "")
+    spaces = [at for at, one in enumerate(held) if one == " "]
+    if len(held) <= TOGGLE_LABEL_CHARS or not spaces:
         return held
-    picked = joined or serving
-    if picked:
-        return str(picked[0])
-    return held if held in offered else ""
+    middle = min(spaces, key=lambda at: abs(len(held) - 2 * at))
+    return held[:middle] + TOGGLE_LABEL_BREAK + held[middle + 1 :]
 
 
-def venue_of_choice(choice: Any) -> str:
-    """The venue id one Exchange box entry names, empty for ``NO_VENUE_CHOICE_TEXT``."""
-    named = str(choice or "").strip()
-    return "" if named == NO_VENUE_CHOICE_TEXT else named
+def sector_toggles(board: Any) -> dict:
+    """The Sector toggle row's cells: the six Sectors, or one Sector's Sub-sector page and its arrow pair."""
+    from .asset_class_surface import (
+        LAYER_PAGE_GROUPS,
+        arrow_cell,
+        class_groups,
+        display_name,
+        layer_page_at,
+    )
+
+    layer = str(board.layer or "")
+    if not layer:
+        cells = [
+            {
+                "part": SECTOR_TOGGLE_PART,
+                "value": one,
+                "text": sector_toggle_label(display_name(one)),
+                "lit": one in board.selected,
+                "tooltip": SECTOR_TOGGLE_TOOLTIP.format(name=display_name(one)),
+            }
+            for one in ata_spm.ASSET_CLASSES
+        ]
+        return {"layer": "", "cells": cells}
+    page = layer_page_at(layer, board.layer_page)
+    first = page * LAYER_PAGE_GROUPS
+    lit = set(board.groups_of(layer))
+    cells = [
+        {
+            "part": SUB_SECTOR_TOGGLE_PART,
+            "value": one,
+            "text": sector_toggle_label(one),
+            "lit": one in lit,
+            "tooltip": SUB_SECTOR_TOGGLE_TOOLTIP.format(
+                group=one, name=display_name(layer)
+            ),
+        }
+        for one in class_groups(layer)[first : first + LAYER_PAGE_GROUPS]
+    ]
+    arrows = arrow_cell(layer, None, page)
+    cells.append(
+        {
+            "part": TOGGLE_ARROW_PART,
+            "arrows": [
+                {
+                    "role": one["role"],
+                    "text": one["text"],
+                    "tooltip": one["tooltip"],
+                    "enabled": bool(one["enabled"]),
+                    "page": int(one["page"]),
+                    "style_sheet": one["style_sheet"],
+                    "colour": arrow_colour(one["role"], bool(one["enabled"])),
+                }
+                for one in arrows["arrows"]
+            ],
+            "arrow_width_px": int(arrows["arrow_width_px"]),
+        }
+    )
+    return {"layer": layer, "cells": cells}
+
+
+def arrow_colour(role: Any, enabled: bool) -> str:
+    """The colour ``arrow_cell`` draws one arrow's glyph in, for the page to paint."""
+    from .asset_class_surface import (
+        ARROW_BACK,
+        ARROW_BACK_COLOUR,
+        ARROW_GREYED_COLOUR,
+        ARROW_NEXT_COLOUR,
+    )
+
+    if str(role) == ARROW_BACK:
+        return ARROW_BACK_COLOUR
+    return ARROW_NEXT_COLOUR if enabled else ARROW_GREYED_COLOUR
+
+
+def toggle_press(board: Any, part: Any, value: Any) -> bool:
+    """Run one Sector toggle row press on ``board``, and answer whether it changed the row."""
+    from .asset_class_surface import ARROW_BACK, class_groups
+
+    asked = str(part or "")
+    if asked == SECTOR_TOGGLE_PART:
+        board.toggle_sector(value, class_groups(value))
+        return True
+    if asked == SUB_SECTOR_TOGGLE_PART:
+        board.toggle_group(value, class_groups(board.layer))
+        return True
+    if asked != TOGGLE_ARROW_PART:
+        return False
+    if str(value) == ARROW_BACK:
+        board.close_layer()
+        return True
+    if type(value) is int:
+        board.turn_page(value)
+        return True
+    held = str(value or "")
+    if held.isdigit():
+        board.turn_page(int(held))
+        return True
+    return False
 
 
 def class_walk(asset_class: Any) -> list:
@@ -4276,11 +4398,12 @@ def sector_candle_read(
     """The source, the candles and the refusal for one scanned symbol.
 
     A map or screener row ``listing_of`` names reads through its own venue, a
-    contract row and every crypto name through the venue in ``reads``, a
-    crypto name taking ``inspector_candles`` while the universe scan of that
-    venue, ``scan_venue``, is younger than ``CANDLES_FRESH_SECONDS``, no
-    venue named answers ``NO_VENUE_TEXT``, and a ``before_s`` reads up to
-    ``HISTORY_LIMIT`` candles opening before that second from the venue.
+    contract row and every crypto name through each venue in ``reads`` in
+    turn until one answers, a crypto name taking ``inspector_candles`` while
+    the universe scan of that venue, ``scan_venue``, is younger than
+    ``CANDLES_FRESH_SECONDS``, no venue named answers ``NO_VENUE_TEXT``, and
+    a ``before_s`` reads up to ``HISTORY_LIMIT`` candles opening before that
+    second from the venue.
     """
     import asyncio
 
@@ -4305,21 +4428,29 @@ def sector_candle_read(
         return listing.venue, candles, refusal
     if not reads:
         return ata_asset_maps.NO_VENUE, [], NO_VENUE_TEXT
-    venue = str(next(iter(reads)))
-    if listing is not None and contract:
-        candles, refusal = asyncio.run(
-            fetch_market_timeframe_read(reads, listing.ticker, timeframe, **earlier)
-        )
-        return venue, list(candles or []), refusal
     fresh = inspector_scan_age(inspector) < CANDLES_FRESH_SECONDS
-    if before_s is None and str(scan_venue or "") == venue and fresh:
-        held = inspector_candles(inspector, symbol, timeframe)
-        if held:
-            return CANDLES_FROM_SCAN, held, ""
-    candles, refusal = asyncio.run(
-        fetch_symbol_timeframe_read(reads, symbol, timeframe, **earlier)
-    )
-    return venue, list(candles or []), refusal
+    tried = ""
+    refusal = ""
+    for venue, source in dict(reads).items():
+        tried = str(venue)
+        one_read = {venue: source}
+        if listing is not None and contract:
+            candles, refusal = asyncio.run(
+                fetch_market_timeframe_read(
+                    one_read, listing.ticker, timeframe, **earlier
+                )
+            )
+        else:
+            scanned = before_s is None and str(scan_venue or "") == tried and fresh
+            held = inspector_candles(inspector, symbol, timeframe) if scanned else []
+            if held:
+                return CANDLES_FROM_SCAN, held, ""
+            candles, refusal = asyncio.run(
+                fetch_symbol_timeframe_read(one_read, symbol, timeframe, **earlier)
+            )
+        if candles:
+            return tried, list(candles), ""
+    return tried, [], refusal
 
 
 def timer_tile_rows(push: Any) -> list:
@@ -4345,9 +4476,14 @@ def ata_spm_skin(model: Any) -> dict:
     """Every value the ATA-SPM control row is drawn from, and its state."""
     row = model.ata_row()
     offered = ticker_offers(
-        row["sector_text"], row["sector_class"], model.venue_reads_now()
+        row["sector_text"], row["sector_class"], model.ticker_reads_now()
     )
     return {
+        "toggles": sector_toggles(model.board),
+        "toggles_part": SECTOR_TOGGLES_PART,
+        "toggles_name": SECTOR_TOGGLES_NAME,
+        "toggle_width_px": ASSET_CATEGORY_WIDTH_PX,
+        "toggle_spacing_px": SETTINGS_ROW_SPACING_PX,
         "ticker_placeholder": TICKER_FIELD_PLACEHOLDER,
         "ticker_tooltip": TICKER_FIELD_TOOLTIP,
         "ticker_min_width_px": TICKER_FIELD_MIN_WIDTH_PX,
@@ -4378,10 +4514,6 @@ def ata_spm_skin(model: Any) -> dict:
         "timer_close_tooltip": TIMER_CLOSE_TOOLTIP,
         "button_height_px": PUSH_BUTTON_HEIGHT_PX,
         "field_height_px": FIELD_HEIGHT_PX,
-        "class_tooltip": CLASS_BOX_TOOLTIP,
-        "class_width_px": CLASS_BOX_WIDTH_PX,
-        "venue_box_tooltip": VENUE_BOX_TOOLTIP,
-        "venue_box_width_px": VENUE_BOX_WIDTH_PX,
         "timeframe_title": TIMEFRAME_TITLE,
         "box_tooltip_format": TIMEFRAME_BOX_TOOLTIP_FORMAT,
         "box_width_px": TIMEFRAME_BOX_WIDTH_PX,
@@ -4407,9 +4539,6 @@ def ata_spm_skin(model: Any) -> dict:
         "ticker_note_colour": TICKER_NOTE_COLOUR,
         "ticker_note_size_px": TICKER_NOTE_SIZE_PX,
         "ticker_match_part": TICKER_MATCH_PART,
-        "asset_classes": row["asset_classes"],
-        "scan_venue": row["scan_venue"],
-        "venue_choices": row["venue_choices"],
         "boxes": [list(one) for one in row["boxes"]],
         "sectors": [sector_row(one) for one in model.board.sectors],
         "timeframe_labels": dict(ata_spm.TIMEFRAME_LABELS),
@@ -4478,11 +4607,25 @@ def pair_push_candidates(pair: Any) -> dict:
     return {"bots": bots, "wires": []}
 
 
+def refresh_venue(meta: Any, symbol: Any) -> str:
+    """The venue scan report ``meta`` read ``symbol``'s base from, else its first venue, else empty."""
+    from ...exchange.market_inspector_fetcher import SYMBOL_VENUES_KEY
+
+    held = dict(meta or {})
+    venues = held.get(SYMBOL_VENUES_KEY)
+    base = str(symbol or "").split("/", 1)[0].upper()
+    named = venues.get(base) if isinstance(venues, dict) else None
+    return str(named or held.get("venue") or "")
+
+
 def stamped_candidate(candidate: Any, meta: Any) -> dict:
-    """``candidate`` carrying the venue the scan report ``meta`` names under
-    ``ata_spm.CANDIDATE_VENUE_KEY``, empty where it names none."""
+    """``candidate`` carrying, under ``ata_spm.CANDIDATE_VENUE_KEY``, the
+    ``refresh_venue`` of its first bot's symbol, empty where ``meta`` names none."""
     held = dict(candidate or {})
-    held[ata_spm.CANDIDATE_VENUE_KEY] = str((meta or {}).get("venue") or "")
+    bots = held.get("bots") or []
+    first = bots[0] if isinstance(bots, list) and bots else {}
+    symbol = first.get("symbol") if isinstance(first, dict) else ""
+    held[ata_spm.CANDIDATE_VENUE_KEY] = refresh_venue(meta, symbol)
     return held
 
 
@@ -4667,7 +4810,6 @@ class MarketInspectorScreenModel:
         self.scan_phase = SCAN_NOT_ASKED
         self.connectors_getter: Any = None
         self.scheduler: Any = None
-        self.scan_venue = ""
         self.ata_run_source: Any = None
         self.ata_asset_source: Any = None
         self.ata_candle_source: Any = None
@@ -4779,17 +4921,15 @@ class MarketInspectorScreenModel:
         self.ata_class_source = class_source
         self.calls.append([ATA_SOURCES_SET])
 
-    def venue_reads_now(self) -> dict:
-        """The ``venue_reads`` of the venue ``scan_venue`` names, through
-        ``connectors_now`` or its public reads."""
-        from ...exchange.public_market import venue_reads
+    def ticker_reads_now(self) -> dict:
+        """The ``ticker_reads`` of ``connectors_now``."""
+        return ticker_reads(self.connectors_now())
 
-        return venue_reads(self.scan_venue, self.connectors_now())
-
-    def set_scan_venue(self, choice: Any) -> None:
-        """Take the venue the Exchange box names, ``venue_of_choice`` of ``choice``."""
-        self.scan_venue = venue_of_choice(choice)
-        self.calls.append([SCAN_VENUE_SET, self.scan_venue])
+    def press_toggle(self, part: Any, value: Any) -> bool:
+        """Run one Sector toggle row press through ``toggle_press``, and answer whether it changed the row."""
+        changed = toggle_press(self.board, part, value)
+        self.calls.append([TOGGLE_PRESSED, str(part or ""), str(value or "")])
+        return changed
 
     def hold_line(self, host: Any, hold_s: Any, refusal: Any) -> None:
         """Record the ``ata_spm.SCAN_HOLD_FORMAT`` line one rate refusal leaves."""
@@ -4800,8 +4940,10 @@ class MarketInspectorScreenModel:
         self.calls.append([SCAN_HELD, str(host), float(hold_s)])
 
     def class_markets(self, asset_class: Any, pace: Any = None) -> Any:
-        """The ``ata_spm.MarketOrder`` one class holds, on ``venue_reads_now``."""
-        return class_markets(asset_class, self.venue_reads_now(), pace)
+        """The ``ata_spm.MarketOrder`` one class holds, on its ``sector_reads``."""
+        return class_markets(
+            asset_class, sector_reads(asset_class, self.connectors_now()), pace
+        )
 
     def scanned_candles(self, symbol: Any, timeframe: Any) -> list:
         """The candles for one scanned symbol, from the source its map names.
@@ -4817,23 +4959,29 @@ class MarketInspectorScreenModel:
         """The venue, the candles and the refusal ``sector_candle_read`` answers
         for one scanned symbol, before ``before_s`` when given; a source this
         screen cannot reach answers none with the exception as the refusal."""
+        reads = symbol_reads(symbol, self.connectors_now())
         try:
             return sector_candle_read(
                 self.inspector(),
                 symbol,
                 timeframe,
-                self.venue_reads_now(),
-                (self.last_meta or {}).get("venue", ""),
+                reads,
+                refresh_venue(self.last_meta, symbol),
                 before_s,
             )
         except Exception as exc:  # noqa: BLE001 - the source is off-process
             logger.debug(CANDLE_READ_FAILED_LOG, symbol, timeframe, exc)
-            host = ata_asset_maps.host_of(symbol, self.scan_venue)
+            host = ata_asset_maps.host_of(symbol, next(iter(reads), ""))
             return host, [], f"{type(exc).__name__}: {exc}"
 
     def market_placement(self, ticker: Any, asset_class: Any) -> Any:
-        """``market_listing`` on ``venue_reads_now``, for ``scan_now``."""
-        return market_listing(ticker, asset_class, self.venue_reads_now())
+        """``market_listing`` on ``ticker_reads_now``, for ``scan_now``."""
+        return market_listing(ticker, asset_class, self.ticker_reads_now())
+
+    def read_host(self, symbol: Any) -> str:
+        """The venue one scanned symbol's read is paced under: its listing's, else its first read's."""
+        reads = symbol_reads(symbol, self.connectors_now())
+        return ata_asset_maps.host_of(symbol, next(iter(reads), ""))
 
     def ata_report(self) -> Any:
         """The ATA-SPM zone's own run report, empty until a scan has run.
@@ -4855,14 +5003,6 @@ class MarketInspectorScreenModel:
         self.board.set_text(text)
         self.calls.append([SECTOR_TEXT_SET, self.board.text])
 
-    def set_sector_class(self, name: Any) -> None:
-        """Take the asset class the sector field is naming."""
-        at = self.zone_at.get(ATA_SPM_MODULE, 0)
-        if not self.board.set_class(at, name):
-            self.calls.append([SECTOR_CLASS_REFUSED, str(name or "")])
-            return
-        self.calls.append([SECTOR_CLASS_SET, self.board.asset_class])
-
     def toggle_timeframe(self, key: Any) -> None:
         """Tick or untick one timeframe, on the sector shown or on the next one."""
         at = self.zone_at.get(ATA_SPM_MODULE, 0)
@@ -4870,14 +5010,16 @@ class MarketInspectorScreenModel:
         self.calls.append([TIMEFRAME_TOGGLED, str(key), ticked])
 
     def scan_now(self) -> Any:
-        """Press Scan Now: read the typed ticker's market, or the sector menu's
-        markets by volume until ``hits_per_scan`` hits.
+        """Press Scan Now: read the typed ticker's market, or each lit Sector's
+        markets by volume, kept to its lit Sub-sectors, until ``hits_per_scan`` hits.
 
         Answers the ``ata_spm.AtaSpmRun`` the three phases produced, or None
-        when ``market_placement`` cannot place the ticker and the board is
-        left carrying ``ata_spm.TICKER_UNHELD_FORMAT``.
+        when ``market_placement`` cannot place the ticker, or no Sector is
+        lit, and the board is left carrying the note that says so.
         """
-        pace = ata_asset_maps.scan_now_pace(self.scan_venue, self.hold_line)
+        pace = ata_asset_maps.scan_now_pace(
+            tuple(scan_reads(self.connectors_now())), self.hold_line
+        )
         added = self.board.scan_now(
             self.ata_asset_source or sector_assets,
             self.paced_source(pace),
@@ -4888,6 +5030,7 @@ class MarketInspectorScreenModel:
             self.push.settings.hits_per_scan,
             self.zone_at.get(ATA_SPM_MODULE, 0),
             history_source=self.paced_history(pace),
+            group_source=markets_in_group,
         )
         if added != ata_spm.NO_NEW_SECTOR:
             self.zone_at[ATA_SPM_MODULE] = added
@@ -4911,15 +5054,14 @@ class MarketInspectorScreenModel:
         injected = self.ata_candle_source
 
         def read(symbol: Any, timeframe: Any) -> tuple:
-            host = ata_asset_maps.host_of(symbol, self.scan_venue)
             if injected is not None and injected != self.scanned_candles:
-                return host, injected(symbol, timeframe), ""
+                return self.read_host(symbol), injected(symbol, timeframe), ""
             return self.candle_read(symbol, timeframe)
 
         def paced(symbol: Any, timeframe: Any) -> list:
             return ata_spm.paced_read(
                 pace,
-                ata_asset_maps.host_of(symbol, self.scan_venue),
+                self.read_host(symbol),
                 lambda: read(symbol, timeframe),
             )[1]
 
@@ -4934,20 +5076,25 @@ class MarketInspectorScreenModel:
         def earlier(symbol: Any, timeframe: Any, before_s: Any) -> list:
             return ata_spm.paced_read(
                 pace,
-                ata_asset_maps.host_of(symbol, self.scan_venue),
+                self.read_host(symbol),
                 lambda: self.candle_read(symbol, timeframe, float(before_s)),
             )[1]
 
         return earlier
 
     def scan_all(self) -> Any:
-        """Press Scan All: walk every class's markets on every timeframe, with
-        no hit target, and answer the ``ata_spm.AtaSpmRun`` the walk produced.
+        """Press Scan All: walk every lit Sector's markets on every timeframe,
+        kept to its lit Sub-sectors, with no hit target, and answer the
+        ``ata_spm.AtaSpmRun`` the walk produced.
 
-        Every read goes through ``ata_asset_maps.scan_all_pace`` on the venue
-        ``scan_venue`` names, each hold recorded by ``hold_line``.
+        Every read goes through ``ata_asset_maps.scan_all_pace`` on every
+        venue ``scan_reads`` names, each hold recorded by ``hold_line``.
         """
-        pace = ata_asset_maps.scan_all_pace(self.scan_venue, self.hold_line)
+        from .asset_class_surface import class_groups
+
+        pace = ata_asset_maps.scan_all_pace(
+            tuple(scan_reads(self.connectors_now())), self.hold_line
+        )
         paced = self.paced_source(pace)
 
         sectors, added, found, note = self.board.compute_all(
@@ -4958,9 +5105,15 @@ class MarketInspectorScreenModel:
             self.ata_class_source
             or (lambda asset_class: self.class_markets(asset_class, pace)),
             history_source=self.paced_history(pace),
+            group_source=markets_in_group,
+            group_names=class_groups,
         )
         self.board.take(sectors, added, found, note)
-        self.zone_at[ATA_SPM_MODULE] = added
+        if added != ata_spm.NO_NEW_SECTOR:
+            self.zone_at[ATA_SPM_MODULE] = added
+        if self.board.note:
+            self.calls.append([SCAN_NOW_REFUSED, self.board.note])
+            return None
         if self.board.run is None:
             self.calls.append([SCAN_NOW_UNNAMED])
             return None
@@ -5091,15 +5244,12 @@ class MarketInspectorScreenModel:
         )
 
     def ata_row(self) -> dict:
-        """Every value the sector field, the class box and the boxes are drawn from."""
+        """Every value the sector field and the four boxes are drawn from."""
         at = self.zone_at.get(ATA_SPM_MODULE, 0)
         sector = self.board.sector_at(at)
         return {
             "sector_text": self.board.text,
             "sector_class": self.board.asset_class,
-            "asset_classes": list(ata_spm.ASSET_CLASSES),
-            "scan_venue": self.scan_venue or NO_VENUE_CHOICE_TEXT,
-            "venue_choices": venue_choices(self.board.asset_class),
             "boxes": self.board.boxes(at),
             "shown": sector_row(sector) if sector is not None else [],
         }
@@ -5258,7 +5408,7 @@ class MarketInspectorScreenModel:
             self.set_status(NOT_WIRED_TEXT)
             self.calls.append([FETCH_UNWIRED])
             return
-        reads = self.venue_reads_now()
+        reads = sector_reads(ata_spm.CLASS_CRYPTO, self.connectors_now())
         if not reads:
             self.set_status(STATUS_NO_VENUE_TEXT)
             self.calls.append([FETCH_NO_VENUE])
@@ -5685,7 +5835,7 @@ def build_view_model(
         "zones": [dict(one) for one in model.zone_views()],
         "stepper": stepper_skin(),
         "ata_spm": ata_spm_skin(model),
-        "bucket": bucket_skin(model.push, model.board.asset_class),
+        "bucket": bucket_skin(model.push, model.board.lit_classes()),
         "right_zone_keys": list(RIGHT_ZONE_KEYS),
         "right_zone_titles": list(RIGHT_ZONE_TITLES),
         "left_module_keys": list(LEFT_MODULE_KEYS),
@@ -5922,10 +6072,9 @@ def view_model(params: dict) -> dict:
         model.update_active_symbols(params["bot_statuses"])
     if params.get("sector_text") is not None:
         model.set_sector_text(params["sector_text"])
-    if params.get("sector_class") is not None:
-        model.set_sector_class(params["sector_class"])
-    if params.get("scan_venue") is not None:
-        model.set_scan_venue(params["scan_venue"])
+    if params.get("toggle"):
+        pressed = list(params["toggle"])
+        model.press_toggle(pressed[0], pressed[1] if len(pressed) > 1 else "")
     if params.get("toggle_timeframe"):
         model.toggle_timeframe(params["toggle_timeframe"])
     if params.get("scan_now", False):

@@ -1,4 +1,4 @@
-"""``fetch_htf_universe`` serves the Market Inspector its daily and weekly OHLC from the one venue a press names, and ``_pick_universe`` ranks that venue's bulk tickers by 24 h quote volume.
+"""``fetch_htf_universe`` serves the Market Inspector its daily and weekly OHLC from the venues a press names, and ``_pick_universe`` ranks each venue's bulk tickers by 24 h quote volume.
 
 ``weekly_from_daily`` derives the weekly series through the stone tablets'
 ``_rollup`` when ``served_sizes`` lists no 1w timeframe for the venue.
@@ -61,6 +61,8 @@ UNTIMED_HISTORY_FORMAT = "{venue} has no candle length for {timeframe} history"
 NO_VENUE_META_SOURCE = "no-venue"
 #: The ``meta`` source a venue's own read answers, beside ``"cache"``.
 VENUE_META_SOURCE = "exchange"
+#: The ``meta`` key holding each fetched base symbol's venue.
+SYMBOL_VENUES_KEY = "venues"
 #: ccxt's transport failures, matched by class name so ccxt is not imported here.
 UNREACHABLE_ERROR_NAMES = frozenset(
     {"NetworkError", "RequestTimeout", "ExchangeNotAvailable", "DDoSProtection"}
@@ -739,10 +741,11 @@ async def fetch_htf_universe(
     min_refresh_s: float = DEFAULT_MIN_REFRESH_S,
 ) -> FetchResult:
     """Fetch daily and weekly OHLC for the top_n markets plus active_symbols on
-    the venue in ``reads``.
+    each venue in ``reads``, a base taken from the first venue serving it.
 
-    Serves that venue's ``_cached_result`` unless force_network is set, and no
-    venue named answers ``NO_VENUE_TEXT``.
+    ``meta`` names the first venue and, under ``SYMBOL_VENUES_KEY``, each base's
+    venue. Serves the first venue's ``_cached_result`` unless force_network is
+    set, and no venue named answers ``NO_VENUE_TEXT``.
     """
     active = set(active_symbols or set())
     venues = list((reads or {}).keys())
@@ -772,7 +775,7 @@ async def fetch_htf_universe(
     candles_by_symbol_by_tf: dict = {}
     closes_by_symbol: dict = {}
     universe: list = []
-    volumes: dict[str, float] = {}
+    symbol_venues: dict[str, str] = {}
     fetch_start = time.time()
     combined_error: Optional[str] = None
 
@@ -783,9 +786,9 @@ async def fetch_htf_universe(
             logger.warning("tickers fetch failed on %s: %s", eid, _tex)
             combined_error = venue_refusal(str(eid), _tex)
             continue
-        for base_u, volume in _quote_volumes(tickers).items():
-            if volume > volumes.get(base_u, 0.0):
-                volumes[base_u] = volume
+        volumes = _quote_volumes(tickers)
+        if volumes:
+            _record_quote_volumes(str(eid), volumes)
         sub_universe = _pick_universe(tickers, top_n, active)
         if not sub_universe:
             continue
@@ -799,6 +802,7 @@ async def fetch_htf_universe(
                 continue
             candles_by_symbol_by_tf[base_u] = tf_map
             closes_by_symbol[base_u] = [c.close for c in tf_map["1d"]]
+            symbol_venues[base_u] = str(eid)
             universe.append(symbol)
             if progress_cb is not None:
                 try:
@@ -811,8 +815,6 @@ async def fetch_htf_universe(
                     )
 
     elapsed = time.time() - fetch_start
-    if volumes:
-        _record_quote_volumes(named, volumes)
     # An empty scan returns here, so _LAST_RESULTS only ever holds data.
     if not candles_by_symbol_by_tf:
         return FetchResult(
@@ -836,6 +838,7 @@ async def fetch_htf_universe(
         meta={
             "source": VENUE_META_SOURCE,
             "venue": named,
+            SYMBOL_VENUES_KEY: symbol_venues,
             "age_seconds": 0.0,
             "error": combined_error,
             "symbol_count": len(candles_by_symbol_by_tf),
