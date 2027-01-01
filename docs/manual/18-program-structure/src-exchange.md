@@ -726,7 +726,7 @@ flowchart LR
 
 ### src/exchange/public_market.py
 
-Imported by 8. Imports 7.
+Imported by 7. Imports 7.
 
 ```mermaid
 flowchart LR
@@ -734,7 +734,6 @@ flowchart LR
     n_src_exchange_market_record_py["src/exchange/market_record.py"] --> n_src_exchange_public_market_py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_exchange_public_market_py
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_exchange_public_market_py
-    n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_exchange_public_market_py
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_exchange_public_market_py
     n_src_paper_live_feed_source_py["src/paper/live_feed_source.py"] --> n_src_exchange_public_market_py
     n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"] --> n_src_exchange_public_market_py

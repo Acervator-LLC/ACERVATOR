@@ -189,7 +189,7 @@ flowchart LR
 
 ### src/gui/main_tabs/asset_class_surface.py
 
-Imported by 23. Imports 10.
+Imported by 24. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -209,6 +209,7 @@ flowchart LR
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_main_tabs_asset_class_surface_py
+    n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_gui_main_tabs_asset_class_surface_py
@@ -480,7 +481,7 @@ flowchart LR
 
 ### src/gui/main_tabs/class_filter_surface.py
 
-Imported by 19. Imports 6.
+Imported by 18. Imports 6.
 
 ```mermaid
 flowchart LR
@@ -493,7 +494,6 @@ flowchart LR
     n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_gui_main_tabs_class_filter_surface_py
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_gui_main_tabs_class_filter_surface_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_main_tabs_class_filter_surface_py
-    n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_gui_main_tabs_class_filter_surface_py
     n_src_gui_paper_paper_bot_wizard_py["src/gui/paper/paper_bot_wizard.py"] --> n_src_gui_main_tabs_class_filter_surface_py
     n_src_gui_paper_paper_bot_wizard_surface_py["src/gui/paper/paper_bot_wizard_surface.py"] --> n_src_gui_main_tabs_class_filter_surface_py
     n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_gui_main_tabs_class_filter_surface_py
@@ -1522,7 +1522,7 @@ flowchart LR
 
 ### src/gui/main_tabs/simulator_tab_surface.py
 
-Imported by 10. Imports 29.
+Imported by 10. Imports 30.
 
 ```mermaid
 flowchart LR
@@ -1554,6 +1554,7 @@ flowchart LR
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_portfolios_py["src/simulator/portfolios.py"]
+    n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_run_feed_py["src/simulator/run_feed.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_sim_options_py["src/simulator/sim_options.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
