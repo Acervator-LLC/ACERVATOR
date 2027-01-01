@@ -957,9 +957,9 @@ The Bot column reads "no bot" where the function gives no bot. A bot that trades
 
 Code: `src/exchange/history_read_contract.py, in row_bot_label`
 
-Every surface that shows whether a row has a bot reads the same function. These are the History read line, the Bot column, Export CSV, the Gates and Voting cells, and the trades no bot made on the summary line. They also include the Other orders of the Exchanges window and the bot of the Trade Calculator. So at one read, each surface names the same rows with no bot, in both builds.
+Every surface that shows whether a row has a bot reads the same function. These are the History read line, the Bot column, Export CSV, the Gates and Voting cells, and the trades no bot made on the summary line. They also include the Other orders of the Exchanges window, the bot of the Trade Calculator and the first line of a Simulator Validation run. So at one read, each surface names the same rows with no bot, in both builds.
 
-Code: `src/gui/history_tab.py, in JoinWants`; `src/exchange/history_store.py, in trade_counts`; `src/exchange/history_store.py, in row_holder`; `src/trading/trade_calculator.py, in bot_for`
+Code: `src/gui/history_tab.py, in JoinWants`; `src/exchange/history_store.py, in trade_counts`; `src/exchange/history_store.py, in row_holder`; `src/trading/trade_calculator.py, in bot_for`; `src/simulator/ytd_trade_source.py, in YtdTradeSource.named_span`
 
 The table draws those values and works none of them out. A cost, a grade, a colour or a gate light on screen is always the answer the read contract builds. So no second copy of History grows behind the table.
 
