@@ -4,7 +4,7 @@ Reference. One chart for each of the 19 Python modules in `src/gui/widgets/`, re
 
 ### src/gui/widgets/__init__.py
 
-Imported by 19. Imports 4.
+Imported by 20. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -15,8 +15,9 @@ flowchart LR
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src_gui_widgets___init___py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_widgets___init___py
     n_src_gui_paper_paper_bot_status_table_py["src/gui/paper/paper_bot_status_table.py"] --> n_src_gui_widgets___init___py
+    n_src_gui_paper_paper_exchange_tab_py["src/gui/paper/paper_exchange_tab.py"] --> n_src_gui_widgets___init___py
     n_src_gui_paper_paper_extractor_bot_table_py["src/gui/paper/paper_extractor_bot_table.py"] --> n_src_gui_widgets___init___py
-    n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src_gui_widgets___init___py
+    n_src_gui_paper_paper_status_log_py["src/gui/paper/paper_status_log.py"] --> n_src_gui_widgets___init___py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_gui_widgets___init___py
     n_src_gui_react_dashboard_stat_card_py["src/gui/react_dashboard_stat_card.py"] --> n_src_gui_widgets___init___py
     n_src_gui_react_spendable_profits_py["src/gui/react_spendable_profits.py"] --> n_src_gui_widgets___init___py
@@ -104,13 +105,12 @@ flowchart LR
 
 ### src/gui/widgets/conf_cell_bar.py
 
-Imported by 3. Imports 3.
+Imported by 2. Imports 3.
 
 ```mermaid
 flowchart LR
     n_src_gui_widgets_conf_cell_bar_py["src/gui/widgets/conf_cell_bar.py"]
     n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"] --> n_src_gui_widgets_conf_cell_bar_py
-    n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src_gui_widgets_conf_cell_bar_py
     n_src_gui_simulator_sim_indicator_panel_py["src/gui/simulator/sim_indicator_panel.py"] --> n_src_gui_widgets_conf_cell_bar_py
     n_src_gui_widgets_conf_cell_bar_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_widgets_conf_cell_bar_py --> n_src_gui___init___py["src/gui/__init__.py"]
@@ -153,12 +153,13 @@ flowchart LR
 
 ### src/gui/widgets/exchange_tab.py
 
-Imported by 2. Imports 17.
+Imported by 3. Imports 17.
 
 ```mermaid
 flowchart LR
     n_src_gui_widgets_exchange_tab_py["src/gui/widgets/exchange_tab.py"]
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_widgets_exchange_tab_py
+    n_src_gui_paper_paper_exchange_tab_py["src/gui/paper/paper_exchange_tab.py"] --> n_src_gui_widgets_exchange_tab_py
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_widgets_exchange_tab_py
     n_src_gui_widgets_exchange_tab_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_widgets_exchange_tab_py --> n_src_core___init___py["src/core/__init__.py"]
@@ -217,13 +218,12 @@ flowchart LR
 
 ### src/gui/widgets/header_parts.py
 
-Imported by 4. Imports 2.
+Imported by 3. Imports 2.
 
 ```mermaid
 flowchart LR
     n_src_gui_widgets_header_parts_py["src/gui/widgets/header_parts.py"]
     n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"] --> n_src_gui_widgets_header_parts_py
-    n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src_gui_widgets_header_parts_py
     n_src_gui_simulator_sim_indicator_panel_py["src/gui/simulator/sim_indicator_panel.py"] --> n_src_gui_widgets_header_parts_py
     n_src_gui_widgets_zone_timing_row_py["src/gui/widgets/zone_timing_row.py"] --> n_src_gui_widgets_header_parts_py
     n_src_gui_widgets_header_parts_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
@@ -303,13 +303,14 @@ flowchart LR
 
 ### src/gui/widgets/status_log.py
 
-Imported by 2. Imports 5.
+Imported by 3. Imports 5.
 
 ```mermaid
 flowchart LR
     n_src_gui_widgets_status_log_py["src/gui/widgets/status_log.py"]
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src_gui_widgets_status_log_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_widgets_status_log_py
+    n_src_gui_paper_paper_status_log_py["src/gui/paper/paper_status_log.py"] --> n_src_gui_widgets_status_log_py
     n_src_gui_widgets_status_log_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_widgets_status_log_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_gui_widgets_status_log_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
@@ -319,7 +320,7 @@ flowchart LR
 
 ### src/gui/widgets/trade_charts_tab.py
 
-Imported by 3. Imports 15.
+Imported by 3. Imports 16.
 
 ```mermaid
 flowchart LR
@@ -332,6 +333,7 @@ flowchart LR
     n_src_gui_widgets_trade_charts_tab_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_exchange_chart_data_py["src/exchange/chart_data.py"]
+    n_src_gui_widgets_trade_charts_tab_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
@@ -346,13 +348,12 @@ flowchart LR
 
 ### src/gui/widgets/zone_timing_row.py
 
-Imported by 3. Imports 5.
+Imported by 2. Imports 5.
 
 ```mermaid
 flowchart LR
     n_src_gui_widgets_zone_timing_row_py["src/gui/widgets/zone_timing_row.py"]
     n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"] --> n_src_gui_widgets_zone_timing_row_py
-    n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src_gui_widgets_zone_timing_row_py
     n_src_gui_simulator_sim_indicator_panel_py["src/gui/simulator/sim_indicator_panel.py"] --> n_src_gui_widgets_zone_timing_row_py
     n_src_gui_widgets_zone_timing_row_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_widgets_zone_timing_row_py --> n_src_gui___init___py["src/gui/__init__.py"]

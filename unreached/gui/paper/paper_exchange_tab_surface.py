@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..main_tabs import exchange_tab_surface as live
+from src.gui.main_tabs import exchange_tab_surface as live
 
 METHOD = "paper_exchange_tab.state"
 

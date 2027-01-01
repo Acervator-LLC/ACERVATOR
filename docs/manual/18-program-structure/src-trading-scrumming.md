@@ -330,7 +330,7 @@ flowchart LR
 
 ### src/trading/scrumming/snapshots.py
 
-Imported by 4. Imports 9.
+Imported by 4. Imports 11.
 
 ```mermaid
 flowchart LR
@@ -342,6 +342,8 @@ flowchart LR
     n_src_trading_scrumming_snapshots_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_trading_scrumming_snapshots_py --> n_src_core_event_bus_py["src/core/event_bus.py"]
     n_src_trading_scrumming_snapshots_py --> n_src_core_feature_telemetry_py["src/core/feature_telemetry.py"]
+    n_src_trading_scrumming_snapshots_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_trading_scrumming_snapshots_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_trading_scrumming_snapshots_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_snapshots_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_scrumming_snapshots_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]

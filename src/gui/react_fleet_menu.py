@@ -152,11 +152,13 @@ if _HAS_WEBENGINE:
             theme: object = None,
             on_create: Optional[Callable[[Any], None]] = None,
             on_close: Optional[Callable[[Any], None]] = None,
+            on_extra: Optional[Callable[[Any, str], None]] = None,
         ) -> None:
             super().__init__(parent)
             self.model = model
             self.on_create = on_create
             self.on_close = on_close
+            self.on_extra = on_extra
             self._page_ready = False
             self._payload = surface.build_view_model(model)
             self.setAccessibleName(ACCESSIBLE_NAME)
@@ -194,10 +196,14 @@ if _HAS_WEBENGINE:
             call_id, step = asked
             if step.get(surface.CLOSE_PARAM) is True:
                 self.reject()
+            asks = len(self.model.extra_asks)
             self._payload = surface.drive(self.model, step)
             self._web.page().runJavaScript(answer_script(call_id, self._payload))
             if step.get(surface.CREATE_PARAM) is True:
                 self._create()
+            for key in self.model.extra_asks[asks:]:
+                if self.on_extra is not None:
+                    self.on_extra(self, key)
             return True
 
         def _create(self) -> None:

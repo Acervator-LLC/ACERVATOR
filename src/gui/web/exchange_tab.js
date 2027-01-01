@@ -1087,8 +1087,34 @@
       blockProps,
       element(AddExchangeButton, { key: ADD_EXCHANGE_PART, model: model, place: place }),
       element(AddBotButton, { key: ADD_BOT_PART, model: model, place: place }),
-      element(AddFleetButton, { key: ADD_FLEET_PART, model: model, place: place })
+      element(AddFleetButton, { key: ADD_FLEET_PART, model: model, place: place }),
+      runButton(model, place)
     );
+  }
+
+  // The block's fourth cell, beside +Fleet: drawn only where the payload names
+  // `run_label`, which Paper's payload does and Live's does not.
+  function runButton(model, place) {
+    var RUN_LABEL = "run_label";
+    var RUN_TOOLTIP = "run_tooltip";
+    var RUN_PARAM = "run_param";
+    var RUN_PART = "run-button";
+    if (!text(model[RUN_LABEL])) {
+      return null;
+    }
+    var buttonProps = {
+      key: RUN_PART,
+      className: TAB_CLASS,
+      style: placed(styleOf(model[ADD_BUTTON_STYLE]), place),
+      type: BUTTON_TYPE,
+      onClick: function () {
+        return dispatch(RUN_PART, request(heldModel(), RUN_PARAM, true));
+      }
+    };
+    buttonProps.title = label(model[RUN_TOOLTIP]);
+    buttonProps[PART_ATTR] = RUN_PART;
+    buttonProps[SECTOR_ATTR] = text(model[ASSET_CLASS]);
+    return element(BUTTON_TAG, buttonProps, text(model[RUN_LABEL]));
   }
 
   function PullRate(props) {

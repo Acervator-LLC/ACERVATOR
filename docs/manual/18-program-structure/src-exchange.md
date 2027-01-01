@@ -1,17 +1,17 @@
 # Structure Map of src/exchange
 
-Reference. One chart for each of the 36 Python modules in `src/exchange/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 37 Python modules in `src/exchange/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/exchange/__init__.py
 
-Imported by 120. Imports 0.
+Imported by 128. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_dev_harness_harness_truth_archetype_py["dev_harness/harness/truth_archetype.py"] --> n_src_exchange___init___py
     n_main_py["main.py"] --> n_src_exchange___init___py
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src_exchange___init___py
-    n_src_core_price_age_py["src/core/price_age.py"] --> n_src_exchange___init___py
     n_src_core_sms_engine_py["src/core/sms_engine.py"] --> n_src_exchange___init___py
     n_src_core_trade_historian_py["src/core/trade_historian.py"] --> n_src_exchange___init___py
     n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src_exchange___init___py
@@ -46,9 +46,11 @@ flowchart LR
     n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_table_cells_surface_py["src/gui/main_tabs/table_cells_surface.py"] --> n_src_exchange___init___py
+    n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_venue_tree_py["src/gui/main_tabs/venue_tree.py"] --> n_src_exchange___init___py
+    n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange___init___py
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_exchange___init___py
     n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_exchange___init___py
@@ -106,14 +108,20 @@ flowchart LR
     n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_exchange___init___py
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange___init___py
     n_src_trading_container_config_py["src/trading/container/config.py"] --> n_src_exchange___init___py
+    n_src_trading_container_fleet_changes_py["src/trading/container/fleet_changes.py"] --> n_src_exchange___init___py
     n_src_trading_container_registry_py["src/trading/container/registry.py"] --> n_src_exchange___init___py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_exchange___init___py
+    n_src_trading_gate_row_facts_py["src/trading/gate_row_facts.py"] --> n_src_exchange___init___py
+    n_src_trading_live_log_reader_py["src/trading/live_log_reader.py"] --> n_src_exchange___init___py
     n_src_trading_logo_library_py["src/trading/logo_library.py"] --> n_src_exchange___init___py
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_exchange___init___py
+    n_src_trading_older_fill_bots_py["src/trading/older_fill_bots.py"] --> n_src_exchange___init___py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_exchange___init___py
     n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_exchange___init___py
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_exchange___init___py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange___init___py
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_exchange___init___py
+    n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"] --> n_src_exchange___init___py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_exchange___init___py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange___init___py
     n_src_trading_stock_groups_py["src/trading/stock_groups.py"] --> n_src_exchange___init___py
@@ -177,7 +185,7 @@ flowchart LR
 
 ### src/exchange/api_logger.py
 
-Imported by 40. Imports 5.
+Imported by 41. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -186,6 +194,7 @@ flowchart LR
     n_src_exchange_api_load_monitor_py["src/exchange/api_load_monitor.py"] --> n_src_exchange_api_logger_py
     n_src_exchange_api_validator_py["src/exchange/api_validator.py"] --> n_src_exchange_api_logger_py
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_exchange_api_logger_py
+    n_src_exchange_chart_data_py["src/exchange/chart_data.py"] --> n_src_exchange_api_logger_py
     n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"] --> n_src_exchange_api_logger_py
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_exchange_api_logger_py
     n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"] --> n_src_exchange_api_logger_py
@@ -363,20 +372,24 @@ flowchart LR
 
 ### src/exchange/chart_data.py
 
-Imported by 2. Imports 7.
+Imported by 2. Imports 11.
 
 ```mermaid
 flowchart LR
     n_src_exchange_chart_data_py["src/exchange/chart_data.py"]
     n_src_gui_react_charts_tab_py["src/gui/react_charts_tab.py"] --> n_src_exchange_chart_data_py
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_exchange_chart_data_py
+    n_src_exchange_chart_data_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_exchange_chart_data_py --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
+    n_src_exchange_chart_data_py --> n_src_exchange_fleet_clock_py["src/exchange/fleet_clock.py"]
     n_src_exchange_chart_data_py --> n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"]
     n_src_exchange_chart_data_py --> n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"]
     n_src_exchange_chart_data_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_exchange_chart_data_py --> n_src_stocks___init___py["src/stocks/__init__.py"]
     n_src_exchange_chart_data_py --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
     n_src_exchange_chart_data_py --> n_src_stocks_broker_exchange_py["src/stocks/broker_exchange.py"]
+    n_src_exchange_chart_data_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_exchange_chart_data_py --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
 ```
 
 ### src/exchange/circuit_breaker.py
@@ -448,17 +461,17 @@ flowchart LR
 
 ### src/exchange/data_pool.py
 
-Imported by 17. Imports 16.
+Imported by 17. Imports 17.
 
 ```mermaid
 flowchart LR
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
     n_main_py["main.py"] --> n_src_exchange_data_pool_py
-    n_src_core_price_age_py["src/core/price_age.py"] --> n_src_exchange_data_pool_py
     n_src_core_sms_engine_py["src/core/sms_engine.py"] --> n_src_exchange_data_pool_py
     n_src_exchange_api_load_monitor_py["src/exchange/api_load_monitor.py"] --> n_src_exchange_data_pool_py
     n_src_exchange_chart_data_py["src/exchange/chart_data.py"] --> n_src_exchange_data_pool_py
     n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"] --> n_src_exchange_data_pool_py
+    n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"] --> n_src_exchange_data_pool_py
     n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"] --> n_src_exchange_data_pool_py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_exchange_data_pool_py
     n_src_gui_main_tabs_table_cells_surface_py["src/gui/main_tabs/table_cells_surface.py"] --> n_src_exchange_data_pool_py
@@ -473,6 +486,7 @@ flowchart LR
     n_src_exchange_data_pool_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_exchange_data_pool_py --> n_src_core_price_age_py["src/core/price_age.py"]
     n_src_exchange_data_pool_py --> n_src_core_tick_driver_py["src/core/tick_driver.py"]
+    n_src_exchange_data_pool_py --> n_src_core_trading_variables_py["src/core/trading_variables.py"]
     n_src_exchange_data_pool_py --> n_src_exchange_api_load_monitor_py["src/exchange/api_load_monitor.py"]
     n_src_exchange_data_pool_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_exchange_data_pool_py --> n_src_exchange_base_py["src/exchange/base.py"]
@@ -501,13 +515,12 @@ flowchart LR
 
 ### src/exchange/fetch_stall.py
 
-Imported by 4. Imports 2.
+Imported by 3. Imports 2.
 
 ```mermaid
 flowchart LR
     n_src_exchange_fetch_stall_py["src/exchange/fetch_stall.py"]
     n_main_py["main.py"] --> n_src_exchange_fetch_stall_py
-    n_src_core_price_age_py["src/core/price_age.py"] --> n_src_exchange_fetch_stall_py
     n_src_gui_main_tabs_exchange_tab_surface_py["src/gui/main_tabs/exchange_tab_surface.py"] --> n_src_exchange_fetch_stall_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_fetch_stall_py
     n_src_exchange_fetch_stall_py --> n_src_exchange_api_load_monitor_py["src/exchange/api_load_monitor.py"]
@@ -529,13 +542,14 @@ flowchart LR
 
 ### src/exchange/fleet_clock.py
 
-Imported by 9. Imports 0.
+Imported by 10. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_exchange_fleet_clock_py["src/exchange/fleet_clock.py"]
     n_main_py["main.py"] --> n_src_exchange_fleet_clock_py
     n_src_core_sms_engine_py["src/core/sms_engine.py"] --> n_src_exchange_fleet_clock_py
+    n_src_exchange_chart_data_py["src/exchange/chart_data.py"] --> n_src_exchange_fleet_clock_py
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_exchange_fleet_clock_py
     n_src_gui_main_tabs_bot_live_settings_surface_py["src/gui/main_tabs/bot_live_settings_surface.py"] --> n_src_exchange_fleet_clock_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_fleet_clock_py
@@ -547,7 +561,7 @@ flowchart LR
 
 ### src/exchange/history_helpers.py
 
-Imported by 8. Imports 7.
+Imported by 10. Imports 7.
 
 ```mermaid
 flowchart LR
@@ -556,6 +570,8 @@ flowchart LR
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_exchange_history_helpers_py
     n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src_exchange_history_helpers_py
     n_src_gui_history_tab_py["src/gui/history_tab.py"] --> n_src_exchange_history_helpers_py
+    n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_exchange_history_helpers_py
+    n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_exchange_history_helpers_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_exchange_history_helpers_py
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange_history_helpers_py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange_history_helpers_py
@@ -617,11 +633,13 @@ flowchart LR
 
 ### src/exchange/history_store.py
 
-Imported by 18. Imports 4.
+Imported by 28. Imports 4.
 
 ```mermaid
 flowchart LR
     n_src_exchange_history_store_py["src/exchange/history_store.py"]
+    n_dev_harness_harness_truth_archetype_py["dev_harness/harness/truth_archetype.py"] --> n_src_exchange_history_store_py
+    n_main_py["main.py"] --> n_src_exchange_history_store_py
     n_src_core_trade_historian_py["src/core/trade_historian.py"] --> n_src_exchange_history_store_py
     n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"] --> n_src_exchange_history_store_py
     n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src_exchange_history_store_py
@@ -633,12 +651,20 @@ flowchart LR
     n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"] --> n_src_exchange_history_store_py
     n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_exchange_history_store_py
     n_src_gui_main_tabs_live_status_tab_surface_py["src/gui/main_tabs/live_status_tab_surface.py"] --> n_src_exchange_history_store_py
+    n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_exchange_history_store_py
+    n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_exchange_history_store_py
     n_src_gui_visualizer_bot_node_py["src/gui/visualizer/bot_node.py"] --> n_src_exchange_history_store_py
     n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"] --> n_src_exchange_history_store_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_exchange_history_store_py
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange_history_store_py
+    n_src_trading_container_fleet_changes_py["src/trading/container/fleet_changes.py"] --> n_src_exchange_history_store_py
+    n_src_trading_gate_row_facts_py["src/trading/gate_row_facts.py"] --> n_src_exchange_history_store_py
+    n_src_trading_live_log_reader_py["src/trading/live_log_reader.py"] --> n_src_exchange_history_store_py
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_exchange_history_store_py
+    n_src_trading_older_fill_bots_py["src/trading/older_fill_bots.py"] --> n_src_exchange_history_store_py
     n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_exchange_history_store_py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange_history_store_py
+    n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"] --> n_src_exchange_history_store_py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_exchange_history_store_py
     n_src_exchange_history_store_py --> n_src___init___py["src/__init__.py"]
     n_src_exchange_history_store_py --> n_src_core___init___py["src/core/__init__.py"]
@@ -694,12 +720,13 @@ flowchart LR
 
 ### src/exchange/market_inspector_fetcher.py
 
-Imported by 7. Imports 8.
+Imported by 8. Imports 10.
 
 ```mermaid
 flowchart LR
     n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_exchange_market_inspector_fetcher_py
+    n_src_exchange_market_lists_py["src/exchange/market_lists.py"] --> n_src_exchange_market_inspector_fetcher_py
     n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"] --> n_src_exchange_market_inspector_fetcher_py
     n_src_exchange_public_market_py["src/exchange/public_market.py"] --> n_src_exchange_market_inspector_fetcher_py
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_exchange_market_inspector_fetcher_py
@@ -708,12 +735,31 @@ flowchart LR
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_exchange_market_inspector_fetcher_py
     n_src_exchange_market_inspector_fetcher_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_exchange_market_inspector_fetcher_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
+    n_src_exchange_market_inspector_fetcher_py --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
     n_src_exchange_market_inspector_fetcher_py --> n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"]
     n_src_exchange_market_inspector_fetcher_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_exchange_market_inspector_fetcher_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_exchange_market_inspector_fetcher_py --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_exchange_market_inspector_fetcher_py --> n_src_trading_stone_tablets___init___py["src/trading/stone_tablets/__init__.py"]
     n_src_exchange_market_inspector_fetcher_py --> n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"]
     n_src_exchange_market_inspector_fetcher_py --> n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"]
+```
+
+### src/exchange/market_lists.py
+
+Imported by 2. Imports 6.
+
+```mermaid
+flowchart LR
+    n_src_exchange_market_lists_py["src/exchange/market_lists.py"]
+    n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_exchange_market_lists_py
+    n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_exchange_market_lists_py
+    n_src_exchange_market_lists_py --> n_src_core___init___py["src/core/__init__.py"]
+    n_src_exchange_market_lists_py --> n_src_core_safe_url_py["src/core/safe_url.py"]
+    n_src_exchange_market_lists_py --> n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
+    n_src_exchange_market_lists_py --> n_src_exchange_market_record_py["src/exchange/market_record.py"]
+    n_src_exchange_market_lists_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_exchange_market_lists_py --> n_src_trading_ata_spm_push_py["src/trading/ata_spm_push.py"]
 ```
 
 ### src/exchange/market_pairs_scout.py
@@ -742,13 +788,15 @@ flowchart LR
 
 ### src/exchange/market_record.py
 
-Imported by 3. Imports 8.
+Imported by 5. Imports 8.
 
 ```mermaid
 flowchart LR
     n_src_exchange_market_record_py["src/exchange/market_record.py"]
     n_main_py["main.py"] --> n_src_exchange_market_record_py
+    n_src_exchange_market_lists_py["src/exchange/market_lists.py"] --> n_src_exchange_market_record_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_market_record_py
+    n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_exchange_market_record_py
     n_src_trading_stock_groups_py["src/trading/stock_groups.py"] --> n_src_exchange_market_record_py
     n_src_exchange_market_record_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_exchange_market_record_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
@@ -881,7 +929,7 @@ flowchart LR
 
 ### src/exchange/timeframes.py
 
-Imported by 39. Imports 0.
+Imported by 41. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -906,7 +954,9 @@ flowchart LR
     n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_exchange_timeframes_py
     n_src_gui_paper_paper_bot_wizard_py["src/gui/paper/paper_bot_wizard.py"] --> n_src_exchange_timeframes_py
     n_src_gui_paper_paper_bot_wizard_surface_py["src/gui/paper/paper_bot_wizard_surface.py"] --> n_src_exchange_timeframes_py
+    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_exchange_timeframes_py
     n_src_gui_paper_paper_settings_tab_py["src/gui/paper/paper_settings_tab.py"] --> n_src_exchange_timeframes_py
+    n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_exchange_timeframes_py
     n_src_gui_read_timeframe_combo_py["src/gui/read_timeframe_combo.py"] --> n_src_exchange_timeframes_py
     n_src_gui_simulator_sim_bot_wizard_py["src/gui/simulator/sim_bot_wizard.py"] --> n_src_exchange_timeframes_py
     n_src_gui_simulator_sim_bot_wizard_surface_py["src/gui/simulator/sim_bot_wizard_surface.py"] --> n_src_exchange_timeframes_py

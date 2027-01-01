@@ -86,6 +86,8 @@ SHOW_TARGETED_PARAM = "show_targeted"
 CHECK_PARAM = "check"
 CREATE_PARAM = "create"
 CLOSE_PARAM = "close"
+#: A press of one ``FleetMenuModel.extra_buttons`` entry, carrying its ``key``.
+EXTRA_PARAM = "extra"
 
 EXCHANGE_ID_PARAM = "exchange_id"
 EXCHANGE_NAME_PARAM = "exchange_name"
@@ -163,7 +165,10 @@ class FleetMenuModel:
         statuses: Any = None,
         preset_names: Any = None,
         markets: Any = None,
+        extra_buttons: Any = None,
     ) -> None:
+        self.extra_buttons = [dict(one) for one in readable_list(extra_buttons) or []]
+        self.extra_asks: list = []
         self.exchange_id = str(exchange_id or "")
         self.exchange_name = str(exchange_name or self.exchange_id.capitalize())
         venue = {
@@ -496,6 +501,7 @@ def build_view_model(model: FleetMenuModel) -> dict:
         "empty_text": model.empty_text(),
         "create_text": CREATE_TEXT,
         "close_text": CLOSE_TEXT,
+        "extra_buttons": [dict(one) for one in model.extra_buttons],
         "create_refusal": model.create_refusal(),
         "running": model.running,
         "status": model.status,
@@ -525,6 +531,9 @@ def drive(model: FleetMenuModel, params: Any) -> dict:
         model.set_checked(toggled[0], toggled[1])
     if asked.get(CLOSE_PARAM) is True:
         model.close()
+    pressed = str(asked.get(EXTRA_PARAM) or "")
+    if pressed and any(one.get("key") == pressed for one in model.extra_buttons):
+        model.extra_asks.append(pressed)
     return build_view_model(model)
 
 

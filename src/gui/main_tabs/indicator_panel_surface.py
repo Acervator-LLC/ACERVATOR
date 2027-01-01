@@ -1269,6 +1269,31 @@ def ordered_timeframes(multi_tf_summary: dict) -> list:
     return sorted(names, key=rank)
 
 
+def timeframe_votes(summary: Any) -> dict:
+    """One timeframe's reading of a ``VotingEngine`` summary, the dict ``timeframe_rows`` reads under its timeframe."""
+    net = float(summary.net_score)
+    return {
+        "bullish": summary.bullish_count,
+        "bearish": summary.bearish_count,
+        "neutral": summary.neutral_count,
+        "net_score": net,
+        "confidence": summary.consensus_confidence,
+        "direction": summary.consensus_direction.name,
+        "signals": [
+            {
+                "indicator": one.indicator,
+                "direction": one.direction.name,
+                "confidence": one.confidence,
+                "details": getattr(one, "details", {}),
+            }
+            for one in summary.signals
+        ],
+        "locks": [],
+        "composite_net": net,
+        "composite_skipped": [],
+    }
+
+
 def timeframe_rows(multi_tf_summary: dict) -> list:
     """Every timeframe the summary holds, each with its reading and its signals.
 

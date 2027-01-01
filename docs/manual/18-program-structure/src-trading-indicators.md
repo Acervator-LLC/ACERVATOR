@@ -4,7 +4,7 @@ Reference. One chart for each of the 22 Python modules in `src/trading/indicator
 
 ### src/trading/indicators/__init__.py
 
-Imported by 28. Imports 19.
+Imported by 30. Imports 19.
 
 ```mermaid
 flowchart LR
@@ -14,11 +14,13 @@ flowchart LR
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_trading_indicators___init___py
     n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_trading_indicators___init___py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_indicators___init___py
+    n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_trading_indicators___init___py
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_trading_indicators___init___py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_indicators___init___py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_indicators___init___py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_indicators___init___py
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_trading_indicators___init___py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_trading_indicators___init___py
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_trading_indicators___init___py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_indicators___init___py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_indicators___init___py
@@ -87,11 +89,12 @@ flowchart LR
 
 ### src/trading/indicators/bb_proximity.py
 
-Imported by 12. Imports 3.
+Imported by 13. Imports 3.
 
 ```mermaid
 flowchart LR
     n_src_trading_indicators_bb_proximity_py["src/trading/indicators/bb_proximity.py"]
+    n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_indicators_bb_proximity_py
@@ -312,7 +315,7 @@ flowchart LR
 
 ### src/trading/indicators/types.py
 
-Imported by 36. Imports 0.
+Imported by 37. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -323,6 +326,7 @@ flowchart LR
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_indicators_types_py
     n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_indicators_types_py
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_trading_indicators_types_py
+    n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_trading_indicators_types_py
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_trading_indicators_types_py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_indicators_types_py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_indicators_types_py
@@ -385,7 +389,7 @@ flowchart LR
 
 ### src/trading/indicators/zscore.py
 
-Imported by 17. Imports 2.
+Imported by 18. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -394,6 +398,7 @@ flowchart LR
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_trading_indicators_zscore_py
     n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_trading_indicators_zscore_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_indicators_zscore_py
+    n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_trading_indicators_zscore_py
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_trading_indicators_zscore_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_indicators_zscore_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_indicators_zscore_py

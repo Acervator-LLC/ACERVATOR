@@ -50,7 +50,12 @@ READ_NAMES = (
     "ticker",
     "candles",
     "calls",
+    "calls_per_minute",
+    "pull_rate_summary",
 )
+
+#: The span ``calls_per_minute`` counts a venue's calls over, in seconds.
+CALL_RATE_SPAN_S = 60.0
 
 DAILY_TIMEFRAME = "1d"
 WEEKLY_TIMEFRAME = "1w"
@@ -142,8 +147,62 @@ class PaperExchange:
         self._last_call_mono: dict[str, float] = {}
         self._cache_lock = threading.Lock()
         self._calls = 0
+        self._call_times: dict[str, list[float]] = {}
         self._tickers: dict[tuple[str, str], TickerEntry] = {}
         self._candles: dict[tuple[str, str, str], CacheEntry] = {}
+        self._hits = {"ticker": 0, "ohlcv": 0}
+        self._fetches = {"ticker": 0, "ohlcv": 0}
+
+    def calls_per_minute(self, venue: str) -> float:
+        """How many calls ``venue`` took in the last ``CALL_RATE_SPAN_S`` seconds."""
+        floor = time.monotonic() - CALL_RATE_SPAN_S
+        with self._cache_lock:
+            held = [
+                one
+                for one in self._call_times.get(str(venue or ""), ())
+                if one >= floor
+            ]
+            self._call_times[str(venue or "")] = held
+        return float(len(held))
+
+    def pull_rate_summary(self) -> dict:
+        """The ``MarketDataPool.pull_rate_summary`` keys over this adapter's own ticker and candle slots."""
+        now = time.time()
+        with self._cache_lock:
+            tickers = list(self._tickers.values())
+            candles = list(self._candles.values())
+            hits = dict(self._hits)
+            fetches = dict(self._fetches)
+        ages = [(one.age_seconds, one.is_stale) for one in tickers if one.read_at]
+        ages += [
+            (now - one.fetch_time, now - one.fetch_time > one.ttl_seconds)
+            for one in candles
+            if one.fetch_time > 0
+        ]
+        spans = [age for age, _stale in ages]
+        return {
+            "wedged_locks_cleared": 0,
+            "next_pull_s": None,
+            "freshest_age_s": min(spans) if spans else None,
+            "oldest_age_s": max(spans) if spans else None,
+            "fetched_slots": len(ages),
+            "stale_slots": sum(1 for _age, stale in ages if stale),
+            "ticker_slots": len(tickers),
+            "ohlcv_slots": len(candles),
+            "balance_slots": 0,
+            "ticker_hits": hits["ticker"],
+            "ohlcv_hits": hits["ohlcv"],
+            "balance_hits": 0,
+            "ticker_fetches": fetches["ticker"],
+            "ohlcv_fetches": fetches["ohlcv"],
+            "balance_fetches": 0,
+            "candle_waits": "",
+        }
+
+    def _count(self, bag: dict, kind: str) -> None:
+        """Add one to ``bag[kind]`` under ``_cache_lock``."""
+        with self._cache_lock:
+            bag[kind] += 1
 
     def set_connector_source(
         self, connectors: Callable[[], dict], schedule: Callable[[Any], Any]
@@ -214,9 +273,11 @@ class PaperExchange:
         with self._cache_lock:
             held = self._tickers.get(key)
         if held is not None and not held.is_stale:
+            self._count(self._hits, "ticker")
             return self._ticker_view(symbol, held)
         from ..exchange.api_logger import why_now
 
+        self._count(self._fetches, "ticker")
         reason = why_now(TICKER_REASON_FORMAT.format(symbol=symbol))
         read = self._reader(named).ticker_read(str(symbol))
         call = self._call(named, read, FETCH_TICKER_ACTION, reason, TICKER_DATA_USAGE)
@@ -341,7 +402,9 @@ class PaperExchange:
         with self._cache_lock:
             held = self._candles.get(key)
         if held is not None and held.can_serve(bars):
+            self._count(self._hits, "ohlcv")
             return list(held.candles[-bars:])
+        self._count(self._fetches, "ohlcv")
         asked_at = time.time()
         because = (
             held.why_asked(bars, asked_at)
@@ -514,6 +577,8 @@ class PaperExchange:
         with pace:
             self._wait(venue, interval)
             self._calls += 1
+            with self._cache_lock:
+                self._call_times.setdefault(venue, []).append(time.monotonic())
             call = self._run(read, interval)
             self._last_call_mono[venue] = time.monotonic()
             if call.status != TOO_MANY_REQUESTS:
@@ -533,6 +598,8 @@ class PaperExchange:
             time.sleep(call.waited_ms / 1000)
             self._wait(venue, interval)
             self._calls += 1
+            with self._cache_lock:
+                self._call_times.setdefault(venue, []).append(time.monotonic())
             call = self._run(read, interval)
             self._last_call_mono[venue] = time.monotonic()
             return call

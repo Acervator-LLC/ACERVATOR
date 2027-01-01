@@ -374,9 +374,30 @@
     return element(
       "div",
       rowProps,
+      extraButtons(model),
       element("button", createProps, text(model[CREATE_TEXT])),
       element("button", closeProps, text(model[CLOSE_TEXT]))
     );
+  }
+
+  // One button per payload `extra_buttons` entry, pressing its key; Live's payload names none.
+  function extraButtons(model) {
+    var EXTRA_PARAM = "extra";
+    var EXTRA_BUTTONS = "extra_buttons";
+    return list(model[EXTRA_BUTTONS]).map(function (extra, at) {
+      var held = bag(extra);
+      var extraProps = {
+        key: "extra-" + String(at),
+        type: "button",
+        title: text(held.tooltip),
+        onClick: function () {
+          press(EXTRA_PARAM, text(held.key));
+        }
+      };
+      extraProps[PART_ATTR] = "extra-button";
+      extraProps[NAME_ATTR] = text(held.key);
+      return element("button", extraProps, text(held.text));
+    });
   }
 
   function Menu(props) {

@@ -121,7 +121,7 @@ TICK_INTERVAL_S = BLOCK_S
 #: ``DEFAULT_TRADING_FEE_PCT`` in the Simulator.
 TAKER_FEE_PCT = DEFAULT_TRADING_FEE_PCT
 
-#: The name of the worker thread one Start Paper Run starts.
+#: The name of the worker thread one Start Run press starts.
 RUN_THREAD_NAME = "paper-run"
 
 #: The record state the runner ticks; every other state is skipped.
@@ -218,6 +218,8 @@ class PaperTick:
     last: float = 0.0
     zone_state: vote_boost.ZoneState = field(default_factory=vote_boost.ZoneState)
     hunger: HungerCount = field(default_factory=HungerCount)
+    #: The ``VotingEngine.compute_all`` summary the full check voted on, None on a refusal.
+    summary: Any = None
 
 
 def taker_fee_pct(bot: PaperBot) -> float:
@@ -1024,6 +1026,7 @@ def tick(
         last=last,
         zone_state=state,
         hunger=counted,
+        summary=summary,
     )
 
 
@@ -1048,6 +1051,8 @@ class PaperRun:
     zone_states: dict[str, vote_boost.ZoneState] = field(default_factory=dict)
     #: Each bot's ``zone_phase.ZoneCount`` after its newest Paper tick, by ``bot_id``.
     zone_counts: dict[str, Any] = field(default_factory=dict)
+    #: The newest ``PaperTick.summary`` each bot's full check voted on, by ``bot_id``.
+    summaries: dict[str, Any] = field(default_factory=dict)
     ticks_made: int = 0
     #: The ``MarketRules`` recorded for each bot's market, by ``bot_id``, read
     #: once at ``start`` and handed to every ``tick``.
@@ -1161,6 +1166,8 @@ def record(run: PaperRun, bot: PaperBot, seen: PaperTick) -> None:
     run.ticks.append(seen)
     run.zone_states[bot.bot_id] = seen.zone_state
     run.hunger[bot.bot_id] = seen.hunger
+    if seen.summary is not None:
+        run.summaries[bot.bot_id] = seen.summary
     run.zone_counts[bot.bot_id] = next_zone_count(
         run.zone_counts.get(bot.bot_id) or ZoneCount(),
         seen.zone_state,
