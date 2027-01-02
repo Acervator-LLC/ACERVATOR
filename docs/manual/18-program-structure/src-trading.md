@@ -431,7 +431,7 @@ flowchart LR
 
 ### src/trading/coin_holder.py
 
-Imported by 11. Imports 1.
+Imported by 12. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -444,6 +444,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_trading_coin_holder_py
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_trading_coin_holder_py
     n_src_paper_paper_bot_manager_py["src/paper/paper_bot_manager.py"] --> n_src_trading_coin_holder_py
+    n_src_simulator_back_test_configurations_py["src/simulator/back_test_configurations.py"] --> n_src_trading_coin_holder_py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_trading_coin_holder_py
     n_src_simulator_sim_bot_manager_py["src/simulator/sim_bot_manager.py"] --> n_src_trading_coin_holder_py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_coin_holder_py

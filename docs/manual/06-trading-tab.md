@@ -2400,7 +2400,7 @@ REFUSED_FORMAT = (
 )
 ```
 
-The Start All window lists a refused bot as held, with the line as its hold, and goes on to the next bot. Paper and the Simulator refuse the same way. The paper fleet's paths are on [the Paper page](08-tabs/paper-trader.md#one-running-paper-bot-per-coin-on-each-exchange).
+The Start All window lists a refused bot as held, with the line as its hold, and goes on to the next bot. Paper and the Simulator refuse the same way, as [the Paper page](08-tabs/paper-trader.md#one-running-paper-bot-per-coin-on-each-exchange) and [the Sim page](08-tabs/simulator.md#one-running-sim-bot-per-coin-on-each-exchange) say.
 
 Code: `src/gui/main_window.py, in MainWindow.run_fleet_sequence`
 

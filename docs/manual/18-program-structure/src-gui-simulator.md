@@ -468,7 +468,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_react_trading_tab.py
 
-Imported by 1. Imports 53.
+Imported by 1. Imports 55.
 
 ```mermaid
 flowchart LR
@@ -503,6 +503,7 @@ flowchart LR
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_gui_variant_surface_py["src/gui/variant_surface.py"]
+    n_src_gui_simulator_sim_react_trading_tab_py --> n_src_gui_widgets_coin_held_box_py["src/gui/widgets/coin_held_box.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_back_test_configurations_py["src/simulator/back_test_configurations.py"]
@@ -524,6 +525,7 @@ flowchart LR
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
+    n_src_gui_simulator_sim_react_trading_tab_py --> n_src_trading_coin_holder_py["src/trading/coin_holder.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
@@ -611,7 +613,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_trading_tab.py
 
-Imported by 1. Imports 52.
+Imported by 1. Imports 54.
 
 ```mermaid
 flowchart LR
@@ -645,6 +647,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_gui_variant_surface_py["src/gui/variant_surface.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_gui_widgets_bot_selection_py["src/gui/widgets/bot_selection.py"]
+    n_src_gui_simulator_sim_trading_tab_py --> n_src_gui_widgets_coin_held_box_py["src/gui/widgets/coin_held_box.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_back_test_configurations_py["src/simulator/back_test_configurations.py"]
@@ -666,6 +669,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
+    n_src_gui_simulator_sim_trading_tab_py --> n_src_trading_coin_holder_py["src/trading/coin_holder.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
