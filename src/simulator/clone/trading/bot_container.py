@@ -2132,34 +2132,26 @@ class BotContainer:
                     f"{_rules.price_step(float(_named_px))}."
                 )
 
-        if _rules.min_cost is not None and price is not None:
-            try:
-                _px = float(price)
-            except (TypeError, ValueError):
-                _px = 0.0
-            if _px > 0:
-                # The venue books a price on its own tick, so min_cost is
-                # compared against the notional at that price.
-                _booked_px = _rules.price_on_tick(_px)
-                if _booked_px is None or _booked_px <= 0.0:
-                    _booked_px = _px
-                _notional = _amt * _booked_px
-                if _notional < _rules.min_cost:
-                    self._refuse_order(
-                        f"PRE-FLIGHT REJECTED: {_side_str} {symbol} notional "
-                        f"${_notional:.4f} ({_amt:.10f} \u00d7 ${_px:.8f}) "
-                        f"is below min_cost ${_rules.min_cost:.4f}. "
-                        f"Priced at ${_booked_px:.8f} on a price tick of "
-                        f"{_rules.price_step(_px)}. "
-                        f"API not called.",
-                        watch=_watch,
-                        side=_side_str,
-                        symbol=symbol,
-                        cause=(
-                            f"the order's ${_notional:.4f} is below the venue's "
-                            f"${_rules.min_cost:.4f} minimum"
-                        ),
-                    )
+        from .scrumming.sizing import booked_notional, under_min_cost
+
+        _notional = booked_notional(_amt, price, _rules)
+        if _notional is not None and under_min_cost(_notional, _rules):
+            _px = float(price or 0.0)
+            self._refuse_order(
+                f"PRE-FLIGHT REJECTED: {_side_str} {symbol} notional "
+                f"${_notional:.4f} ({_amt:.10f} \u00d7 ${_px:.8f}) "
+                f"is below min_cost ${_rules.min_cost:.4f}. "
+                f"Priced at ${booked_price(_rules, _px):.8f} on a price tick of "
+                f"{_rules.price_step(_px)}. "
+                f"API not called.",
+                watch=_watch,
+                side=_side_str,
+                symbol=symbol,
+                cause=(
+                    f"the order's ${_notional:.4f} is below the venue's "
+                    f"${_rules.min_cost:.4f} minimum"
+                ),
+            )
 
         # Last point before any venue contact, so a hold can only stop an order
         # that every check above already passed.

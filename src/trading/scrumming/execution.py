@@ -34,8 +34,6 @@ from ..wallet_reservations import (
 )
 from .shadow import SHADOW_BOOKER
 from .sizing import (
-    BELOW_MINIMUM_AMOUNT,
-    BELOW_ONE_UNIT,
     DETONATION_SALE,
     EXCESS_SALE,
     FRACTIONAL_UNITS,
@@ -48,7 +46,6 @@ from .sizing import (
     SLIPPAGE_TOLERANCE_PCT,
     answer_fits_plan,
     answer_is_send,
-    contracts_for_units,
     decision_tranche_events,
     fold_tranche_records,
     fold_units,
@@ -66,7 +63,6 @@ from .sizing import (
     sale_proceeds_usd,
     scale_wire_credits,
     shadow_exit_decision,
-    sized_order,
     standing_shadow_exit,
     target_delta_usd,
     tranche_event_names,
@@ -376,6 +372,7 @@ class ExecutionEngineMixin:
     _fund_standing_tranches: Callable[..., float]
     _trades_whole_units: Callable[..., Any]
     _market_rules_cache: dict
+    _minimum_waits: set[str]
     _note_fold_left: Callable[..., None]
     _note_listing: Callable[..., None]
     _note_sale_left: Callable[..., None]
@@ -1320,27 +1317,49 @@ class ExecutionEngineMixin:
         )
         return _net
 
-    def _under_venue_minimum(
-        self, units: float, price: float, rules: Any, side: str = SIDE_BUY
-    ) -> bool:
-        """True where an order on ``side`` of ``units`` at ``price`` sits under the minimum
-        ``rules`` publish, which ``guarded_place_order`` or the venue refuses."""
-        if rules is None:
-            return False
-        rule = market_unit_rule(
+    def _unit_rule(self, rules: Any, side: str) -> Optional[str]:
+        """The ``market_unit_rule`` ``guarded_place_order`` reads for an order on ``side`` now."""
+        return market_unit_rule(
             rules,
             self._asset_class(self.config.symbol),
             self.config.exchange_id,
             time.time(),
             side,
         )
-        contracts = contracts_for_units(units, rules.contract_size)
-        if sized_order(contracts, rule, rules).refusal in (
-            BELOW_MINIMUM_AMOUNT,
-            BELOW_ONE_UNIT,
-        ):
-            return True
-        return rules.min_cost is not None and units * price < rules.min_cost
+
+    def _under_venue_minimum(
+        self, units: float, price: float, rules: Any, side: str = SIDE_BUY
+    ) -> bool:
+        """True where ``minimum_reading`` reads an order on ``side`` of ``units`` at ``price`` under the minimum ``rules`` publish."""
+        from .sizing import minimum_reading
+
+        if rules is None:
+            return False
+        rule = self._unit_rule(rules, side)
+        return minimum_reading(units, price, rule, rules).under_minimum
+
+    async def _waits_for_minimum(
+        self, trade: str, side: str, units: float, price: float, delta: float
+    ) -> bool:
+        """True while ``minimum_reading`` reads ``trade``'s order under the minimum; a wait's first read writes ``minimum_wait_line`` at ``delta``, and a read at or over it ends the wait."""
+        from ...exchange.market_rules_store import quote_currency
+        from .sizing import minimum_reading, minimum_wait_line
+
+        rules = await self._get_market_rules(self.config.symbol)
+        reading = minimum_reading(units, price, self._unit_rule(rules, side), rules)
+        if not reading.under_minimum:
+            self._minimum_waits.discard(trade)
+            return False
+        if trade not in self._minimum_waits:
+            self._minimum_waits.add(trade)
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=minimum_wait_line(
+                    trade, side, reading, quote_currency(self.config.symbol), delta
+                ),
+            )
+        return True
 
     def _open_order_holder(
         self, side: str, units: float, price: float
@@ -3504,6 +3523,16 @@ class ExecutionEngineMixin:
             )
         return held, refusal
 
+    def _buy_amount(
+        self, cost: float, price: float, own_tranche: bool = False
+    ) -> float:
+        """The units ``_execute_buy`` asks for ``cost`` at ``price``: ``fold_units``, then dollars through ``_quote_to_usd`` unless ``own_tranche``."""
+        amount = fold_units(cost, price, FRACTIONAL_UNITS)
+        rate = float(self._quote_to_usd or 1.0)
+        if not own_tranche and rate > 0 and abs(rate - 1.0) > 1e-9:
+            amount = amount / rate
+        return amount
+
     @order_turn
     async def _execute_buy(
         self,
@@ -3747,9 +3776,7 @@ class ExecutionEngineMixin:
                     return None
 
         try:
-            amount = fold_units(cost, price, FRACTIONAL_UNITS)
-            if not _own_tranche and _qrate_buy > 0 and abs(_qrate_buy - 1.0) > 1e-9:
-                amount = amount / _qrate_buy
+            amount = self._buy_amount(cost, price, _own_tranche)
 
             if await self._buy_exceeds_free_cash(_cost_usd, price, _watch):
                 return None

@@ -133,9 +133,8 @@ class TickPhaseMixin:
     _apply_surplus_growth: Callable[..., Any]
     _band_read: Any
     _band_touch_now: Any
-    _below_min_fold_log_ts: float
-    _below_min_scrum_log_ts: float
     _book_shadow_take: Callable[..., None]
+    _buy_amount: Callable[..., float]
     _bound_new_fold_tranches: Callable[..., Any]
     _asset_class: Callable[..., str]
     _bus: Any
@@ -263,6 +262,7 @@ class TickPhaseMixin:
     _underfunded_log_counter: int
     _verify_buy_safe_or_refuse: Callable[..., Any]
     _voting_engine: VotingEngine
+    _waits_for_minimum: Callable[..., Any]
     _zone_state: Any
     bot_id: Any
     bot_variant: Callable[..., str]
@@ -1984,7 +1984,9 @@ class TickPhaseMixin:
         position_boost: float,
         _scrum_chain_result: Any,
     ) -> None:
-        """Sell ``_trade_room_units``, capped at ``tolerance_units`` of ``delta``, at ``_reentry_price`` as one sale opening no Stack Tranche."""
+        """Sell ``_trade_room_units``, capped at ``tolerance_units`` of ``delta``, at ``_reentry_price`` as one sale opening no Stack Tranche, once ``_waits_for_minimum`` lets it."""
+        from ..gate_vocabulary import SCRUM_BELOW_MINIMUM, open_order_hold
+        from .reentry import SCRUM_LABEL
         from .sizing import SIDE_SELL, tolerance_units, units_above_target
 
         price, reentry = await self._reentry_price(SIDE_SELL, float(ticker.last))
@@ -1994,6 +1996,19 @@ class TickPhaseMixin:
             price,
             float(self._quote_to_usd or 1.0),
         )
+        open_units = self._open_order_units(SIDE_SELL)
+        unrested = self._trade_room_units(price)
+        whole = tolerance_units(delta, self._single_unit_tolerance_usd)
+        if whole is not None:
+            unrested = min(unrested, max(0.0, whole - open_units))
+        if open_units > 0.0:
+            await self._get_market_rules(self.config.symbol)
+        holder = self._open_order_holder(SIDE_SELL, unrested, price)
+        if holder is None and await self._waits_for_minimum(
+            SCRUM_LABEL, SIDE_SELL, unrested, price, delta
+        ):
+            self._record_scrum_hold(SCRUM_BELOW_MINIMUM)
+            return
         try:
             self._emit_trade_fire_snapshot(
                 "scrum",
@@ -2010,16 +2025,6 @@ class TickPhaseMixin:
         except Exception as _sup:
             logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
 
-        from ..gate_vocabulary import open_order_hold
-
-        open_units = self._open_order_units(SIDE_SELL)
-        unrested = self._trade_room_units(price)
-        whole = tolerance_units(delta, self._single_unit_tolerance_usd)
-        if whole is not None:
-            unrested = min(unrested, max(0.0, whole - open_units))
-        if open_units > 0.0:
-            await self._get_market_rules(self.config.symbol)
-        holder = self._open_order_holder(SIDE_SELL, unrested, price)
         if holder is not None:
             hold = open_order_hold(holder)
             if self._refusal_is_new("scrum_open_order", ticker.last):
@@ -2036,83 +2041,6 @@ class TickPhaseMixin:
                 )
             self._record_scrum_hold(hold)
             return
-
-        _scrum_skipped_below_min = False
-        try:
-            _qrate_for_cost = float(self._quote_to_usd or 1.0)
-            _scrum_notional_usd = priced_usd(unrested, price, _qrate_for_cost)
-            _rules_sc = await self._get_market_rules(self.config.symbol)
-            _min_amt_sc = _rules_sc.min_amount
-            if _min_amt_sc is not None:
-                _min_amt_sc = units_for_contracts(
-                    float(_min_amt_sc), _rules_sc.contract_size
-                )
-            _min_cost_sc = _rules_sc.min_cost
-            _below_min_cost_sc = (
-                _min_cost_sc is not None and _scrum_notional_usd < _min_cost_sc
-            )
-            _below_min_amt_sc = _min_amt_sc is not None and _scrum_notional_usd < (
-                _min_amt_sc * price
-            )
-            if _below_min_cost_sc or _below_min_amt_sc:
-                _scrum_skipped_below_min = True
-                import time as _t_sc
-
-                _now_ts = _t_sc.time()
-                if (_now_ts - self._below_min_scrum_log_ts) >= 300.0:
-                    self._below_min_scrum_log_ts = _now_ts
-                    _reason_parts = []
-                    if _below_min_cost_sc:
-                        _reason_parts.append(
-                            f"notional ${_scrum_notional_usd:.4f} < "
-                            f"min_cost ${_min_cost_sc:.2f}"
-                        )
-                    if _below_min_amt_sc:
-                        _reason_parts.append(
-                            f"amount {unrested:.8f} < min_amount {_min_amt_sc:.8f}"
-                        )
-                    _rested_note = (
-                        f" {open_units:.8f} of them already sit in open sales this "
-                        f"bot sent, so {unrested:.8f} remain to sell."
-                        if open_units > 0.0
-                        else ""
-                    )
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=(
-                            f"SCRUM HELD (below min trade size): "
-                            f"Target Delta ${abs(delta):.4f} = "
-                            f"{scrum_asset:.8f} units × "
-                            f"${float(ticker.last):.8f}.{_rested_note} "
-                            f"{self.config.symbol} blockers: "
-                            f"{'; '.join(_reason_parts)}. "
-                            f"Bot intentionally idle until "
-                            f"conditions allow a tradeable "
-                            f"size. (Throttled: next emit "
-                            f"~5 min.)"
-                        ),
-                    )
-        except Exception as _mc_exc:
-            logger.debug(
-                "Bot %s SCRUM min_cost pre-check raised: %s "
-                "(falling through to normal _execute_sell)",
-                self.bot_id,
-                _mc_exc,
-            )
-
-        if _scrum_skipped_below_min:
-            from ..gate_vocabulary import SCRUM_BELOW_MINIMUM
-            from .sizing import UNDER_VENUE_MINIMUM
-
-            farthest = self._farthest_open_order(SIDE_SELL)
-            self._record_scrum_hold(
-                SCRUM_BELOW_MINIMUM if farthest is None else open_order_hold(farthest)
-            )
-            if farthest is None:
-                self.refusal_step(SIDE_SELL, self.config.symbol, UNDER_VENUE_MINIMUM)
-            return
-        from .reentry import SCRUM_LABEL
 
         watch = self.order_watch(ticker)
         watch.reentry = reentry
@@ -2476,23 +2404,8 @@ class TickPhaseMixin:
                 )
             self._record_fold_hold(FOLD_HEDGE_SPENT)
             return False
-        try:
-            self._emit_trade_fire_snapshot(
-                "fold",
-                summary,
-                float(ticker.last),
-                decision_extra={
-                    "delta": round(float(delta), 6),
-                    "n_fold_tranches": len(self._fold_tranches or []),
-                    "overrides_applied": list(
-                        getattr(chain_result, "overrides_applied", []) or []
-                    ),
-                },
-            )
-        except Exception as _sup:
-            logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
         return await self._tick_calibrating_fold(
-            ticker, summary, delta, taper, room_usd
+            ticker, summary, delta, taper, room_usd, chain_result
         )
 
     def _record_fold_hold(self, hold: str) -> None:
@@ -2625,10 +2538,20 @@ class TickPhaseMixin:
         return paid_usd, paid_units, events, len(settle), paid, standing, names
 
     async def _tick_calibrating_fold(
-        self, ticker: Any, summary: Any, delta: float, taper: float, room_usd: float
+        self,
+        ticker: Any,
+        summary: Any,
+        delta: float,
+        taper: float,
+        room_usd: float,
+        chain_result: Any = None,
     ) -> bool:
-        """Buy ``delta`` at ``_reentry_price`` less open buys, times ``taper``, within ``room_usd`` less ``hedge_held_usd``; True stops the tick."""
-        from ..gate_vocabulary import FOLD_BUY_REFUSED, open_order_hold
+        """Buy ``delta`` at ``_reentry_price`` less open buys, times ``taper``, within ``room_usd`` less ``hedge_held_usd``, once ``_waits_for_minimum`` lets it; True stops the tick."""
+        from ..gate_vocabulary import (
+            FOLD_BELOW_MINIMUM,
+            FOLD_BUY_REFUSED,
+            open_order_hold,
+        )
         from ..vote_boost import FOLD_SIDE
         from .reentry import delta_at_price
         from .sizing import (
@@ -2638,6 +2561,7 @@ class TickPhaseMixin:
             tolerance_units,
         )
 
+        read_delta = delta
         last = float(ticker.last)
         rate = float(self._quote_to_usd or 1.0)
         price, reentry = await self._reentry_price(SIDE_BUY, last)
@@ -2678,8 +2602,28 @@ class TickPhaseMixin:
             )
         if open_units > 0.0:
             await self._get_market_rules(self.config.symbol)
-        buy_units = buy_cost / denom if denom > 0.0 else 0.0
+        buy_units = self._buy_amount(buy_cost, price) if denom > 0.0 else 0.0
         holder = self._open_order_holder(SIDE_BUY, buy_units, price)
+        if holder is None and await self._waits_for_minimum(
+            "FOLD", SIDE_BUY, buy_units, price, delta
+        ):
+            self._record_fold_hold(FOLD_BELOW_MINIMUM)
+            return False
+        try:
+            self._emit_trade_fire_snapshot(
+                "fold",
+                summary,
+                last,
+                decision_extra={
+                    "delta": round(float(read_delta), 6),
+                    "n_fold_tranches": len(self._fold_tranches or []),
+                    "overrides_applied": list(
+                        getattr(chain_result, "overrides_applied", []) or []
+                    ),
+                },
+            )
+        except Exception as _sup:
+            logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
         if holder is not None:
             hold = open_order_hold(holder)
             if self._refusal_is_new("fold_open_order", ticker.last):
@@ -2934,8 +2878,8 @@ class TickPhaseMixin:
     async def _tick_distribute(
         self, ticker: Any, summary: Any, is_bullish: bool
     ) -> None:
-        """Sell each set of ``_dist_sets`` at or above its ``dist_floor_price``, and
-        re-queue the proceeds for fold."""
+        """Sell each set of ``_dist_sets`` at or above its ``dist_floor_price`` once
+        ``_waits_for_minimum`` lets it, and re-queue the proceeds for fold."""
         if not self._dist_sets or not is_bullish:
             return
         price = float(ticker.last)
@@ -2983,7 +2927,13 @@ class TickPhaseMixin:
                     )
                 return
         dist_asset = min(dist_asset, room)
-        if dist_asset > 0:
+        delta = target_delta_usd(
+            priced_usd(self._current_holdings, price, float(self._quote_to_usd or 1.0)),
+            self._target_balance,
+        )
+        if dist_asset > 0 and not await self._waits_for_minimum(
+            "DIST", SIDE_SELL, dist_asset, price, delta
+        ):
             dist_fill = await self._execute_sell(
                 dist_asset,
                 ticker.last,

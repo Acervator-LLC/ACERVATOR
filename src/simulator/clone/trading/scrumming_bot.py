@@ -620,8 +620,7 @@ class ScrummingBot(
 
         self._fold_preview_unreadable_units: int = 0
 
-        self._below_min_scrum_log_ts: float = 0.0
-        self._below_min_fold_log_ts: float = 0.0
+        self._minimum_waits: set[str] = set()
 
         self._cb_hard_tripped: bool = False
         self._cb_hard_tripped_at: float = 0.0
