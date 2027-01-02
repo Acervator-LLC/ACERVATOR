@@ -61,7 +61,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from dev_harness.harness import js_screen, web_analyzers
+from dev_harness.harness import gui_screens, js_screen, web_analyzers
 from dev_harness.harness.coding_archetype import (
     RUFF_SEVERITY_OVERRIDES,
     detect_language,
@@ -82,6 +82,8 @@ __all__ = [
     "GUIArchetype",
     "main",
 ]
+
+_SCREEN_TOOL = gui_screens.SCREEN_TOOL
 
 # The languages this archetype carries a screen analyzer for. `ruff` and
 # `bandit` read Python only, so a JavaScript target runs `gui-js` and
@@ -2031,8 +2033,8 @@ def _row_voids(row_w: int, slots: list[dict], spacing: int) -> dict:
     }
 
 
-def _header_row_qt_geometry(width: int, height: int) -> dict:
-    """Build the real Qt header row offscreen and read every slot's geometry."""
+def _header_row_host() -> tuple:
+    """The application and the window holding the real Qt header row, built offscreen."""
     from PySide6.QtWidgets import (
         QApplication,
         QMainWindow,
@@ -2040,7 +2042,6 @@ def _header_row_qt_geometry(width: int, height: int) -> dict:
         QWidget,
     )
 
-    from src.gui.main_tabs import header_strip_surface as surface
     from src.gui.main_tabs.header_strip import HeaderStripMixin
 
     class _Host(HeaderStripMixin, QMainWindow):
@@ -2066,6 +2067,14 @@ def _header_row_qt_geometry(width: int, height: int) -> dict:
     filler = QWidget()
     filler.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
     central.addWidget(filler)
+    return app, host
+
+
+def _header_row_qt_geometry(width: int, height: int) -> dict:
+    """Build the real Qt header row offscreen and read every slot's geometry."""
+    from src.gui.main_tabs import header_strip_surface as surface
+
+    app, host = _header_row_host()
     host.resize(width, height)
     host.show()
     app.processEvents()
@@ -2109,8 +2118,8 @@ def _header_row_qt_geometry(width: int, height: int) -> dict:
     return reading
 
 
-def _header_row_react_geometry(width: int, height: int) -> dict:
-    """Load the real React header page offscreen and read every slot's geometry."""
+def _header_row_page(width: int, height: int) -> tuple:
+    """The application, the web view drawing the real React header page, and its script runner."""
     from PySide6.QtCore import QEventLoop, QTimer
     from PySide6.QtWebEngineWidgets import QWebEngineView
     from PySide6.QtWidgets import QApplication
@@ -2174,7 +2183,14 @@ def _header_row_react_geometry(width: int, height: int) -> dict:
                 + json.dumps(answer)
                 + ")"
             )
+    return app, view, _run
 
+
+def _header_row_react_geometry(width: int, height: int) -> dict:
+    """Load the real React header page offscreen and read every slot's geometry."""
+    from src.gui.main_tabs import header_strip_surface as surface
+
+    app, view, _run = _header_row_page(width, height)
     read = _run(_HEADER_ROW_READ_JS)
     drawn = json.loads(read) if isinstance(read, str) else {}
     reading = _react_reading(drawn, int(surface.TOP_ROW.get("spacing_px", 0)))
@@ -2722,6 +2738,58 @@ def scan_geometry_drift(
                 )
             )
     report.tool_availability[_GEOMETRY_TOOL] = "ok"
+
+
+def scan_screen_geometry(target: Path, report: ArchetypeReport) -> None:
+    """GUI008 on every screen unit whose build loads `target`, in each variant that loads it.
+
+    Records nothing when `gui_screens.units_holding` names no unit, so `tool_availability` stays silent on a file no screen loads.
+    """
+    try:
+        relative = target.resolve().relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return
+    held = gui_screens.units_holding(relative)
+    if not held:
+        return
+    rule = gui_screens.rule_digest()
+    read = 0
+    failures: list[tuple[str, str, str]] = []
+    for unit, variant in held:
+        try:
+            reading = gui_screens.screen_reading(unit, variant, _GEOMETRY_WINDOWS, rule)
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+            reading = {"error": f"{type(exc).__name__}: {exc}"}
+        if reading.get("error"):
+            failures.append((unit, variant, str(reading["error"])))
+            continue
+        read += 1
+        report.findings.extend(
+            gui_screens.screen_findings(target, unit, variant, reading)
+        )
+    blocking = [
+        one
+        for one in failures
+        if not read or relative in gui_screens.unit_roots(one[0], one[1])
+    ]
+    for unit, variant, error in failures:
+        if (unit, variant, error) in blocking:
+            report.errors.append(f"{_SCREEN_TOOL}: {unit}/{variant}: {error}")
+            continue
+        report.findings.append(
+            Finding(
+                tool=_SCREEN_TOOL,
+                severity="info",
+                file=str(target),
+                line=0,
+                rule_id="GUI008",
+                message=(
+                    f"{gui_screens.unit_title(unit)}, {variant} build, was not read: "
+                    f"{error}. This file's other {read} screen reading(s) were read."
+                ),
+            )
+        )
+    report.tool_availability[_SCREEN_TOOL] = "error" if blocking else "ok"
 
 
 _SIBLING_TOOL = "gui-siblings"
@@ -3960,6 +4028,7 @@ class GUIArchetype:
         "html-validate",
         _GEOMETRY_TOOL,
         _SIBLING_TOOL,
+        _SCREEN_TOOL,
     )
     calibration_name = "gui"
 
@@ -4059,6 +4128,8 @@ class GUIArchetype:
             report,
         )
 
+        scan_screen_geometry(target, report)
+
         report.falsification = self._build_falsification(report)
         return report
 
@@ -4102,6 +4173,7 @@ class GUIArchetype:
             self.geometry_reshaped,
             report,
         )
+        scan_screen_geometry(target, report)
         report.falsification = self._javascript_falsification(report)
         return report
 
@@ -4112,6 +4184,7 @@ class GUIArchetype:
         """
         self._run_web_tool(report, "stylelint", web_analyzers.run_stylelint, target)
         scan_rule_modules(report, target, _TEXT_RULE_MODULES, (".css",))
+        scan_screen_geometry(target, report)
         report.falsification = self._web_falsification(report, "stylelint")
         return report
 
@@ -4124,6 +4197,7 @@ class GUIArchetype:
             report, "html-validate", web_analyzers.run_html_validate, target
         )
         scan_rule_modules(report, target, _TEXT_RULE_MODULES, (".html", ".htm"))
+        scan_screen_geometry(target, report)
         report.falsification = self._web_falsification(report, "html-validate")
         return report
 
@@ -4167,7 +4241,15 @@ class GUIArchetype:
             f"because nothing references it, which no rule here measures; "
             f"(d) any of the {len(report.findings)} listed findings is not a "
             f"real defect when a human reads the file."
+            + GUIArchetype._screen_clause(report)
         )
+
+    @staticmethod
+    def _screen_clause(report: ArchetypeReport) -> str:
+        """The `gui_screens.falsification` clause, when `_SCREEN_TOOL` ran on `report`."""
+        if _SCREEN_TOOL not in report.tool_availability:
+            return ""
+        return f" {gui_screens.falsification(len(report.findings))}"
 
     @staticmethod
     def _javascript_falsification(report: ArchetypeReport) -> str:
@@ -4191,7 +4273,7 @@ class GUIArchetype:
             "analyzers would have found a defect here, none of which read "
             "JavaScript and none of which ran; (d) any of the "
             f"{len(report.findings)} listed findings is a false positive when a "
-            f"human reads the module.{siblings}"
+            f"human reads the module.{siblings}" + GUIArchetype._screen_clause(report)
         )
 
     @staticmethod
@@ -4244,6 +4326,8 @@ class GUIArchetype:
             )
         if _SIBLING_TOOL in report.tool_availability:
             parts.append(_sibling_falsification())
+        if _SCREEN_TOOL in report.tool_availability:
+            parts.append(gui_screens.falsification(len(report.findings)))
         if missing:
             parts.append(
                 f"(e) any tool marked 'missing' was in fact installed and "
@@ -4422,6 +4506,16 @@ def main(argv: list[str] | None = None) -> int:
         print("       --against <commit>   the reference the geometry rule reads")
         print("       --reshaped <slots>   comma-separated slots allowed to resize")
         return 2
+    if "--emit-screen" in argv:
+        tree = _flag(argv, "--tree")
+        if tree:
+            sys.path.insert(0, tree)
+        return gui_screens.emit_screen(
+            _flag(argv, "--emit-screen"),
+            _flag(argv, "--variant", "qt"),
+            Path(tree) if tree else REPO_ROOT,
+            _GEOMETRY_WINDOWS,
+        )
     if "--emit-geometry" in argv:
         tree = _flag(argv, "--tree")
         if tree:
