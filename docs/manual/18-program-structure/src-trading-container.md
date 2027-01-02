@@ -49,7 +49,7 @@ flowchart LR
 
 ### src/trading/container/config.py
 
-Imported by 79. Imports 4.
+Imported by 80. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -111,6 +111,7 @@ flowchart LR
     n_src_trading_container_registry_py["src/trading/container/registry.py"] --> n_src_trading_container_config_py
     n_src_trading_container_restore_py["src/trading/container/restore.py"] --> n_src_trading_container_config_py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_container_config_py
+    n_src_trading_extractor_credits_py["src/trading/extractor_credits.py"] --> n_src_trading_container_config_py
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_container_config_py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_container_config_py
     n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_trading_container_config_py
@@ -136,6 +137,7 @@ flowchart LR
     n_src_trading_container_config_py --> n_src_core_settings_py["src/core/settings.py"]
     n_src_trading_container_config_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_trading_container_config_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
+    n_src_trading_container_config_py --> n_src_trading_extractor_credits_py["src/trading/extractor_credits.py"]
     n_src_trading_container_config_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
 ```
 

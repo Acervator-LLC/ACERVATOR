@@ -1152,7 +1152,9 @@ class ExtractorBot(BotContainer):
             else pos.cost_basis_base * (filled_units / pos.alt_units)
         )
         gain_base = base_received - cost_basis_proportional
-        raised = await self._profit_raise(gain_base, order_id) if gain_base > 0 else None
+        raised = (
+            await self._profit_raise(gain_base, order_id) if gain_base > 0 else None
+        )
 
         pos.alt_units -= filled_units
         pos.cost_basis_base -= cost_basis_proportional

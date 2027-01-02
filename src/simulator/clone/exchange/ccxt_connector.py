@@ -579,6 +579,7 @@ from .base import (
     OrderType,
     Ticker,
     TickerRows,
+    VenueDollars,
     in_order_turn,
     no_order_hold,
     refuse_held_order,
@@ -590,6 +591,48 @@ from .market_pairs_scout import row_quote_volume_24h
 from .market_rules_store import base_currency, quote_currency
 
 logger = logging.getLogger("acervator.exchange")
+
+#: Venues whose List Transactions entries state each fill's ``native_amount`` dollars.
+FILL_DOLLAR_VENUES = frozenset({"coinbase"})
+
+#: Coinbase's List Transactions page size, the most its pagination page accepts.
+FILL_DOLLAR_PAGE_LIMIT = 100
+
+#: The transaction type Coinbase gives one fill of an advanced trade order.
+ADVANCED_TRADE_FILL = "advanced_trade_fill"
+
+#: The ``native_amount`` currency ``ledger_fill_dollars`` reads as dollars.
+FILL_DOLLAR_CURRENCY = "USD"
+
+
+def _fill_amounts(entry: Any, order_id: str) -> Optional[tuple[float, float]]:
+    """The ``native_amount`` dollars and ``amount`` units of one ``ADVANCED_TRADE_FILL`` ledger ``entry`` of ``order_id``, else None."""
+    info = entry.get("info") if isinstance(entry, dict) else None
+    if not isinstance(info, dict) or info.get("type") != ADVANCED_TRADE_FILL:
+        return None
+    fill = info.get(ADVANCED_TRADE_FILL)
+    if not isinstance(fill, dict) or str(fill.get("order_id") or "") != order_id:
+        return None
+    native, amount = info.get("native_amount"), info.get("amount")
+    if not isinstance(native, dict) or not isinstance(amount, dict):
+        return None
+    if str(native.get("currency") or "").upper() != FILL_DOLLAR_CURRENCY:
+        return None
+    try:
+        return abs(float(native.get("amount"))), abs(float(amount.get("amount")))
+    except (TypeError, ValueError):
+        return None
+
+
+def ledger_fill_dollars(entries: Any, order_id: str) -> Optional[VenueDollars]:
+    """``VenueDollars`` adding ``_fill_amounts`` over ``entries``, or None where no finite dollars and units above 0 read."""
+    read = [_fill_amounts(entry, order_id) for entry in entries or []]
+    usd = sum(one[0] for one in read if one is not None)
+    units = sum(one[1] for one in read if one is not None)
+    if not (math.isfinite(usd) and math.isfinite(units)) or usd <= 0 or units <= 0:
+        return None
+    return VenueDollars(usd, units)
+
 
 #: The only leverage a contract order takes on a market that publishes no leverage maximum.
 UNPUBLISHED_CEILING_LEVERAGE = CONSERVATIVE_LEVERAGE
@@ -5530,6 +5573,31 @@ class CCXTConnector(ExchangeInterface):
             )
             return VenueTotal(None, time.time(), "no answer")
         return VenueTotal(total, time.time(), BALANCES_SOURCE, unpriced)
+
+    async def get_fill_dollars(
+        self, order_id: str, currency: str
+    ) -> Optional[VenueDollars]:
+        """``ledger_fill_dollars`` of ``currency``'s newest ``FILL_DOLLAR_PAGE_LIMIT`` ``fetch_ledger`` entries on a ``FILL_DOLLAR_VENUES`` venue.
+
+        None elsewhere, and None where the read raises, which the warning names.
+        """
+        if self._exchange_id not in FILL_DOLLAR_VENUES or not order_id or not currency:
+            return None
+        try:
+            self._ensure_connected()
+            await self._rate_limit()
+            entries = await self._call_sync(
+                self._ex.fetch_ledger, currency, None, FILL_DOLLAR_PAGE_LIMIT
+            )
+        except Exception as exc:
+            logger.warning(
+                "get_fill_dollars: %s List Transactions of %s not read: %s",
+                self._exchange_id,
+                currency,
+                exc,
+            )
+            return None
+        return ledger_fill_dollars(entries, order_id)
 
     async def _dollar_tickers(self) -> dict:
         """The last every-market ticker answer within ``SPOT_POSITIONS_CACHE_SEC``, else ``get_all_tickers``."""
