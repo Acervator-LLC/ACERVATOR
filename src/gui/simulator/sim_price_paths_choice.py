@@ -28,6 +28,13 @@ SAVE_PROMPT_TEXT = (
 )
 CONFIGURATION_LABEL = "Configuration:"
 SHOWN_TEXT = "The bots on show"
+SECOND_ACCESSIBLE_NAME = "sim-back-test-second-configuration"
+SECOND_LABEL = "Side by side with:"
+NO_SECOND_TEXT = "None"
+#: The fewest entries of the Configuration list that leave one for the second list.
+LEAST_ENTRIES_FOR_TWO = 2
+#: The second list's item data for ``NO_SECOND_TEXT``, which names no entry of the Configuration list.
+NO_ENTRY = -1
 NAME_LABEL = "Name:"
 REPLACES_TEXT = "A Back Test Configuration of this name is saved, and OK replaces it."
 PATHS_LABEL = "Price paths:"
@@ -50,10 +57,14 @@ UNSTORED_FORMAT = "the Back Test's price paths were not kept in the options (%s)
 
 @dataclass(frozen=True)
 class RunPick:
-    """OK's answer on the Start Run chooser: the boxes' ``setting``, and the saved ``configuration`` or None."""
+    """OK's answer on the Start Run chooser: the boxes' ``setting``, the saved ``configuration`` or None, and the ``second`` to set beside it."""
 
     setting: Any
     configuration: Any = None
+    #: True where the second list names a configuration to run side by side with the first.
+    side_by_side: bool = False
+    #: The second list's saved configuration; None for the bots on show, and where ``side_by_side`` is False.
+    second: Any = None
 
 
 def cost_text(paths: int, candles: int) -> str:
@@ -116,6 +127,8 @@ if _HAS_QT:
             self._first_saved = 0 if self._candles is None else 1
             self._candles_of = candles_of
             self._taken = frozenset(taken)
+            self._first_index = 0
+            self._second: Optional[QComboBox] = None
             column = QVBoxLayout(self)
             prompt = QLabel(PROMPT_TEXT if name is None else SAVE_PROMPT_TEXT)
             prompt.setWordWrap(True)
@@ -124,6 +137,10 @@ if _HAS_QT:
             self._configuration = self._configuration_box()
             if self._configuration is not None:
                 rows.addRow(CONFIGURATION_LABEL, self._configuration)
+                self._second = self._second_box(name)
+            if self._second is not None:
+                rows.addRow(SECOND_LABEL, self._second)
+                self._second.currentIndexChanged.connect(self._second_changed)
             self._name = None
             if name is not None:
                 self._name = QLineEdit(str(name))
@@ -202,10 +219,65 @@ if _HAS_QT:
             self._paths.setValue(int(held.count))
             self._high.setValue(float(held.high_pct))
             self._low.setValue(float(held.low_pct))
-            self._shown_candles = self._candles or 0
-            if setup is not None and self._candles_of is not None:
-                self._shown_candles = int(self._candles_of(setup))
+            self._first_index = int(index)
+            self._fill_second(self._first_index)
+            self._count_candles()
             self._show_cost(self._paths.value())
+
+        def _second_box(self, name: Optional[str]) -> Optional[QComboBox]:
+            """The second list, which ``_fill_second`` fills; None on the Save chooser and under ``LEAST_ENTRIES_FOR_TWO`` entries."""
+            entries = len(self._saved) + self._first_saved
+            if name is not None or entries < LEAST_ENTRIES_FOR_TWO:
+                return None
+            box = QComboBox()
+            box.setAccessibleName(SECOND_ACCESSIBLE_NAME)
+            return box
+
+        def _fill_second(self, first: int) -> None:
+            """List ``NO_SECOND_TEXT``, then each Configuration entry other than ``first``, in the second list."""
+            if self._second is None or self._configuration is None:
+                return
+            self._second.blockSignals(True)
+            self._second.clear()
+            self._second.addItem(NO_SECOND_TEXT, NO_ENTRY)
+            for index in range(self._configuration.count()):
+                if index != first:
+                    self._second.addItem(self._configuration.itemText(index), index)
+            self._second.blockSignals(False)
+
+        def _second_entry(self) -> int:
+            """The Configuration list index the second list names; ``NO_ENTRY`` for ``NO_SECOND_TEXT`` or no second list."""
+            if self._second is None:
+                return NO_ENTRY
+            held = self._second.currentData()
+            return NO_ENTRY if held is None else int(held)
+
+        def _candles_at(self, index: int) -> int:
+            """The candles the Configuration entry at ``index`` reads: ``_candles_of`` a saved setup, else ``_candles``."""
+            setup = self._picked_at(index)
+            if setup is not None and self._candles_of is not None:
+                return int(self._candles_of(setup))
+            return self._candles or 0
+
+        def _count_candles(self) -> None:
+            """Set ``_shown_candles`` to ``_candles_at`` the first pick, plus the second pick's where ``_second_entry`` names one."""
+            total = self._candles_at(self._first_index)
+            second = self._second_entry()
+            if second != NO_ENTRY:
+                total += self._candles_at(second)
+            self._shown_candles = total
+
+        def _second_changed(self, _index: int) -> None:
+            """Show ``cost_text`` again after the second list's pick changes ``_count_candles``."""
+            self._count_candles()
+            self._show_cost(self._paths.value())
+
+        def picked_second(self) -> tuple[bool, Any]:
+            """Whether the second list names a configuration, and its saved setup, None for the bots on show."""
+            entry = self._second_entry()
+            if entry == NO_ENTRY:
+                return False, None
+            return True, self._picked_at(entry)
 
         def _show_cost(self, paths: int) -> None:
             """Show ``cost_text`` of ``paths`` over ``_shown_candles`` on the cost label."""
@@ -265,7 +337,8 @@ if _HAS_QT:
             return None
         setting = dialog.chosen()
         keep_setting(setting)
-        return RunPick(setting, dialog.picked())
+        side_by_side, second = dialog.picked_second()
+        return RunPick(setting, dialog.picked(), side_by_side, second)
 
     def ask_save(
         parent: Any, candles: int, taken: Sequence[str]

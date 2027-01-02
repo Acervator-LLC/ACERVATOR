@@ -41,17 +41,17 @@ A module loaded by a name built in code gets a loads arrow from the module that 
 | [src-gui.md](18-program-structure/src-gui.md) | 68 modules |
 | [src-paper.md](18-program-structure/src-paper.md) | 12 modules |
 | [src-simulator-clone.md](18-program-structure/src-simulator-clone.md) | 2 modules |
-| [src-simulator.md](18-program-structure/src-simulator.md) | 33 modules |
+| [src-simulator.md](18-program-structure/src-simulator.md) | 34 modules |
 | [src-stocks.md](18-program-structure/src-stocks.md) | 12 modules |
 | [src-trading-container.md](18-program-structure/src-trading-container.md) | 9 modules |
 | [src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | 22 modules |
 | [src-trading-scrumming.md](18-program-structure/src-trading-scrumming.md) | 16 modules |
 | [src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | 7 modules |
-| [src-trading.md](18-program-structure/src-trading.md) | 54 modules |
+| [src-trading.md](18-program-structure/src-trading.md) | 55 modules |
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 95 scripts |
 
-The pages draw 502 Python modules and 95 scripts.
+The pages draw 503 Python modules and 95 scripts.
 
 ## Cycle Groups
 
@@ -62,7 +62,7 @@ A box names such a folder, the count of the group's modules in it, and the count
 An arrow between two boxes carries the count of module arrows from the one folder to the other.
 Under each chart, a list names every module arrow of the group under the two folders it joins, where A -> B means that A imports B.
 
-### Group 1, 86 Modules
+### Group 1, 87 Modules
 
 ```mermaid
 flowchart LR
@@ -70,7 +70,7 @@ flowchart LR
     n_src_exchange["src/exchange: 13 modules, 29 arrows inside"]
     n_src_gui["src/gui: 4 modules, 4 arrows inside"]
     n_src_stocks["src/stocks: 8 modules, 7 arrows inside"]
-    n_src_trading["src/trading: 53 modules, 212 arrows inside"]
+    n_src_trading["src/trading: 54 modules, 216 arrows inside"]
     n_src_core -->|4| n_src_exchange
     n_src_core -->|1| n_src_trading
     n_src_exchange -->|6| n_src_core
@@ -242,7 +242,7 @@ src/trading to src/gui, 2 arrows
 src/trading to src/stocks, 2 arrows
     src/trading/ata_spm_signin.py -> src/stocks/robinhood_broker.py
     src/trading/stone_tablets/fetcher.py -> src/stocks/alpaca_connector.py
-inside src/trading, 212 arrows
+inside src/trading, 216 arrows
     src/trading/ata_gate_scan.py -> src/trading/container/config.py
     src/trading/ata_gate_scan.py -> src/trading/gate_chain.py
     src/trading/ata_gate_scan.py -> src/trading/gate_vocabulary.py
@@ -301,6 +301,7 @@ inside src/trading, 212 arrows
     src/trading/container/aggregation.py -> src/trading/smart_wire.py
     src/trading/container/aggregation.py -> src/trading/tranche_budget.py
     src/trading/container/aggregation.py -> src/trading/vote_boost.py
+    src/trading/container/config.py -> src/trading/extractor_credits.py
     src/trading/container/fleet_changes.py -> src/trading/container/config.py
     src/trading/container/order_watch.py -> src/trading/container/config.py
     src/trading/container/registry.py -> src/trading/bot_container.py
@@ -316,10 +317,12 @@ inside src/trading, 212 arrows
     src/trading/extractor_bot.py -> src/trading/coin_holder.py
     src/trading/extractor_bot.py -> src/trading/container/config.py
     src/trading/extractor_bot.py -> src/trading/container/order_watch.py
+    src/trading/extractor_bot.py -> src/trading/extractor_credits.py
     src/trading/extractor_bot.py -> src/trading/phantom_balance.py
     src/trading/extractor_bot.py -> src/trading/scrumming/execution.py
     src/trading/extractor_bot.py -> src/trading/scrumming/sizing.py
     src/trading/extractor_bot.py -> src/trading/ta_signal_provider.py
+    src/trading/extractor_credits.py -> src/trading/container/config.py
     src/trading/gate_chain.py -> src/trading/band_touch.py
     src/trading/gate_vocabulary.py -> src/trading/gate_chain.py
     src/trading/market_cycles.py -> src/trading/candle_feed.py
@@ -418,6 +421,7 @@ inside src/trading, 212 arrows
     src/trading/scrumming_bot.py -> src/trading/candle_feed.py
     src/trading/scrumming_bot.py -> src/trading/container/config.py
     src/trading/scrumming_bot.py -> src/trading/container/order_watch.py
+    src/trading/scrumming_bot.py -> src/trading/extractor_credits.py
     src/trading/scrumming_bot.py -> src/trading/gate_chain.py
     src/trading/scrumming_bot.py -> src/trading/gate_vocabulary.py
     src/trading/scrumming_bot.py -> src/trading/phantom_balance.py

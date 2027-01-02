@@ -71,6 +71,11 @@ CHOICE_FORMAT = (
 )
 NO_BOT_FORMAT = SAVE_TEXT + ": no bot is held on {exchange}, so nothing is saved."
 SAVE_CANCELLED_TEXT = SAVE_TEXT + " was cancelled, and nothing is saved."
+SIDE_BY_SIDE_FORMAT = (
+    "Back Test: {first} and {second} run side by side over the same {count} "
+    "price path(s), with noise from {low:g} to {high:g} percent. The run's "
+    "report sets the units each ends every path with beside the other's."
+)
 
 
 def is_record(value: object) -> bool:
@@ -395,17 +400,64 @@ def seated_setup(setup: BackTestConfiguration, note: Any) -> Optional[Any]:
     )
 
 
+def run_setups(pick: Any, shown: Any, note: Any) -> tuple:
+    """``pick``'s first setup through ``seated_setup``, with its second on the first's ``paths`` or None; empty where either keeps no bot.
+
+    ``shown`` makes the setup of the bots on show, which ``pick`` names with no saved configuration.
+    """
+    from dataclasses import replace
+
+    first = seated_setup(pick.configuration or shown(), note)
+    if first is None:
+        return ()
+    if not pick.side_by_side:
+        return first, None
+    second = seated_setup(pick.second or shown(), note)
+    if second is None:
+        return ()
+    return first, replace(second, paths=first.paths)
+
+
+def setup_name(setup: BackTestConfiguration) -> str:
+    """``setup.name``, or ``configuration_pair.SHOWN_NAME`` for the bots on show."""
+    from .configuration_pair import SHOWN_NAME
+
+    return setup.name or SHOWN_NAME
+
+
+def side_by_side_line(
+    first: BackTestConfiguration, second: BackTestConfiguration
+) -> str:
+    """``SIDE_BY_SIDE_FORMAT`` of ``first`` and ``second`` on ``first.paths``."""
+    return SIDE_BY_SIDE_FORMAT.format(
+        first=setup_name(first),
+        second=setup_name(second),
+        count=first.paths.count,
+        low=first.paths.low_pct,
+        high=first.paths.high_pct,
+    )
+
+
 def run_job(
     setup: BackTestConfiguration,
     tablet_root: object,
     funding: str,
     stats_every_s: float,
+    second: Optional[BackTestConfiguration] = None,
 ) -> Any:
-    """The Back Test ``RunJob`` of ``setup`` over ``tablet_root``, named for ``setup.name``."""
+    """The Back Test ``RunJob`` of ``setup`` over ``tablet_root``, named for ``setup.name``, its ``second`` the ``run_job`` of ``second`` on ``setup.paths``."""
+    from dataclasses import replace
+
     from .fleet_source import MODE_BACK_TEST
     from .run_process import BACK_TEST_RUNNER, RunJob, WireRows
 
+    beside = None
+    if second is not None:
+        beside = run_job(
+            replace(second, paths=setup.paths), tablet_root, funding, stats_every_s
+        )
     return RunJob(
+        second=beside,
         runner=BACK_TEST_RUNNER,
         run=MODE_BACK_TEST,
         tablet_root=str(tablet_root),
