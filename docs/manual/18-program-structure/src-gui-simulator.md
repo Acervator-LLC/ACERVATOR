@@ -403,7 +403,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_price_paths_choice.py
 
-Imported by 2. Imports 4.
+Imported by 2. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -412,6 +412,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_gui_simulator_sim_price_paths_choice_py
     n_src_gui_simulator_sim_price_paths_choice_py --> n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"]
     n_src_gui_simulator_sim_price_paths_choice_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
+    n_src_gui_simulator_sim_price_paths_choice_py --> n_src_simulator_back_test_configurations_py["src/simulator/back_test_configurations.py"]
     n_src_gui_simulator_sim_price_paths_choice_py --> n_src_simulator_price_paths_py["src/simulator/price_paths.py"]
     n_src_gui_simulator_sim_price_paths_choice_py --> n_src_simulator_sim_options_py["src/simulator/sim_options.py"]
 ```
@@ -467,7 +468,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_react_trading_tab.py
 
-Imported by 1. Imports 52.
+Imported by 1. Imports 53.
 
 ```mermaid
 flowchart LR
@@ -504,6 +505,7 @@ flowchart LR
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_gui_variant_surface_py["src/gui/variant_surface.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_back_test_configurations_py["src/simulator/back_test_configurations.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_directed_back_test_py["src/simulator/directed_back_test.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
@@ -609,7 +611,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_trading_tab.py
 
-Imported by 1. Imports 51.
+Imported by 1. Imports 52.
 
 ```mermaid
 flowchart LR
@@ -645,6 +647,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_py --> n_src_gui_widgets_bot_selection_py["src/gui/widgets/bot_selection.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_back_test_configurations_py["src/simulator/back_test_configurations.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_directed_back_test_py["src/simulator/directed_back_test.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
@@ -670,7 +673,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_trading_tab_surface.py
 
-Imported by 6. Imports 29.
+Imported by 6. Imports 30.
 
 ```mermaid
 flowchart LR
@@ -696,6 +699,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_gui_simulator_sim_exchange_tab_surface_py["src/gui/simulator/sim_exchange_tab_surface.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_simulator_back_test_configurations_py["src/simulator/back_test_configurations.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_simulator_directed_back_test_py["src/simulator/directed_back_test.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]

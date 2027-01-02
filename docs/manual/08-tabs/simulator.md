@@ -68,6 +68,10 @@ Under Validation, that row also offers Push to Back Test, after Start Run.
 
 Code: `src/gui/simulator/sim_trading_tab_surface.py, in push_to_back_test_button`
 
+Under Back Test, that row also offers Save Back Test Configuration, after Start Run.
+
+Code: `src/gui/simulator/sim_trading_tab_surface.py, in save_configuration_button`; `src/gui/simulator/sim_trading_tab_surface.py, in AFTER_START_BUTTONS`
+
 | Button | What it does | Code |
 | --- | --- | --- |
 | Import Live Fleet (Back Test) | Copies the saved live bots of one exchange into this mode's fleet. Each keeps its own id, and each is idle. It reads the live fleet file and writes nothing to it. With two or more exchanges saved, a chooser asks which one. When the live fleet file is sealed and this session holds no key for it, the press finds no bot. Validation shows no Import Live Fleet button in either build, because Validation seats its bots from the History data alone. | `src/simulator/fleet_source.py, in FleetSource.import_live_fleet`; `src/simulator/fleet_source.py, in FleetSource.stored_records`; `src/gui/main_tabs/simulator_tab_surface.py, in VALIDATION_ROWS` |
@@ -78,11 +82,16 @@ Code: `src/gui/simulator/sim_trading_tab_surface.py, in push_to_back_test_button
 | Clear Fleet | Asks Yes or No. Yes empties this mode's fleet and its Smart Wires. The other two fleets stay. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._clear_fleet` |
 | Start Run | Runs the mode in force. Under Portfolio Battery, it opens Run Portfolio's chooser. Under Back Test, it first opens the price paths chooser, and Cancel there starts nothing. Validation covers the Scrumming bots of one exchange, and Back Test covers every bot of it. The Qt build takes the exchange shown on the Crypto tab bar, whatever class is on show. With no exchange there, it writes one line and starts nothing. The React build takes the last exchange pressed, else the first one shown. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._start_run_pressed`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._run_bots`; `src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact._current_venue_id` |
 | Push to Back Test (Validation) | Opens a chooser over the proposals that the Simulator keeps from the last finished Validation run. OK starts a Validation Directed Back Test of the picked proposal, as [The Validation Directed Back Test](#the-validation-directed-back-test) says. With no kept proposal, the press writes one line and starts nothing. It does the same while a run is in flight. The proposals stay when the program closes, until the next Validation run ends, as [The kept proposals](#the-kept-proposals) says. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._push_proposal_pressed`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._push_proposal`; `src/simulator/directed_back_test.py, in read_kept` |
+| Save Back Test Configuration (Back Test) | Opens the price paths chooser with a Name box, over the bots of the exchange on show. OK saves those bots as a Back Test Configuration under that name, with their Smart Wires, the count of price paths, the noise range and the Back Test's TA Weights, as [Saved Back Test Configurations](#saved-back-test-configurations) says. OK also keeps the price paths in the Simulator's options file. Cancel writes one line and saves nothing. With no bot on the exchange on show, the press writes one line and saves nothing. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._save_configuration_pressed`; `src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact._save_configuration_pressed`; `src/gui/simulator/sim_price_paths_choice.py, in ask_save` |
 | Push to Sim, on the Inspector tab | Adds one bot for each pushed market to the Back Test fleet, adds the pushed Smart Wires, and shows Back Test. The whole push is refused when a market has no Stone Tablet or no usable Target Balance. It is also refused when a wire cannot be delivered, or while a run is in flight. One line says why. | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.push_to_back_test` |
 
 While a Validation or Back Test run is in flight, four controls write one line and do nothing. They are the mode buttons, Clear Fleet, Start Run and the command bar. The one exception is Stop on a bot of that run. While a Portfolio Battery walks, the mode buttons, Clear Fleet and Start Run do the same.
 
 Code: `src/gui/simulator/sim_trading_tab_surface.py, in run_in_flight_line`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._on_bot_command`
+
+While a run is in flight, Save Back Test Configuration also writes one line and saves nothing.
+
+Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._save_configuration_pressed`
 
 ### The choosers
 
@@ -94,6 +103,8 @@ Code: `src/gui/simulator/sim_trading_tab_surface.py, in run_in_flight_line`; `sr
 | Venue (No venue, then each exchange that serves crypto; the exchange where most loaded crypto bots sit, else No venue) | Picks the exchange where each crypto asset reads its tablets and fetches its missing candles. | `src/gui/simulator/sim_trading_tab_surface.py, in battery_venue_options`; `src/gui/simulator/sim_trading_tab_surface.py, in held_venue` |
 | Proposal (each kept proposal of the last finished Validation run; the first) | Picks the proposal that Push to Back Test runs. Each entry names the bot, the missed trade and its candle. Under the row, the chooser shows the changes of the picked proposal. | `src/gui/simulator/sim_proposal_choice.py, in SimProposalChoiceDialog`; `src/gui/simulator/sim_proposal_choice.py, in option_text` |
 | Cost line | Before OK, states what the choice would fetch, by exchange and candle size: the candles, the calls and their size. Or it says that nothing needs fetching. With No venue, it says that no crypto tablet is read. | `src/simulator/portfolio_battery.py, in cost_line` |
+| Configuration (the bots on show, then each saved Back Test Configuration; the bots on show) | Picks what Start Run under Back Test runs. Each saved entry names who made it, its bots, its exchange, its price paths and its noise. A saved pick shows its count of price paths and its noise range in boxes that do not change, and the cost line reads its bots. With no bot on the exchange on show, the row lists the saved configurations only and opens on the first. With no configuration saved, the row does not show. | `src/gui/simulator/sim_price_paths_choice.py, in SimPricePathsChoiceDialog._pick`; `src/simulator/back_test_configurations.py, in choice_text` |
+| Name (Back Test Configuration and the first number that no saved configuration takes) | Shows only when Save Back Test Configuration opens the chooser, and names the configuration. OK stays off while the name is empty. When a configuration of that name is saved, a line under the boxes says that OK replaces it. | `src/gui/simulator/sim_price_paths_choice.py, in SimPricePathsChoiceDialog._name_changed`; `src/simulator/back_test_configurations.py, in free_name` |
 | Price paths (1 to 100,000; the number last used, else 1) | Sets how many price paths a Back Test makes. Start Run under Back Test opens this chooser. | `src/gui/simulator/sim_price_paths_choice.py, in SimPricePathsChoiceDialog`; `src/simulator/price_paths.py, in MOST_PATHS` |
 | Noise from, Noise to (0 to 99 percent each; the range last used, else 10 to 25 percent) | Set the two ends of the noise range of a Back Test. A low end that you raise above the high end raises the high end with it. A high end that you lower under the low end lowers the low end with it. | `src/gui/simulator/sim_price_paths_choice.py, in SimPricePathsChoiceDialog._lift_high`; `src/simulator/price_paths.py, in path_setting` |
 | Price paths cost line | Before OK, states how many candles the paths play in all: the paths, times the 5-minute candles that the seated Scrumming bots read, forward and then backward. | `src/gui/simulator/sim_price_paths_choice.py, in cost_text`; `src/simulator/user_back_test.py, in tape_cost` |
@@ -479,6 +490,10 @@ REGISTER_FILE = "experimental_configurations.json"
 LAST_NUMBER_KEY = "last_number"
 ```
 
+The push also saves the Experimental Configuration as a Back Test Configuration, under the same name, as [Saved Back Test Configurations](#saved-back-test-configurations) says. It saves the bot's record with the proposal's changes in it. Its count of price paths and its noise range are the Back Test's last used, and its TA Weights are the Back Test's. The span, the budget and the tablet folder stay with the Directed run. One line on the Trading Gate Activity names the saved configuration and its file.
+
+Code: `src/simulator/back_test_configurations.py, in injected_setup`; `src/simulator/back_test_configurations.py, in inject`
+
 The run reads what the Validation run read. It reads the same Stone Tablets in the Simulator's tablet folder. The bot opens at the same recorded fill, runs over the same span and holds the same budget. The run checks no tablet and adds no candle. Only the bot that the proposal names runs.
 
 Code: `src/simulator/run_process.py, in run_tapes`; `src/simulator/directed_back_test.py, in run`
@@ -694,6 +709,60 @@ Code: `src/simulator/user_back_test.py, in noise_rows`; `src/simulator/user_back
 ```
 ROW_LOG_FORMAT = "User Directed Back Test (run %s): %s %s"
 ```
+
+### Saved Back Test Configurations
+
+A Back Test Configuration is a saved Back Test setup, kept so that it can run again. It holds a name, who made it, the exchange, each bot's saved record, the Smart Wires and their ledgers, the count of price paths, the noise range and the TA Weights. It holds no date. Each run plays the tablets that the Simulator's tablet folder holds at that time, and each path turns back at the latest close that they hold.
+
+Code: `src/simulator/back_test_configurations.py, in BackTestConfiguration`; `src/simulator/user_back_test.py, in path_plan`
+
+A configuration refuses a wrong value when it is made. Its name must be text, and its source must be the user or Validation. Its exchange must be named, and each bot's record must hold its bot id and its settings. Its count of price paths and its noise range must be ones that a price path takes, and each TA Weight must be a finite number.
+
+Code: `src/simulator/back_test_configurations.py, in field_fault`; `src/simulator/price_paths.py, in path_setting`
+
+The Simulator keeps every configuration in one file of its own folder, apart from Live's files. One function writes the file, and one function reads it. A name saved again replaces the earlier configuration of that name. Saving writes no Stone Tablet and no file of Live.
+
+Code: `src/simulator/back_test_configurations.py, in save_configuration`; `src/simulator/back_test_configurations.py, in read_configurations`
+
+```python
+CONFIGURATIONS_FILE = "back_test_configurations.json"
+CONFIGURATIONS_KEY = "configurations"
+USER_SOURCE = "user"
+VALIDATION_SOURCE = "validation"
+```
+
+Two things save a configuration. Save Back Test Configuration saves the bots on show, as [The fleet and run buttons](#the-fleet-and-run-buttons) says. A push from Validation saves its Experimental Configuration under the same name, as [The Validation Directed Back Test](#the-validation-directed-back-test) says. The user's setup and the Validator's take the same shape.
+
+Code: `src/simulator/back_test_configurations.py, in fleet_setup`; `src/simulator/back_test_configurations.py, in injected_setup`
+
+A saved entry that cannot be read, or that has a blank name, is left out of the list, and one line names it. While any entry cannot be read, a save writes one line and changes nothing, so no saved configuration is lost.
+
+Code: `src/simulator/back_test_configurations.py, in setup_of`; `src/simulator/back_test_configurations.py, in UNREAD_ROWS_FORMAT`
+
+Start Run under Back Test lists the bots on show and each saved configuration, as [The choosers](#the-choosers) says. With no bot on the exchange on show, it lists the saved configurations only. A saved configuration runs its own bots, Smart Wires, TA Weights, price paths and noise, on its own exchange. In every other way, its run is the User Directed Back Test above.
+
+Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._start_back_test`; `src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact._start_back_test`
+
+The bots on show take the same shape, with no name. So a saved setup and an unsaved one reach the run through one function.
+
+Code: `src/simulator/back_test_configurations.py, in run_job`; `src/simulator/back_test_configurations.py, in setup_bots`
+
+The run's first line names the saved configuration. The report's head names it too, and the run's row in the Simulator's own log holds its name. For the bots on show, the report's head says that no configuration was saved.
+
+Code: `src/simulator/user_back_test.py, in CONFIGURATION_FORMAT`; `src/simulator/user_back_test.py, in UNSAVED_SETUP_TEXT`
+
+After a saved configuration's run, its wire rows go back to no fleet. So the fleet's Smart Wires and the saved configuration stay as they were.
+
+Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._hold_run_wires`; `src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact._hold_run_wires`
+
+| Line on the Trading Gate Activity | When | Code |
+| --- | --- | --- |
+| The configuration's name, who made it, the file, its bots, its price paths and its noise | At a save | `src/simulator/back_test_configurations.py, in SAVED_FORMAT` |
+| Why a configuration was not saved | In place of that line | `src/simulator/back_test_configurations.py, in UNSAVED_FORMAT` |
+| Why the saved configurations could not be read | At Save Back Test Configuration, and at Start Run under Back Test | `src/simulator/back_test_configurations.py, in UNREAD_FORMAT`; `src/simulator/back_test_configurations.py, in UNREAD_ROWS_FORMAT` |
+| That no bot is on the exchange on show, so nothing is saved | At Save Back Test Configuration | `src/simulator/back_test_configurations.py, in NO_BOT_FORMAT` |
+| That the save was cancelled | At Cancel on the chooser | `src/simulator/back_test_configurations.py, in SAVE_CANCELLED_TEXT` |
+| The saved configuration that the run runs | At the start of its run | `src/simulator/user_back_test.py, in CONFIGURATION_FORMAT` |
 
 ### The replay with a holding
 
