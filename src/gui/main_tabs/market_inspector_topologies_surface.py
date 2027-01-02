@@ -38,19 +38,37 @@ from .market_inspector_surface import (
     PUSH_TO_SIM_PART,
     PUSH_TO_SIM_TOOLTIP,
     PUSH_TO_SIM_WIDTH_PX,
+    REFRESH_BUTTON_WIDTH_PX,
+    REFRESH_PART,
     SCAN_FINISHED,
     SCAN_NOT_ASKED,
     SCAN_RUNNING,
+    STATUS_PART,
     TOPOLOGIES_ZONE,
     action_row,
     method_detail_rows,
     method_line,
     position_text,
+    step_group_grows,
     step_to,
     stepper_skin,
     zone_entry,
     zone_view,
 )
+
+#: The pane's footer line, named as both hosts name it.
+FOOTER_PART = "footer"
+
+#: The controls before the pane's stepper arrows: Refresh at its own width, then
+#: the footer and the count, which share the row's spare width.
+TOP_ROW_LEAD = (
+    (REFRESH_PART, REFRESH_BUTTON_WIDTH_PX, False),
+    (FOOTER_PART, 0, True),
+    (STATUS_PART, 0, True),
+)
+
+#: Whether the pane's stepper arrows and position take the row's spare width.
+TOP_ROW_STEPPER_GROWS = step_group_grows(TOP_ROW_LEAD)
 
 METHOD = "market_inspector_topologies.state"
 
@@ -202,7 +220,7 @@ REFRESH_TEXT = "Refresh"
 REFRESH_TOOLTIP = "Rerun topology detectors on current market state."
 #: The Refresh button's own width. The header's two lines take an equal share
 #: of what is left of the row, so neither is sized by its own text.
-REFRESH_WIDTH_PX = 96
+REFRESH_WIDTH_PX = REFRESH_BUTTON_WIDTH_PX
 #: Both header lines wrap at a word rather than run past the zone's edge.
 HEADER_WORD_WRAP = True
 STATUS_UNWIRED = "No proposal source wired yet."
@@ -1318,6 +1336,8 @@ def build_view_model(model: TopologiesPaneModel) -> dict:
             "refresh_text": REFRESH_TEXT,
             "refresh_tooltip": REFRESH_TOOLTIP,
             "refresh_width_px": REFRESH_WIDTH_PX,
+            "lead": [list(one) for one in TOP_ROW_LEAD],
+            "stepper_grows": TOP_ROW_STEPPER_GROWS,
             "header_word_wrap": HEADER_WORD_WRAP,
             "status_unwired": STATUS_UNWIRED,
             "status_ready": STATUS_READY,
