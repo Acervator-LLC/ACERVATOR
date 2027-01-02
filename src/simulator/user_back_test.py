@@ -75,6 +75,9 @@ PATHS_FORMAT = (
     "memory only; seed {seed}. The tab draws path {shown}."
 )
 PATH_HEAD_FORMAT = "{head}, path {number} of {count}"
+CONFIGURATION_FORMAT = "{head}: it runs the saved Back Test Configuration {name}."
+#: ``REPORT_HEAD_FORMAT``'s configuration where the run's ``RunJob.configuration`` is empty.
+UNSAVED_SETUP_TEXT = "none; the bots on show, not saved"
 SPREAD_FORMAT = (
     "{head}: {bot_id} ({symbol}) ended {paths} of {count} price path(s); its "
     "units of {currency} held at a path's end: lowest {lowest:.8g}, middle "
@@ -157,6 +160,7 @@ REPORT_NAME_FORMAT = "user_back_test-{run_id}.md"
 REPORT_HEAD_FORMAT = (
     "# User Directed Back Test, run {run_id}\n\n"
     "- Written: {written} UTC\n"
+    "- Back Test Configuration: {configuration}\n"
     "- Stone Tablets: {root}\n"
     "- Funding: {funding}\n"
     "- Stopped by the operator: {stopped}\n"
@@ -1255,6 +1259,8 @@ class ReportNotes:
     funding: str
     stopped: bool
     written_ms: int
+    #: The saved ``BackTestConfiguration``'s name, empty for the bots on show.
+    configuration: str = ""
 
 
 def yes_no(held: bool) -> str:
@@ -1326,6 +1332,7 @@ def report_text(
     head = REPORT_HEAD_FORMAT.format(
         run_id=notes.run_id,
         written=iso_minute(notes.written_ms),
+        configuration=notes.configuration or UNSAVED_SETUP_TEXT,
         root=notes.root,
         funding=notes.funding,
         stopped=YES_TEXT if notes.stopped else NO_TEXT,
@@ -1600,6 +1607,8 @@ def run(
     head = HEAD_FORMAT.format(run=RUN_TEXT, run_id=run_id)
     root = Path(job.tablet_root)
     setting = job.paths if job.paths is not None else PathSetting()
+    if job.configuration:
+        tell(CONFIGURATION_FORMAT.format(head=head, name=job.configuration))
     plans, unseated = planned(job.records, root)
     for bot_id, reason in unseated.items():
         tell(COPY_UNSEATED_FORMAT.format(bot_id=bot_id, reason=reason), WARNING_LEVEL)
@@ -1683,6 +1692,7 @@ def run(
         funding_text(str(job.funding), budget_usd),
         stopped,
         int(time.time() * MS_PER_S),
+        str(job.configuration),
     )
     text = report_text(notes, plan, listed, spread_rows(bot_ids, spreads), readings)
     lines.append(write_report(writer, head, run_id, text))
@@ -1692,6 +1702,7 @@ def run(
         run_id,
         RUN_ROW,
         {
+            "configuration": str(job.configuration),
             "tablet_root": str(root),
             "funding": str(job.funding),
             "budget_usd": budget_usd,

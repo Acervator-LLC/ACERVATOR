@@ -286,15 +286,45 @@ def push_to_back_test_button() -> dict:
     }
 
 
+#: The way-in action of Back Test's Save Back Test Configuration button.
+SAVE_CONFIGURATION_ACTION = "save_back_test_configuration"
+SAVE_CONFIGURATION_TOOLTIP = (
+    "Saves the bots on show, their Smart Wires, the price paths and the noise as "
+    "a named Back Test Configuration that Start Run can run again."
+)
+
+
+def save_configuration_button() -> dict:
+    """The way-in row's Save Back Test Configuration button under ``SAVE_CONFIGURATION_ACTION``, at the way-in buttons' size."""
+    from ...simulator.back_test_configurations import SAVE_TEXT
+
+    return {
+        "action": SAVE_CONFIGURATION_ACTION,
+        "text": SAVE_TEXT,
+        "tooltip": SAVE_CONFIGURATION_TOOLTIP,
+        "accessible_name": sim.button_name(SAVE_CONFIGURATION_ACTION),
+        "minimum_width_px": live.ADD_BUTTON_MIN_WIDTH_PX,
+        "minimum_height_px": WAY_IN_BUTTON_HEIGHT_PX,
+    }
+
+
+#: The buttons each mode's way-in row draws after ``start_run_button``.
+AFTER_START_BUTTONS = {
+    sim.MODE_VALIDATION: push_to_back_test_button,
+    sim.MODE_BACK_TEST: save_configuration_button,
+}
+
+
 def way_in_buttons(mode: str = sim.MODES[0], held: int = 0) -> list:
     """The way-in row's buttons as the page draws them, while ``held``
     records are held: ``clear_fleet_button`` first, then the ways in
     ``mode`` offers from ``sim.reserved_rows``, then ``start_run_button``,
-    then ``push_to_back_test_button`` under Validation;
+    then the ``AFTER_START_BUTTONS`` button ``mode`` names;
     an empty list with nothing held, so the row is absent and the card shows."""
     if int(held or 0) <= 0:
         return []
-    pushes = [push_to_back_test_button()] if mode == sim.MODE_VALIDATION else []
+    after = AFTER_START_BUTTONS.get(mode)
+    trailing = [after()] if after is not None else []
     return (
         [clear_fleet_button()]
         + [
@@ -309,7 +339,7 @@ def way_in_buttons(mode: str = sim.MODES[0], held: int = 0) -> list:
             for row in sim.reserved_rows(mode)
         ]
         + [start_run_button()]
-        + pushes
+        + trailing
     )
 
 
