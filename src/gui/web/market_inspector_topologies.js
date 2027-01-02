@@ -192,7 +192,12 @@
   var LIST_GROUP_TITLE = "list_group_title";
   var REFRESH_TEXT = "refresh_text";
   var REFRESH_TOOLTIP = "refresh_tooltip";
-  var REFRESH_WIDTH_PX = "refresh_width_px";
+  // The controls before the stepper arrows, as part, least width and whether
+  // each takes the row's spare width, and whether the arrows group does.
+  var LEAD = "lead";
+  var STEPPER_GROWS = "stepper_grows";
+  var SPARE_WIDTH_WEIGHT = "spare_width_weight";
+  var FLEX_SHRINK_ONE = " 1 ";
   var HEADER_WORD_WRAP = "header_word_wrap";
   var SCROLL_FRAME = "scroll_frame";
   var SCROLL_MARGINS = "scroll_margins";
@@ -470,9 +475,6 @@
   var PRE_WRAP = "pre-wrap";
   var INHERITED = "inherit";
   var LEFT_WAY = "left";
-  var FLEX_START = "flex-start";
-  // Qt's stretch of 1 on two labels: an equal share of the row's free width.
-  var SHARED_LINE = "1 1 0";
   var BREAK_WORD = "break-word";
 
   var ZERO = Number(EMPTY);
@@ -497,7 +499,6 @@
   var BUTTON_TYPE = "button";
 
   var PANE_PART = "pane";
-  var TOP_ROW_PART = "top-row";
   var REFRESH_PART = "refresh-button";
   var STATUS_PART = "status-line";
   var EMPTY_PART = "empty-label";
@@ -816,7 +817,7 @@
   function RefreshButton(props) {
     var pane = objectField(props.model, PANE);
     var style = pushStyle(props.model);
-    style.width = length(pane[REFRESH_WIDTH_PX]);
+    style.flex = props.flex;
     var buttonProps = {
       type: BUTTON_TYPE,
       style: style,
@@ -830,11 +831,11 @@
     return element(BUTTON_TAG, buttonProps, text(pane[REFRESH_TEXT]));
   }
 
-  // An equal share of what the header row has left, wrapping inside it, which
-  // is the share Qt gives the same label at stretch 1.
-  function headerLine(pane, sheet) {
+  // One header line at its share of the stepper row, wrapping inside it, as
+  // the Qt label does at its WrapRow width.
+  function headerLine(pane, sheet, flex) {
     var style = asLabel(styleOf(sheet), pane[HEADER_WORD_WRAP] === true);
-    style.flex = SHARED_LINE;
+    style.flex = flex;
     style.minWidth = ZERO;
     style.overflowWrap = BREAK_WORD;
     return style;
@@ -843,35 +844,16 @@
   function StatusLine(props) {
     var model = props.model;
     var pane = objectField(model, PANE);
-    var lineProps = { style: headerLine(pane, pane[STATUS_STYLE]) };
+    var lineProps = { style: headerLine(pane, pane[STATUS_STYLE], props.flex) };
     lineProps[PART_ATTR] = STATUS_PART;
     return element(DIV_TAG, lineProps, text(model[STATUS_TEXT]));
   }
 
-  function TopRow(props) {
-    var model = props.model;
-    var rowProps = {
-      style: {
-        display: FLEX,
-        flexDirection: ROW_WAY,
-        flex: FLEX_NONE,
-        alignItems: FLEX_START
-      }
-    };
-    rowProps[PART_ATTR] = TOP_ROW_PART;
-    rowProps.style.gap = length(objectField(model, PANE)[SPACING]);
-    return element(
-      DIV_TAG,
-      rowProps,
-      element(RefreshButton, { key: REFRESH_PART, model: model }),
-      element(Footer, { key: FOOTER_PART, model: model }),
-      element(StatusLine, { key: STATUS_PART, model: model })
-    );
-  }
-
   function Footer(props) {
     var pane = objectField(props.model, PANE);
-    var footerProps = { style: headerLine(pane, pane[FOOTER_STYLE]) };
+    var footerProps = {
+      style: headerLine(pane, pane[FOOTER_STYLE], props.flex)
+    };
     footerProps[PART_ATTR] = FOOTER_PART;
     return element(DIV_TAG, footerProps, text(pane[FOOTER_TEXT]));
   }
@@ -904,6 +886,35 @@
     return screen === undefined ? undefined : screen.ZoneStepper;
   }
 
+  // leadFlex is the flex one lead control takes: its least width, and the
+  // spare-width weight while it takes the row's spare width, else one.
+  function leadFlex(model, least, grows) {
+    var weight = grows === true
+      ? Number(objectField(model, STEPPER)[SPARE_WIDTH_WEIGHT]) || ONE
+      : ONE;
+    return String(weight) + FLEX_SHRINK_ONE + length(Number(least) || ZERO);
+  }
+
+  // The Refresh button, the footer and the count, in the order and at the
+  // least widths the pane's lead rows give, before the stepper's arrows.
+  function paneLead(model) {
+    var parts = {};
+    parts[REFRESH_PART] = RefreshButton;
+    parts[FOOTER_PART] = Footer;
+    parts[STATUS_PART] = StatusLine;
+    return asList(objectField(model, PANE)[LEAD]).map(function (row) {
+      var one = asList(row);
+      var part = text(one[ZERO]);
+      return owns(parts, part)
+        ? element(parts[part], {
+            key: part,
+            model: model,
+            flex: leadFlex(model, one[ONE], one[TWO] === true)
+          })
+        : null;
+    });
+  }
+
   function Pane(props) {
     var model = props.model;
     if (!isPlainObject(model)) {
@@ -922,14 +933,15 @@
     return element(
       DIV_TAG,
       paneProps,
-      element(TopRow, { key: TOP_ROW_PART, model: model }),
       stepper === undefined
         ? null
         : element(stepper, {
             key: STEPPER_PART,
             skin: objectField(model, STEPPER),
             view: objectField(model, ZONE),
-            act: act
+            act: act,
+            lead: paneLead(model),
+            grows: pane[STEPPER_GROWS] === true
           })
     );
   }
@@ -2195,7 +2207,6 @@
     setTab: setTab,
     seat: seat,
     Pane: Pane,
-    TopRow: TopRow,
     RefreshButton: RefreshButton,
     StatusLine: StatusLine,
     EmptyLabel: EmptyLabel,

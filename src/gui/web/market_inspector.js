@@ -72,8 +72,6 @@
   var TIMEFRAME = "timeframe";
   var TIMER_DELAYS_MS = "timer_delays_ms";
   var TIMERS = "timers";
-  var TOP_ROW_MARGINS_PX = "top_row_margins_px";
-  var TOP_ROW_SPACING_PX = "top_row_spacing_px";
 
   // DECLARED_FIELDS lists every top-level field of the payload.
   var DECLARED_FIELDS = [
@@ -142,9 +140,7 @@
     SYMBOLS,
     TIMEFRAME,
     TIMER_DELAYS_MS,
-    TIMERS,
-    TOP_ROW_MARGINS_PX,
-    TOP_ROW_SPACING_PX
+    TIMERS
   ];
 
   var ACTIVE = "active";
@@ -476,10 +472,8 @@
   var BOX_TOOLTIP_FORMAT = "box_tooltip_format";
   var BOX_ROW_PART = "box_row_part";
   var BOX_WIDTH_PX = "box_width_px";
-  var BOX_GRID_WIDTH_PX = "box_grid_width_px";
   var TIMEFRAME_TITLE = "timeframe_title";
   var SECTOR_ROW_PART = "sector_row_part";
-  var SCAN_ROW_PART = "scan_row_part";
   var ROW_SPACING_PX = "row_spacing_px";
   var SECTOR_TEXT = "sector_text";
   var SECTOR_CLASS = "sector_class";
@@ -501,7 +495,6 @@
     TOGGLE_WIDTH_PX,
     TOGGLE_SPACING_PX,
     BOXES,
-    BOX_GRID_WIDTH_PX,
     BOX_ROW_PART,
     BOX_TOOLTIP_FORMAT,
     BOX_WIDTH_PX,
@@ -509,7 +502,6 @@
     FIELD_PADDING_PX,
     ROW_SPACING_PX,
     SCAN_LABEL,
-    SCAN_ROW_PART,
     SCAN_TOOLTIP,
     SECTOR_CLASS,
     SECTOR_ROW_PART,
@@ -590,8 +582,7 @@
     SCHEDULED,
     SPLITTER_SIZES_PX,
     SPLITTER_STRETCH,
-    TIMER_DELAYS_MS,
-    TOP_ROW_MARGINS_PX
+    TIMER_DELAYS_MS
   ];
 
   // WANTED_BAGS names every top-level field this module walks by key.
@@ -740,9 +731,7 @@
   var SCREEN_PART = "screen";
   var SPLIT_PART = "split";
   var LEFT_PANE_PART = "left-pane";
-  var FILTER_ROW_PART = "filter-row";
   var REFRESH_PART = "refresh-button";
-  var FILTER_STRETCH_PART = "filter-stretch";
   var STATUS_PART = "status-line";
   var MODULE_GROUP_PART = "module-group";
   var MODULE_LEGEND_PART = "module-legend";
@@ -809,6 +798,15 @@
   var PUSH_PADDING_PX = "push_padding_px";
   var PUSH_FONT_WEIGHT = "push_font_weight";
   var PUSH_BUTTON_HEIGHT_PX = "push_button_height_px";
+  // The stepper row: its spacing, the arrows group's least width, the weight a
+  // control taking its line's spare width carries, and each zone's lead rows.
+  var STEP_ROW_SPACING_PX = "step_row_spacing_px";
+  var STEP_GROUP_WIDTH_PX = "step_group_width_px";
+  var SPARE_WIDTH_WEIGHT = "spare_width_weight";
+  var STEP_LEADS = "step_leads";
+  var STEP_GROUP_GROWS = "step_group_grows";
+  var STEP_GROUP_PART = "step-group";
+  var FLEX_SHRINK_ONE = " 1 ";
 
   var ATA_ROW_PART = "ata-row";
   var TICKER_FIELD_PART = "ticker-field";
@@ -819,7 +817,6 @@
   // Phases four, five and six: the bucket row, the settings page and the
   // band strip one waiting post draws.
   var BUCKET = "bucket";
-  var BUCKET_ROW_PART = "bucket-row";
   var BUCKET_STRETCH_PART = "bucket-stretch";
   var SETTINGS_PAGE_PART = "settings-page";
   var SETTINGS_ROW_PART = "settings-row";
@@ -855,7 +852,6 @@
   var STRIP_TEXT = "text";
   var BUTTON_HEIGHT_PX = "button_height_px";
   var FIELD_HEIGHT_PX = "field_height_px";
-  var BUCKET_BUTTON_WIDTH_PX = "bucket_button_width_px";
   var SETTINGS_WIDTH_PX = "settings_width_px";
   var SCAN_WIDTH_PX = "scan_width_px";
 
@@ -872,7 +868,6 @@
   var CHART_FOLDER_LABEL = "chart_folder_label";
   var CHART_FOLDER_TOOLTIP = "chart_folder_tooltip";
   var CHART_FOLDER_PART = "chart_folder_part";
-  var BUCKET_SPACING_PX = "row_spacing_px";
   var BUCKET_SETTINGS = "settings";
 
   var SETTINGS_OPEN = "open";
@@ -1230,7 +1225,7 @@
     var model = props.model;
     // The theme gives QPushButton 8px 20px of padding and a bold face.
     var buttonStyle = marginStyle(listField(model, BUTTON_PADDING_PX));
-    buttonStyle.flex = FLEX_NONE;
+    buttonStyle.flex = props.flex === undefined ? FLEX_NONE : props.flex;
     buttonStyle.fontWeight = text(model[BUTTON_FONT_WEIGHT]);
     var buttonProps = {
       type: BUTTON_TYPE,
@@ -1246,31 +1241,16 @@
     return element(BUTTON_TAG, buttonProps, text(model[REFRESH_LABEL]));
   }
 
+  // StatusLine wraps at its word ends inside the share of the stepper row its
+  // flex gives it, as the Qt status label does.
   function StatusLine(props) {
     var model = props.model;
-    var lineProps = { style: asLabel(styleOf(model[STATUS_STYLE]), false) };
+    var lineStyle = asLabel(styleOf(model[STATUS_STYLE]), true);
+    lineStyle.flex = props.flex === undefined ? FLEX_NONE : props.flex;
+    lineStyle.minWidth = ZERO;
+    var lineProps = { style: lineStyle };
     lineProps[PART_ATTR] = STATUS_PART;
     return element(SPAN_TAG, lineProps, text(model[STATUS_TEXT]));
-  }
-
-  function FilterRow(props) {
-    var model = props.model;
-    var style = boxStyle(
-      listField(model, TOP_ROW_MARGINS_PX),
-      model[TOP_ROW_SPACING_PX],
-      ROW_WAY
-    );
-    style.flex = FLEX_NONE;
-    style.alignItems = CENTER;
-    var rowProps = { style: style };
-    rowProps[PART_ATTR] = FILTER_ROW_PART;
-    return element(
-      DIV_TAG,
-      rowProps,
-      element(RefreshButton, { key: REFRESH_PART, model: model }),
-      element(Spacer, { key: FILTER_STRETCH_PART, part: FILTER_STRETCH_PART }),
-      element(StatusLine, { key: STATUS_PART, model: model })
-    );
   }
 
   // shareFlex is the flex one zone takes for `share` stretch units of its
@@ -1551,22 +1531,51 @@
   // ZoneStepper draws one zone's entry: the arrows, the position, the entry
   // itself and, while it is open, the lines saying how and why it is there.
   // Every zone on this screen and the proposals pane draw through it.
+  // stepFlex is the flex one stepper-row control takes: its least width, and
+  // the spare-width weight while it takes its line's spare width, else one.
+  function stepFlex(skin, least, grows) {
+    var weight = grows === true ? Number(skin[SPARE_WIDTH_WEIGHT]) || ONE : ONE;
+    return String(weight) + FLEX_SHRINK_ONE + length(Number(least) || ZERO);
+  }
+
   function ZoneStepper(props) {
     var skin = props.skin;
     var view = isPlainObject(props.view) ? props.view : {};
     var total = Number(view[ZONE_TOTAL]) || ZERO;
     var press = typeof props.act === FUNCTION_KIND ? props.act : function () {};
+    var counting = text(view[ZONE_COUNTER]) !== EMPTY;
     var outer = { display: FLEX, flexDirection: COLUMN_WAY, flex: ONE, minHeight: ZERO };
     outer.gap = length(skin[ENTRY_SPACING_PX]);
     var outerProps = { style: outer };
     outerProps[PART_ATTR] = STEPPER_PART;
     outerProps[NAME_ATTR] = text(view[ZONE_KEY]);
     outerProps[ARIA_LABEL] = label(skin[STEPPER_NAME]);
-    var rowStyle = { display: FLEX, flexDirection: ROW_WAY, flex: FLEX_NONE };
-    rowStyle.gap = length(skin[ENTRY_SPACING_PX]);
+    // The controls before the arrows and the arrows' group wrap at the zone's
+    // width, each line sharing its spare width, as the Qt WrapRow lays them.
+    var rowStyle = {
+      display: FLEX,
+      flexDirection: ROW_WAY,
+      flexWrap: WRAP,
+      flex: FLEX_NONE,
+      alignItems: CENTER
+    };
+    rowStyle.gap = length(skin[STEP_ROW_SPACING_PX]);
     var rowProps = { style: rowStyle };
     rowProps[PART_ATTR] = STEP_ROW_PART;
-    var positionProps = { style: asLabel(styleOf(skin[POSITION_STYLE]), false) };
+    var groupStyle = {
+      display: FLEX,
+      flexDirection: ROW_WAY,
+      alignItems: CENTER,
+      minWidth: ZERO
+    };
+    groupStyle.flex = stepFlex(skin, skin[STEP_GROUP_WIDTH_PX], props.grows !== false);
+    groupStyle.gap = length(skin[ENTRY_SPACING_PX]);
+    var groupProps = { style: groupStyle };
+    groupProps[PART_ATTR] = STEP_GROUP_PART;
+    var positionStyle = asLabel(styleOf(skin[POSITION_STYLE]), false);
+    positionStyle.flex = counting ? FLEX_NONE : ONE;
+    positionStyle.minWidth = ZERO;
+    var positionProps = { style: positionStyle };
     positionProps[PART_ATTR] = POSITION_PART;
     positionProps[NAME_ATTR] = text(view[ZONE_KEY]);
     // The running scan's counter takes the row from the position to the right
@@ -1642,26 +1651,31 @@
       element(
         DIV_TAG,
         rowProps,
-        element(StepButton, {
-          key: STEP_BACK_PART,
-          skin: skin,
-          by: -ONE,
-          total: total,
-          zone: view[ZONE_KEY],
-          act: press
-        }),
-        element(StepButton, {
-          key: STEP_NEXT_PART,
-          skin: skin,
-          by: ONE,
-          total: total,
-          zone: view[ZONE_KEY],
-          act: press
-        }),
-        element(DIV_TAG, positionProps, text(view[ZONE_POSITION])),
-        text(view[ZONE_COUNTER])
-          ? element(DIV_TAG, counterProps, text(view[ZONE_COUNTER]))
-          : null
+        asList(props.lead),
+        element(
+          DIV_TAG,
+          groupProps,
+          element(StepButton, {
+            key: STEP_BACK_PART,
+            skin: skin,
+            by: -ONE,
+            total: total,
+            zone: view[ZONE_KEY],
+            act: press
+          }),
+          element(StepButton, {
+            key: STEP_NEXT_PART,
+            skin: skin,
+            by: ONE,
+            total: total,
+            zone: view[ZONE_KEY],
+            act: press
+          }),
+          element(DIV_TAG, positionProps, text(view[ZONE_POSITION])),
+          counting
+            ? element(DIV_TAG, counterProps, text(view[ZONE_COUNTER]))
+            : null
+        )
       ),
       element(
         DIV_TAG,
@@ -1829,7 +1843,7 @@
       name: text(row[ZERO]),
       label: text(row[ONE]),
       tooltip: label(skin[BOX_TOOLTIP_FORMAT]).replace(LABEL_TOKEN, text(row[ONE])),
-      width: skin[BOX_WIDTH_PX],
+      flex: fillFlex(skin[BOX_WIDTH_PX]),
       height: skin[BUTTON_HEIGHT_PX],
       value: text(row[ZERO]),
       on: row[TWO] === true
@@ -1841,10 +1855,9 @@
     var model = props.model;
     var skin = props.skin;
     var buttonStyle = marginStyle(listField(model, BUTTON_PADDING_PX));
-    buttonStyle.flex = FLEX_NONE;
+    buttonStyle.flex = fillFlex(skin[SCAN_WIDTH_PX]);
     buttonStyle.fontWeight = text(model[BUTTON_FONT_WEIGHT]);
     buttonStyle.boxSizing = BORDER_BOX;
-    buttonStyle.width = length(skin[SCAN_WIDTH_PX]);
     buttonStyle.height = length(skin[BUTTON_HEIGHT_PX]);
     // While the scan runs the button is disabled and reads the busy label,
     // the state the Qt button holds from the press to the end.
@@ -1870,10 +1883,9 @@
     var model = props.model;
     var skin = props.skin;
     var buttonStyle = marginStyle(listField(model, BUTTON_PADDING_PX));
-    buttonStyle.flex = FLEX_NONE;
+    buttonStyle.flex = fillFlex(skin[SCAN_WIDTH_PX]);
     buttonStyle.fontWeight = text(model[BUTTON_FONT_WEIGHT]);
     buttonStyle.boxSizing = BORDER_BOX;
-    buttonStyle.width = length(skin[SCAN_WIDTH_PX]);
     buttonStyle.height = length(skin[BUTTON_HEIGHT_PX]);
     var running = skin[SCAN_NOW_RUNNING] === true;
     var shown = running ? skin[SCAN_BUSY_LABEL] : skin[SCAN_ALL_LABEL];
@@ -1973,7 +1985,7 @@
       minWidth: ZERO
     };
     style.gap = length(skin[TIMER_TILE_SPACING_PX]);
-    style.height = length(skin[TIMER_REGION_HEIGHT_PX]);
+    style.maxHeight = length(skin[TIMER_REGION_HEIGHT_PX]);
     style.overflowY = AUTO;
     style.overflowX = CLIPPED;
     var regionProps = { style: style };
@@ -2004,7 +2016,7 @@
   // PushButton is one of the buttons phases five and six are pressed with.
   function PushButton(props) {
     var style = marginStyle(listField(props.model, BUTTON_PADDING_PX));
-    style.flex = FLEX_NONE;
+    style.flex = props.flex === undefined ? FLEX_NONE : props.flex;
     style.fontWeight = text(props.model[BUTTON_FONT_WEIGHT]);
     style.boxSizing = BORDER_BOX;
     style.width = length(props.width);
@@ -2027,66 +2039,61 @@
     return element(BUTTON_TAG, buttonProps, text(props.label));
   }
 
-  // BucketRow is Post Selected and Post All, with Send Bucket Full Auto on
-  // the right of the Ready to Send zone.
-  // The three buttons are one width, so this wrap breaks at the count
-  // columns_for gives the Qt grid at the same zone width.
-  function BucketRow(props) {
-    var model = props.model;
-    var skin = objectField(model, BUCKET);
-    var style = {
-      display: FLEX,
-      flexDirection: ROW_WAY,
-      flexWrap: WRAP,
-      flex: FLEX_NONE,
-      alignItems: CENTER
-    };
-    style.gap = length(skin[BUCKET_SPACING_PX]);
-    style.width =
-      PANE_WIDTH_HEAD + length(skin[BUCKET_SPACING_PX]) + PANE_WIDTH_TAIL;
-    var rowProps = { style: style };
-    rowProps[PART_ATTR] = BUCKET_ROW_PART;
-    return element(
-      DIV_TAG,
-      rowProps,
-      element(PushButton, {
-        key: POST_SELECTED_PART,
-        model: model,
-        part: skin[POST_SELECTED_PART],
-        label: skin[POST_SELECTED_LABEL],
-        tooltip: skin[POST_SELECTED_TOOLTIP],
-        width: skin[BUCKET_BUTTON_WIDTH_PX],
-        height: skin[BUTTON_HEIGHT_PX]
-      }),
-      element(PushButton, {
-        key: POST_ALL_PART,
-        model: model,
-        part: skin[POST_ALL_PART],
-        label: skin[POST_ALL_LABEL],
-        tooltip: skin[POST_ALL_TOOLTIP],
-        width: skin[BUCKET_BUTTON_WIDTH_PX],
-        height: skin[BUTTON_HEIGHT_PX]
-      }),
-      element(PushButton, {
-        key: FULL_AUTO_PART,
-        model: model,
-        part: skin[FULL_AUTO_PART],
-        label: skin[FULL_AUTO_LABEL],
-        tooltip: skin[FULL_AUTO_TOOLTIP],
-        width: skin[BUCKET_BUTTON_WIDTH_PX],
-        height: skin[BUTTON_HEIGHT_PX],
-        on: skin[FULL_AUTO_ON] === true
-      }),
-      element(PushButton, {
-        key: CHART_FOLDER_PART,
-        model: model,
-        part: skin[CHART_FOLDER_PART],
-        label: skin[CHART_FOLDER_LABEL],
-        tooltip: skin[CHART_FOLDER_TOOLTIP],
-        width: skin[BUCKET_BUTTON_WIDTH_PX],
-        height: skin[BUTTON_HEIGHT_PX]
-      })
-    );
+  // The Ready to Send buttons a lead row can name: the bucket's part, label and
+  // tooltip fields for each.
+  var BUCKET_LEADS = [
+    [POST_SELECTED_PART, POST_SELECTED_LABEL, POST_SELECTED_TOOLTIP],
+    [POST_ALL_PART, POST_ALL_LABEL, POST_ALL_TOOLTIP],
+    [FULL_AUTO_PART, FULL_AUTO_LABEL, FULL_AUTO_TOOLTIP],
+    [CHART_FOLDER_PART, CHART_FOLDER_LABEL, CHART_FOLDER_TOOLTIP]
+  ];
+
+  // leadControl is the control one lead row's part names, at that row's flex:
+  // Refresh, the status line, or one Ready to Send button.
+  function leadControl(model, part, flex) {
+    if (part === REFRESH_PART) {
+      return element(RefreshButton, { key: part, model: model, flex: flex });
+    }
+    if (part === STATUS_PART) {
+      return element(StatusLine, { key: part, model: model, flex: flex });
+    }
+    var bucket = objectField(model, BUCKET);
+    var fields = BUCKET_LEADS.filter(function (one) {
+      return text(bucket[one[ZERO]]) === part;
+    })[ZERO];
+    if (fields === undefined) {
+      return null;
+    }
+    return element(PushButton, {
+      key: part,
+      model: model,
+      part: part,
+      label: bucket[fields[ONE]],
+      tooltip: bucket[fields[TWO]],
+      height: bucket[BUTTON_HEIGHT_PX],
+      flex: flex,
+      on: part === text(bucket[FULL_AUTO_PART]) && bucket[FULL_AUTO_ON] === true
+    });
+  }
+
+  // leadFor is the controls one zone's stepper row draws before its arrows, in
+  // the order and at the least widths the surface's lead rows give.
+  function leadFor(model, key) {
+    var skin = objectField(model, STEPPER);
+    return asList(objectField(skin, STEP_LEADS)[key]).map(function (row) {
+      var one = asList(row);
+      return leadControl(
+        model,
+        text(one[ZERO]),
+        stepFlex(skin, one[ONE], one[TWO] === true)
+      );
+    });
+  }
+
+  // leadGrows is whether one zone's arrows group takes its row's spare width.
+  function leadGrows(model, key) {
+    var grows = objectField(objectField(model, STEPPER), STEP_GROUP_GROWS);
+    return owns(grows, key) ? grows[key] === true : true;
   }
 
   // settingsRowStyle is one line of the settings page: a label of fixed
@@ -2165,24 +2172,6 @@
     titleProps[PART_ATTR] = text(page[TITLE_PART]);
     titleProps[NAME_ATTR] = label(title);
     return element(DIV_TAG, titleProps, label(title));
-  }
-
-  // wrapAt is a row of cells that breaks at a published width, so the page
-  // and the Qt grid put the same count on one line.
-  function wrapAt(page, part, name, width, children) {
-    var style = {
-      display: FLEX,
-      flexDirection: ROW_WAY,
-      flexWrap: WRAP,
-      flex: FLEX_NONE,
-      alignItems: CENTER
-    };
-    style.gap = length(page[SETTINGS_SPACING_PX]);
-    style.width = length(page[width]);
-    var rowProps = { style: style };
-    rowProps[PART_ATTR] = part;
-    rowProps[NAME_ATTR] = label(name);
-    return element(DIV_TAG, rowProps, asList(children));
   }
 
   // wrapInPane is a row of cells that breaks at whatever width the pane gives
@@ -2528,6 +2517,12 @@
   var ARROW_ROLE_BACK = "back";
   var TOGGLE_ARROW_PART = "toggle-arrow";
 
+  // fillFlex is the flex one cell of a row that breaks at the zone's width
+  // takes: its least width, and an equal share of its line's spare width.
+  function fillFlex(least) {
+    return String(ONE) + FLEX_SHRINK_ONE + length(Number(least) || ZERO);
+  }
+
   // SectorToggle is one Sector or Sub-sector button of the toggle row. It
   // draws on, in the pressed look, while its Sector or group is lit.
   function SectorToggle(props) {
@@ -2539,7 +2534,7 @@
       name: text(cell[TOGGLE_VALUE]),
       label: text(cell[TOGGLE_TEXT]),
       tooltip: text(cell[TOGGLE_TOOLTIP]),
-      width: props.skin[TOGGLE_WIDTH_PX],
+      flex: fillFlex(props.skin[TOGGLE_WIDTH_PX]),
       height: props.skin[BUTTON_HEIGHT_PX],
       value: text(cell[TOGGLE_VALUE]),
       on: cell[TOGGLE_LIT] === true
@@ -2550,9 +2545,9 @@
   // arrow leaves the layer or steps back a page, the right one turns a page.
   function ToggleArrows(props) {
     var skin = props.skin;
-    var style = { display: FLEX, flexDirection: ROW_WAY, flex: FLEX_NONE };
+    var style = { display: FLEX, flexDirection: ROW_WAY };
+    style.flex = fillFlex(skin[TOGGLE_WIDTH_PX]);
     style.boxSizing = BORDER_BOX;
-    style.width = length(skin[TOGGLE_WIDTH_PX]);
     style.height = length(skin[BUTTON_HEIGHT_PX]);
     var pairProps = { style: style };
     pairProps[PART_ATTR] = TOGGLE_ARROW_PART;
@@ -2584,7 +2579,8 @@
   }
 
   // SectorToggles is the row under the zone's title: the six Sectors, or one
-  // Sector's Sub-sectors and the arrow pair, breaking at the pane's width.
+  // Sector's Sub-sectors and the arrow pair, breaking at the zone's width with
+  // every line's cells sharing its spare width.
   function SectorToggles(props) {
     var skin = props.skin;
     var held = objectField(skin, TOGGLES);
@@ -2596,8 +2592,6 @@
       alignItems: CENTER
     };
     style.gap = length(skin[TOGGLE_SPACING_PX]);
-    style.width =
-      PANE_WIDTH_HEAD + length(skin[TOGGLE_SPACING_PX]) + PANE_WIDTH_TAIL;
     var rowProps = { style: style };
     rowProps[PART_ATTR] = text(skin[TOGGLES_PART]);
     rowProps[NAME_ATTR] = label(skin[TOGGLES_NAME]);
@@ -2624,12 +2618,13 @@
     );
   }
 
-  // AtaRow is the ATA-SPM scan page: the Sector toggles, the ticker line, then
-  // the timeframe buttons under their heading and Scan Now, Scan All and the
-  // way in to Level 1 in a left column, with the timer tiles right of it.
+  // AtaRow is the ATA-SPM scan page: the Sector toggles, the ticker line, the
+  // Timeframe heading with the timer tiles right of it, then the scan row of
+  // the timeframe buttons, Scan Now, Scan All and the way in to Level 1.
   function AtaRow(props) {
     var model = props.model;
     var skin = objectField(model, ATA_SPM);
+    var settings = settingsOf(model);
     var style = {
       display: FLEX,
       flexDirection: COLUMN_WAY,
@@ -2638,19 +2633,24 @@
     style.gap = length(skin[ROW_SPACING_PX]);
     var rowProps = { style: style };
     rowProps[PART_ATTR] = ATA_ROW_PART;
-    var blockStyle = {
+    var headingStyle = {
       display: FLEX,
       flexDirection: ROW_WAY,
       flex: FLEX_NONE,
       alignItems: FLEX_START
     };
-    blockStyle.gap = length(skin[ROW_SPACING_PX]);
-    var leftStyle = {
+    headingStyle.gap = length(skin[ROW_SPACING_PX]);
+    var scanStyle = {
       display: FLEX,
-      flexDirection: COLUMN_WAY,
-      flex: FLEX_NONE
+      flexDirection: ROW_WAY,
+      flexWrap: WRAP,
+      flex: FLEX_NONE,
+      alignItems: CENTER
     };
-    leftStyle.gap = length(skin[ROW_SPACING_PX]);
+    scanStyle.gap = length(skin[ROW_SPACING_PX]);
+    var scanProps = { style: scanStyle };
+    scanProps[PART_ATTR] = text(skin[BOX_ROW_PART]);
+    scanProps[NAME_ATTR] = label(skin[TIMEFRAME_TITLE]);
     return element(
       DIV_TAG,
       rowProps,
@@ -2666,49 +2666,41 @@
       element(TickerNote, { key: TICKER_NOTE, skin: skin }),
       element(
         DIV_TAG,
-        { style: blockStyle },
-        element(
-          DIV_TAG,
-          { style: leftStyle, key: TIMEFRAME_TITLE },
-          sectionTitle(skin, skin[TIMEFRAME_TITLE]),
-          wrapAt(
-            skin,
-            text(skin[BOX_ROW_PART]),
-            skin[TIMEFRAME_TITLE],
-            BOX_GRID_WIDTH_PX,
-            asList(skin[BOXES]).map(function (row) {
-              return element(TimeframeButton, {
-                key: TIMEFRAME_BOX_PART + PATH_SPLIT + text(asList(row)[ZERO]),
-                model: model,
-                skin: skin,
-                row: row
-              });
-            })
-          ),
-          ataLine(skin, skin[SCAN_ROW_PART], [
-            element(ScanNowButton, {
-              key: SCAN_NOW_PART,
-              model: model,
-              skin: skin
-            }),
-            element(ScanAllButton, {
-              key: SCAN_ALL_PART,
-              model: model,
-              skin: skin
-            }),
-            element(PushButton, {
-              key: SETTINGS_PART,
-              model: model,
-              part: settingsOf(model)[SETTINGS_PART],
-              label: settingsOf(model)[SETTINGS_LABEL],
-              tooltip: settingsOf(model)[SETTINGS_TOOLTIP],
-              width: settingsOf(model)[SETTINGS_WIDTH_PX],
-              height: settingsOf(model)[BUTTON_HEIGHT_PX],
-              on: settingsOf(model)[SETTINGS_OPEN] === true
-            })
-          ])
-        ),
+        { style: headingStyle, key: TIMEFRAME_TITLE },
+        sectionTitle(skin, skin[TIMEFRAME_TITLE]),
         element(TimerTiles, { key: TIMER_TILES, skin: skin })
+      ),
+      element(
+        DIV_TAG,
+        scanProps,
+        asList(skin[BOXES]).map(function (row) {
+          return element(TimeframeButton, {
+            key: TIMEFRAME_BOX_PART + PATH_SPLIT + text(asList(row)[ZERO]),
+            model: model,
+            skin: skin,
+            row: row
+          });
+        }),
+        element(ScanNowButton, {
+          key: SCAN_NOW_PART,
+          model: model,
+          skin: skin
+        }),
+        element(ScanAllButton, {
+          key: SCAN_ALL_PART,
+          model: model,
+          skin: skin
+        }),
+        element(PushButton, {
+          key: SETTINGS_PART,
+          model: model,
+          part: settings[SETTINGS_PART],
+          label: settings[SETTINGS_LABEL],
+          tooltip: settings[SETTINGS_TOOLTIP],
+          flex: fillFlex(settings[SETTINGS_WIDTH_PX]),
+          height: settings[BUTTON_HEIGHT_PX],
+          on: settings[SETTINGS_OPEN] === true
+        })
       )
     );
   }
@@ -2741,13 +2733,16 @@
             skin: objectField(model, STEPPER),
             model: model,
             view: zoneFor(model, entry[ZERO]),
-            act: act
+            act: act,
+            lead: leadFor(model, entry[ZERO]),
+            grows: leadGrows(model, entry[ZERO])
           })
     );
   }
 
   // The three left-side zones, in the order the surface publishes them. The
-  // ATA-SPM zone carries the sector row and Opposing Trades the scan row.
+  // ATA-SPM zone carries its scan page; Opposing Trades' Refresh row is the
+  // lead of its stepper row.
   function moduleGroups(model) {
     var keys = listField(model, LEFT_MODULE_KEYS);
     var shares = listField(model, LEFT_MODULE_SHARES);
@@ -2764,20 +2759,12 @@
     });
   }
 
-  // The row one left zone carries above its stepper, or none.
+  // The scan page the ATA-SPM zone carries above its stepper; none elsewhere.
   function zoneContent(model, key, keys) {
     if (key === keys[ZERO]) {
       return [element(AtaRow, { key: ATA_ROW_PART, model: model })];
     }
-    if (key === keys[ONE]) {
-      return scanContent(model);
-    }
     return [];
-  }
-
-  // The Refresh row the Opposing Trades zone holds above its stepper.
-  function scanContent(model) {
-    return [element(FilterRow, { key: FILTER_ROW_PART, model: model })];
   }
 
   function LeftPane(props) {
@@ -2819,16 +2806,12 @@
     return element(
       DIV_TAG,
       paneProps,
-      listField(model, RIGHT_ZONES).map(function (entry, at) {
+      listField(model, RIGHT_ZONES).map(function (entry) {
         return element(RightZone, {
           key: MODULE_GROUP_PART + PATH_SPLIT + text(entry[ZERO]),
           model: model,
           entry: entry,
-          fills: text(entry[TWO]) === EMPTY,
-          children:
-            at === ZERO
-              ? [element(BucketRow, { key: BUCKET_ROW_PART, model: model })]
-              : []
+          fills: text(entry[TWO]) === EMPTY
         });
       })
     );
@@ -2868,13 +2851,14 @@
       FIELDSET_TAG,
       groupProps,
       element(LEGEND_TAG, legendProps, text(entry[ONE])),
-      asList(props.children),
       element(ZoneStepper, {
         key: STEPPER_PART,
         skin: objectField(model, STEPPER),
         model: model,
         view: zoneFor(model, entry[ZERO]),
-        act: act
+        act: act,
+        lead: leadFor(model, entry[ZERO]),
+        grows: leadGrows(model, entry[ZERO])
       })
     );
   }
@@ -3155,8 +3139,7 @@
     LEFT_SPACING_PX,
     OUTER_SPACING_PX,
     PER_BOT_SPACING_PX,
-    SPLITTER_PANES,
-    TOP_ROW_SPACING_PX
+    SPLITTER_PANES
   ];
 
   function checkTypes(model) {
@@ -3766,7 +3749,6 @@
     Screen: Screen,
     Split: Split,
     LeftPane: LeftPane,
-    FilterRow: FilterRow,
     RefreshButton: RefreshButton,
     StatusLine: StatusLine,
     ModuleGroup: ModuleGroup,

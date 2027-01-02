@@ -47,7 +47,6 @@ from .main_tabs.market_inspector_surface import (
     BACK_PART,
     BACK_TOOLTIP,
     BACK_WIDTH_PX,
-    BUTTON_COLUMNS,
     CATEGORY_TOOLTIP_FORMAT,
     CONNECT_LABEL,
     CONNECT_PART,
@@ -99,8 +98,6 @@ from .main_tabs.market_inspector_surface import (
     VENUE_BUTTON_PART,
     VENUE_BUTTON_WIDTH_PX,
     VENUE_TOOLTIP_FORMAT,
-    BUCKET_BUTTON_WIDTH_PX,
-    BUCKET_ROW_PART,
     FIELD_HEIGHT_PX,
     PUSH_BUTTON_HEIGHT_PX,
     THUMBNAIL_PART,
@@ -219,6 +216,16 @@ from .main_tabs.market_inspector_surface import (
     push_paper_outcome_line,
     step_to as _step_to,
     zone_view,
+    REFRESH_PART,
+    STATUS_PART,
+    STEP_GROUP_WIDTH_PX,
+    STEP_ROW_SPACING_PX,
+    ZONE_GROUP_STYLE,
+    ZONE_LAYOUT_MARGINS_PX,
+    line_widths,
+    step_group_grows,
+    step_row_lead,
+    wrap_lines,
 )
 from .main_tabs.market_inspector_topologies_surface import proposal_push_candidates
 
@@ -344,7 +351,9 @@ def _emit_scan(topic: str, **fields) -> None:
 
         get_event_bus().emit(topic, **fields)
     except ImportError as exc:
-        logger.debug("market inspector emit %s unavailable: %s", topic, exc)
+        logger.debug(
+            "market inspector emit %s skipped, event bus import: %s", topic, exc
+        )
 
 
 if _HAS_QT:
@@ -530,6 +539,66 @@ if _HAS_QT:
                 shape.addLayout(row)
                 self.cells.append(drawn_row)
 
+    class WrapRow(QWidget):
+        """Widgets left to right, broken into lines by ``wrap_lines`` and sized by ``line_widths``."""
+
+        def __init__(self, spacing: int, name: str = "", parent=None) -> None:
+            super().__init__(parent)
+            self.setAccessibleName(str(name))
+            self._spacing = int(spacing)
+            self._items: list = []
+            self._laid: tuple = ()
+            self._column = QVBoxLayout(self)
+            self._column.setContentsMargins(0, 0, 0, 0)
+            self._column.setSpacing(self._spacing)
+
+        def set_items(self, items: list) -> None:
+            """Hold ``items`` as widget, least width and grows, then lay them at this width."""
+            self._items = [
+                (one, int(least), bool(grows)) for one, least, grows in items
+            ]
+            self._laid = ()
+            self._relay()
+
+        def resizeEvent(self, event) -> None:  # noqa: N802 - Qt event name
+            """Lay the lines again at the width the row now has."""
+            super().resizeEvent(event)
+            self._relay()
+
+        def _relay(self) -> None:
+            """Break the items into ``wrap_lines`` lines and give each its ``line_widths`` width."""
+            available = self.width()
+            bases = [least for _one, least, _grows in self._items]
+            counts = wrap_lines(bases, available, self._spacing)
+            laid = (available, tuple(bases), tuple(counts))
+            if laid == self._laid:
+                return
+            self._laid = laid
+            while self._column.count():
+                line = self._column.takeAt(0).layout()
+                while line is not None and line.count():
+                    line.takeAt(0)
+                if line is not None:
+                    line.deleteLater()
+            at = 0
+            for count in counts:
+                line = QHBoxLayout()
+                line.setContentsMargins(0, 0, 0, 0)
+                line.setSpacing(self._spacing)
+                held = self._items[at : at + count]
+                widths = line_widths(
+                    bases[at : at + count],
+                    [grows for _one, _least, grows in held],
+                    available,
+                    self._spacing,
+                )
+                for (one, _least, _grows), width in zip(held, widths):
+                    one.setFixedWidth(width)
+                    line.addWidget(one)
+                self._column.addLayout(line)
+                at += count
+            self.updateGeometry()
+
     class ProposalStepper(QWidget):
         """One zone's entries shown one at a time, with arrows and a expansion.
 
@@ -550,23 +619,25 @@ if _HAS_QT:
             root.setContentsMargins(0, 0, 0, 0)
             root.setSpacing(ENTRY_SPACING_PX)
 
-            row = QHBoxLayout()
-            row.setSpacing(ENTRY_SPACING_PX)
+            self.step_group = QWidget()
+            self._step_line = QHBoxLayout(self.step_group)
+            self._step_line.setContentsMargins(0, 0, 0, 0)
+            self._step_line.setSpacing(ENTRY_SPACING_PX)
             self.back_button = QPushButton(STEP_BACK_TEXT)
             set_description(self.back_button, STEP_BACK_TOOLTIP)
             self.back_button.setFixedWidth(STEP_BUTTON_WIDTH_PX)
             self.back_button.setStyleSheet(STEP_BUTTON_STYLE)
             self.back_button.clicked.connect(lambda: self.stepped.emit(-1))
-            row.addWidget(self.back_button)
+            self._step_line.addWidget(self.back_button)
             self.next_button = QPushButton(STEP_NEXT_TEXT)
             set_description(self.next_button, STEP_NEXT_TOOLTIP)
             self.next_button.setFixedWidth(STEP_BUTTON_WIDTH_PX)
             self.next_button.setStyleSheet(STEP_BUTTON_STYLE)
             self.next_button.clicked.connect(lambda: self.stepped.emit(1))
-            row.addWidget(self.next_button)
+            self._step_line.addWidget(self.next_button)
             self.position_label = QLabel(POSITION_EMPTY_TEXT)
             self.position_label.setStyleSheet(POSITION_STYLE)
-            row.addWidget(self.position_label)
+            self._step_line.addWidget(self.position_label, 1)
             # The running scan's counter takes the row from the position to
             # the right edge and wraps there; hidden while no scan runs.
             self.counter_label = QLabel("")
@@ -575,9 +646,10 @@ if _HAS_QT:
             self.counter_label.setWordWrap(True)
             self.counter_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
             self.counter_label.setVisible(False)
-            row.addWidget(self.counter_label, 1)
-            row.addStretch()
-            root.addLayout(row)
+            self._step_line.addWidget(self.counter_label, 1)
+            self.step_row = WrapRow(STEP_ROW_SPACING_PX)
+            self.step_row.set_items([(self.step_group, STEP_GROUP_WIDTH_PX, True)])
+            root.addWidget(self.step_row)
 
             self.entry = _ZoneEntry()
             self.entry.setStyleSheet(ENTRY_STYLE)
@@ -595,7 +667,7 @@ if _HAS_QT:
             self.headline_label = QLabel("")
             self.headline_label.setStyleSheet(ENTRY_HEADLINE_STYLE)
             self.headline_label.setWordWrap(True)
-            head.addWidget(self.headline_label)
+            head.addWidget(self.headline_label, 1)
             self.vote_label = QLabel("")
             self.vote_label.setAccessibleName(VOTE_PART)
             head.addWidget(self.vote_label)
@@ -653,6 +725,13 @@ if _HAS_QT:
             self.entry_scroll.setMinimumHeight(0)
             root.addWidget(self.entry_scroll, 1)
 
+        def set_lead(self, lead: list) -> None:
+            """Put ``lead`` widgets, each with least width and grows, before the arrows in ``step_row``."""
+            self.step_row.set_items(
+                list(lead)
+                + [(self.step_group, STEP_GROUP_WIDTH_PX, step_group_grows(lead))]
+            )
+
         def show_view(self, view: dict) -> None:
             """Write one zone view into the arrows, the position and the entry."""
             total = int(view.get("total", 0))
@@ -661,6 +740,7 @@ if _HAS_QT:
             counter = str(view.get("counter", "") or "")
             self.counter_label.setText(counter)
             self.counter_label.setVisible(bool(counter))
+            self._step_line.setStretchFactor(self.position_label, 0 if counter else 1)
             self.back_button.setEnabled(total > 1)
             self.next_button.setEnabled(total > 1)
             self.headline_label.setText(str(view.get("headline", "")))
@@ -828,9 +908,10 @@ if _HAS_QT:
         takes one tile's market and timeframe when its x is pressed.
         """
 
-        def __init__(self, on_close=None, parent=None) -> None:
+        def __init__(self, on_close=None, on_laid=None, parent=None) -> None:
             super().__init__(parent)
             self._on_close = on_close
+            self._on_laid = on_laid
             self.setAccessibleName(TIMER_TILES_PART)
             self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
             self.grid = QGridLayout(self)
@@ -905,13 +986,16 @@ if _HAS_QT:
             self._on_close(str(close.property(TIMER_CLOSE_PART) or ""))
 
         def _place(self) -> None:
-            """Put every frame on the grid, wrapping at ``columns``."""
+            """Put every frame on the grid, wrapping at ``columns``, then hand ``on_laid`` the grid's height."""
             for frame, _pair, _line, _close in self.tiles:
                 self.grid.removeWidget(frame)
             across = self.columns()
             for at, (frame, _pair, _line, _close) in enumerate(self.tiles):
                 self.grid.addWidget(frame, at // across, at % across)
                 frame.setVisible(True)
+            if self._on_laid is not None:
+                self.grid.invalidate()
+                self._on_laid(self.grid.sizeHint().height())
 
         def resizeEvent(self, event) -> None:  # noqa: N802 - Qt event name
             """Re-wrap the tiles at the width the region now has."""
@@ -1070,7 +1154,9 @@ if _HAS_QT:
                 None, self._scan_state, 0, None, 0
             ):
                 group = QGroupBox(title)
+                group.setStyleSheet(ZONE_GROUP_STYLE)
                 box = QVBoxLayout(group)
+                box.setContentsMargins(*ZONE_LAYOUT_MARGINS_PX)
                 stepper = self._build_stepper(key)
                 stepper.headline_label.setText(status)
                 if key == ATA_SPM_MODULE:
@@ -1090,20 +1176,17 @@ if _HAS_QT:
             self._left_stack.addWidget(zones)
             self._left_stack.addWidget(self._build_settings_page())
             pane_column.addWidget(self._left_stack)
-            zone = self._module_boxes[OPPOSING_TRADES_MODULE]
 
-            top_row = QHBoxLayout()
-            top_row.setSpacing(8)
             self._refresh_btn = QPushButton("Refresh")
             set_description(self._refresh_btn, REFRESH_TOOLTIP)
             self._refresh_btn.clicked.connect(lambda: self._start_fetch(force=True))
-            top_row.addWidget(self._refresh_btn)
-
-            top_row.addStretch()
             self._status_lbl = QLabel("No data yet — press Refresh.")
             self._status_lbl.setStyleSheet("color: #aaa; font-size: 11px;")
-            top_row.addWidget(self._status_lbl)
-            zone.insertLayout(0, top_row)
+            self._status_lbl.setWordWrap(True)
+            self._set_step_lead(
+                OPPOSING_TRADES_MODULE,
+                {REFRESH_PART: self._refresh_btn, STATUS_PART: self._status_lbl},
+            )
 
             # The right pane holds the topology-proposal cards.
             try:
@@ -1111,7 +1194,7 @@ if _HAS_QT:
 
                 self._topologies_pane = MarketInspectorTopologies()
             except Exception as _tp_exc:  # noqa: BLE001 - GUI import guard
-                logger.debug("topologies pane unavailable: %s", _tp_exc)
+                logger.debug("topologies pane import failed: %s", _tp_exc)
                 self._topologies_pane = QWidget()
 
             right_pane = QWidget()
@@ -1121,7 +1204,9 @@ if _HAS_QT:
             self._zone_labels: dict = {}
             for key, title, status in _right_zone_rows(None):
                 group = QGroupBox(title)
+                group.setStyleSheet(ZONE_GROUP_STYLE)
                 box = QVBoxLayout(group)
+                box.setContentsMargins(*ZONE_LAYOUT_MARGINS_PX)
                 group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Ignored)
                 box.setSizeConstraint(QLayout.SetNoConstraint)
                 self._right_zone_groups.append(group)
@@ -1132,7 +1217,7 @@ if _HAS_QT:
                 stepper = self._build_stepper(key)
                 stepper.headline_label.setText(status)
                 if key == READY_TO_SEND_ZONE:
-                    box.addWidget(self._build_bucket_row())
+                    self._set_step_lead(key, self._build_bucket_buttons())
                 box.addWidget(stepper)
                 right_layout.addWidget(group, 1)
                 self._zone_labels[key] = stepper.headline_label
@@ -1187,54 +1272,53 @@ if _HAS_QT:
                     group.setFixedHeight(usable * share // total)
 
         def _build_ata_row(self) -> "QVBoxLayout":
-            """The Sector toggles, the ticker line, the timeframe buttons, then Scan Now and Settings.
-
-            Each line stays inside the zone's width. The four buttons belong
-            to the sector on screen, which is what ``_ata_board.boxes``
-            answers. The Timeframe title, its grid and the scan line sit in a
-            left column; the confirmation timer tiles take the region right of
-            them.
-            """
+            """The Sector toggles, the ticker line, the Timeframe heading with the timer tiles, then the scan row."""
             column = QVBoxLayout()
             column.setSpacing(ATA_ROW_SPACING_PX)
             column.addWidget(self._build_sector_toggles())
             column.addLayout(self._build_ticker_line())
             column.addWidget(self._build_ticker_note())
-            block = QHBoxLayout()
-            block.setSpacing(ATA_ROW_SPACING_PX)
-            left = QVBoxLayout()
-            left.setSpacing(ATA_ROW_SPACING_PX)
-            left.addWidget(self._section_title(TIMEFRAME_TITLE))
-            left.addLayout(self._build_timeframe_grid())
-            left.addLayout(self._build_scan_line())
-            left.addStretch()
-            block.addLayout(left)
-            self._timer_tiles = TimerTiles(on_close=self._ask_drop_timer)
+            heading = QHBoxLayout()
+            heading.setSpacing(ATA_ROW_SPACING_PX)
+            heading.addWidget(self._section_title(TIMEFRAME_TITLE))
+            self._timer_tiles = TimerTiles(
+                on_close=self._ask_drop_timer, on_laid=self._fit_timer_region
+            )
             self._timer_scroll = QScrollArea()
             self._timer_scroll.setWidgetResizable(True)
             self._timer_scroll.setFrameShape(QFrame.NoFrame)
             self._timer_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             self._timer_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-            self._timer_scroll.setFixedHeight(TIMER_REGION_HEIGHT_PX)
             self._timer_scroll.setAccessibleName(TIMER_TILES_PART)
             self._timer_scroll.setStyleSheet(TIMER_REGION_STYLE)
             self._timer_scroll.viewport().setAutoFillBackground(False)
             self._timer_tiles.setAutoFillBackground(False)
             self._timer_scroll.setWidget(self._timer_tiles)
-            block.addWidget(self._timer_scroll, 1, Qt.AlignTop)
-            column.addLayout(block)
+            self._fit_timer_region(self._timer_tiles.sizeHint().height())
+            heading.addWidget(self._timer_scroll, 1)
+            column.addLayout(heading)
+            self._scan_row = WrapRow(ATA_ROW_SPACING_PX, TIMEFRAME_ROW_PART)
+            self._scan_row.set_items(
+                [
+                    (one, TIMEFRAME_BOX_WIDTH_PX, True)
+                    for one in self._build_timeframe_buttons()
+                ]
+                + self._build_scan_buttons()
+            )
+            column.addWidget(self._scan_row)
             return column
+
+        def _fit_timer_region(self, tall: int) -> None:
+            """Hold the timer region at ``tall``, its tiles' own height, up to ``TIMER_REGION_HEIGHT_PX``."""
+            region = getattr(self, "_timer_scroll", None)
+            if region is not None:
+                region.setFixedHeight(min(TIMER_REGION_HEIGHT_PX, max(0, int(tall))))
 
         def _build_sector_toggles(self) -> "QWidget":
             """The Sector toggle row under the zone's title, its cells broken at the row's width."""
             from .main_tabs.market_inspector_surface import SECTOR_TOGGLES_NAME
 
-            self._toggle_row = PaneWidthPage(
-                self._relay_sector_toggles, SECTOR_TOGGLES_NAME
-            )
-            self._toggle_grid = QGridLayout(self._toggle_row)
-            self._toggle_grid.setContentsMargins(0, 0, 0, 0)
-            self._toggle_grid.setSpacing(SETTINGS_ROW_SPACING_PX)
+            self._toggle_row = WrapRow(SETTINGS_ROW_SPACING_PX, SECTOR_TOGGLES_NAME)
             self._toggle_cells: list = []
             self._render_sector_toggles()
             return self._toggle_row
@@ -1243,17 +1327,19 @@ if _HAS_QT:
             """Draw each ``sector_toggles`` cell of the board: a checkable button lit while selected, or the arrow pair."""
             from .main_tabs.market_inspector_surface import sector_toggles
 
-            grid = getattr(self, "_toggle_grid", None)
-            if grid is None:
+            row = getattr(self, "_toggle_row", None)
+            if row is None:
                 return
             for one in self._toggle_cells:
-                grid.removeWidget(one)
+                one.hide()
                 one.deleteLater()
             self._toggle_cells = [
                 self._toggle_cell(one)
                 for one in sector_toggles(self._ata_board)["cells"]
             ]
-            self._relay_sector_toggles(self._toggle_row.width())
+            row.set_items(
+                [(one, ASSET_CATEGORY_WIDTH_PX, True) for one in self._toggle_cells]
+            )
 
         def _toggle_cell(self, cell: dict) -> "QWidget":
             """One toggle row cell: a Sector or Sub-sector button, or the arrow pair that pages and leaves a layer."""
@@ -1263,7 +1349,7 @@ if _HAS_QT:
             if cell["part"] == TOGGLE_ARROW_PART:
                 pair = QWidget()
                 pair.setAccessibleName(TOGGLE_ARROW_PART)
-                pair.setFixedSize(ASSET_CATEGORY_WIDTH_PX, PUSH_BUTTON_HEIGHT_PX)
+                pair.setFixedHeight(PUSH_BUTTON_HEIGHT_PX)
                 line = QHBoxLayout(pair)
                 line.setContentsMargins(0, 0, 0, 0)
                 line.setSpacing(0)
@@ -1285,7 +1371,7 @@ if _HAS_QT:
             button.setCheckable(True)
             button.setChecked(bool(cell["lit"]))
             button.setStyleSheet(CHECKED_BUTTON_STYLE)
-            button.setFixedSize(ASSET_CATEGORY_WIDTH_PX, PUSH_BUTTON_HEIGHT_PX)
+            button.setFixedHeight(PUSH_BUTTON_HEIGHT_PX)
             button.setAccessibleName(f"{cell['part']} {cell['value']}")
             set_description(button, cell["tooltip"])
             button.clicked.connect(
@@ -1294,14 +1380,6 @@ if _HAS_QT:
                 )
             )
             return button
-
-        def _relay_sector_toggles(self, available: int) -> None:
-            """Break the toggle row at the count ``columns_for`` gives ``available``, as a Level 1 group breaks."""
-            grid = getattr(self, "_toggle_grid", None)
-            if grid is not None:
-                self._relay_grid(
-                    grid, self._toggle_cells, ASSET_CATEGORY_WIDTH_PX, available
-                )
 
         def _on_toggle_pressed(self, part: Any, value: Any) -> None:
             """Run one toggle row press through ``toggle_press``, then redraw the row, the boxes and the zones."""
@@ -1315,7 +1393,7 @@ if _HAS_QT:
             """The ticker field, which takes the whole line."""
             line = QHBoxLayout()
             line.setSpacing(ATA_ROW_SPACING_PX)
-            self._ticker_edit = QLineEdit()
+            self._ticker_edit = QLineEdit(self)
             self._ticker_edit.setPlaceholderText(TICKER_FIELD_PLACEHOLDER)
             set_description(self._ticker_edit, TICKER_FIELD_TOOLTIP)
             self._ticker_edit.setMinimumWidth(TICKER_FIELD_MIN_WIDTH_PX)
@@ -1377,20 +1455,15 @@ if _HAS_QT:
             self._ticker_note.setText(note)
             self._ticker_note.setVisible(bool(note))
 
-        def _build_timeframe_grid(self) -> "QGridLayout":
-            """One button per timeframe, wrapping after ``BUTTON_COLUMNS``."""
+        def _build_timeframe_buttons(self) -> list:
+            """One checkable button per timeframe of ``_ata_board.boxes``, held in ``_tf_boxes``."""
             self._tf_boxes: list = []
-            grid = QGridLayout()
-            grid.setSpacing(ATA_ROW_SPACING_PX)
             for at, (key, label, ticked) in enumerate(self._ata_board.boxes(0)):
                 button = QPushButton(label)
                 button.setCheckable(True)
                 button.setChecked(ticked)
                 button.setStyleSheet(CHECKED_BUTTON_STYLE)
-                # A floor, not a fixed width: the bold 1mnth label outgrows it at 125 % scale.
-                button.setMinimumWidth(TIMEFRAME_BOX_WIDTH_PX)
                 button.setFixedHeight(PUSH_BUTTON_HEIGHT_PX)
-                button.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
                 button.setAccessibleName(f"{TIMEFRAME_ROW_PART} {key}")
                 set_description(
                     button, TIMEFRAME_BOX_TOOLTIP_FORMAT.format(label=label)
@@ -1400,35 +1473,31 @@ if _HAS_QT:
                 button.clicked.connect(
                     lambda _checked, position=at: self._on_timeframe_box(position)
                 )
-                grid.addWidget(button, at // BUTTON_COLUMNS, at % BUTTON_COLUMNS)
                 self._tf_boxes.append(button)
-            grid.setColumnStretch(BUTTON_COLUMNS, 1)
-            return grid
+            return list(self._tf_boxes)
 
-        def _build_scan_line(self) -> "QHBoxLayout":
-            """Scan Now, Scan All at its size, then Settings, the way in to Level 1."""
-            line = QHBoxLayout()
-            line.setSpacing(ATA_ROW_SPACING_PX)
+        def _build_scan_buttons(self) -> list:
+            """Scan Now and Scan All at one least width, then Settings, as scan row items."""
             self._scan_now_btn = QPushButton(SCAN_NOW_LABEL)
             set_description(self._scan_now_btn, SCAN_NOW_TOOLTIP)
-            self._scan_now_btn.setFixedSize(SCAN_NOW_WIDTH_PX, PUSH_BUTTON_HEIGHT_PX)
+            self._scan_now_btn.setFixedHeight(PUSH_BUTTON_HEIGHT_PX)
             self._scan_now_btn.setAccessibleName(SCAN_ROW_PART)
             self._scan_now_btn.clicked.connect(self._on_scan_now)
-            line.addWidget(self._scan_now_btn)
             self._scan_all_btn = QPushButton(SCAN_ALL_LABEL)
             set_description(self._scan_all_btn, SCAN_ALL_TOOLTIP)
-            self._scan_all_btn.setFixedSize(SCAN_NOW_WIDTH_PX, PUSH_BUTTON_HEIGHT_PX)
+            self._scan_all_btn.setFixedHeight(PUSH_BUTTON_HEIGHT_PX)
             self._scan_all_btn.setAccessibleName(SCAN_ALL_PART)
             self._scan_all_btn.clicked.connect(self._on_scan_all)
-            line.addWidget(self._scan_all_btn)
             self._settings_btn = QPushButton(SETTINGS_LABEL)
             set_description(self._settings_btn, SETTINGS_TOOLTIP)
-            self._settings_btn.setFixedSize(SETTINGS_WIDTH_PX, PUSH_BUTTON_HEIGHT_PX)
+            self._settings_btn.setFixedHeight(PUSH_BUTTON_HEIGHT_PX)
             self._settings_btn.setAccessibleName(SETTINGS_PART)
             self._settings_btn.clicked.connect(self._on_settings_pressed)
-            line.addWidget(self._settings_btn)
-            line.addStretch()
-            return line
+            return [
+                (self._scan_now_btn, SCAN_NOW_WIDTH_PX, True),
+                (self._scan_all_btn, SCAN_NOW_WIDTH_PX, True),
+                (self._settings_btn, SETTINGS_WIDTH_PX, True),
+            ]
 
         def _build_settings_page(self) -> "QWidget":
             """Level 1 and Level 1A in one stack, with Level 1 on top.
@@ -1504,7 +1573,7 @@ if _HAS_QT:
             self._setting_grid = QGridLayout()
             self._setting_grid.setSpacing(SETTINGS_ROW_SPACING_PX)
             for key, label in SETTING_ROWS:
-                field = QLineEdit()
+                field = QLineEdit(page)
                 field.setFixedSize(SETTING_FIELD_WIDTH_PX, FIELD_HEIGHT_PX)
                 field.setAccessibleName(key)
                 set_description(field, SETTING_TOOLTIPS[key])
@@ -1628,7 +1697,7 @@ if _HAS_QT:
             self._credential_grid.setSpacing(SETTINGS_ROW_SPACING_PX)
             for name in ata_spm_push.TARGET_NAMES:
                 for one in ata_spm_push.credential_fields(name):
-                    field = QLineEdit()
+                    field = QLineEdit(page)
                     field.setEchoMode(QLineEdit.Password)
                     field.setPlaceholderText(one.label)
                     field.setFixedSize(CREDENTIAL_FIELD_WIDTH_PX, FIELD_HEIGHT_PX)
@@ -1893,18 +1962,17 @@ if _HAS_QT:
                 MESSAGE_STYLE_FORMAT.format(colour=colour) if colour else NO_STYLE
             )
 
-        def _build_bucket_row(self) -> "QWidget":
-            """Post Selected, Post All and Send Bucket Full Auto, wrapped to fit.
+        def _set_step_lead(self, key: str, widgets: dict) -> None:
+            """Hand zone ``key``'s stepper its ``step_row_lead`` controls, each drawn by its part's widget in ``widgets``."""
+            self._zone_steppers[key].set_lead(
+                [
+                    (widgets[part], least, grows)
+                    for part, least, grows in step_row_lead(key)
+                ]
+            )
 
-            The three sit on one grid of equal cells, re-laid at the count the
-            zone's own width holds every time the pane's edge moves.
-            """
-            page = PaneWidthPage(self._relay_bucket_row, BUCKET_ROW_PART)
-            column = QVBoxLayout(page)
-            column.setContentsMargins(0, 0, 0, 0)
-            self._bucket_grid = QGridLayout()
-            self._bucket_grid.setSpacing(ATA_ROW_SPACING_PX)
-            column.addLayout(self._bucket_grid)
+        def _build_bucket_buttons(self) -> dict:
+            """Post Selected, Post All, Send Bucket Full Auto and Chart Folder, keyed by part."""
             self._post_selected_btn = QPushButton(POST_SELECTED_LABEL)
             set_description(self._post_selected_btn, POST_SELECTED_TOOLTIP)
             self._post_selected_btn.clicked.connect(
@@ -1927,25 +1995,15 @@ if _HAS_QT:
             self._chart_folder_btn.clicked.connect(
                 lambda: self._on_push_action(CHART_FOLDER_PART)
             )
-            self._bucket_buttons = [
-                self._post_selected_btn,
-                self._post_all_btn,
-                self._full_auto_btn,
-                self._chart_folder_btn,
-            ]
-            for one in self._bucket_buttons:
-                one.setFixedSize(BUCKET_BUTTON_WIDTH_PX, PUSH_BUTTON_HEIGHT_PX)
-            self._relay_bucket_row(page.width())
-            return page
-
-        def _relay_bucket_row(self, available: int) -> None:
-            """Break the three Ready to Send buttons at what ``available`` holds."""
-            self._relay_grid(
-                self._bucket_grid,
-                list(self._bucket_buttons),
-                BUCKET_BUTTON_WIDTH_PX,
-                available,
-            )
+            held = {
+                POST_SELECTED_PART: self._post_selected_btn,
+                POST_ALL_PART: self._post_all_btn,
+                FULL_AUTO_PART: self._full_auto_btn,
+                CHART_FOLDER_PART: self._chart_folder_btn,
+            }
+            for one in held.values():
+                one.setFixedHeight(PUSH_BUTTON_HEIGHT_PX)
+            return held
 
         def _bucket_at(self) -> int:
             """The zone index the Ready to Send stepper is showing."""

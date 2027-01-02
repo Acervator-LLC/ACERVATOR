@@ -78,6 +78,15 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in LEFT_MODULE_SHARES`; `s
 LEFT_MODULE_SHARES = (2, 1, 1)
 ```
 
+Each zone's first row sits right under its title, in both builds. The Qt zones take their own group rule and layout margins, and the theme's group rule stays as it is for every other tab. The page zones take their own top padding.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in ZONE_GROUP_STYLE`; `src/gui/main_tabs/market_inspector_surface.py, in ZONE_LAYOUT_MARGINS_PX`; `src/gui/main_tabs/market_inspector_surface.py, in MODULE_MARGINS_PX`
+
+```python
+ZONE_GROUP_STYLE = "QGroupBox { padding-top: 0px; }"
+ZONE_LAYOUT_MARGINS_PX = (9, 6, 9, 9)
+```
+
 Every zone works the same way. It shows one entry at a time, with a left arrow and a right arrow. A line says which entry is on screen, out of how many the zone holds. An arrow press wraps at both ends, so the last entry steps on to the first.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in step_to`; `src/gui/main_tabs/market_inspector_surface.py, in POSITION_FORMAT`
@@ -89,6 +98,14 @@ def step_to(at: Any, total: Any, by: Any) -> int:
     if count <= 0:
         return 0
     return (int(at) + int(by)) % count
+```
+
+The entry's headline wraps at the entry's own width, so a short zone does not cut off its lines.
+
+Code: `src/gui/market_inspector.py, in ProposalStepper`
+
+```python
+            head.addWidget(self.headline_label, 1)
 ```
 
 A click on the entry opens it. An open entry adds four lines: the test, the window, the result, and why the entry is there. Every zone's open entry takes the same height, whatever buttons it carries.
@@ -178,7 +195,9 @@ var SHARE_FLEX_TAIL = " 1 0";
 
 The Opposing Trades zone carries a filter row at its top. The row holds the Refresh button and a status line. Refresh reads the daily and weekly candles of the 100 markets with the most 24-hour trading volume on each venue the crypto Sector reads. A market that two venues trade is read from the first venue. It always reads the markets a bot already trades as well.
 
-Code: `src/gui/market_inspector.py, in MarketInspectorTab._build_ui`; `src/gui/web/market_inspector.js, in FilterRow`; `src/exchange/market_inspector_fetcher.py, in DEFAULT_TOP_N`
+Now: Refresh and the status line sit at the start of the zone's stepper row, and the two arrows and the position keep the row's right end.
+
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._build_ui`; `src/gui/web/market_inspector.js, in leadFor`; `src/exchange/market_inspector_fetcher.py, in DEFAULT_TOP_N`
 
 The zone keeps every pair the scan holds, so a pair can set a market a bot already trades against one no bot trades. The scored markets reach the screen only as the counts on the Opposing Trades line. The pairs show one at a time in the Opposing Trades zone.
 
@@ -195,13 +214,17 @@ self._fill_pair_rows(list(inspector.last_pairs))
 
 The ATA-SMP zone carries its controls above its entry. The first line, under the zone's title, holds the Sector buttons. The next line holds the ticker field alone. A note line sits under the field when the field has something to say. Below it, the Timeframe heading sits over the four timeframe buttons. The last line holds Scan Now, Scan All and Settings. The confirmation timer tiles fill the space to the right of the buttons.
 
-Code: `src/gui/market_inspector.py, in MarketInspectorTab._build_ata_row`; `src/gui/market_inspector.py, in MarketInspectorTab._build_sector_toggles`; `src/gui/main_tabs/market_inspector_surface.py, in TIMEFRAME_TITLE`
+Now: Scan Now, Scan All and Settings share one line with the four timeframe buttons, and the stepper row sits right under that line. The confirmation timer tiles sit right of the Timeframe heading.
+
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._build_ata_row`; `src/gui/market_inspector.py, in MarketInspectorTab._build_sector_toggles`; `src/gui/main_tabs/market_inspector_surface.py, in TIMEFRAME_TITLE`; `src/gui/web/market_inspector.js, in AtaRow`
 
 The zone has no class box and no Exchange box. ATA-SPM is not tied to one exchange: each Sector reads every connected venue that serves it. [The Sector buttons](#the-sector-buttons) and [The venues a Sector reads](#the-venues-a-sector-reads) give the detail.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in sector_toggles`; `src/gui/main_tabs/market_inspector_surface.py, in sector_reads`
 
 The stepper row of each zone holds the two arrows and the position. While a scan runs, its counter takes the rest of the row, up to the zone's right edge, and wraps there.
+
+Now: in Opposing Trades, ATA-SMP Ready to Send and Bot Swarm Topologies, the zone's own buttons and lines sit in front of the arrows in that row.
 
 Code: `src/gui/market_inspector.py, in ProposalStepper`; `src/gui/web/market_inspector.js, in ZoneStepper`
 
@@ -210,7 +233,37 @@ TIMEFRAME_TITLE = "Timeframe"
 TIMEFRAME_BOX_TOOLTIP_FORMAT = "Scan this sector on {label}."
 ```
 
+One table names each zone's controls before the arrows, the least width of each, and which of them takes the row's spare width. Both builds read it.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in STEP_ROW_LEADS`; `src/gui/main_tabs/market_inspector_topologies_surface.py, in TOP_ROW_LEAD`
+
+```python
+STEP_ROW_LEADS = {
+    OPPOSING_TRADES_MODULE: (
+        (REFRESH_PART, REFRESH_BUTTON_WIDTH_PX, False),
+        (STATUS_PART, 0, True),
+    ),
+    READY_TO_SEND_ZONE: (
+        (POST_SELECTED_PART, POST_SELECTED_WIDTH_PX, False),
+        (POST_ALL_PART, POST_ALL_WIDTH_PX, False),
+        (FULL_AUTO_PART, FULL_AUTO_WIDTH_PX, False),
+        (CHART_FOLDER_PART, CHART_FOLDER_WIDTH_PX, False),
+    ),
+}
+```
+
+A row that cannot hold all its controls breaks onto a new line where their least widths and spacing pass the zone's width. Each line then shares its spare width: the control that takes it gets it all, and a line with no such control shares it equally. The Qt row sizes each control to that width, and the page's flex wrap breaks and grows the same controls at the same counts.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in wrap_lines`; `src/gui/main_tabs/market_inspector_surface.py, in line_widths`; `src/gui/market_inspector.py, in WrapRow`
+
+```python
+def wrap_lines(widths: Any, available: Any, spacing: Any) -> list:
+    """How many ``widths`` each line of ``available`` holds with ``spacing`` between, as a page's flex wrap breaks."""
+```
+
 From a tab 700 pixels wide upward, every control fits inside the zone, with no scroll bar. Each group of buttons breaks onto a new line at the count the pane's own width holds. The Qt window and the page ask the same function, so both builds wrap at one count.
+
+Now: the Level 1 and Level 1A groups break by that count. The Sector buttons, the scan row and each stepper row break by their controls' least widths, as the paragraph above on a row that cannot hold all its controls states.
 
 Code: `src/gui/main_tabs/market_inspector_surface.py, in columns_for`
 
@@ -246,7 +299,9 @@ SPLITTER_HANDLE_PX = 7
 
 The four timeframe buttons always sit on one line. They fit the zone at every width the window opens at. The Settings groups wrap by the pane's width instead.
 
-Code: `src/gui/main_tabs/market_inspector_surface.py, in BUTTON_COLUMNS`
+Now: the four timeframe buttons open the scan row. Scan Now, Scan All and Settings follow them on that line, and break onto the next line where the zone holds no more.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in wrap_lines`; `src/gui/market_inspector.py, in MarketInspectorTab._build_scan_buttons`
 
 A ticked timeframe, a held venue credential and a lit Sector or Sub-sector are one state, and they take one look. The button fills with the theme's primary colour, with a 1-pixel border in the same colour. The field's own lines take one size in both builds.
 
@@ -301,7 +356,9 @@ Code: `src/trading/ata_spm.py, in SectorBoard.show_class`
 
 The Qt window and the page draw the row from one payload. Both break it onto a new line at the count the pane's width holds, as the Level 1 groups do. A long group name breaks at its middle space.
 
-Code: `src/gui/main_tabs/market_inspector_surface.py, in sector_toggle_label`; `src/gui/market_inspector.py, in MarketInspectorTab._relay_sector_toggles`; `src/gui/web/market_inspector.js, in SectorToggles`
+Now: both break the row where the buttons' least widths pass the zone's width, and the buttons on each line share its spare width.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in sector_toggle_label`; `src/gui/market_inspector.py, in MarketInspectorTab._render_sector_toggles`; `src/gui/web/market_inspector.js, in SectorToggles`
 
 ### The asset classes and their sectors
 
@@ -750,7 +807,7 @@ def trading_rules(
 
 The class shown sets which four timeframes the buttons offer. Each button shows as pressed while its timeframe has a tick. At the press, each button reads its timeframe from the row the class shows. Crypto has the fast set, and every other class shares the slower one.
 
-Code: `src/trading/ata_spm.py, in timeframes_for`; `src/gui/market_inspector.py, in MarketInspectorTab._build_timeframe_grid`
+Code: `src/trading/ata_spm.py, in timeframes_for`; `src/gui/market_inspector.py, in MarketInspectorTab._build_timeframe_buttons`
 
 ```python
 CRYPTO_TIMEFRAMES = ("5m", "1h", "1d", "1w")
@@ -780,7 +837,7 @@ Code: `src/gui/main_tabs/market_inspector_surface.py, in SCAN_NOW_TOOLTIP`
 SCAN_NOW_LABEL = "Scan Now"
 SCAN_NOW_TOOLTIP = (
     "Scan the ticked timeframes now. The field reads one market; empty, it "
-    "reads the markets of the lit Sectors and Sub-sectors."
+    "reads the lit Sectors and Sub-sectors."
 )
 ```
 
@@ -823,7 +880,7 @@ Code: `src/trading/ata_spm.py, in SectorBoard.compute_all`; `src/gui/main_tabs/m
 SCAN_ALL_LABEL = "Scan All"
 SCAN_ALL_TOOLTIP = (
     "Scan every market of the lit Sectors and Sub-sectors on every timeframe, "
-    "with no hit count to stop at. The walk takes minutes."
+    "with no hit target. It takes minutes."
 )
 ```
 
@@ -2384,9 +2441,21 @@ REFRESH_TEXT = "Refresh"
 REFRESH_TOOLTIP = "Rerun topology detectors on current market state."
 #: The Refresh button's own width. The header's two lines take an equal share
 #: of what is left of the row, so neither is sized by its own text.
-REFRESH_WIDTH_PX = 96
+REFRESH_WIDTH_PX = REFRESH_BUTTON_WIDTH_PX
 #: Both header lines wrap at a word rather than run past the zone's edge.
 HEADER_WORD_WRAP = True
+```
+
+Refresh, the footer line and the count sit at the start of the pane's stepper row. The two arrows and the position keep the row's right end.
+
+Code: `src/gui/main_tabs/market_inspector_topologies_surface.py, in TOP_ROW_LEAD`; `src/gui/market_inspector_topologies.py, in MarketInspectorTopologies`; `src/gui/web/market_inspector_topologies.js, in paneLead`
+
+```python
+TOP_ROW_LEAD = (
+    (REFRESH_PART, REFRESH_BUTTON_WIDTH_PX, False),
+    (FOOTER_PART, 0, True),
+    (STATUS_PART, 0, True),
+)
 ```
 
 ## Dismissal
@@ -3483,13 +3552,16 @@ FULL_AUTO_LABEL = "Send Bucket Full Auto"
 
 The three send buttons share one width, the width of the longest label. Both builds wrap them at the same count.
 
-Code: `src/gui/main_tabs/market_inspector_surface.py, in BUCKET_BUTTON_WIDTH_PX`
+Now: each of the four buttons, Chart Folder among them, takes its own label's width. The four sit at the start of the zone's stepper row, in front of the arrows, and both builds break that row at the same counts.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in POST_SELECTED_WIDTH_PX`; `src/gui/main_tabs/market_inspector_surface.py, in STEP_ROW_LEADS`
 
 ```python
-#: One width for every Ready to Send button, so the Qt grid and the page's own
-#: wrap break at the same count. It holds the longest label, Send Bucket Full
-#: Auto.
-BUCKET_BUTTON_WIDTH_PX = 184
+#: Each Ready to Send button's least width, its own label's width and padding.
+POST_SELECTED_WIDTH_PX = 144
+POST_ALL_WIDTH_PX = 104
+FULL_AUTO_WIDTH_PX = 184
+CHART_FOLDER_WIDTH_PX = 136
 ```
 
 Each post takes one of three routes. Its own venue, and what is held for that venue, decide the route.
@@ -4340,6 +4412,8 @@ FOLLOW_UP_READ_SETTLED_LINE_FORMAT = (
 
 Right of the Timeframe row, the scan line and the stepper, a region holds one tile per watched call, in both builds. A tile shows the market and its timeframe on its first line, with a small red cross at the right. Its second line counts down to the call's next read, once a second on the tab's own clock. At zero the read starts, and the tile reads "reading" until the outcome crosses back. An open call then counts down to its next close. A confirmed or failed call shows its outcome and its close. A settled call's tile stays until its entry leaves the bucket.
 
+Now: the region sits right of the Timeframe heading, above the scan row.
+
 Code: `src/trading/ata_spm_push.py, in PushBoard.timer_tiles`; `src/trading/ata_spm_push.py, in TimerTile.text`; `src/gui/market_inspector.py, in TimerTiles`
 
 ```python
@@ -4354,13 +4428,14 @@ TIMER_READING_TEXT = "reading"
 
 Tiles are 132 pixels wide and wrap by the region's width. The region is 110 pixels tall, three rows of tiles, and scrolls past that, so the tiles never push the stepper and the zone down. While no call is watched, the region reads "No confirmation timer running."
 
-Code: `src/gui/main_tabs/market_inspector_surface.py, in TIMER_TILE_WIDTH_PX`; `src/gui/main_tabs/market_inspector_surface.py, in TIMER_REGION_HEIGHT_PX`
+Now: the region is as tall as its tiles, up to 110 pixels, and scrolls past that. While no call is watched it is one line tall, so no empty band sits under the heading. Each row of tiles past that line moves the scan row and the stepper down.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in TIMER_TILE_WIDTH_PX`; `src/gui/main_tabs/market_inspector_surface.py, in TIMER_REGION_HEIGHT_PX`; `src/gui/market_inspector.py, in MarketInspectorTab._fit_timer_region`
 
 ```python
 TIMER_TILE_WIDTH_PX = 132
 TIMER_TILE_SPACING_PX = 4
-#: The region's height, three tile rows; past that the region scrolls, so the
-#: tiles never push the stepper and the field down the zone.
+#: The region's greatest height, three tile rows; past that the region scrolls.
 TIMER_REGION_HEIGHT_PX = 110
 #: The region paints no ground of its own, the page's region has none; the
 #: tiles carry their own.
@@ -5015,7 +5090,9 @@ Code: `src/gui/market_inspector.py, in MarketInspectorTab`; `src/gui/main_tabs/m
 
 When the operator moves the edge between the two halves, the Qt page hands its new width to its rows. The button row and the settings rows then stay inside their zone.
 
-Code: `src/gui/market_inspector.py, in PaneWidthPage.resizeEvent`; `src/gui/market_inspector.py, in MarketInspectorTab._relay_bucket_row`
+Now: the settings pages hand their width to their grids. Each wrapped row, the stepper rows among them, lays its lines again at its own new width.
+
+Code: `src/gui/market_inspector.py, in PaneWidthPage.resizeEvent`; `src/gui/market_inspector.py, in WrapRow.resizeEvent`
 
 ```python
         def resizeEvent(self, event):  # noqa: N802 - Qt event name

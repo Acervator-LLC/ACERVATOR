@@ -78,6 +78,11 @@ REFRESH_TOOLTIP = (
 
 STATUS_INITIAL_TEXT = "No data yet — press Refresh."
 STATUS_STYLE = "color: #aaa; font-size: 11px;"
+#: The Refresh button and the status line, named as both hosts name them.
+REFRESH_PART = "refresh-button"
+STATUS_PART = "status-line"
+#: The least width a zone's Refresh button keeps, in Opposing Trades and Bot Swarm Topologies.
+REFRESH_BUTTON_WIDTH_PX = 96
 
 PAIR_COLUMNS = (
     "Long side",
@@ -100,6 +105,8 @@ STEP_BUTTON_STYLE = "padding: 2px;"
 POSITION_FORMAT = "{at} of {total}"
 POSITION_EMPTY_TEXT = "0 of 0"
 POSITION_STYLE = "color: #aaa; font-size: 11px;"
+#: The least width the position line keeps, room for ``POSITION_FORMAT`` at three digits a side.
+POSITION_WIDTH_PX = 64
 #: The running scan's counter, at the right end of the position row, just
 #: above the entry; both hosts name it so.
 COUNTER_PART = "zone-counter"
@@ -247,12 +254,12 @@ TICKER_NOTE_STYLE = f"color: {TICKER_NOTE_COLOUR}; font-size: {TICKER_NOTE_SIZE_
 SCAN_NOW_LABEL = "Scan Now"
 SCAN_NOW_TOOLTIP = (
     "Scan the ticked timeframes now. The field reads one market; empty, it "
-    "reads the markets of the lit Sectors and Sub-sectors."
+    "reads the lit Sectors and Sub-sectors."
 )
 SCAN_ALL_LABEL = "Scan All"
 SCAN_ALL_TOOLTIP = (
     "Scan every market of the lit Sectors and Sub-sectors on every timeframe, "
-    "with no hit count to stop at. The walk takes minutes."
+    "with no hit target. It takes minutes."
 )
 #: The Scan All button, named so a reader can find it beside Scan Now.
 SCAN_ALL_PART = "scan-all"
@@ -279,8 +286,7 @@ TIMER_PAIR_PART = "timer-pair"
 TIMER_COUNTDOWN_PART = "timer-countdown"
 TIMER_TILE_WIDTH_PX = 132
 TIMER_TILE_SPACING_PX = 4
-#: The region's height, three tile rows; past that the region scrolls, so the
-#: tiles never push the stepper and the field down the zone.
+#: The region's greatest height, three tile rows; past that the region scrolls.
 TIMER_REGION_HEIGHT_PX = 110
 #: The region paints no ground of its own, the page's region has none; the
 #: tiles carry their own.
@@ -340,12 +346,11 @@ TIMEFRAME_TITLE = "Timeframe"
 TIMEFRAME_BOX_TOOLTIP_FORMAT = "Scan this sector on {label}."
 TIMEFRAME_BOX_WIDTH_PX = 64
 
-#: The four timeframe buttons together, which is one Qt ``QGridLayout`` and
-#: one page row.
+#: The scan row: the timeframe buttons, Scan Now, Scan All and Settings, one
+#: Qt ``WrapRow`` and one page row.
 TIMEFRAME_ROW_PART = "timeframe-row"
 
-#: The sector line and the two page buttons under the timeframes, named so a
-#: reader can find either line on its own.
+#: The ticker line, and the Qt Scan Now button, named so a reader can find each.
 SECTOR_ROW_PART = "sector-row"
 SCAN_ROW_PART = "scan-row"
 ATA_ROW_SPACING_PX = 6
@@ -530,7 +535,6 @@ SETTINGS_LABEL = "Settings"
 
 APPROVE_PART = "approve-button"
 DECLINE_PART = "decline-button"
-BUCKET_ROW_PART = "bucket-row"
 POST_SELECTED_PART = "post-selected"
 POST_ALL_PART = "post-all"
 FULL_AUTO_PART = "full-auto"
@@ -564,10 +568,11 @@ PUSH_BUTTON_HEIGHT_PX = 36
 FIELD_HEIGHT_PX = 37
 APPROVE_WIDTH_PX = 100
 DECLINE_WIDTH_PX = 92
-#: One width for every Ready to Send button, so the Qt grid and the page's own
-#: wrap break at the same count. It holds the longest label, Send Bucket Full
-#: Auto.
-BUCKET_BUTTON_WIDTH_PX = 184
+#: Each Ready to Send button's least width, its own label's width and padding.
+POST_SELECTED_WIDTH_PX = 144
+POST_ALL_WIDTH_PX = 104
+FULL_AUTO_WIDTH_PX = 184
+CHART_FOLDER_WIDTH_PX = 136
 SETTINGS_WIDTH_PX = 96
 SCAN_NOW_WIDTH_PX = 108
 
@@ -600,12 +605,6 @@ VENUE_BUTTON_WIDTH_PX = 108
 ASSET_CATEGORY_WIDTH_PX = 108
 CONNECT_WIDTH_PX = 96
 BACK_WIDTH_PX = 76
-
-#: How many timeframe buttons the scan page puts on a line. The four fit the
-#: zone at every width the window opens at, so this one count is a constant.
-#: Level 1 and Level 1A take theirs from ``columns_for`` instead.
-BUTTON_COLUMNS = 4
-
 
 #: The pressed look every checkable button on this screen draws: a venue whose
 #: credential is held, a lit Sector or Sub-sector, and a ticked timeframe.
@@ -667,11 +666,6 @@ SETTINGS_ROW_SPACING_PX = 6
 SETTINGS_LABEL_WIDTH_PX = 150
 
 
-def grid_width(count: int, cell: int, spacing: int = SETTINGS_ROW_SPACING_PX) -> int:
-    """How wide ``count`` cells of ``cell`` sit with ``spacing`` between them."""
-    return count * cell + (count - 1) * spacing
-
-
 def columns_for(
     available: int, cell: int, spacing: int = SETTINGS_ROW_SPACING_PX
 ) -> int:
@@ -687,11 +681,40 @@ def columns_for(
     return available // step
 
 
-#: The scan page's timeframe buttons wrap after ``BUTTON_COLUMNS``, at the ATA
-#: column's own spacing.
-TIMEFRAME_GRID_WIDTH_PX = grid_width(
-    BUTTON_COLUMNS, TIMEFRAME_BOX_WIDTH_PX, ATA_ROW_SPACING_PX
-)
+def wrap_lines(widths: Any, available: Any, spacing: Any) -> list:
+    """How many ``widths`` each line of ``available`` holds with ``spacing`` between, as a page's flex wrap breaks."""
+    counts: list = []
+    used = 0
+    held = 0
+    for width in [int(one) for one in widths]:
+        grown = used + (int(spacing) if held else 0) + width
+        if held and grown > int(available):
+            counts.append(held)
+            used, held = width, 1
+            continue
+        used, held = grown, held + 1
+    if held:
+        counts.append(held)
+    return counts
+
+
+def line_widths(widths: Any, grows: Any, available: Any, spacing: Any) -> list:
+    """Each item's width on one line: its ``widths`` entry plus an equal share of the spare among the ``grows`` items."""
+    least = [int(one) for one in widths]
+    flags = [bool(one) for one in grows]
+    if not any(flags):
+        flags = [True] * len(least)
+    spare = int(available) - sum(least) - int(spacing) * max(0, len(least) - 1)
+    if spare <= 0:
+        return [min(one, max(0, int(available))) for one in least]
+    takers = [at for at, flag in enumerate(flags) if flag]
+    share, odd = divmod(spare, len(takers))
+    held = list(least)
+    for rank, at in enumerate(takers):
+        held[at] += share + (1 if rank < odd else 0)
+    return held
+
+
 CREDENTIAL_ROW_WIDTH_PX = (
     SETTINGS_LABEL_WIDTH_PX + SETTINGS_ROW_SPACING_PX + CREDENTIAL_FIELD_WIDTH_PX
 )
@@ -864,10 +887,52 @@ ONE_VENUE = 1
 #: 1 px on the running widget, whose ``contentsRect`` starts at x 1.
 MODULE_FRAME_PX = 1
 
-#: The margins the group layout keeps inside that frame, as left, top, right
-#: and bottom. The top carries the band the title is drawn in, measured 41 px
-#: from the widget edge, less the frame, plus the layout's own 9 px.
-MODULE_MARGINS_PX = (9, 49, 9, 9)
+#: A page zone's margins inside its frame; the top holds the 24 px legend and
+#: the 6 px ``GROUP_SPACING_PX`` under it.
+MODULE_MARGINS_PX = (9, 30, 9, 9)
+
+#: A Qt zone's own group rule: no padding under the title, for the theme's 24 px.
+ZONE_GROUP_STYLE = "QGroupBox { padding-top: 0px; }"
+
+#: A Qt zone layout's margins inside its frame; the top is its 6 px row spacing.
+ZONE_LAYOUT_MARGINS_PX = (9, 6, 9, 9)
+
+#: The spacing between the controls of a zone's stepper row.
+STEP_ROW_SPACING_PX = ATA_ROW_SPACING_PX
+
+#: The least width of the stepper's arrows, their spacing and the position line.
+STEP_GROUP_WIDTH_PX = (
+    2 * STEP_BUTTON_WIDTH_PX + 2 * ENTRY_SPACING_PX + POSITION_WIDTH_PX
+)
+
+#: The flex grow a page control taking its line's spare width carries, against 1.
+SPARE_WIDTH_WEIGHT = 1000
+
+#: Each zone's controls before its stepper's arrows: part, least width, and
+#: whether it takes the row's spare width.
+STEP_ROW_LEADS = {
+    OPPOSING_TRADES_MODULE: (
+        (REFRESH_PART, REFRESH_BUTTON_WIDTH_PX, False),
+        (STATUS_PART, 0, True),
+    ),
+    READY_TO_SEND_ZONE: (
+        (POST_SELECTED_PART, POST_SELECTED_WIDTH_PX, False),
+        (POST_ALL_PART, POST_ALL_WIDTH_PX, False),
+        (FULL_AUTO_PART, FULL_AUTO_WIDTH_PX, False),
+        (CHART_FOLDER_PART, CHART_FOLDER_WIDTH_PX, False),
+    ),
+}
+
+
+def step_row_lead(key: Any) -> list:
+    """The ``STEP_ROW_LEADS`` rows of zone ``key``, as published lists; empty for a zone with none."""
+    return [list(one) for one in STEP_ROW_LEADS.get(str(key), ())]
+
+
+def step_group_grows(lead: Any) -> bool:
+    """Whether the stepper's own group takes its row's spare width, which it does when no ``lead`` row does."""
+    return not any(bool(list(one)[2]) for one in lead)
+
 
 #: The padding the theme gives ``QGroupBox::title``, as left, top, right and
 #: bottom. The title is drawn in the group's own margin, so it takes no row.
@@ -906,10 +971,8 @@ OUTER_MARGINS_PX = (0, 0, 0, 0)
 OUTER_SPACING_PX = 0
 LEFT_MARGINS_PX = (6, 6, 6, 6)
 LEFT_SPACING_PX = 6
-TOP_ROW_SPACING_PX = 8
 PER_BOT_SPACING_PX = 8
 
-TOP_ROW_MARGINS_PX = (0, 0, 0, 0)
 PER_BOT_MARGINS_PX = (11, 11, 11, 11)
 GROUP_MARGINS_PX = (11, 11, 11, 11)
 GROUP_SPACING_PX = 6
@@ -2731,7 +2794,6 @@ def bucket_skin(board: Any, lit: Any = ()) -> dict:
         "chart_folder_tooltip": CHART_FOLDER_TOOLTIP,
         "chart_folder_part": CHART_FOLDER_PART,
         "button_height_px": PUSH_BUTTON_HEIGHT_PX,
-        "bucket_button_width_px": BUCKET_BUTTON_WIDTH_PX,
         "full_auto_on": bool(bucket.full_auto),
         "full_auto_text": bucket.full_auto_text(),
         "push_parts": list(PUSH_PARTS),
@@ -3297,6 +3359,14 @@ def stepper_skin() -> dict:
         "back_tooltip": STEP_BACK_TOOLTIP,
         "next_tooltip": STEP_NEXT_TOOLTIP,
         "button_width_px": STEP_BUTTON_WIDTH_PX,
+        "position_width_px": POSITION_WIDTH_PX,
+        "step_row_spacing_px": STEP_ROW_SPACING_PX,
+        "step_group_width_px": STEP_GROUP_WIDTH_PX,
+        "spare_width_weight": SPARE_WIDTH_WEIGHT,
+        "step_leads": {key: step_row_lead(key) for key in STEP_ROW_LEADS},
+        "step_group_grows": {
+            key: step_group_grows(step_row_lead(key)) for key in STEP_ROW_LEADS
+        },
         "button_style": STEP_BUTTON_STYLE,
         "push_padding_px": list(BUTTON_PADDING_PX),
         "push_font_weight": BUTTON_FONT_WEIGHT,
@@ -4518,9 +4588,7 @@ def ata_spm_skin(model: Any) -> dict:
         "box_tooltip_format": TIMEFRAME_BOX_TOOLTIP_FORMAT,
         "box_width_px": TIMEFRAME_BOX_WIDTH_PX,
         "box_row_part": TIMEFRAME_ROW_PART,
-        "box_grid_width_px": TIMEFRAME_GRID_WIDTH_PX,
         "sector_row_part": SECTOR_ROW_PART,
-        "scan_row_part": SCAN_ROW_PART,
         "title_part": SECTION_TITLE_PART,
         "row_spacing_px": ATA_ROW_SPACING_PX,
         "field_padding_px": list(FIELD_PADDING_PX),
@@ -5855,8 +5923,6 @@ def build_view_model(
         "outer_spacing_px": OUTER_SPACING_PX,
         "left_margins_px": list(LEFT_MARGINS_PX),
         "left_spacing_px": LEFT_SPACING_PX,
-        "top_row_spacing_px": TOP_ROW_SPACING_PX,
-        "top_row_margins_px": list(TOP_ROW_MARGINS_PX),
         "per_bot_spacing_px": PER_BOT_SPACING_PX,
         "per_bot_margins_px": list(PER_BOT_MARGINS_PX),
         "group_margins_px": list(GROUP_MARGINS_PX),

@@ -31,7 +31,9 @@ from .main_tabs.market_inspector_surface import (
     PUSH_TO_SIM_PART,
     PUSH_TO_SIM_TOOLTIP,
     PUSH_TO_SIM_WIDTH_PX,
+    REFRESH_PART,
     SCAN_FINISHED,
+    STATUS_PART,
     step_to,
 )
 from .main_tabs.market_inspector_topologies_surface import (
@@ -42,6 +44,7 @@ from .main_tabs.market_inspector_topologies_surface import (
     BOTS_TOOLTIP,
     CANCEL_TOOLTIP,
     DISMISS_PART,
+    FOOTER_PART,
     FOOTER_STYLE,
     FOOTER_TEXT,
     HEADER_WORD_WRAP,
@@ -51,10 +54,10 @@ from .main_tabs.market_inspector_topologies_surface import (
     PREVIEW_PART,
     REFRESH_TEXT,
     REFRESH_TOOLTIP,
-    REFRESH_WIDTH_PX,
     STATUS_READY,
     STATUS_STYLE,
     STATUS_UNWIRED,
+    TOP_ROW_LEAD,
     WIRES_COLUMN_TOOLTIPS,
     WIRES_COLUMNS,
     WIRES_TOOLTIP,
@@ -324,16 +327,9 @@ if _HAS_QT:
             layout.setContentsMargins(*PANE_MARGINS)
             layout.setSpacing(PANE_SPACING)
 
-            # The button keeps its published width and the two lines share
-            # what is left, so neither is sized by its own text and neither
-            # can reach past the zone's edge.
-            top_row = QHBoxLayout()
-            top_row.setSpacing(PANE_SPACING)
             self._refresh_btn = QPushButton(REFRESH_TEXT)
             set_description(self._refresh_btn, REFRESH_TOOLTIP)
-            self._refresh_btn.setFixedWidth(REFRESH_WIDTH_PX)
             self._refresh_btn.clicked.connect(self.refresh)
-            top_row.addWidget(self._refresh_btn)
             self._footer_lbl = QLabel(FOOTER_TEXT)
             self._footer_lbl.setStyleSheet(FOOTER_STYLE)
             self._status_lbl = QLabel(STATUS_UNWIRED)
@@ -343,8 +339,6 @@ if _HAS_QT:
                 one.setMinimumWidth(0)
                 one.setAlignment(Qt.AlignLeft | Qt.AlignTop)
                 one.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Minimum)
-                top_row.addWidget(one, 1)
-            layout.addLayout(top_row)
 
             from .market_inspector import ProposalStepper
 
@@ -354,6 +348,14 @@ if _HAS_QT:
             self._stepper.stepped.connect(self._on_step)
             self._stepper.entryClicked.connect(self._on_entry_clicked)
             self._stepper.actionPressed.connect(self._on_action)
+            drawn = {
+                REFRESH_PART: self._refresh_btn,
+                FOOTER_PART: self._footer_lbl,
+                STATUS_PART: self._status_lbl,
+            }
+            self._stepper.set_lead(
+                [(drawn[part], least, grows) for part, least, grows in TOP_ROW_LEAD]
+            )
             layout.addWidget(self._stepper, 1)
 
             self._timer = start_auto_refresh(QTimer(self), self.refresh)
