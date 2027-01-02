@@ -20,6 +20,7 @@ from ...exchange.base import (
     MARGIN_MODES,
     ContractMargin,
 )
+from ..extractor_credits import DEFAULT_LOG_DIRECTION, DEFAULT_SPREAD_MODE
 from ..stack_math import is_shadow
 
 logger = logging.getLogger("acervator.bot")
@@ -333,6 +334,9 @@ class BotConfig:
     # Cumulative distance from anchor in units of split_distance: linear 1,2,3,4;
     # quadratic 1,4,9,16; exponential 1,2,4,8.
     stack_spacing_mode: str = "linear"
+    # How spread_extractor_credit spreads an Extractor profit across pending Stack Tranches.
+    extractor_credit_spread: str = DEFAULT_SPREAD_MODE
+    extractor_credit_log_toward: str = DEFAULT_LOG_DIRECTION
 
     # max_entry_price refuses auto-buy above it and min_entry_price below it;
     # Manual Fire bypasses both.
@@ -564,6 +568,9 @@ _BOT_CONFIG_SCRUMMING_ONLY_FIELDS: frozenset = frozenset(
         "hunger_skew_max",
         # ScrummingBot alone opens Shadow Tranches.
         "shadow_enabled",
+        # ScrummingBot alone holds the Stack Tranches an Extractor profit credits.
+        "extractor_credit_spread",
+        "extractor_credit_log_toward",
         # risk-control fields
         "position_ceiling_enabled",
         "position_ceiling_multiple",

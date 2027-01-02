@@ -26,6 +26,9 @@ class PaperLiveSettingsTabModel(live.LiveSettingsTabModel):
     #: ``src.paper.paper_run`` keeps its own tranches and opens no Shadow Tranche.
     runs_shadow = False
 
+    #: ``src.paper.paper_run`` books no Extractor profit and opens no Stack Tranche.
+    books_extractor_credits = False
+
     def __init__(
         self,
         bot: Any = None,
