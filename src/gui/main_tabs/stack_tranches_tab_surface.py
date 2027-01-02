@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from ...trading.extractor_credits import held_credit_usd
 from ...trading.otd_math import fold_rebuy_price
 from ...trading.scrumming.sizing import (
     estimated_fee_usd,
@@ -57,29 +58,57 @@ from .fold_tranches_tab_surface import (
 #: The Extractor Credits row the Stack window's health box draws.
 EXTRACTOR_CREDITS_ROW_LABEL = "Extractor Credits:"
 
-#: What the Extractor Credits row states, since no code holds an Extractor Credit.
-EXTRACTOR_CREDITS_TEXT = (
-    "none held: an Extractor's exit adds its coin to the Target Balance"
+#: The Extractor Credits row's text: the dollars credited and the Stack Tranches holding them.
+EXTRACTOR_CREDITS_FORMAT = "{usd} on {count} Stack Tranche(s)"
+
+#: The Extractor Credits row's text while no Stack Tranche holds a credit.
+EXTRACTOR_CREDITS_NONE_TEXT = (
+    "none yet: an Extractor's profit raises the Target Balance and spreads here"
 )
 
 #: The Extractor Credits row's mouse-over.
 EXTRACTOR_CREDITS_TOOLTIP = (
-    "No Extractor Tranche profit is split across Stack Tranches yet, so this bucket "
-    "holds nothing."
+    "Each Extractor profit raises the Target Balance by its dollar value, and the "
+    "Extractor Credit Spread setting spreads it across the pending Stack Tranches. "
+    "A credit is a figure: it sizes, prices and sends no order."
 )
 
 
+def extractor_credit_totals(bot: Any) -> tuple[float, int]:
+    """The ``held_credit_usd`` dollars across ``bot``'s Stack Tranches, and how many hold a credit."""
+    held = [
+        held_credit_usd(rung) for rung in getattr(bot, TRANCHES_ATTRIBUTE, None) or []
+    ]
+    return sum(held), sum(1 for usd in held if usd > 0.0)
+
+
+def extractor_credits_text(bot: Any) -> str:
+    """``EXTRACTOR_CREDITS_FORMAT`` of ``extractor_credit_totals``, else ``EXTRACTOR_CREDITS_NONE_TEXT``."""
+    usd, count = extractor_credit_totals(bot)
+    if count == 0:
+        return EXTRACTOR_CREDITS_NONE_TEXT
+    return EXTRACTOR_CREDITS_FORMAT.format(
+        usd=LISTED_FORMAT.format(usd=usd), count=count
+    )
+
+
 def stack_budget_rows(bot: Any) -> list:
-    """The Stack window's ``[label, text, style, tooltip]`` bucket rows: ``tranche_budget_rows``, then Extractor Credits."""
+    """The Stack window's ``[label, text, style, tooltip]`` bucket rows: ``tranche_budget_rows``, then ``extractor_credits_text``."""
     return [
         *tranche_budget_rows(bot_tranche_budget(bot)),
         [
             EXTRACTOR_CREDITS_ROW_LABEL,
-            EXTRACTOR_CREDITS_TEXT,
+            extractor_credits_text(bot),
             NO_CELL_COLOR,
             EXTRACTOR_CREDITS_TOOLTIP,
         ],
     ]
+
+
+def credit_cell(rung: dict) -> str:
+    """One Stack Tranche's ``held_credit_usd`` in ``LISTED_FORMAT``, else ``NO_VALUE`` while it holds none."""
+    usd = held_credit_usd(rung)
+    return LISTED_FORMAT.format(usd=usd) if usd > 0.0 else NO_VALUE
 
 
 def stack_fire_allowed(rung: dict) -> bool:
@@ -111,6 +140,9 @@ PROJECTED_SHADOW_ROW_TOOLTIP = (
 )
 
 STACK_PROJECTION_COLUMNS = (PROJECTED_COLUMN_HEADER, REZERO_COLUMN_HEADER)
+
+#: The column ``credit_cell`` fills with each Stack Tranche's Extractor Credits.
+CREDIT_COLUMN_HEADER = "Extractor Credits"
 STACK_COLUMNS = (
     "#",
     "Target Price",
@@ -121,6 +153,7 @@ STACK_COLUMNS = (
     "Fill Price",
     "Age",
     *STACK_PROJECTION_COLUMNS,
+    CREDIT_COLUMN_HEADER,
     FIRE_COLUMN_HEADER,
     DELETE_COLUMN_HEADER,
 )
@@ -201,6 +234,10 @@ STACK_COLUMN_TOOLTIPS = (
         "Price the sale's dollars buy its units again at: the sale price less the "
         "distance the bot re-zeros at."
     ),
+    (
+        "The dollars of Extractor profit spread onto this Stack Tranche. The profit "
+        "raised the Target Balance; the credit sends no order."
+    ),
     "Sell this tranche's open units now. Moves real money.",
     "Clear this one tranche, as Clear Stack Tranches does. Places no order.",
 )
@@ -269,6 +306,7 @@ def stack_row_cells(rung: dict, now_ts: float, projection: list, bot: Any) -> li
             else NO_VALUE
         ),
         *[text for text, _tip in projection],
+        credit_cell(rung),
         BLANK_LINE,
         BLANK_LINE,
     ]
@@ -312,6 +350,7 @@ def shadow_row_cells(bot: Any, now_ts: float) -> list:
                     else NO_VALUE
                 ),
                 *[NO_VALUE for _name in STACK_PROJECTION_COLUMNS],
+                NO_VALUE,
                 NO_VALUE,
                 NO_VALUE,
             ]

@@ -10,7 +10,7 @@ It runs many alt pairs concurrently.
 STATE MACHINE (per pair)
 ────────────────────────
     PENDING ──bearish─→ IN_FLIGHT ──bullish exit──→ PENDING
-                            │              (gain locks to pool)
+                            │              (cost to pool, gain to parent)
                             ↓
                         DRAWDOWN ──recovery──→ IN_FLIGHT
 
@@ -1089,6 +1089,7 @@ class ExtractorBot(BotContainer):
             "pair": pos.pair,
             "share_pct": share_pct,
             "operator_initiated": bool(operator_initiated),
+            "order_id": str(getattr(order, "id", "") or ""),
         }
         self._hold_resting_order(
             order, "_book_exit", "sell", filled_units, fill_price, _exit
@@ -1128,12 +1129,11 @@ class ExtractorBot(BotContainer):
         pair: str,
         share_pct: float,
         operator_initiated: bool = False,
+        order_id: str = "",
     ) -> None:
-        """Book one settled piece of an exit sale on the position for ``pair``, lock
-        the base it returned to the pool, and announce it as an ``EXTRACTOR_EXIT``.
+        """Book one settled piece of an exit sale on the position for ``pair``, hand its profit to the parent through ``_hand_profit_to_parent`` and return the rest to the pool.
 
-        The piece takes its share of ``cost_basis_base`` by the units it sold, and the
-        position closes once ``alt_units`` is spent.
+        The piece takes its share of ``cost_basis_base`` by the units it sold, ``_profit_raise`` prices the profit from ``order_id``'s fills, and the position closes once ``alt_units`` is spent.
         """
         pos = self._positions.get(pair)
         if pos is None:
@@ -1152,22 +1152,20 @@ class ExtractorBot(BotContainer):
             else pos.cost_basis_base * (filled_units / pos.alt_units)
         )
         gain_base = base_received - cost_basis_proportional
+        raised = (
+            await self._profit_raise(gain_base, order_id) if gain_base > 0 else None
+        )
 
-        # Update position: deduct sold units, deduct proportional cost basis
         pos.alt_units -= filled_units
         pos.cost_basis_base -= cost_basis_proportional
 
-        # The gain locks to chunk_free_base; no roll re-enters the pair.
-        self._chunk_free_base += base_received
+        handed_base = self._hand_profit_to_parent(gain_base, raised, pos.pair)
+        self._chunk_free_base += base_received - handed_base
         log_kind = "LOCK_TO_POOL"
 
         self._cycle_extracted_total += gain_base
         self._lifetime_extracted_total += gain_base
         self._chunk_extracted_total += gain_base
-
-        # The sale has filled, so the base currency is back. Tell the
-        # parent bot, which is what stops the parent selling it away.
-        self._hand_base_currency_to_parent(base_received, pos.pair)
         self._count_trade_volume(filled_units, fill_price, self._usd_per_base_rate)
 
         # If position fully exited, remove + log to closed list
@@ -1198,7 +1196,9 @@ class ExtractorBot(BotContainer):
                 f"EXTRACTOR EXIT ({log_kind}): {pos.pair} sold "
                 f"{filled_units:.6f} @ {fill_price:.8f}; "
                 f"received {base_received:.8f} base; "
-                f"gain {gain_base:+.8f} base."
+                f"gain {gain_base:+.8f} base; the parent booked "
+                f"{handed_base:.8f} and the pool took "
+                f"{base_received - handed_base:.8f}."
             ),
         )
         self._announce_fill(
@@ -1207,7 +1207,7 @@ class ExtractorBot(BotContainer):
             units=filled_units,
             price=fill_price,
             usd=self._base_to_usd(base_received),
-            profit=self._base_to_usd(gain_base),
+            profit=raised.usd if raised is not None else self._base_to_usd(gain_base),
             operator_initiated=operator_initiated,
             fee=self._fill_fee_fields_for(pair, fill_price),
             spent_event_ids=(),
@@ -1215,42 +1215,109 @@ class ExtractorBot(BotContainer):
             symbol=pair,
         )
 
-    def _hand_base_currency_to_parent(self, base_received: float, pair: str) -> None:
-        """Tell the parent bot its base currency came back, so the
-        parent raises its own target balance by the same amount
-        instead of selling the arrival back out as surplus.
+    async def _venue_dollar_price(self, base: str) -> tuple[Optional[float], str]:
+        """This venue's dollar price of ``base`` and the words naming it: 1.0 for a ``DOLLAR_PEGGED_CURRENCIES`` base, else a fresh ``get_ticker`` read.
 
-        Looks up the parent by `base_currency` scoped to this bot's own
-        `exchange_id` (no default, so the lookup cannot silently cross
-        exchanges) via `find_parent_bot_for_base_currency`, and books
-        the arrival with `ScrummingBot.apply_extractor_tranche_return`.
-        `base_received` is the observed fill, not a computed profit. No
-        parent, no manager, or a refused booking is a no-op with no
-        retry. A failure here is caught and logged; it never blocks the
-        exit that already happened.
+        A failed read answers ``_usd_per_base_rate`` once ``_recent_rates`` holds an accepted rate, and None before.
         """
-        if base_received <= 0 or self._bot_manager is None:
-            return
+        venue = str(self.config.exchange_id or "")
+        if base in DOLLAR_PEGGED_CURRENCIES:
+            return 1.0, f"the dollar peg of {base}"
+        from ..exchange.api_logger import asked_because
+
+        try:
+            with asked_because(
+                f"the dollar price of the {base} an Extractor exit gained",
+                "an exit sale booked a profit the venue states no dollars for",
+            ):
+                ticker = await self.exchange.get_ticker(f"{base}/USD")
+            return float(ticker.last), f"{venue}'s {base}/USD price"
+        except Exception as exc:  # the exit must finish anyway
+            logger.warning(
+                "Extractor %s could not read the %s/USD price for its profit: %s: %s",
+                self.bot_id,
+                base,
+                type(exc).__name__,
+                exc,
+            )
+        rate = self._usd_per_base_rate if self._recent_rates else None
+        return rate, f"{venue}'s last read {base}/USD price"
+
+    async def _profit_raise(self, gain_base: float, order_id: str):
+        """``profit_raise`` of ``gain_base`` at the dollars ``get_fill_dollars`` states for ``order_id``, else at ``_venue_dollar_price``.
+
+        A failed or empty venue statement falls to the price, and the ``ProfitRaise.source`` names which one priced it.
+        """
+        from ..exchange.api_logger import asked_because
+        from .extractor_credits import profit_raise
+
+        base = (self.config.base_currency or "").upper()
+        venue = str(self.config.exchange_id or "")
+        stated = None
+        try:
+            with asked_because(
+                f"the dollars {venue} states for an Extractor exit's {base}",
+                "an exit sale booked a profit",
+            ):
+                stated = await self.exchange.get_fill_dollars(order_id, base)
+        except Exception as exc:  # the exit must finish anyway
+            logger.warning(
+                "Extractor %s could not read the dollars %s states for order %s: %s: %s",
+                self.bot_id,
+                venue,
+                order_id,
+                type(exc).__name__,
+                exc,
+            )
+        price, price_words = (
+            (None, "") if stated is not None else await self._venue_dollar_price(base)
+        )
+        return profit_raise(
+            gain_base,
+            getattr(stated, "usd", None),
+            getattr(stated, "units", None),
+            price,
+            {"venue": venue, "coin": base, "price_words": price_words},
+        )
+
+    def _hand_profit_to_parent(self, gain_base: float, raised, pair: str) -> float:
+        """Book ``gain_base`` at ``raised`` dollars on the parent ``find_parent_bot_for_base_currency`` names, through ``apply_extractor_tranche_return``.
+
+        The answer is the base units the parent booked, 0.0 where no parent, no dollar figure or a refusal left the profit in the pool.
+        """
+        if gain_base <= 0 or self._bot_manager is None:
+            return 0.0
+        kept = ""
         try:
             parent = self._bot_manager.find_parent_bot_for_base_currency(
                 self.config.base_currency, exchange_id=self.config.exchange_id
             )
             if parent is None:
-                return
-            parent.apply_extractor_tranche_return(
-                usd_value=float(self._base_to_usd(base_received)),
-                source=self.bot_id,
-                base_units=float(base_received),
-                ref=pair,
-            )
+                kept = "no single parent holds the coin"
+            elif raised is None:
+                kept = "no dollar figure was readable for the profit"
+            else:
+                booked = parent.apply_extractor_tranche_return(
+                    usd_value=raised.usd,
+                    source=self.bot_id,
+                    base_units=float(gain_base),
+                    ref=pair,
+                    value_source=raised.source,
+                )
+                if booked.get("applied"):
+                    return float(gain_base)
+                kept = str(booked.get("reason", "the parent refused the booking"))
         except Exception as _exc:  # the exit must finish anyway
-            logger.warning(
-                "Extractor %s could not hand %s back to a parent: %s: %s",
-                self.bot_id,
-                self.config.base_currency,
-                type(_exc).__name__,
-                _exc,
-            )
+            kept = f"{type(_exc).__name__}: {_exc}"
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"EXTRACTOR PROFIT KEPT IN POOL: {pair} gain "
+                f"{gain_base:.8f} base stays in the pool; {kept}."
+            ),
+        )
+        return 0.0
 
     @order_turn
     async def _fire_artillery(

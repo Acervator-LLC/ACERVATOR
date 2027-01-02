@@ -427,6 +427,14 @@ class SpotPosition:
     raw: dict = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class VenueDollars:
+    """The dollars ``usd`` a venue states for ``units`` of the coin one order moved."""
+
+    usd: float
+    units: float
+
+
 class SpotPositions(dict):
     """``SpotPosition`` rows by asset with ``read_s``, fiat ``cash`` rows by code, and ``total_usd``, every row's dollars added."""
 
@@ -720,6 +728,13 @@ class ExchangeInterface(ABC):
 
     async def get_total_value(self) -> Optional[Any]:
         """The venue's own total value as a ``VenueTotal``, or None where this connector reads none."""
+        return None
+
+    async def get_fill_dollars(
+        self, order_id: str, currency: str
+    ) -> Optional[VenueDollars]:
+        """The ``VenueDollars`` this venue states for the ``currency`` order ``order_id`` moved, or None where this connector reads none."""
+        del order_id, currency
         return None
 
     @abstractmethod

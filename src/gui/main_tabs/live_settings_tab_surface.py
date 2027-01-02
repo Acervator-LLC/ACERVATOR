@@ -780,6 +780,35 @@ TIMER_HANDLER = "refresh_denom_rows"
 RESET_HANDLER = "reset_breakers"
 DESTRUCT_HANDLER = "self_destruct"
 
+
+def credit_spread_choices() -> tuple:
+    """The Extractor Credit Spread and log-end drop-down entries, each word beside its ``extractor_credits`` name, then each drop-down's default."""
+    from ...trading import extractor_credits as credits
+
+    spread = (
+        ("Evenly", credits.SPREAD_EVENLY),
+        ("Log", credits.SPREAD_LOG),
+        ("Lowest priced", credits.SPREAD_LOWEST),
+        ("Highest priced", credits.SPREAD_HIGHEST),
+    )
+    toward = (
+        ("Shrink toward highest", credits.TOWARD_HIGHEST),
+        ("Shrink toward lowest", credits.TOWARD_LOWEST),
+    )
+    return spread, toward, credits.DEFAULT_SPREAD_MODE, credits.DEFAULT_LOG_DIRECTION
+
+
+#: The two Extractor Credit drop-downs a Live bot's Settings tab draws, in both builds.
+(
+    CREDIT_SPREAD_ITEMS,
+    CREDIT_TOWARD_ITEMS,
+    CREDIT_SPREAD_DEFAULT,
+    CREDIT_TOWARD_DEFAULT,
+) = credit_spread_choices()
+
+#: The ``CONTROL_SPECS`` names of the two Extractor Credit drop-downs, in their drawn order.
+CREDIT_SPREAD_CONTROLS = ("extractor_credit_spread", "extractor_credit_log_toward")
+
 CONTROL_SPECS = (
     {
         "name": "vis",
@@ -833,6 +862,28 @@ CONTROL_SPECS = (
         "reading": BARE_READING,
         "default": SPACING_DEFAULT,
         "items": SPACING_ITEMS,
+    },
+    {
+        "name": "extractor_credit_spread",
+        "kind": COMBO_DATA,
+        "group": MODE_GROUP,
+        "row_label": "Extractor Credit Spread:",
+        "field": "extractor_credit_spread",
+        "reading": BARE_READING,
+        "default": CREDIT_SPREAD_DEFAULT,
+        "items": CREDIT_SPREAD_ITEMS,
+        "extractor_credit_only": True,
+    },
+    {
+        "name": "extractor_credit_log_toward",
+        "kind": COMBO_DATA,
+        "group": MODE_GROUP,
+        "row_label": "Log Spread:",
+        "field": "extractor_credit_log_toward",
+        "reading": BARE_READING,
+        "default": CREDIT_TOWARD_DEFAULT,
+        "items": CREDIT_TOWARD_ITEMS,
+        "extractor_credit_only": True,
     },
     {
         "name": "scrum_interval",
@@ -1842,6 +1893,10 @@ class LiveSettingsTabModel:
     #: each ``shadow_only`` row.
     runs_shadow: bool = True
 
+    #: False where the bot's engine books no Extractor profit; ``_variant_shows`` then
+    #: drops each ``extractor_credit_only`` row.
+    books_extractor_credits: bool = True
+
     def __init__(
         self,
         bot: Any = None,
@@ -1910,6 +1965,8 @@ class LiveSettingsTabModel:
         if not owns(self.variant, spec["name"], control_owners(spec)):
             return False
         if spec.get("shadow_only") and not self.runs_shadow:
+            return False
+        if spec.get("extractor_credit_only") and not self.books_extractor_credits:
             return False
         if spec["name"] in CONTRACT_CONTROL_NAMES and not contract:
             return False
