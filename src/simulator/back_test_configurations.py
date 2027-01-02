@@ -178,7 +178,9 @@ def setup_of(row: object) -> BackTestConfiguration:
     name = held.get(NAME_KEY)
     if type(name) is not str or not name.strip():
         raise ValueError(
-            FIELD_REFUSED_FORMAT.format(field=NAME_KEY, kind=SAVED_NAME_KIND, value=name)
+            FIELD_REFUSED_FORMAT.format(
+                field=NAME_KEY, kind=SAVED_NAME_KIND, value=name
+            )
         )
     paths = held.get(PATHS_KEY)
     stored = paths if isinstance(paths, dict) else {}
