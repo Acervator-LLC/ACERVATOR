@@ -373,6 +373,28 @@ def setup_bots(setup: BackTestConfiguration) -> list:
     return [bot for bot in map(record_bot, setup.records) if bot is not None]
 
 
+def seated_setup(setup: BackTestConfiguration, note: Any) -> Optional[Any]:
+    """``setup`` with the records of the ``setup_bots`` that ``split_starts`` keeps, each refusal's ``refusal_line`` handed to ``note``; None when it keeps none."""
+    from dataclasses import replace
+
+    from ..trading.coin_holder import START_RUN_PATH, refusal_line, split_starts
+
+    kept, refused = split_starts((), setup_bots(setup))
+    for bot, holder in refused:
+        note(refusal_line(START_RUN_PATH, bot, holder))
+    if not refused:
+        return setup
+    if not kept:
+        return None
+    kept_ids = {bot.bot_id for bot in kept}
+    return replace(
+        setup,
+        records=tuple(
+            one for one in setup.records if str(one.get(BOT_ID_KEY)) in kept_ids
+        ),
+    )
+
+
 def run_job(
     setup: BackTestConfiguration,
     tablet_root: object,

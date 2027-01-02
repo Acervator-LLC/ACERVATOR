@@ -495,6 +495,7 @@ class ExtractorBot(BotContainer):
                 )
                 continue
 
+        candidates = [sym for sym in candidates if not self._pair_passed(sym)]
         if not candidates:
             return
 
@@ -688,6 +689,30 @@ class ExtractorBot(BotContainer):
             return m_quote == base
         except Exception:  # defensive market filter
             return False
+
+    def _pair_holder(self, pair: str):
+        """The Scrumming bot ``pair_holder`` finds running ``pair``'s coin on this bot's exchange, or None."""
+        from .coin_holder import fleet_bots, pair_holder
+
+        return pair_holder(fleet_bots(self._bot_manager), self.config.exchange_id, pair)
+
+    def _pair_passed(self, pair: str) -> bool:
+        """True, after one ``PAIR_PASSED_FORMAT`` log line, when ``_pair_holder`` answers a bot for ``pair``."""
+        from .coin_holder import PAIR_PASSED_FORMAT
+
+        holder = self._pair_holder(pair)
+        if holder is None:
+            return False
+        logger.info(
+            PAIR_PASSED_FORMAT.format(
+                bot_id=self.bot_id,
+                pair=pair,
+                held_market=holder.market,
+                exchange=holder.exchange_id.capitalize(),
+                held_id=holder.bot_id,
+            )
+        )
+        return True
 
     def _entry_signal_matched(self, snapshot) -> bool:
         """True on a BEARISH `snapshot`, mirroring Scrumming's FOLD entry."""
@@ -1514,6 +1539,8 @@ class ExtractorBot(BotContainer):
         for pair in self._watch_list:
             if pair in self._positions or pair in _held_pairs:
                 continue  # one position per pair
+            if self._pair_holder(pair) is not None:
+                continue
             snapshot = await self._ta_provider.evaluate(pair)
             if snapshot is None:
                 continue

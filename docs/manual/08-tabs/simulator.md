@@ -196,6 +196,28 @@ Code: `src/gui/web/sim_exchange_tab.js, in sendCommand`; `src/gui/web/sim_tradin
 | Restart | Moves the record to stopped, then to running. See [Live's row](../06-trading-tab.md#the-command-bar). | `src/simulator/sim_bot_manager.py, in SimBotManager.restart` |
 | Delete | Asks Yes or No, as [Live's row](../06-trading-tab.md#the-command-bar) does. Yes drops the record from this mode's fleet. | `src/simulator/sim_bot_manager.py, in SimBotManager.unregister` |
 
+### One running sim bot per coin on each exchange
+
+A coin runs at most one sim bot on one exchange, by Live's rule on [the Live page](../06-trading-tab.md#one-running-bot-per-coin-on-each-exchange). The same market on another exchange can run a sim bot of its own.
+
+Code: `src/simulator/fleet_source.py, in FleetSource.held_lines`; `src/trading/coin_holder.py, in running_holder`
+
+Create New Bots, Import Live Fleet, Generate From YTD and Push to Sim make no sim bot on a coin that a running sim bot holds on that exchange. Import Live Fleet and Generate From YTD leave that bot out and add the rest. A push that names such a coin is refused whole, and the run mode stays as it is.
+
+Code: `src/simulator/fleet_source.py, in FleetSource.create`; `src/simulator/fleet_source.py, in FleetSource.import_live_fleet`; `src/simulator/fleet_source.py, in FleetSource.generate_from_ytd`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.push_to_back_test`
+
+Start and Restart start no sim bot on such a coin, and the refused bot keeps its state. Push to Back Test is refused when another sim bot runs the proposal bot's coin on its exchange.
+
+Code: `src/simulator/sim_bot_manager.py, in SimBotManager.start`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._push_proposal`
+
+Start Run seats one Scrumming bot for each coin on the exchange, and one Extractor for each base currency. A bot that already runs keeps its coin, and each later bot on that coin is left out of the run. A saved Back Test Configuration runs the same way.
+
+Code: `src/simulator/fleet_source.py, in FleetSource.seated`; `src/simulator/back_test_configurations.py, in seated_setup`; `src/trading/coin_holder.py, in split_starts`
+
+Each refusal writes one line in the log, and one pop-up over the tab lists every refusal of the press.
+
+Code: `src/simulator/fleet_source.py, in FleetSource.note_held`; `src/gui/widgets/coin_held_box.py, in CoinHeldBox`
+
 ### The Indicator Voting Panel on this tab
 
 The panel is a copy of Live's panel. Given the same reading, the two panels fill the same cells. It draws its header, Timing row, bars, pillars and figures as [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab) does, in both builds.

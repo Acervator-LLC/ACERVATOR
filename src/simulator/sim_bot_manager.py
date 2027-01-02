@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+from ..trading.coin_holder import RESTART_PATH, START_PATH, CoinHeld
 from ..trading.container.config import BotState
 from .fleet_source import FleetSource, SimBot
 
@@ -48,15 +49,22 @@ class SimBotManager:
             raise KeyError(f"no sim bot is held under {str(bot_id)!r}")
         return bot
 
-    def start(self, bot_id: str) -> str:
+    def _refuse_held(self, bot: SimBot, path: str) -> None:
+        """Raise ``CoinHeld`` with ``FleetSource.held_line`` when another sim bot runs ``bot``'s coin on its exchange."""
+        line = self._fleet.held_line(path, bot)
+        if line:
+            raise CoinHeld(line)
+
+    def start(self, bot_id: str, path: str = START_PATH) -> str:
         """``BotContainer.start``'s rule: a bot in ``ALREADY_RUNNING_STATES``
         keeps its state and logs one warning, every other state clears
         ``stats.last_error`` and lands on ``running``. Answers the state
-        after."""
+        after; ``_refuse_held`` under ``path`` raises before the move."""
         bot = self._require(bot_id)
         if bot.state in ALREADY_RUNNING_STATES:
             logger.warning("Bot %s already running", bot_id)
             return bot.state
+        self._refuse_held(bot, path)
         return self._fleet.set_state(bot_id, BotState.RUNNING.value, clear_error=True)
 
     def pause(self, bot_id: str) -> str:
@@ -69,11 +77,13 @@ class SimBotManager:
         self._require(bot_id)
         return self._fleet.set_state(bot_id, BotState.STOPPED.value)
 
-    def restart(self, bot_id: str) -> str:
+    def restart(self, bot_id: str, path: str = RESTART_PATH) -> str:
         """The window's restart sequence with no reconnect: ``stop`` then
-        ``start``, so the bot lands on ``running``."""
+        ``start``, so the bot lands on ``running``; ``_refuse_held`` under
+        ``path`` raises before the ``stop``."""
+        self._refuse_held(self._require(bot_id), path)
         self.stop(bot_id)
-        return self.start(bot_id)
+        return self.start(bot_id, path)
 
     def unregister(self, bot_id: str) -> bool:
         """Drop the held record through ``FleetSource.remove``, as

@@ -1,6 +1,6 @@
 # Structure Map of src/gui/widgets
 
-Reference. One chart for each of the 19 Python modules in `src/gui/widgets/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 20 Python modules in `src/gui/widgets/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/gui/widgets/__init__.py
 
@@ -77,6 +77,20 @@ flowchart LR
     n_src_gui_widgets_bot_status_table_py --> n_src_gui_widgets___init___py["src/gui/widgets/__init__.py"]
     n_src_gui_widgets_bot_status_table_py --> n_src_gui_widgets_bot_selection_py["src/gui/widgets/bot_selection.py"]
     n_src_gui_widgets_bot_status_table_py --> n_src_gui_widgets_privacy_dot_py["src/gui/widgets/privacy_dot.py"]
+```
+
+### src/gui/widgets/coin_held_box.py
+
+Imported by 5. Imports 0.
+
+```mermaid
+flowchart LR
+    n_src_gui_widgets_coin_held_box_py["src/gui/widgets/coin_held_box.py"]
+    n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_widgets_coin_held_box_py
+    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_gui_widgets_coin_held_box_py
+    n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_gui_widgets_coin_held_box_py
+    n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_gui_widgets_coin_held_box_py
+    n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_gui_widgets_coin_held_box_py
 ```
 
 ### src/gui/widgets/conf_cell_bar.py

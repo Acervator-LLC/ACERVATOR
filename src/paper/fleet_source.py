@@ -1154,6 +1154,24 @@ class PaperFleetSource:
         self._records: dict[str, dict] = _read_paper_records(self.paper_path())
         self._wires, self._wire_ledgers = _read_paper_wires(self.paper_path())
         self._venues: list[str] = []
+        self.on_held: Any = None
+
+    def note_held(self, line: str) -> None:
+        """Log ``line`` and hand it to ``on_held``, the tab's pop-up, where one is set."""
+        logger.warning(line)
+        if self.on_held is not None:
+            self.on_held(line)
+
+    def held_line(self, path: str, bot: Any) -> str:
+        """The noted ``refusal_line`` when ``running_holder`` finds a paper bot running ``bot``'s coin on its exchange; else empty."""
+        from ..trading.coin_holder import refusal_line, running_holder
+
+        holder = running_holder(self.bots(), bot)
+        if holder is None:
+            return ""
+        line = refusal_line(path, bot, holder)
+        self.note_held(line)
+        return line
 
     def root(self) -> Path:
         """The directory holding the ``bot_state.json`` this source reads."""
@@ -1222,9 +1240,11 @@ class PaperFleetSource:
         ``path``, ``copied`` (each ``PaperBot`` by exchange, symbol and id),
         ``refused`` (each ``(bot_id, cause)``), ``cleared``, the count ``clear``
         answered, and ``sealed``, True when no key this session holds opens the
-        file.
+        file. After the ``clear``, each copied bot is held only where ``held_line``
+        finds no paper bot running its coin, else refused with that line.
         """
         from ..core.state_manager import FLEET_SEALED_NOTE, fleet_sealed
+        from ..trading.coin_holder import LOAD_LIVE_FLEET_PATH
 
         source = Path(path) if path is not None else self.path()
         loaded = self._state(source)
@@ -1250,7 +1270,13 @@ class PaperFleetSource:
             read[named] = loaded_idle(held)
             copied.append(_held_bot(named, held) or bot)
         cleared = self.clear() if read else 0
-        self._records.update(read)
+        for bot in copied:
+            line = self.held_line(LOAD_LIVE_FLEET_PATH, bot)
+            if line:
+                refused.append((bot.bot_id, line))
+            else:
+                self._records[bot.bot_id] = read[bot.bot_id]
+        copied = [bot for bot in copied if bot.bot_id in self._records]
         copied.sort(key=lambda one: (one.exchange_id, one.symbol, one.bot_id))
         return {
             "path": source,
@@ -1268,11 +1294,15 @@ class PaperFleetSource:
         self._venues.append(named)
         return True
 
-    def create(self, config: dict) -> PaperBot:
+    def create(self, config: dict, path: str = "") -> PaperBot:
         """Hold one record built from the bot wizard's config through
         ``wizard_record`` and answer its ``PaperBot``, its ``bot_id`` the first
         ``BOT_ID_LENGTH`` characters of a ``uuid4`` as a live bot draws its own.
+
+        Raises ``CoinHeld`` when ``held_line`` under ``path``, else ``CREATE_BOT_PATH``, refuses the bot.
         """
+        from ..trading.coin_holder import CREATE_BOT_PATH, CoinHeld
+
         record = wizard_record(config)
         bot_id = str(uuid.uuid4())[:BOT_ID_LENGTH]
         record["bot_id"] = bot_id
@@ -1280,6 +1310,9 @@ class PaperFleetSource:
         bot = _held_bot(bot_id, record)
         if bot is None:
             raise ValueError("the wizard config names no symbol")
+        line = self.held_line(path or CREATE_BOT_PATH, bot)
+        if line:
+            raise CoinHeld(line)
         self._records[bot_id] = record
         return bot
 
@@ -1301,6 +1334,7 @@ class PaperFleetSource:
         fleet file through ``hold_wire_manager`` on the next ``save``.
         """
         from ..trading.ata_spm import candidate_venue
+        from ..trading.coin_holder import PUSH_TO_PAPER_PATH
 
         bots, wires = push_payload(candidate)
         venue = str(exchange_id or candidate_venue(candidate))
@@ -1322,11 +1356,18 @@ class PaperFleetSource:
         undeliverable = undeliverable_wires(wires, configs)
         if undeliverable:
             return {**answer, "refused": push_wire_refused_line(undeliverable)}
+        held = [
+            line
+            for config in configs
+            if (line := self.held_line(PUSH_TO_PAPER_PATH, config))
+        ]
+        if held:
+            return {**answer, "refused": " ".join(held)}
         manager = self.wire_manager()
         bot_ids: dict[str, str] = {}
         symbols: list[str] = []
         for config in configs:
-            bot = self.create(config)
+            bot = self.create(config, PUSH_TO_PAPER_PATH)
             asset = str(config.get("target_asset") or "").upper()
             bot_ids[asset] = bot.bot_id
             symbols.append(bot.symbol)

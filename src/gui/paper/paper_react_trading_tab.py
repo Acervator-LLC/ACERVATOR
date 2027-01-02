@@ -706,6 +706,9 @@ if _HAS_WEBENGINE:
                 else PaperExchange(api_log=self._api_log)
             )
             self._bot_manager = PaperBotManager(self._fleet_source)
+            from ..widgets.coin_held_box import CoinHeldBox
+
+            self._fleet_source.on_held = CoinHeldBox(self).add
             self._ledger = PaperLedger()
             self._figures: dict = {}
             #: Each bot's newest ``BotStatsSnapshot.zone_count``, by ``bot_id``.
@@ -1098,8 +1101,9 @@ if _HAS_WEBENGINE:
                 menu.deleteLater()
 
         def _make_fleet(self, menu: Any, store: Any) -> None:
-            """Create on the paper fleet menu: one idle paper bot per checked market the menu's own refusals pass."""
+            """Create on the paper fleet menu: one idle paper bot per checked market the menu's own refusals and ``PaperFleetSource.create`` pass."""
             from ...exchange.timeframes import available_timeframes
+            from ...trading.coin_holder import FLEET_PATH, CoinHeld
 
             model = menu.model
             preset = store.read(model.preset_name())
@@ -1110,10 +1114,12 @@ if _HAS_WEBENGINE:
                 if not refusal:
                     try:
                         bot = self._fleet_source.create(
-                            model.bot_config(market, preset, offered)
+                            model.bot_config(market, preset, offered), FLEET_PATH
                         )
                         model.record_made(market, bot.bot_id)
                         continue
+                    except CoinHeld as exc:
+                        refusal = str(exc)
                     except (ValueError, TypeError, KeyError) as exc:
                         refusal = f"{type(exc).__name__}: {exc}"
                 model.record_refused(market, refusal)
