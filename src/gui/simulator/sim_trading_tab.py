@@ -383,6 +383,9 @@ class SimTradingTab(QWidget):
         self._fleet_source = fleet_source if fleet_source is not None else FleetSource()
         self._api_log = api_log if api_log is not None else SimApiLog()
         self._bot_manager = SimBotManager(self._fleet_source)
+        from ..widgets.coin_held_box import CoinHeldBox
+
+        self._fleet_source.on_held = CoinHeldBox(self).add
         self._connector = (
             connector
             if connector is not None
@@ -1060,8 +1063,12 @@ class SimTradingTab(QWidget):
         self.push_to_back_test(dialog.chosen())
 
     def _push_proposal(self, proposal: Any) -> dict:
-        """Start ``proposal``'s Validation Directed Back Test as a ``RunProcess`` after ``inject`` saves it, or write why the push is refused."""
+        """Start ``proposal``'s Validation Directed Back Test as a ``RunProcess`` after ``inject`` saves it, or write why the push is refused.
+
+        ``FleetSource.held_line`` refuses the push when another sim bot runs the proposal bot's coin on its exchange.
+        """
         from ...simulator import back_test_configurations, directed_back_test
+        from ...trading.coin_holder import PUSH_TO_BACK_TEST_PATH
 
         refusal = ""
         configuration = None
@@ -1081,6 +1088,12 @@ class SimTradingTab(QWidget):
             self._status_log.log(line, "warning")
             return {"mode": self._mode, "held": 0, "wires": 0, "refused": line}
         held = self._bot_manager.get_bot(proposal.bot_id)
+        line = (
+            self._fleet_source.held_line(PUSH_TO_BACK_TEST_PATH, held) if held else ""
+        )
+        if line:
+            self._status_log.log(line, "warning")
+            return {"mode": self._mode, "held": 0, "wires": 0, "refused": line}
         self._run = {
             "mode": directed_back_test.RUN_TEXT,
             "exchange_id": "",
@@ -1137,6 +1150,7 @@ class SimTradingTab(QWidget):
         """
         from ...simulator.directed_back_test import Proposal
         from ...trading.ata_spm import candidate_venue
+        from ...trading.coin_holder import PUSH_TO_SIM_PATH
 
         if isinstance(candidate, Proposal):
             return self._push_proposal(candidate)
@@ -1158,6 +1172,13 @@ class SimTradingTab(QWidget):
             refusal = tab_surface.push_wire_refused_line(undeliverable)
             self._status_log.log(refusal, "warning")
             return {"mode": self._mode, "held": 0, "wires": 0, "refused": refusal}
+        held = self._fleet_source.held_lines(
+            configs, PUSH_TO_SIM_PATH, surface.MODE_BACK_TEST
+        )
+        if held:
+            refusal = " ".join(held)
+            self._status_log.log(refusal, "warning")
+            return {"mode": self._mode, "held": 0, "wires": 0, "refused": refusal}
         self.set_mode(surface.MODE_BACK_TEST)
         if self._mode != surface.MODE_BACK_TEST:
             refusal = tab_surface.PUSH_IN_FLIGHT_TEXT
@@ -1166,7 +1187,7 @@ class SimTradingTab(QWidget):
         manager = self._fleet_source.wire_manager()
         bot_ids: dict[str, str] = {}
         for config in configs:
-            bot = self._fleet_source.create(config)
+            bot = self._fleet_source.create(config, PUSH_TO_SIM_PATH)
             asset = str(config.get("target_asset") or "").upper()
             bot_ids[asset] = bot.bot_id
             manager.register_bot(
@@ -1254,10 +1275,12 @@ class SimTradingTab(QWidget):
             sink.flush()
 
     def _start_run(self, exchange_id: str, mode: str) -> str:
-        """Start ``mode``'s run over ``_run_bots`` of ``exchange_id`` as a ``RunProcess``, Back Test through ``_start_back_test``; answer its start outcome."""
+        """Start ``mode``'s run over the ``_run_bots`` of ``exchange_id`` that ``FleetSource.seated`` keeps, as a ``RunProcess``, Back Test through ``_start_back_test``; answer its start outcome."""
+        from ...trading.coin_holder import START_RUN_PATH
+
         if mode == surface.MODE_BACK_TEST:
             return self._start_back_test(exchange_id)
-        bots = self._run_bots(exchange_id)
+        bots = self._fleet_source.seated(self._run_bots(exchange_id), START_RUN_PATH)
         if not bots:
             self._status_log.log(
                 tab_surface.run_no_bot_line(mode, exchange_id), "warning"
@@ -1319,7 +1342,7 @@ class SimTradingTab(QWidget):
         )
 
     def _start_back_test(self, exchange_id: str) -> str:
-        """Start Run under Back Test: ``ask_price_paths`` over the bots on ``exchange_id`` and the saved setups, then the picked setup's ``run_job``."""
+        """Start Run under Back Test: ``ask_price_paths`` over the bots on ``exchange_id`` and the saved setups, then the picked setup's ``run_job`` over the bots ``seated_setup`` keeps."""
         from ...simulator import back_test_configurations as saved
         from ...simulator import user_back_test
         from . import sim_price_paths_choice
@@ -1346,9 +1369,16 @@ class SimTradingTab(QWidget):
         if pick is None:
             self._status_log.log(sim_price_paths_choice.CANCELLED_TEXT, "warning")
             return tab_surface.START_OUTCOME_CANCELLED
-        setup = pick.configuration or saved.fleet_setup(
-            self._fleet_source, bots, exchange_id, pick.setting
+        setup = saved.seated_setup(
+            pick.configuration
+            or saved.fleet_setup(self._fleet_source, bots, exchange_id, pick.setting),
+            self._fleet_source.note_held,
         )
+        if setup is None:
+            self._status_log.log(
+                tab_surface.run_no_bot_line(mode, exchange_id), "warning"
+            )
+            return tab_surface.START_OUTCOME_NO_BOT
         run_bots = saved.setup_bots(setup)
         self._run = {
             "mode": mode,
