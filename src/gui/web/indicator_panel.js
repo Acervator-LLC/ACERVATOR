@@ -642,6 +642,8 @@
     };
     boxProps[PART_ATTR] = SELECT_BOX_PART;
     var line = number(head.selector_border_px, 0);
+    var wordsBox = "content-box";
+    var dropSide = line + number(head.selector_drop_width_px, 0);
     var textProps = {
       key: SELECT_TEXT_PART,
       style: {
@@ -650,10 +652,11 @@
         zIndex: FULL,
         pointerEvents: NO_POINTER,
         minWidth: ONE_LETTER,
-        margin: [line, line + number(head.selector_drop_width_px, 0), line, line].map(length).join(SPACE),
-        padding: ZERO,
+        margin: [line, 0, line, line].map(length).join(SPACE),
+        padding: [0, dropSide, 0, 0].map(length).join(SPACE),
         textAlign: placed,
         background: FACE_BACKGROUND,
+        backgroundClip: wordsBox,
         fontSize: length(props.textPx || head.text_font_px),
         color: text(head.text_color),
         whiteSpace: NORMAL,
