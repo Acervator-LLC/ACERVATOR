@@ -1819,8 +1819,7 @@ class SimTradingTab(QWidget):
         activity_header_row = QHBoxLayout()
         activity_label = QLabel(ACTIVITY_LABEL_TEXT)
         activity_label.setStyleSheet(f"color: {ds.PRIMARY}; font-weight: bold;")
-        activity_header_row.addWidget(activity_label)
-        activity_header_row.addStretch()
+        activity_header_row.addWidget(activity_label, 1)
         self._activity_pause_btn = QPushButton("⏸  Pause Console")
         self._activity_pause_btn.setStyleSheet(
             f"QPushButton{{background:{ds.MAIN_TOGGLE_SURFACE};color:{ds.WARNING};"
@@ -1864,8 +1863,7 @@ class SimTradingTab(QWidget):
         api_header_row = QHBoxLayout()
         api_label = QLabel("API Interaction Log")
         api_label.setStyleSheet(f"color: {ds.PRIMARY}; font-weight: bold;")
-        api_header_row.addWidget(api_label)
-        api_header_row.addStretch()
+        api_header_row.addWidget(api_label, 1)
         self._api_pause_btn = QPushButton("⏸  Pause API Log")
         self._api_pause_btn.setStyleSheet(
             f"QPushButton{{background:{ds.MAIN_TOGGLE_SURFACE};color:{ds.WARNING};"
