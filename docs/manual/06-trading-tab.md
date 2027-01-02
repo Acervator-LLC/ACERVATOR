@@ -660,6 +660,10 @@ Artillery size (US dollars) - This determines the individual size of Extractor T
 
 Watch list top-N - This determines the number of Alternate Currency pairs the bot will scan for potential extraction.
 
+The ranking passes over each pair whose coin a running Scrumming bot holds on the same exchange, and the entry scan passes over it too. One log line names each pair passed over and the bot that runs its coin. A pair that holds an open position stays on the list until the position closes.
+
+Code: `src/trading/extractor_bot.py, in ExtractorBot._refresh_watch_list`; `src/trading/extractor_bot.py, in ExtractorBot._pair_passed`; `src/trading/coin_holder.py, in pair_holder`
+
 Watch list refresh - This determines the rate at which the Extractor will scan its watched markets. This rate is the equivalent of a Timeframe for the Extractor but covers multiple pairs.
 
 Now: this row sets how many candles pass before the bot ranks its list again. The bot reads the listed pairs about every five seconds.
@@ -2364,6 +2368,41 @@ START_ENDED_FORMAT = (
     "Nothing was started."
 )
 ```
+
+### One running bot per coin on each exchange
+
+A coin runs at most one bot on one exchange. The same market on another exchange can run a bot of its own. A Scrumming bot's coin is its target asset. An Extractor's coin is its base currency, and an Extractor is set beside other Extractors only, so it never blocks the Scrumming bot it sits beside.
+
+Code: `src/trading/coin_holder.py, in running_holder`; `src/trading/coin_holder.py, in coin_bot`
+
+A bot runs its coin from Start until Stop. So a paused bot, an errored bot, a cooling bot and a starting bot each run their coin, and so does a bot whose Start waits for its venue. Each of them goes back to running with no new Start.
+
+Code: `src/trading/coin_holder.py, in HOLDING_STATES`
+
+```python
+HOLDING_STATES = frozenset(
+    state.value for state in BotState if state not in LIVE_FLEET_STATES["start"]
+)
+```
+
+Create Bot's Finish, +Fleet's Create and an adopt from the Inspector make no bot on a coin that another bot runs on that exchange. Start, Restart, Start All, Restart All and the start at launch start no such bot. The check runs at the press and again when the venue has answered.
+
+Code: `src/gui/main_window.py, in MainWindow._coin_held`; `src/gui/main_window.py, in MainWindow._create_from_config`; `src/gui/main_window.py, in MainWindow._finish_start`
+
+Each refusal writes one line on the Trading Gate Activity and one in the log. One pop-up lists every refusal of the press. The line names the press, the refused bot's market and exchange, and the running bot's market and id.
+
+Code: `src/trading/coin_holder.py, in REFUSED_FORMAT`; `src/gui/widgets/coin_held_box.py, in CoinHeldBox`
+
+```python
+REFUSED_FORMAT = (
+    "{path} refused {market} on {exchange}: {held_market} already runs on "
+    "{exchange} as bot {held_id}."
+)
+```
+
+The Start All window lists a refused bot as held, with the line as its hold, and goes on to the next bot. Paper and the Simulator refuse the same way. The paper fleet's paths are on [the Paper page](08-tabs/paper-trader.md#one-running-paper-bot-per-coin-on-each-exchange).
+
+Code: `src/gui/main_window.py, in MainWindow.run_fleet_sequence`
 
 ### A bot whose exchange has no keys
 

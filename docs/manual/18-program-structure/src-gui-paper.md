@@ -411,7 +411,7 @@ flowchart LR
 
 ### src/gui/paper/paper_react_trading_tab.py
 
-Imported by 1. Imports 39.
+Imported by 1. Imports 41.
 
 ```mermaid
 flowchart LR
@@ -446,6 +446,7 @@ flowchart LR
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_react_trading_tab_py["src/gui/react_trading_tab.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_variant_surface_py["src/gui/variant_surface.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_widgets_coin_held_box_py["src/gui/widgets/coin_held_box.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_paper___init___py["src/paper/__init__.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_paper_fake_balance_py["src/paper/fake_balance.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_paper_fleet_source_py["src/paper/fleet_source.py"]
@@ -454,6 +455,7 @@ flowchart LR
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_paper_paper_run_py["src/paper/paper_run.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_trading_bot_presets_py["src/trading/bot_presets.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_trading_coin_holder_py["src/trading/coin_holder.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
@@ -526,7 +528,7 @@ flowchart LR
 
 ### src/gui/paper/paper_trading_tab.py
 
-Imported by 1. Imports 39.
+Imported by 1. Imports 41.
 
 ```mermaid
 flowchart LR
@@ -561,6 +563,7 @@ flowchart LR
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_variant_surface_py["src/gui/variant_surface.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_widgets_bot_selection_py["src/gui/widgets/bot_selection.py"]
+    n_src_gui_paper_paper_trading_tab_py --> n_src_gui_widgets_coin_held_box_py["src/gui/widgets/coin_held_box.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_paper___init___py["src/paper/__init__.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_paper_fake_balance_py["src/paper/fake_balance.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_paper_fleet_source_py["src/paper/fleet_source.py"]
@@ -569,6 +572,7 @@ flowchart LR
     n_src_gui_paper_paper_trading_tab_py --> n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_paper_paper_run_py["src/paper/paper_run.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_trading_bot_presets_py["src/trading/bot_presets.py"]
+    n_src_gui_paper_paper_trading_tab_py --> n_src_trading_coin_holder_py["src/trading/coin_holder.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```

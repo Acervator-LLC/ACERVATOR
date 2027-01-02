@@ -2564,9 +2564,12 @@ if _HAS_QT:
                     for s in (self._bot_manager.list_bots() or [])
                 }
                 try:
+                    from ..trading.coin_holder import ADOPT_PATH
+
                     self._create_bot(
                         exchange_id=venue,
                         defaults_override={"default_target_balance": target_usd},
+                        path=ADOPT_PATH,
                     )
                     self._wait_for_preflight()
                 except Exception as _cb_exc:
@@ -4259,12 +4262,17 @@ if _HAS_QT:
                 self._finish_restart(bot, success, msg, raised, sound)
 
         def _finish_start(self, bot, success: bool, msg: str, sound) -> None:
-            """Write the Start words for *bot*'s connect answer and, on *success*, schedule ``_start_marked_bot``."""
+            """Write the Start words for *bot*'s connect answer and, on *success*, schedule ``_start_marked_bot`` unless ``_coin_held`` refuses it."""
+            from ..trading.coin_holder import START_PATH
+
             bot_id = bot.bot_id
             if not success:
                 self._status_log.log(f"Cannot start bot {bot_id}: {msg}", "error")
                 self._spool.notify(f"Bot {bot_id} FAILED: {msg}", "error")
                 sound.play_error()
+                return
+            if self._coin_held(bot, START_PATH):
+                bot.start_pending = False
                 return
 
             self._status_log.log(f"✓ Bot {bot_id}: {msg}", "success")
@@ -4312,7 +4320,9 @@ if _HAS_QT:
                 sound.play_error()
 
         def _finish_restart(self, bot, success: bool, msg: str, raised, sound) -> None:
-            """Schedule ``_restart_bot`` after *bot*'s connect, or ``bot.stop`` with the words of a failed one."""
+            """Schedule ``_restart_bot`` after *bot*'s connect unless ``_coin_held`` refuses it, or ``bot.stop`` with the words of a failed one."""
+            from ..trading.coin_holder import RESTART_PATH
+
             bot_id = bot.bot_id
             if raised is not None:
                 self._status_log.log(
@@ -4321,7 +4331,8 @@ if _HAS_QT:
                 sound.play_error()
                 return
             if success:
-                self._schedule_async(self._restart_bot(bot, sound))
+                if not self._coin_held(bot, RESTART_PATH):
+                    self._schedule_async(self._restart_bot(bot, sound))
                 return
             self._schedule_async(bot.stop())
             self._status_log.log(f"Cannot restart bot {bot_id}: {msg}", "error")
@@ -4385,6 +4396,17 @@ if _HAS_QT:
                     ),
                     "warning",
                 )
+                return
+            from ..trading.coin_holder import (
+                RESTART_PATH,
+                ROUTED_PATH_FORMAT,
+                START_PATH,
+            )
+
+            starts = {START_COMMAND: START_PATH, RESTART_COMMAND: RESTART_PATH}
+            if branch in starts and self._coin_held(
+                bot, ROUTED_PATH_FORMAT.format(path=starts[branch], route=route)
+            ):
                 return
 
             from ..exchange.api_logger import get_api_log
@@ -4674,6 +4696,35 @@ if _HAS_QT:
                 waits = bot_command_branch(
                     command
                 ) in ACCESS_GATED_BRANCHES and self._api_access_required(bot)
+                from ..trading.coin_holder import (
+                    RESTART_PATH,
+                    ROUTED_PATH_FORMAT,
+                    START_PATH,
+                )
+
+                restarts = bot_command_branch(command) == RESTART_COMMAND
+                held = (
+                    ""
+                    if waits
+                    else self._coin_held(
+                        bot,
+                        ROUTED_PATH_FORMAT.format(
+                            path=RESTART_PATH if restarts else START_PATH,
+                            route=FLEET_SEQUENCE_ROUTE,
+                        ),
+                    )
+                )
+                if held:
+                    run.emit(
+                        bus,
+                        phase=BOT_HELD,
+                        total=total,
+                        started=idx + 1,
+                        bot_id=bot.bot_id,
+                        reason=held,
+                    )
+                    QTimer.singleShot(0, lambda: _move_one(idx + 1))
+                    return
                 try:
                     self._on_bot_command(bot.bot_id, command, FLEET_SEQUENCE_ROUTE)
                 except Exception as exc:
@@ -5356,6 +5407,24 @@ if _HAS_QT:
                 return getattr(self._bot_manager, "ta_weights", None)
             return None
 
+        def _coin_held(self, bot: object, path: str) -> str:
+            """The ``refusal_line`` when ``running_holder`` finds another bot running *bot*'s coin on its exchange, logged and shown in ``CoinHeldBox``; else empty."""
+            from ..trading.coin_holder import fleet_bots, refusal_line, running_holder
+
+            holder = running_holder(fleet_bots(self._bot_manager), bot)
+            if holder is None:
+                return ""
+            line = refusal_line(path, bot, holder)
+            logger.warning(line)
+            self._status_log.log(line, "warning")
+            box = getattr(self, "_coin_held_box", None)
+            if box is None:
+                from .widgets.coin_held_box import CoinHeldBox
+
+                box = self._coin_held_box = CoinHeldBox(self)
+            box.add(line)
+            return line
+
         def _refuse_extractor_without_parent(
             self,
             base_currency: str,
@@ -5502,8 +5571,11 @@ if _HAS_QT:
             self,
             exchange_id: str = "",
             defaults_override: Optional[dict] = None,
+            path: str = "",
         ) -> None:
-            """Open the Bot Creation Wizard; ``defaults_override`` merges in."""
+            """Open the Bot Creation Wizard; ``defaults_override`` merges in, and ``_coin_held`` under *path*, else ``CREATE_BOT_PATH``, reads its Finish."""
+            from ..trading.coin_holder import CREATE_BOT_PATH
+
             if self._refuse_while_sealed(exchange_id):
                 return
             waiting = self._held_preflight()
@@ -5551,6 +5623,12 @@ if _HAS_QT:
             if wizard.exec() == wizard.DialogCode.Accepted:
                 config = wizard.get_bot_config()
                 logger.info("Bot creation config: %s", config)
+                seat = {
+                    **config,
+                    "exchange_id": config.get("exchange_id") or exchange_id,
+                }
+                if self._coin_held(seat, path or CREATE_BOT_PATH):
+                    return
 
                 # An extractor config carries no target_balance and a
                 # scrumming one no extractor_chunk_size_usd.
@@ -5757,9 +5835,15 @@ if _HAS_QT:
             self._create_from_config(config, exchange_id, _log)
 
         def _create_from_config(
-            self, config: dict, exchange_id: str, _log
+            self, config: dict, exchange_id: str, _log, path: str = ""
         ) -> tuple[str, str]:
-            """Build and register the bot *config* names, answering ``(bot_id, "")`` or ``("", refusal)``."""
+            """Build and register the bot *config* names, answering ``(bot_id, "")`` or ``("", refusal)``; ``_coin_held`` under *path*, else ``CREATE_BOT_PATH``, refuses first."""
+            from ..trading.coin_holder import CREATE_BOT_PATH
+
+            seat = {**config, "exchange_id": config.get("exchange_id") or exchange_id}
+            held = self._coin_held(seat, path or CREATE_BOT_PATH)
+            if held:
+                return "", held
             made = ""
             try:
                 from ..trading.bot_container import BotMode

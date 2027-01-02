@@ -36,7 +36,7 @@ flowchart LR
 
 ### src/paper/fleet_source.py
 
-Imported by 11. Imports 16.
+Imported by 11. Imports 17.
 
 ```mermaid
 flowchart LR
@@ -60,6 +60,7 @@ flowchart LR
     n_src_paper_fleet_source_py --> n_src_paper_paper_paths_py["src/paper/paper_paths.py"]
     n_src_paper_fleet_source_py --> n_src_paper_paper_wire_py["src/paper/paper_wire.py"]
     n_src_paper_fleet_source_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
+    n_src_paper_fleet_source_py --> n_src_trading_coin_holder_py["src/trading/coin_holder.py"]
     n_src_paper_fleet_source_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_paper_fleet_source_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
     n_src_paper_fleet_source_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
@@ -87,7 +88,7 @@ flowchart LR
 
 ### src/paper/paper_bot_manager.py
 
-Imported by 2. Imports 2.
+Imported by 2. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -95,6 +96,7 @@ flowchart LR
     n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_paper_paper_bot_manager_py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_paper_paper_bot_manager_py
     n_src_paper_paper_bot_manager_py --> n_src_paper_fleet_source_py["src/paper/fleet_source.py"]
+    n_src_paper_paper_bot_manager_py --> n_src_trading_coin_holder_py["src/trading/coin_holder.py"]
     n_src_paper_paper_bot_manager_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
 ```
 

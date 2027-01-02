@@ -1210,6 +1210,48 @@ class FleetSource:
             self._fleets[MODE_VALIDATION], self.sim_path()
         )
         self._wires, self._wire_ledgers = _read_sim_wires(self.sim_path())
+        self.on_held: Any = None
+
+    def note_held(self, line: str) -> None:
+        """Log ``line`` and hand it to ``on_held``, the tab's pop-up, where one is set."""
+        logger.warning(line)
+        if self.on_held is not None:
+            self.on_held(line)
+
+    def _mode_bots(self, mode: str) -> list[SimBot]:
+        """Every record of ``mode``'s fleet that draws as a ``SimBot``."""
+        return [
+            bot
+            for bot_id, record in self._fleets.get(mode, {}).items()
+            if (bot := _held_bot(bot_id, record)) is not None
+        ]
+
+    def held_lines(self, bots: Sequence[Any], path: str, mode: str = "") -> list[str]:
+        """The noted ``refusal_line`` of each of ``bots`` whose coin ``running_holder`` finds running in ``mode``'s fleet, else the fleet in force."""
+        from ..trading.coin_holder import refusal_line, running_holder
+
+        fleet = self._mode_bots(mode or self._mode)
+        lines: list[str] = []
+        for bot in bots:
+            holder = running_holder(fleet, bot)
+            if holder is not None:
+                lines.append(refusal_line(path, bot, holder))
+                self.note_held(lines[-1])
+        return lines
+
+    def held_line(self, path: str, bot: Any) -> str:
+        """``held_lines`` for one ``bot`` in the fleet in force, or empty."""
+        lines = self.held_lines([bot], path)
+        return lines[0] if lines else ""
+
+    def seated(self, bots: Sequence[SimBot], path: str) -> list[SimBot]:
+        """``bots`` less each one ``split_starts`` refuses against the fleet in force, each refusal noted under ``path``."""
+        from ..trading.coin_holder import refusal_line, split_starts
+
+        kept, refused = split_starts(self.bots(), bots)
+        for bot, holder in refused:
+            self.note_held(refusal_line(path, bot, holder))
+        return kept
 
     @property
     def _records(self) -> dict[str, dict]:
@@ -1313,7 +1355,12 @@ class FleetSource:
         return sorted({bot.exchange_id for bot in live_fleet(self) if bot.exchange_id})
 
     def import_live_fleet(self, exchange_id: str) -> list[SimBot]:
-        """Copy ``bot_state.json`` bots on ``exchange_id`` in as ``loaded_idle`` ``LIVE_ORIGIN`` records; none under ``MODE_VALIDATION``."""
+        """Copy ``bot_state.json`` bots on ``exchange_id`` in as ``loaded_idle`` ``LIVE_ORIGIN`` records; none under ``MODE_VALIDATION``.
+
+        A bot whose coin ``held_line`` finds running in this mode's fleet is left out.
+        """
+        from ..trading.coin_holder import IMPORT_LIVE_FLEET_PATH
+
         wanted = str(exchange_id or "")
         if self._mode == MODE_VALIDATION:
             logger.warning("Import Live Fleet held no bot: %s", VALIDATION_SEAT_ONLY)
@@ -1325,6 +1372,8 @@ class FleetSource:
             bot = _sim_bot_from_record(bot_id, record, origin=LIVE_ORIGIN)
             if bot is None or bot.exchange_id != wanted:
                 continue
+            if self.held_line(IMPORT_LIVE_FLEET_PATH, bot):
+                continue
             record["bot_id"] = bot_id
             record["origin"] = LIVE_ORIGIN
             self._records[bot_id] = loaded_idle(record)
@@ -1332,7 +1381,12 @@ class FleetSource:
         return sorted(imported, key=lambda one: (one.symbol, one.bot_id))
 
     def generate_from_ytd(self, source: Any, exchange_id: str) -> YtdGeneration:
-        """Hold ``history_record`` over one ``read_saved_fleet`` for each bot ``source.recorded_bots`` reads on ``exchange_id``, keeping ``_seated_elsewhere`` others."""
+        """Hold ``history_record`` over one ``read_saved_fleet`` for each bot ``source.recorded_bots`` reads on ``exchange_id``, keeping ``_seated_elsewhere`` others.
+
+        A bot whose coin ``held_line`` finds running in this mode's fleet is left out.
+        """
+        from ..trading.coin_holder import GENERATE_FROM_YTD_PATH
+
         wanted = str(exchange_id or "")
         if not wanted:
             return YtdGeneration()
@@ -1350,10 +1404,12 @@ class FleetSource:
         seat_counts = dict.fromkeys(SEAT_SOURCES, 0)
         for bot in read.bots:
             record = history_record(bot, saved)
+            made = _held_bot(bot.bot_id, record)
+            if made is not None and self.held_line(GENERATE_FROM_YTD_PATH, made):
+                continue
             records[bot.bot_id] = record
             for source_name in SEAT_SOURCES:
                 seat_counts[source_name] += len(record[HISTORY_SEAT_KEY][source_name])
-            made = _held_bot(bot.bot_id, record)
             if made is not None:
                 held.append(made)
         return YtdGeneration(
@@ -1390,8 +1446,13 @@ class FleetSource:
         self._fleets[self._mode] = kept
         return self.bots()
 
-    def create(self, config: dict) -> SimBot:
-        """Hold ``wizard_record`` of ``config`` under a ``uuid4`` ``bot_id``; under ``MODE_VALIDATION`` raise ``ValueError`` naming ``VALIDATION_SEAT_ONLY``."""
+    def create(self, config: dict, path: str = "") -> SimBot:
+        """Hold ``wizard_record`` of ``config`` under a ``uuid4`` ``bot_id``; under ``MODE_VALIDATION`` raise ``ValueError`` naming ``VALIDATION_SEAT_ONLY``.
+
+        Raises ``CoinHeld`` when ``held_line`` under ``path``, else ``CREATE_BOT_PATH``, refuses the bot.
+        """
+        from ..trading.coin_holder import CREATE_BOT_PATH, CoinHeld
+
         if self._mode == MODE_VALIDATION:
             raise ValueError(VALIDATION_SEAT_ONLY)
         record = wizard_record(config)
@@ -1401,6 +1462,9 @@ class FleetSource:
         bot = _held_bot(bot_id, record)
         if bot is None:
             raise ValueError("the wizard config names no symbol")
+        line = self.held_line(path or CREATE_BOT_PATH, bot)
+        if line:
+            raise CoinHeld(line)
         self._records[bot_id] = record
         return bot
 

@@ -1,6 +1,6 @@
 # Structure Map of src/trading
 
-Reference. One chart for each of the 53 Python modules in `src/trading/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 54 Python modules in `src/trading/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/trading/__init__.py
 
@@ -429,6 +429,27 @@ flowchart LR
     n_src_trading_capital_reservation_py --> n_src_core_io_utils_py["src/core/io_utils.py"]
 ```
 
+### src/trading/coin_holder.py
+
+Imported by 11. Imports 1.
+
+```mermaid
+flowchart LR
+    n_src_trading_coin_holder_py["src/trading/coin_holder.py"]
+    n_src_gui_fleet_creation_py["src/gui/fleet_creation.py"] --> n_src_trading_coin_holder_py
+    n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_coin_holder_py
+    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_trading_coin_holder_py
+    n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_trading_coin_holder_py
+    n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_trading_coin_holder_py
+    n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_trading_coin_holder_py
+    n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_trading_coin_holder_py
+    n_src_paper_paper_bot_manager_py["src/paper/paper_bot_manager.py"] --> n_src_trading_coin_holder_py
+    n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_trading_coin_holder_py
+    n_src_simulator_sim_bot_manager_py["src/simulator/sim_bot_manager.py"] --> n_src_trading_coin_holder_py
+    n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_coin_holder_py
+    n_src_trading_coin_holder_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+```
+
 ### src/trading/dynamic_rewire.py
 
 Imported by 3. Imports 3.
@@ -446,7 +467,7 @@ flowchart LR
 
 ### src/trading/extractor_bot.py
 
-Imported by 4. Imports 14.
+Imported by 4. Imports 15.
 
 ```mermaid
 flowchart LR
@@ -462,6 +483,7 @@ flowchart LR
     n_src_trading_extractor_bot_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_trading_extractor_bot_py --> n_src_trading_buy_safety_py["src/trading/buy_safety.py"]
     n_src_trading_extractor_bot_py --> n_src_trading_capital_reservation_py["src/trading/capital_reservation.py"]
+    n_src_trading_extractor_bot_py --> n_src_trading_coin_holder_py["src/trading/coin_holder.py"]
     n_src_trading_extractor_bot_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_extractor_bot_py --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
     n_src_trading_extractor_bot_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]

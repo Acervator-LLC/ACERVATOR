@@ -383,6 +383,9 @@ class SimTradingTab(QWidget):
         self._fleet_source = fleet_source if fleet_source is not None else FleetSource()
         self._api_log = api_log if api_log is not None else SimApiLog()
         self._bot_manager = SimBotManager(self._fleet_source)
+        from ..widgets.coin_held_box import CoinHeldBox
+
+        self._fleet_source.on_held = CoinHeldBox(self).add
         self._connector = (
             connector
             if connector is not None
@@ -1055,8 +1058,12 @@ class SimTradingTab(QWidget):
         self.push_to_back_test(dialog.chosen())
 
     def _push_proposal(self, proposal: Any) -> dict:
-        """Start ``proposal``'s Validation Directed Back Test as a ``RunProcess``, or write why the push is refused."""
+        """Start ``proposal``'s Validation Directed Back Test as a ``RunProcess``, or write why the push is refused.
+
+        ``FleetSource.held_line`` refuses the push when another sim bot runs the proposal bot's coin on its exchange.
+        """
         from ...simulator import directed_back_test
+        from ...trading.coin_holder import PUSH_TO_BACK_TEST_PATH
 
         refusal = ""
         configuration = None
@@ -1076,6 +1083,12 @@ class SimTradingTab(QWidget):
             self._status_log.log(line, "warning")
             return {"mode": self._mode, "held": 0, "wires": 0, "refused": line}
         held = self._bot_manager.get_bot(proposal.bot_id)
+        line = (
+            self._fleet_source.held_line(PUSH_TO_BACK_TEST_PATH, held) if held else ""
+        )
+        if line:
+            self._status_log.log(line, "warning")
+            return {"mode": self._mode, "held": 0, "wires": 0, "refused": line}
         self._run = {
             "mode": directed_back_test.RUN_TEXT,
             "exchange_id": "",
@@ -1131,6 +1144,7 @@ class SimTradingTab(QWidget):
         """
         from ...simulator.directed_back_test import Proposal
         from ...trading.ata_spm import candidate_venue
+        from ...trading.coin_holder import PUSH_TO_SIM_PATH
 
         if isinstance(candidate, Proposal):
             return self._push_proposal(candidate)
@@ -1152,6 +1166,13 @@ class SimTradingTab(QWidget):
             refusal = tab_surface.push_wire_refused_line(undeliverable)
             self._status_log.log(refusal, "warning")
             return {"mode": self._mode, "held": 0, "wires": 0, "refused": refusal}
+        held = self._fleet_source.held_lines(
+            configs, PUSH_TO_SIM_PATH, surface.MODE_BACK_TEST
+        )
+        if held:
+            refusal = " ".join(held)
+            self._status_log.log(refusal, "warning")
+            return {"mode": self._mode, "held": 0, "wires": 0, "refused": refusal}
         self.set_mode(surface.MODE_BACK_TEST)
         if self._mode != surface.MODE_BACK_TEST:
             refusal = tab_surface.PUSH_IN_FLIGHT_TEXT
@@ -1160,7 +1181,7 @@ class SimTradingTab(QWidget):
         manager = self._fleet_source.wire_manager()
         bot_ids: dict[str, str] = {}
         for config in configs:
-            bot = self._fleet_source.create(config)
+            bot = self._fleet_source.create(config, PUSH_TO_SIM_PATH)
             asset = str(config.get("target_asset") or "").upper()
             bot_ids[asset] = bot.bot_id
             manager.register_bot(
@@ -1248,8 +1269,10 @@ class SimTradingTab(QWidget):
             sink.flush()
 
     def _start_run(self, exchange_id: str, mode: str) -> str:
-        """Start ``mode``'s run over ``_run_bots`` of ``exchange_id`` as a ``RunProcess``, after ``ask_price_paths`` under Back Test; answer its start outcome."""
-        bots = self._run_bots(exchange_id)
+        """Start ``mode``'s run over the ``_run_bots`` of ``exchange_id`` that ``FleetSource.seated`` keeps, as a ``RunProcess``, after ``ask_price_paths`` under Back Test; answer its start outcome."""
+        from ...trading.coin_holder import START_RUN_PATH
+
+        bots = self._fleet_source.seated(self._run_bots(exchange_id), START_RUN_PATH)
         if not bots:
             self._status_log.log(
                 tab_surface.run_no_bot_line(mode, exchange_id), "warning"
