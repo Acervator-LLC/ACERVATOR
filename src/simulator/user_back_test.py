@@ -115,6 +115,44 @@ UNPRICED_FORMAT = (
     "zero, so no price path is made from it"
 )
 
+NOISE_FORMAT = (
+    "{head}, path {number}: the noise moved {noised} of the {candles} candle(s) "
+    "of {markets} market(s), each by {lowest:.4f} to {highest:.4f} percent of its "
+    "move. The range set is {low:g} to {high:g} percent, and {outside} candle(s) "
+    "moved outside it. {broken} noised candle(s) hold a high or a low that no "
+    "longer bounds the open and the close."
+)
+SPLIT_FORMAT = (
+    "{head}, path {number}: the workers of this path read more than one set of "
+    "candles for {markets}."
+)
+UNLINED_FORMAT = (
+    "{head}, path {number}: the candles of {markets} do not line up with the "
+    "tablet's candles, so their noise was not read."
+)
+ALL_PATHS_FORMAT = (
+    "{head}: over {paths} price path(s), the noise moved {noised} candle(s) by "
+    "{lowest:.4f} to {highest:.4f} percent of their moves. {outside} moved "
+    "outside the {low:g} to {high:g} percent set, {broken} hold a high or a low "
+    "that no longer bounds the open and the close, {split} market(s) read as "
+    "more than one set of candles, and {unread} path(s) sent back no reading."
+)
+READERS_FORMAT = (
+    "{head}, path {number}: {symbol} on {venue}: its bots, its fills and the "
+    "Sim tab's chart read one set of noised candles, sha256 {digest}. The newest "
+    "candle the bots read: {read}. The candle of the last of its {fills} "
+    "fill(s): {fill}. The newest candle sent to the chart: {chart}."
+)
+LISTED_FORMAT = (
+    "{head}, path {number}: {symbol} on {venue}, listed by an Extractor and "
+    "never opened: its listing read one set of noised closes, sha256 {digest}. "
+    "The newest close it read: {read}."
+)
+CANDLE_DIFFERS_FORMAT = "{at} UTC, which differs from the tablet's candle at its place"
+CANDLE_SAME_FORMAT = "{at} UTC, the same as the tablet's candle at its place"
+DIGEST_SHOWN = 16
+MARKET_NAME_FORMAT = "{symbol} on {venue}"
+
 REPORT_NAME_FORMAT = "user_back_test-{run_id}.md"
 REPORT_HEAD_FORMAT = (
     "# User Directed Back Test, run {run_id}\n\n"
@@ -157,6 +195,37 @@ SPREAD_COLUMNS = (
     "Middle units",
     "Highest units",
 )
+NOISE_HEAD = "\n## The noise by price path\n\n"
+NOISE_COLUMNS = (
+    "Path",
+    "Markets",
+    "Candles",
+    "Candles noised",
+    "Lowest noise (%)",
+    "Highest noise (%)",
+    "Outside the range",
+    "Broken candles",
+    "One set in every worker",
+    "Lined up with the tablets",
+)
+READERS_HEAD = "\n## The candles each market's readers read, by price path\n\n"
+READERS_COLUMNS = (
+    "Path",
+    "Market",
+    "Venue",
+    "Read by",
+    "sha256",
+    "Newest candle the bots read (UTC)",
+    "Differs from the tablet's",
+    "Fills",
+    "Fills on candles that differ",
+    "Last fill's candle (UTC)",
+    "Differs from the tablet's",
+    "Newest candle sent to the chart (UTC)",
+    "Differs from the tablet's",
+)
+OPENED_READERS_TEXT = "bots, fills, chart"
+LISTED_READERS_TEXT = "an Extractor's listing"
 YES_TEXT = "yes"
 NO_TEXT = "no"
 
@@ -165,6 +234,8 @@ ROW_LOG_FORMAT = "User Directed Back Test (run %s): %s %s"
 RUN_ROW = "run"
 BOT_ROW = "bot"
 SPREAD_ROW = "spread"
+NOISE_ROW = "noise"
+READER_ROW = "reader"
 
 #: The keys the copy's ``restore_smart_wires_from_state`` reads its wire rows and ledger rows under.
 WIRES_STATE_KEY = "smart_wires"
@@ -180,6 +251,59 @@ class UserBackTestRun:
     stopped: bool = False
     report: Any = None
     wires: Any = None
+
+
+@dataclass(frozen=True)
+class MarketReading:
+    """One market of one path at its worker's end, read from the candles its readers took beside the tablet's played candles."""
+
+    exchange_id: str
+    symbol: str
+    #: The sha256 of the candles every reader of the market took, or of its closes where ``listed``.
+    digest: str
+    #: The sha256 of the candles' closes, the prices every kind of reader takes.
+    closes_digest: str
+    #: The ``price_paths.NoiseReading`` of the candles, read where ``lined_up``.
+    noise: Any = None
+    #: True where the candles' times equal the tablet's played candles', so ``noise`` was read.
+    lined_up: bool = False
+    #: True where only an Extractor's listing read the market, its closes alone.
+    listed: bool = False
+    read_ms: int = 0
+    read_differs: bool = False
+    fills: int = 0
+    #: The fills whose candle differs from the tablet's candle at its place.
+    fills_differ: int = 0
+    fill_ms: int = 0
+    fill_differs: bool = False
+    chart_ms: int = 0
+    chart_differs: bool = False
+
+
+@dataclass(frozen=True)
+class PathReading:
+    """One path's ``MarketReading`` rows joined: the noise of each opened market, and each market read as two sets or not lined up."""
+
+    number: int
+    markets: int = 0
+    candles: int = 0
+    noised: int = 0
+    lowest_pct: float = 0.0
+    highest_pct: float = 0.0
+    outside: int = 0
+    broken: int = 0
+    split: tuple = ()
+    unlined: tuple = ()
+    #: True where a worker of the path sent back a reading.
+    read: bool = False
+
+
+@dataclass(frozen=True)
+class RunReadings:
+    """A run's ``PathReading`` by path, and each ``MarketReading`` with its path's number."""
+
+    paths: tuple = ()
+    markets: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -678,6 +802,334 @@ def tablets_line(head: str, before: dict[str, str], after: dict[str, str]) -> st
     )
 
 
+def path_range(path: Any) -> tuple[float, float]:
+    """``path``'s noise range in percent; 0 to 0 with no ``path``."""
+    if path is None:
+        return 0.0, 0.0
+    return float(path.low_pct), float(path.high_pct)
+
+
+def plain_candles(
+    entries: Sequence[Any], root: Path, exchange_id: str, asset: str, path: Any
+) -> Any:
+    """``asset_rows`` of ``asset`` on ``exchange_id`` as ``price_paths.played_rows`` plays them on ``path``, before the noise."""
+    from .clone.trading.stone_tablets.registry import NATIVE_TIMEFRAME, step_ms
+    from .price_paths import played_rows
+    from .run_process import asset_rows
+
+    rows = asset_rows(entries, root, exchange_id, asset)
+    return played_rows(rows, path, step_ms(NATIVE_TIMEFRAME))
+
+
+def lined_up(plain: Any, times: Any, count: int) -> bool:
+    """True where ``plain`` holds ``count`` candles whose starts equal ``times``."""
+    import numpy
+
+    from .price_paths import TIME_COLUMN
+
+    if plain.ndim != 2 or len(plain) != count or not count:
+        return False
+    return bool(numpy.array_equal(plain[:, TIME_COLUMN], numpy.asarray(times)))
+
+
+def candle_at(times: Any, differs: Any, index: int) -> tuple[int, bool]:
+    """The start of candle ``index`` of ``times`` and whether it ``differs``; zero and False where there is none."""
+    if 0 <= index < len(times):
+        return int(times[index]), bool(differs[index])
+    return 0, False
+
+
+def opened_reading(
+    account: Any, market: Any, plain: Any, path: Any, chart_index: int
+) -> MarketReading:
+    """The ``MarketReading`` of ``account``'s open ``market``: its rows against ``plain``, its ``read_index``, its fills and ``chart_index``."""
+    import numpy
+
+    from .clone.venue import MS_PER_S
+    from .price_paths import (
+        CLOSE_COLUMN,
+        PRICE_COLUMNS,
+        TIME_COLUMN,
+        NoiseReading,
+        read_noise,
+        rows_digest,
+    )
+
+    venue, symbol = str(account.exchange_id), str(market.symbol)
+    if not market.rows:
+        empty = rows_digest(())
+        return MarketReading(venue, symbol, empty, empty, NoiseReading())
+    held = numpy.asarray(market.rows, dtype=float)
+    times = held[:, TIME_COLUMN]
+    aligned = lined_up(plain, times, len(held))
+    noise, differs = NoiseReading(), numpy.zeros(len(held), dtype=bool)
+    if aligned:
+        low, high = path_range(path)
+        noise, differs = read_noise(
+            plain[:, PRICE_COLUMNS], held[:, PRICE_COLUMNS], low, high
+        )
+    fills = account.trades(market.symbol)
+    at = [float(one.timestamp) * MS_PER_S for one in fills]
+    candles = [int(one) for one in numpy.searchsorted(times, at, side="right") - 1]
+    read_ms, read_differs = candle_at(times, differs, market.read_index)
+    fill_ms, fill_differs = candle_at(times, differs, candles[-1] if candles else -1)
+    chart_ms, chart_differs = candle_at(times, differs, chart_index)
+    return MarketReading(
+        exchange_id=venue,
+        symbol=symbol,
+        digest=rows_digest(held),
+        closes_digest=rows_digest(held[:, CLOSE_COLUMN]),
+        noise=noise,
+        lined_up=aligned,
+        read_ms=read_ms,
+        read_differs=read_differs,
+        fills=len(fills),
+        fills_differ=sum(1 for one in candles if candle_at(times, differs, one)[1]),
+        fill_ms=fill_ms,
+        fill_differs=fill_differs,
+        chart_ms=chart_ms,
+        chart_differs=chart_differs,
+    )
+
+
+def listed_reading(
+    exchange_id: str, listed: Any, plain: Any, path: Any
+) -> MarketReading:
+    """The ``MarketReading`` of a ``ListedMarket`` no ask opened: its closes against ``plain``'s, and its ``read_index``."""
+    import numpy
+
+    from .price_paths import CLOSE_COLUMN, NoiseReading, read_noise, rows_digest
+
+    closes = numpy.asarray(listed.closes, dtype=float)
+    aligned = lined_up(plain, listed.starts, len(closes))
+    noise, differs = NoiseReading(), numpy.zeros(len(closes), dtype=bool)
+    if aligned:
+        low, high = path_range(path)
+        noise, differs = read_noise(
+            plain[:, [CLOSE_COLUMN]], closes.reshape(-1, 1), low, high
+        )
+    read_ms, read_differs = candle_at(listed.starts, differs, listed.read_index)
+    digest = rows_digest(closes)
+    return MarketReading(
+        exchange_id=str(exchange_id),
+        symbol=str(listed.symbol),
+        digest=digest,
+        closes_digest=digest,
+        noise=noise,
+        lined_up=aligned,
+        listed=True,
+        read_ms=read_ms,
+        read_differs=read_differs,
+    )
+
+
+def market_readings(bots: Sequence[Any], path: Any, root: Path, charted: dict) -> tuple:
+    """One ``MarketReading`` for each open and each listed market of ``bots``' venue accounts, against ``root``'s tablets played on ``path``."""
+    from .clone.trading.stone_tablets.storage import read_manifest
+
+    accounts = {id(bot.exchange.account): bot.exchange.account for bot in bots}
+    if not accounts:
+        return ()
+    entries = read_manifest(root)
+    readings: list[MarketReading] = []
+    for account in accounts.values():
+        venue = str(account.exchange_id)
+        for market in account.markets():
+            plain = plain_candles(entries, root, venue, market.base, path)
+            chart_index = charted.get((venue, market.symbol), -1)
+            readings.append(opened_reading(account, market, plain, path, chart_index))
+        for listed in account.listed():
+            plain = plain_candles(entries, root, venue, listed.base, path)
+            readings.append(listed_reading(venue, listed, plain, path))
+    return tuple(readings)
+
+
+def market_name(one: MarketReading) -> str:
+    """``MARKET_NAME_FORMAT`` of ``one``'s symbol and venue."""
+    return MARKET_NAME_FORMAT.format(symbol=one.symbol, venue=one.exchange_id)
+
+
+def path_reading(number: int, readings: Sequence[MarketReading]) -> PathReading:
+    """``readings`` of path ``number`` joined: one opened, lined-up reading of each market counts its noise."""
+    by_market: dict[tuple[str, str], list[MarketReading]] = {}
+    for one in readings:
+        by_market.setdefault((one.exchange_id, one.symbol), []).append(one)
+    counted: list = []
+    split: list[str] = []
+    unlined: list[str] = []
+    for key in sorted(by_market):
+        held = by_market[key]
+        opened = [one for one in held if not one.listed]
+        closes = {one.closes_digest for one in held}
+        if len(closes) > 1 or len({one.digest for one in opened}) > 1:
+            split.append(market_name(held[0]))
+        if not all(one.lined_up for one in held):
+            unlined.append(market_name(held[0]))
+        if opened and opened[0].lined_up:
+            counted.append(opened[0].noise)
+    noised = [one for one in counted if one.noised]
+    return PathReading(
+        number=number,
+        markets=len(counted),
+        candles=sum(one.candles for one in counted),
+        noised=sum(one.noised for one in counted),
+        lowest_pct=min((one.lowest_pct for one in noised), default=0.0),
+        highest_pct=max((one.highest_pct for one in noised), default=0.0),
+        outside=sum(one.outside for one in counted),
+        broken=sum(one.broken for one in counted),
+        split=tuple(split),
+        unlined=tuple(unlined),
+        read=bool(readings),
+    )
+
+
+def faulted(reading: PathReading) -> bool:
+    """True where ``reading`` holds a candle outside the range, a broken candle, a split or unlined market, or no reading."""
+    return bool(
+        reading.outside
+        or reading.broken
+        or reading.split
+        or reading.unlined
+        or not reading.read
+    )
+
+
+def candle_text(at_ms: int, differs: bool) -> str:
+    """``CANDLE_DIFFERS_FORMAT`` or ``CANDLE_SAME_FORMAT`` of the candle starting ``at_ms``; ``NONE_TEXT`` for none."""
+    from .tablet_check import iso_minute
+
+    if not at_ms:
+        return NONE_TEXT
+    form = CANDLE_DIFFERS_FORMAT if differs else CANDLE_SAME_FORMAT
+    return form.format(at=iso_minute(at_ms))
+
+
+def noise_lines(
+    head: str, plan: PathPlan, reading: PathReading
+) -> list[tuple[str, str]]:
+    """Path ``reading``'s lines with their levels: ``NOISE_FORMAT``, then ``SPLIT_FORMAT`` and ``UNLINED_FORMAT`` where they apply."""
+    from .run_process import LINE_LEVEL, WARNING_LEVEL
+
+    level = WARNING_LEVEL if faulted(reading) else LINE_LEVEL
+    named = {"head": head, "number": reading.number}
+    lines = [
+        (
+            NOISE_FORMAT.format(
+                noised=reading.noised,
+                candles=reading.candles,
+                markets=reading.markets,
+                lowest=reading.lowest_pct,
+                highest=reading.highest_pct,
+                low=plan.setting.low_pct,
+                high=plan.setting.high_pct,
+                outside=reading.outside,
+                broken=reading.broken,
+                **named,
+            ),
+            level,
+        )
+    ]
+    if reading.split:
+        text = SPLIT_FORMAT.format(markets=", ".join(reading.split), **named)
+        lines.append((text, WARNING_LEVEL))
+    if reading.unlined:
+        text = UNLINED_FORMAT.format(markets=", ".join(reading.unlined), **named)
+        lines.append((text, WARNING_LEVEL))
+    return lines
+
+
+def reader_line(
+    head: str, number: int, one: MarketReading, noised: bool
+) -> tuple[str, str]:
+    """``one``'s line with its level: ``READERS_FORMAT``, or ``LISTED_FORMAT`` where ``listed``; a warning where ``noised`` and a read candle is the tablet's."""
+    from .run_process import LINE_LEVEL, WARNING_LEVEL
+
+    named = {
+        "head": head,
+        "number": number,
+        "symbol": one.symbol,
+        "venue": one.exchange_id,
+        "digest": one.digest[:DIGEST_SHOWN],
+        "read": candle_text(one.read_ms, one.read_differs),
+    }
+    read = [(one.read_ms, one.read_differs)]
+    if one.listed:
+        text = LISTED_FORMAT.format(**named)
+    else:
+        read += [(one.fill_ms, one.fill_differs), (one.chart_ms, one.chart_differs)]
+        text = READERS_FORMAT.format(
+            fills=one.fills,
+            fill=candle_text(one.fill_ms, one.fill_differs),
+            chart=candle_text(one.chart_ms, one.chart_differs),
+            **named,
+        )
+    same = any(at_ms and not differs for at_ms, differs in read)
+    return text, WARNING_LEVEL if noised and same else LINE_LEVEL
+
+
+def all_paths_line(
+    head: str, plan: PathPlan, readings: Sequence[PathReading]
+) -> tuple[str, str]:
+    """``ALL_PATHS_FORMAT`` of ``readings`` joined, a warning where any path is ``faulted``."""
+    from .run_process import LINE_LEVEL, WARNING_LEVEL
+
+    noised = [one for one in readings if one.noised]
+    text = ALL_PATHS_FORMAT.format(
+        head=head,
+        paths=len(readings),
+        noised=sum(one.noised for one in readings),
+        lowest=min((one.lowest_pct for one in noised), default=0.0),
+        highest=max((one.highest_pct for one in noised), default=0.0),
+        outside=sum(one.outside for one in readings),
+        low=plan.setting.low_pct,
+        high=plan.setting.high_pct,
+        broken=sum(one.broken for one in readings),
+        split=sum(len(one.split) for one in readings),
+        unread=sum(1 for one in readings if not one.read),
+    )
+    return text, WARNING_LEVEL if any(faulted(one) for one in readings) else LINE_LEVEL
+
+
+def run_readings(
+    jobs: Sequence[Any], found: dict[str, Any], paths: Sequence[Any]
+) -> RunReadings:
+    """Each of ``paths``' ``PathReading`` from the ``MarketReading`` rows ``found`` holds for ``jobs``, and each row with its path's number."""
+    from .bot_workers import BackTestResult
+
+    by_path: dict[int, list[MarketReading]] = {one.number: [] for one in paths}
+    for one in jobs:
+        outcome = found.get(one.key)
+        if isinstance(outcome, BackTestResult):
+            by_path.setdefault(one.path_number, []).extend(outcome.markets)
+    return RunReadings(
+        paths=tuple(
+            path_reading(number, held) for number, held in sorted(by_path.items())
+        ),
+        markets=tuple(
+            (number, one) for number, held in sorted(by_path.items()) for one in held
+        ),
+    )
+
+
+def reading_lines(
+    head: str, plan: PathPlan, readings: RunReadings
+) -> list[tuple[str, str]]:
+    """The tab's noise lines: path ``SHOWN_PATH``'s ``noise_lines`` and each of its ``reader_line``, then ``all_paths_line`` over two or more paths."""
+    shown = [one for one in readings.paths if one.number == SHOWN_PATH]
+    noised = plan.setting.low_pct > 0.0
+    lines: list[tuple[str, str]] = []
+    for one in shown:
+        lines.extend(noise_lines(head, plan, one))
+    lines.extend(
+        reader_line(head, number, one, noised)
+        for number, one in readings.markets
+        if number == SHOWN_PATH
+    )
+    if len(readings.paths) > 1:
+        lines.append(all_paths_line(head, plan, readings.paths))
+    return lines
+
+
 def run_spreads(
     plans: Sequence[Planned], ends: Sequence[Any], spans: dict[str, Any]
 ) -> dict[str, Any]:
@@ -805,13 +1257,70 @@ class ReportNotes:
     written_ms: int
 
 
+def yes_no(held: bool) -> str:
+    """``YES_TEXT`` where ``held``, else ``NO_TEXT``."""
+    return YES_TEXT if held else NO_TEXT
+
+
+def noise_rows(readings: RunReadings) -> list[list[str]]:
+    """``NOISE_COLUMNS``, then one row for each ``PathReading`` of ``readings``."""
+    rows: list[list[str]] = [list(NOISE_COLUMNS)]
+    for one in readings.paths:
+        rows.append(
+            [
+                str(one.number),
+                str(one.markets),
+                str(one.candles),
+                str(one.noised),
+                f"{one.lowest_pct:.4f}",
+                f"{one.highest_pct:.4f}",
+                str(one.outside),
+                str(one.broken),
+                yes_no(one.read and not one.split),
+                yes_no(one.read and not one.unlined),
+            ]
+        )
+    return rows
+
+
+def reader_rows(readings: RunReadings) -> list[list[str]]:
+    """``READERS_COLUMNS``, then one row for each ``MarketReading`` of ``readings`` with its path's number."""
+    from .tablet_check import iso_minute
+
+    def at(at_ms: int) -> str:
+        return iso_minute(at_ms) if at_ms else NONE_TEXT
+
+    rows: list[list[str]] = [list(READERS_COLUMNS)]
+    for number, one in readings.markets:
+        listed = bool(one.listed)
+        rows.append(
+            [
+                str(number),
+                one.symbol,
+                one.exchange_id,
+                LISTED_READERS_TEXT if listed else OPENED_READERS_TEXT,
+                one.digest,
+                at(one.read_ms),
+                yes_no(one.read_differs),
+                "" if listed else str(one.fills),
+                "" if listed else str(one.fills_differ),
+                "" if listed else at(one.fill_ms),
+                "" if listed else yes_no(one.fill_differs),
+                "" if listed else at(one.chart_ms),
+                "" if listed else yes_no(one.chart_differs),
+            ]
+        )
+    return rows
+
+
 def report_text(
     notes: ReportNotes,
     plan: PathPlan,
     ends: Sequence[Any],
     spread_table: Sequence[Sequence[object]],
+    readings: Optional[RunReadings] = None,
 ) -> str:
-    """The run's report: ``REPORT_HEAD_FORMAT``, one ``report_row`` for each of ``ends``, then ``spread_table`` under ``SPREAD_HEAD``."""
+    """The run's report: ``REPORT_HEAD_FORMAT``, one ``report_row`` for each of ``ends``, ``spread_table``, then ``readings``' noise and reader tables."""
     from .tablet_check import iso_minute
 
     head = REPORT_HEAD_FORMAT.format(
@@ -829,9 +1338,13 @@ def report_text(
         end=iso_minute(plan.end_ms),
     )
     rows = [list(REPORT_COLUMNS), *(report_row(end) for end in ends)]
-    return (
+    text = (
         head + table_text(rows) + "\n" + SPREAD_HEAD + table_text(spread_table) + "\n"
     )
+    if readings is not None:
+        text += NOISE_HEAD + table_text(noise_rows(readings)) + "\n"
+        text += READERS_HEAD + table_text(reader_rows(readings)) + "\n"
+    return text
 
 
 def report_place(run_id: str) -> str:
@@ -981,8 +1494,8 @@ def run_paths_on_workers(
     plan: PathPlan,
     head: str,
     tools: tuple,
-) -> tuple[list, list]:
-    """Run each path of ``plan`` over ``opened`` through ``bot_workers.run_jobs``; answer each ``BotEnd`` and the drawn path's wire rows."""
+) -> tuple[list, list, RunReadings]:
+    """Run each path of ``plan`` over ``opened`` through ``bot_workers.run_jobs``; answer each ``BotEnd``, the drawn path's wire rows and the ``RunReadings``."""
     from . import bot_workers
     from .clone.trading.stone_tablets.storage import read_manifest
     from .price_paths import LEAST_PATHS, changed_files, run_paths, tablet_digests
@@ -1006,12 +1519,15 @@ def run_paths_on_workers(
     after = tablet_digests(root, names)
     level = WARNING_LEVEL if changed_files(before, after) else LINE_LEVEL
     tell(tablets_line(head, before, after), level)
+    readings = run_readings(jobs, found, paths)
+    for text, level in reading_lines(head, plan, readings):
+        tell(text, level)
     returned = [
         found[one.key].wires
         for one in jobs
         if one.shown and isinstance(found.get(one.key), bot_workers.BackTestResult)
     ]
-    return job_ends(jobs, found, spans), returned
+    return job_ends(jobs, found, spans), returned, readings
 
 
 def start_lines(
@@ -1118,9 +1634,12 @@ def run(
         if one not in opened
     ]
     returned: list = []
+    readings = RunReadings()
     if opened:
         tools = (run_id, root, tell, stop, writer, shipper, send)
-        ran_ends, returned = run_paths_on_workers(job, opened, plan, head, tools)
+        ran_ends, returned, readings = run_paths_on_workers(
+            job, opened, plan, head, tools
+        )
         ends.extend(ran_ends)
     stopped = stop.is_set()
     for end in ends:
@@ -1165,7 +1684,7 @@ def run(
         stopped,
         int(time.time() * MS_PER_S),
     )
-    text = report_text(notes, plan, listed, spread_rows(bot_ids, spreads))
+    text = report_text(notes, plan, listed, spread_rows(bot_ids, spreads), readings)
     lines.append(write_report(writer, head, run_id, text))
     for line in lines:
         logger.info("%s", line)
@@ -1189,4 +1708,8 @@ def run(
     for bot_id in bot_ids:
         held = spreads.get(bot_id)
         log_row(run_id, SPREAD_ROW, asdict(held) if held else {"bot_id": bot_id})
+    for path_read in readings.paths:
+        log_row(run_id, NOISE_ROW, asdict(path_read))
+    for number, market in readings.markets:
+        log_row(run_id, READER_ROW, {"path": number, **asdict(market)})
     return UserBackTestRun(run_id, tuple(lines), stopped, wires=wires)

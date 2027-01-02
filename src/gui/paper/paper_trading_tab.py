@@ -5,8 +5,9 @@
 venue on every layer ``exchange_layers`` names, and draws Live's
 ``PaperIndicatorVotingPanel`` and ``PaperStatusLog`` subclasses.
 +Exchange reaches ``_add_exchange``, +Bot ``_create_bot``, +Fleet
-``_create_fleet`` with Load Live Fleet beside Create, and Start Run
-``_toggle_run``, which opens one ``PaperRunner`` over the held fleet.
+``_create_fleet`` with Load Live Fleet beside Create, Start Run
+``_toggle_run``, which opens one ``PaperRunner`` over the held fleet, and
+Reset ``_reset_fleet``, which empties it.
 Every venue read goes through ``PaperExchange`` and every write lands in
 ``PaperFleetSource``'s paper fleet file alone.
 """
@@ -160,6 +161,10 @@ class PaperTradingTab(QWidget):
         self._zone_counts: dict = {}
         self._states: dict = {}
         self._runner: Optional[PaperRunner] = None
+        #: The runner a Reset or a load ended, until its ``run_finished`` lands.
+        self._dropped_runner: Optional[PaperRunner] = None
+        #: The venue read threads the last Load Live Fleet started.
+        self._load_reads: list[threading.Thread] = []
         self._fills: list[PaperTrade] = []
         self._add_exchange_buttons: list[QPushButton] = []
         self._authorized: Any = tab_surface.no_authorized
@@ -363,12 +368,30 @@ class PaperTradingTab(QWidget):
         if self._runner is not None:
             self._runner.stop()
 
+    def _drop_run(self) -> bool:
+        """End the paper run that is up for a Reset or a load: the runner stops
+        at the tick reached and is held as ``_dropped_runner``, so its late
+        figures, stats and wires leave the fleet as it is; answers whether a
+        run was ended."""
+        runner = self._runner
+        if runner is None or not runner.running() or runner is self._dropped_runner:
+            return False
+        self._dropped_runner = runner
+        runner.stop()
+        return True
+
     def _take_paper_run(self, run: PaperRun) -> None:
         """The runner's end on the GUI thread: the final figures held, the
         run's wire rows and ledgers written to the paper fleet file,
-        ``run_ended_line`` written and the run button relabelled Start."""
-        self._figures = run.figures()
-        self._hold_run_wires()
+        ``run_ended_line`` written and the run button relabelled Start; the
+        run of ``_dropped_runner`` holds no figure and writes no wire."""
+        dropped = self._dropped_runner
+        if dropped is not None and run is dropped.run:
+            self._dropped_runner = None
+            self._figures = {}
+        else:
+            self._figures = run.figures()
+            self._hold_run_wires()
         self._status_log.log(tab_surface.run_ended_line(run), "info")
         self._relabel_run_buttons(False)
 
@@ -385,7 +408,9 @@ class PaperTradingTab(QWidget):
         return held
 
     def _take_figures(self, figures: dict) -> None:
-        """Hold the ledger figures the runner posted, what ``aggregate`` reads."""
+        """Hold the ledger figures the runner posted, what ``aggregate`` reads; none while ``_dropped_runner`` ends."""
+        if self._dropped_runner is not None:
+            return
         self._figures = dict(figures or {})
 
     def _take_trade(self, trade: PaperTrade) -> None:
@@ -407,9 +432,11 @@ class PaperTradingTab(QWidget):
         moves it through ``PaperBotManager.stop`` with the run's ended line and
         redraws at once, and every other snapshot arms ``_stats_redraw_timer``
         so the rows redraw once per ``STATS_REDRAW_MS``. A snapshot for a
-        record no longer held is dropped. Its ``zone_count`` is held in
-        ``_zone_counts``.
+        record no longer held, or from ``_dropped_runner``, is dropped. Its
+        ``zone_count`` is held in ``_zone_counts``.
         """
+        if self._dropped_runner is not None:
+            return
         bot_id = str(getattr(snapshot, "bot_id", ""))
         self._zone_counts[bot_id] = getattr(snapshot, "zone_count", None)
         try:
@@ -563,11 +590,21 @@ class PaperTradingTab(QWidget):
             menu.redraw()
 
     def _load_live_fleet(self) -> dict:
-        """Load Live Fleet: copy every bot of the saved fleet file into Paper, asking where one is when none lies at ``PaperFleetSource.path``.
+        """Load Live Fleet: replace the paper fleet with every bot of the saved fleet file, asking where one is when none lies at ``PaperFleetSource.path``.
 
-        One ``load_live_fleet_line`` reaches the Trading Gate Activity and the log, and the file read is never written.
+        A ``load_refusal`` line loads nothing. A load that copies a bot ends the
+        paper run through ``_drop_run``, and its venue reads are held in
+        ``_load_reads``. One ``load_live_fleet_line`` reaches the Trading Gate
+        Activity and the log, and the file read is never written.
         """
         found = self._fleet_source.path()
+        refusal = tab_surface.load_refusal(
+            self._load_reads, self._dropped_runner is not None
+        )
+        if refusal:
+            self._status_log.log(refusal, "warning")
+            logger.info(refusal)
+            return {"path": found, "copied": [], "refused": [], "sealed": False}
         source: Optional[Path] = found if found.exists() else None
         if source is None:
             chosen, _kind = QFileDialog.getOpenFileName(
@@ -583,16 +620,55 @@ class PaperTradingTab(QWidget):
                 return {"path": found, "copied": [], "refused": [], "sealed": False}
             source = Path(chosen)
         answer = self._fleet_source.load_live_fleet(source)
-        line = tab_surface.load_live_fleet_line(answer)
+        run_ended = False
+        if answer["copied"]:
+            run_ended = self._drop_run()
+            self._zone_counts = {}
+            self._figures = {}
+        line = tab_surface.load_live_fleet_line(answer, run_ended)
         self._status_log.log(line, "success" if answer["copied"] else "warning")
         logger.info(line)
         self.fleet_changed.emit()
         venues: dict = {}
         for bot in answer["copied"]:
             venues.setdefault(bot.exchange_id, []).append(bot.symbol)
-        for venue, symbols in sorted(venues.items()):
-            self._read_feed(venue, symbols)
+        reads = [
+            self._read_feed(venue, symbols) for venue, symbols in sorted(venues.items())
+        ]
+        self._load_reads = [one for one in reads if one is not None]
         return answer
+
+    def _reset_fleet(self) -> None:
+        """Reset: after Live's Delete box shape under ``RESET_BOX_TITLE``, end the paper run through ``_drop_run``, drop every paper bot, wire and venue through ``PaperFleetSource.clear``, write ``reset_line`` and fire ``fleet_changed``.
+
+        An empty fleet writes ``RESET_NOTHING_TEXT``, and No writes ``RESET_CANCELLED_TEXT``; neither clears.
+        """
+        held = self._fleet_source.bots()
+        venues = self._fleet_source.exchanges()
+        if not held and not venues:
+            self._status_log.log(tab_surface.RESET_NOTHING_TEXT, "warning")
+            logger.info(tab_surface.RESET_NOTHING_TEXT)
+            return
+        running = self.run_running() and self._runner is not self._dropped_runner
+        confirm = QMessageBox.question(
+            self,
+            tab_surface.RESET_BOX_TITLE,
+            tab_surface.reset_question(len(held), venues, running),
+            QMessageBox.Yes | QMessageBox.No,
+        )
+        if confirm != QMessageBox.Yes:
+            self._status_log.log(tab_surface.RESET_CANCELLED_TEXT, "warning")
+            logger.info(tab_surface.RESET_CANCELLED_TEXT)
+            return
+        run_ended = self._drop_run()
+        self._fleet_source.clear()
+        self._zone_counts = {}
+        self._figures = {}
+        line = tab_surface.reset_line(held, venues, run_ended)
+        self._status_log.log(line, "warning")
+        logger.info(line)
+        get_sound_engine().play_state_change()
+        self.fleet_changed.emit()
 
     def push_to_paper(self, candidate: Any) -> dict:
         """Spawn the paper bots one pushed Market Inspector candidate names
@@ -622,10 +698,11 @@ class PaperTradingTab(QWidget):
         )
         return answered
 
-    def _read_feed(self, venue: str, symbols: list) -> None:
-        """Run ``read_fleet`` over ``exchange()`` for ``symbols`` through ``_run_feed``."""
-        if symbols:
-            self._run_feed(lambda: read_fleet(self._exchange, venue, symbols))
+    def _read_feed(self, venue: str, symbols: list) -> Optional[threading.Thread]:
+        """Run ``read_fleet`` over ``exchange()`` for ``symbols`` through ``_run_feed``; answers its thread, None with no symbol."""
+        if not symbols:
+            return None
+        return self._run_feed(lambda: read_fleet(self._exchange, venue, symbols))
 
     def _read_added_venue(self, venue: str) -> None:
         """Run ``read_venue`` over ``exchange()`` for ``venue`` through ``_run_feed``."""
@@ -633,8 +710,8 @@ class PaperTradingTab(QWidget):
 
         self._run_feed(lambda: read_venue(self._exchange, venue))
 
-    def _run_feed(self, read: Any) -> None:
-        """Run ``read`` on one ``FEED_THREAD_NAME`` worker thread; its summary crosses ``feedRead``."""
+    def _run_feed(self, read: Any) -> threading.Thread:
+        """Run ``read`` on one ``FEED_THREAD_NAME`` worker thread, answered; its summary crosses ``feedRead``."""
 
         def run() -> None:
             summary = read()
@@ -644,9 +721,11 @@ class PaperTradingTab(QWidget):
                 # The host was deleted while the reads ran; nothing draws the line.
                 return
 
-        threading.Thread(
+        thread = threading.Thread(
             target=run, name=tab_surface.FEED_THREAD_NAME, daemon=True
-        ).start()
+        )
+        thread.start()
+        return thread
 
     def _on_feed_read(self, summary: dict) -> None:
         """Write one ``feed_summary_line`` for ``summary`` on the Trading Gate Activity and the log."""
@@ -852,6 +931,7 @@ class PaperTradingTab(QWidget):
                 pool_reader=self._exchange.pull_rate_summary,
                 rate_reader=self._exchange.calls_per_minute,
                 on_run=self._toggle_run,
+                on_reset=self._reset_fleet,
                 on_new_bot=self._create_bot,
                 on_new_fleet=self._create_fleet,
                 on_add_exchange=self._add_exchange,

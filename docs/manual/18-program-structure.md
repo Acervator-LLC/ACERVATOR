@@ -38,7 +38,7 @@ A module loaded by a name built in code gets a loads arrow from the module that 
 | [src-gui-simulator.md](18-program-structure/src-gui-simulator.md) | 36 modules |
 | [src-gui-visualizer.md](18-program-structure/src-gui-visualizer.md) | 8 modules |
 | [src-gui-widgets.md](18-program-structure/src-gui-widgets.md) | 19 modules |
-| [src-gui.md](18-program-structure/src-gui.md) | 67 modules |
+| [src-gui.md](18-program-structure/src-gui.md) | 68 modules |
 | [src-paper.md](18-program-structure/src-paper.md) | 12 modules |
 | [src-simulator-clone.md](18-program-structure/src-simulator-clone.md) | 2 modules |
 | [src-simulator.md](18-program-structure/src-simulator.md) | 32 modules |
@@ -51,12 +51,12 @@ A module loaded by a name built in code gets a loads arrow from the module that 
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 95 scripts |
 
-The pages draw 498 Python modules and 95 scripts.
+The pages draw 499 Python modules and 95 scripts.
 
 ## Cycle Groups
 
 A cycle group is two or more modules that import each other round a loop.
-pydeps reads 14 of them among the charted modules.
+pydeps reads 13 of them among the charted modules.
 Each group is drawn as one chart of the folders directly under src that its modules sit in.
 A box names such a folder, the count of the group's modules in it, and the count of arrows between those modules inside it.
 An arrow between two boxes carries the count of module arrows from the one folder to the other.
@@ -455,7 +455,64 @@ inside src/trading, 210 arrows
     src/trading/zone_phase.py -> src/trading/vote_boost.py
 ```
 
-### Group 2, 14 Modules
+### Group 2, 17 Modules
+
+```mermaid
+flowchart LR
+    n_src_gui["src/gui: 17 modules, 46 arrows inside"]
+```
+
+```
+inside src/gui, 46 arrows
+    src/gui/main_tabs/asset_class_surface.py -> src/gui/main_tabs/market_inspector_surface.py
+    src/gui/main_tabs/bot_wizard_surface.py -> src/gui/main_tabs/asset_class_surface.py
+    src/gui/main_tabs/bot_wizard_surface.py -> src/gui/main_tabs/class_filter_surface.py
+    src/gui/main_tabs/bot_wizard_surface.py -> src/gui/main_tabs/indicator_panel_surface.py
+    src/gui/main_tabs/bot_wizard_surface.py -> src/gui/main_tabs/live_settings_tab_surface.py
+    src/gui/main_tabs/bot_wizard_surface.py -> src/gui/main_tabs/settings_dialog_surface.py
+    src/gui/main_tabs/class_filter_surface.py -> src/gui/main_tabs/asset_class_surface.py
+    src/gui/main_tabs/exchange_tab_surface.py -> src/gui/main_tabs/asset_class_surface.py
+    src/gui/main_tabs/indicator_panel_surface.py -> src/gui/main_tabs/exchange_tab_surface.py
+    src/gui/main_tabs/init_wizard_surface.py -> src/gui/main_tabs/asset_class_surface.py
+    src/gui/main_tabs/live_settings_tab_surface.py -> src/gui/main_tabs/indicator_panel_surface.py
+    src/gui/main_tabs/main_window_surface.py -> src/gui/main_tabs/asset_class_surface.py
+    src/gui/main_tabs/main_window_surface.py -> src/gui/main_tabs/market_inspector_surface.py
+    src/gui/main_tabs/main_window_surface.py -> src/gui/main_tabs/settings_dialog_surface.py
+    src/gui/main_tabs/main_window_surface.py -> src/gui/main_tabs/simulator_tab_surface.py
+    src/gui/main_tabs/main_window_surface.py -> src/gui/main_tabs/system_status_tab_surface.py
+    src/gui/main_tabs/main_window_surface.py -> src/gui/main_tabs/trade_charts_tab_surface.py
+    src/gui/main_tabs/main_window_surface.py -> src/gui/main_tabs/trading_tab_surface.py
+    src/gui/main_tabs/main_window_surface.py -> src/gui/paper/paper_trading_tab_surface.py
+    src/gui/main_tabs/market_inspector_surface.py -> src/gui/main_tabs/asset_class_surface.py
+    src/gui/main_tabs/market_inspector_surface.py -> src/gui/main_tabs/bot_wizard_surface.py
+    src/gui/main_tabs/market_inspector_surface.py -> src/gui/main_tabs/class_filter_surface.py
+    src/gui/main_tabs/market_inspector_surface.py -> src/gui/main_tabs/indicator_panel_surface.py
+    src/gui/main_tabs/market_inspector_surface.py -> src/gui/main_tabs/phantom_bots_tab_surface.py
+    src/gui/main_tabs/market_inspector_surface.py -> src/gui/main_tabs/trade_charts_tab_surface.py
+    src/gui/main_tabs/phantom_bots_tab_surface.py -> src/gui/main_tabs/indicator_panel_surface.py
+    src/gui/main_tabs/settings_dialog_surface.py -> src/gui/main_tabs/asset_class_surface.py
+    src/gui/main_tabs/settings_dialog_surface.py -> src/gui/main_tabs/indicator_panel_surface.py
+    src/gui/main_tabs/settings_dialog_surface.py -> src/gui/main_tabs/init_wizard_surface.py
+    src/gui/main_tabs/settings_dialog_surface.py -> src/gui/main_tabs/main_window_surface.py
+    src/gui/main_tabs/simulator_tab_surface.py -> src/gui/main_tabs/bot_wizard_surface.py
+    src/gui/main_tabs/simulator_tab_surface.py -> src/gui/main_tabs/indicator_panel_surface.py
+    src/gui/main_tabs/simulator_tab_surface.py -> src/gui/main_tabs/trading_tab_surface.py
+    src/gui/main_tabs/status_log_surface.py -> src/gui/main_tabs/trade_charts_tab_surface.py
+    src/gui/main_tabs/system_status_tab_surface.py -> src/gui/main_tabs/main_window_surface.py
+    src/gui/main_tabs/trade_charts_tab_surface.py -> src/gui/main_tabs/market_inspector_surface.py
+    src/gui/main_tabs/trading_tab_surface.py -> src/gui/main_tabs/asset_class_surface.py
+    src/gui/main_tabs/trading_tab_surface.py -> src/gui/main_tabs/exchange_tab_surface.py
+    src/gui/main_tabs/trading_tab_surface.py -> src/gui/main_tabs/indicator_panel_surface.py
+    src/gui/main_tabs/trading_tab_surface.py -> src/gui/main_tabs/main_window_surface.py
+    src/gui/paper/paper_trading_tab_surface.py -> src/gui/main_tabs/asset_class_surface.py
+    src/gui/paper/paper_trading_tab_surface.py -> src/gui/main_tabs/indicator_panel_surface.py
+    src/gui/paper/paper_trading_tab_surface.py -> src/gui/main_tabs/main_window_surface.py
+    src/gui/paper/paper_trading_tab_surface.py -> src/gui/main_tabs/status_log_surface.py
+    src/gui/paper/paper_trading_tab_surface.py -> src/gui/main_tabs/trade_charts_tab_surface.py
+    src/gui/paper/paper_trading_tab_surface.py -> src/gui/main_tabs/trading_tab_surface.py
+```
+
+### Group 3, 14 Modules
 
 ```mermaid
 flowchart LR
@@ -492,7 +549,7 @@ inside src/gui, 26 arrows
     src/gui/variant_surface.py -> src/gui/simulator/sim_trading_tab.py
 ```
 
-### Group 3, 10 Modules
+### Group 4, 10 Modules
 
 ```mermaid
 flowchart LR
@@ -535,57 +592,7 @@ inside src/simulator, 32 arrows
     src/simulator/user_back_test.py -> src/simulator/sim_bus.py
 ```
 
-### Group 4, 9 Modules
-
-```mermaid
-flowchart LR
-    n_src_gui["src/gui: 9 modules, 17 arrows inside"]
-```
-
-```
-inside src/gui, 17 arrows
-    src/gui/main_tabs/asset_class_surface.py -> src/gui/main_tabs/market_inspector_surface.py
-    src/gui/main_tabs/bot_wizard_surface.py -> src/gui/main_tabs/asset_class_surface.py
-    src/gui/main_tabs/bot_wizard_surface.py -> src/gui/main_tabs/class_filter_surface.py
-    src/gui/main_tabs/bot_wizard_surface.py -> src/gui/main_tabs/indicator_panel_surface.py
-    src/gui/main_tabs/bot_wizard_surface.py -> src/gui/main_tabs/live_settings_tab_surface.py
-    src/gui/main_tabs/class_filter_surface.py -> src/gui/main_tabs/asset_class_surface.py
-    src/gui/main_tabs/exchange_tab_surface.py -> src/gui/main_tabs/asset_class_surface.py
-    src/gui/main_tabs/indicator_panel_surface.py -> src/gui/main_tabs/exchange_tab_surface.py
-    src/gui/main_tabs/live_settings_tab_surface.py -> src/gui/main_tabs/indicator_panel_surface.py
-    src/gui/main_tabs/market_inspector_surface.py -> src/gui/main_tabs/asset_class_surface.py
-    src/gui/main_tabs/market_inspector_surface.py -> src/gui/main_tabs/bot_wizard_surface.py
-    src/gui/main_tabs/market_inspector_surface.py -> src/gui/main_tabs/class_filter_surface.py
-    src/gui/main_tabs/market_inspector_surface.py -> src/gui/main_tabs/indicator_panel_surface.py
-    src/gui/main_tabs/market_inspector_surface.py -> src/gui/main_tabs/phantom_bots_tab_surface.py
-    src/gui/main_tabs/market_inspector_surface.py -> src/gui/main_tabs/trade_charts_tab_surface.py
-    src/gui/main_tabs/phantom_bots_tab_surface.py -> src/gui/main_tabs/indicator_panel_surface.py
-    src/gui/main_tabs/trade_charts_tab_surface.py -> src/gui/main_tabs/market_inspector_surface.py
-```
-
-### Group 5, 6 Modules
-
-```mermaid
-flowchart LR
-    n_src_gui["src/gui: 6 modules, 11 arrows inside"]
-```
-
-```
-inside src/gui, 11 arrows
-    src/gui/main_tabs/main_window_surface.py -> src/gui/main_tabs/settings_dialog_surface.py
-    src/gui/main_tabs/main_window_surface.py -> src/gui/main_tabs/simulator_tab_surface.py
-    src/gui/main_tabs/main_window_surface.py -> src/gui/main_tabs/system_status_tab_surface.py
-    src/gui/main_tabs/main_window_surface.py -> src/gui/main_tabs/trading_tab_surface.py
-    src/gui/main_tabs/main_window_surface.py -> src/gui/paper/paper_trading_tab_surface.py
-    src/gui/main_tabs/settings_dialog_surface.py -> src/gui/main_tabs/main_window_surface.py
-    src/gui/main_tabs/simulator_tab_surface.py -> src/gui/main_tabs/trading_tab_surface.py
-    src/gui/main_tabs/system_status_tab_surface.py -> src/gui/main_tabs/main_window_surface.py
-    src/gui/main_tabs/trading_tab_surface.py -> src/gui/main_tabs/main_window_surface.py
-    src/gui/paper/paper_trading_tab_surface.py -> src/gui/main_tabs/main_window_surface.py
-    src/gui/paper/paper_trading_tab_surface.py -> src/gui/main_tabs/trading_tab_surface.py
-```
-
-### Group 6, 4 Modules
+### Group 5, 4 Modules
 
 ```mermaid
 flowchart LR
@@ -604,7 +611,7 @@ inside src/gui, 8 arrows
     src/gui/live_settings/stack_tranches_tab.py -> src/gui/live_settings/fold_chrome.py
 ```
 
-### Group 7, 3 Modules
+### Group 6, 3 Modules
 
 ```mermaid
 flowchart LR
@@ -619,7 +626,7 @@ inside src/gui, 4 arrows
     src/gui/visualizer/wire_canvas.py -> src/gui/bot_visualizer.py
 ```
 
-### Group 8, 3 Modules
+### Group 7, 3 Modules
 
 ```mermaid
 flowchart LR
@@ -634,7 +641,7 @@ inside src/gui, 4 arrows
     src/gui/paper/paper_stack_tranches_tab.py -> src/gui/paper/paper_bot_detail.py
 ```
 
-### Group 9, 3 Modules
+### Group 8, 3 Modules
 
 ```mermaid
 flowchart LR
@@ -649,7 +656,7 @@ inside src/gui, 4 arrows
     src/gui/simulator/sim_stack_tranches_tab.py -> src/gui/simulator/sim_bot_detail.py
 ```
 
-### Group 10, 3 Modules
+### Group 9, 3 Modules
 
 ```mermaid
 flowchart LR
@@ -665,7 +672,7 @@ inside src/gui, 5 arrows
     src/gui/widgets/extractor_bot_table.py -> src/gui/widgets/bot_status_table.py
 ```
 
-### Group 11, 3 Modules
+### Group 10, 3 Modules
 
 ```mermaid
 flowchart LR
@@ -681,7 +688,7 @@ inside src/simulator, 5 arrows
     src/simulator/ytd_snapshot.py -> src/simulator/validation.py
 ```
 
-### Group 12, 2 Modules
+### Group 11, 2 Modules
 
 ```mermaid
 flowchart LR
@@ -694,7 +701,7 @@ inside src/gui, 2 arrows
     src/gui/main_window.py -> src/gui/fleet_creation.py
 ```
 
-### Group 13, 2 Modules
+### Group 12, 2 Modules
 
 ```mermaid
 flowchart LR
@@ -707,7 +714,7 @@ inside src/gui, 2 arrows
     src/gui/main_tabs/quick_routing_surface.py -> src/gui/main_tabs/bot_visualizer_surface.py
 ```
 
-### Group 14, 2 Modules
+### Group 13, 2 Modules
 
 ```mermaid
 flowchart LR

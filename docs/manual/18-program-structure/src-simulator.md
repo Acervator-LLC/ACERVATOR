@@ -405,11 +405,14 @@ flowchart LR
 
 ### src/simulator/run_feed.py
 
-Imported by 2. Imports 1.
+Imported by 5. Imports 1.
 
 ```mermaid
 flowchart LR
     n_src_simulator_run_feed_py["src/simulator/run_feed.py"]
+    n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_simulator_run_feed_py
+    n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_simulator_run_feed_py
+    n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_simulator_run_feed_py
     n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_run_feed_py
     n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_run_feed_py
     n_src_simulator_run_feed_py --> n_src_simulator_clone_core_emit_contracts_py["src/simulator/clone/core/emit_contracts.py"]

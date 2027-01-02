@@ -119,12 +119,17 @@ Code: `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._send_tab_edges`; `s
 | +Bot | Live's button, in Live's place and colour. A press opens [the Bot Creation Wizard](#the-bot-creation-wizard). | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._create_bot` |
 | +Fleet | Live's button, in Live's place and colour. A press opens Live's fleet menu over the paper fleet, with Load Live Fleet, as [+Fleet](#fleet-on-the-paper-tab) says. | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._create_fleet` |
 | Start Run | The one button Live lacks. It sits under +Bot and beside +Fleet, in the add buttons' colour, and reads Stop Run while a run is up. | `src/gui/paper/paper_exchange_tab.py, in PaperExchangeTab._add_seats`; `src/gui/paper/paper_trading_tab_surface.py, in run_seat` |
+| Reset | A second button Live lacks. It sits left of +Exchange, in the add buttons' colour and size. A press clears the paper fleet, as [Reset](#reset) says. | `src/gui/paper/paper_exchange_tab.py, in PaperExchangeTab._add_seats`; `src/gui/paper/paper_trading_tab_surface.py, in reset_seat` |
 | Scrumming Bots and Extractor Bots tables | One row for each paper bot on the venue. In the Qt build, each table stays hidden until it has a row. | `src/gui/widgets/exchange_tab.py, in ExchangeTab.update_bots` |
 | Command bar | Start, Pause, Stop, Restart and Delete, as [the command bar](#the-command-bar) says. | `src/gui/main_tabs/exchange_tab_surface.py, in COMMAND_BUTTONS` |
 
 Live's bots trade under Live's bot manager from the moment Start is pressed. Paper's runner and its paper ledger open together at Start Run, over the fleet held at that moment, so Start Run is the one control Live lacks.
 
 Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._toggle_run`; `src/paper/paper_run.py, in start`
+
+Now: Reset is a second control Live lacks. It clears the paper fleet, as [Reset](#reset) says.
+
+Code: `src/gui/paper/paper_exchange_tab.py, in PaperExchangeTab._add_seats`; `src/gui/web/exchange_tab.js, in resetButton`
 
 Privacy Mode is the window's one button under the Market Sector square. It shows with Paper in front, as it does with Live, and a press redraws the Paper tab's figures and dots.
 
@@ -199,6 +204,10 @@ Each bot record in the file is copied whole, every field of it, under its own bo
 
 Code: `src/paper/fleet_source.py, in PaperFleetSource.load_live_fleet`; `src/paper/fleet_source.py, in LOAD_NO_MARKET_CAUSE`
 
+Now: a load that copies a bot first clears the paper fleet, with the same clear that [Reset](#reset) uses. So the paper fleet then holds the copied bots alone, and a second load leaves one copy of each bot. A load that copies no bot, a sealed file for one, leaves the paper fleet as it was.
+
+Code: `src/paper/fleet_source.py, in PaperFleetSource.load_live_fleet`; `src/paper/fleet_source.py, in PaperFleetSource.clear`
+
 The press reads the file through the one reader of the state file, and writes nothing to it.
 
 Code: `src/core/state_manager.py, in load_state_file`
@@ -206,6 +215,20 @@ Code: `src/core/state_manager.py, in load_state_file`
 Then the paper fleet file is saved, a venue page appears for each venue the copied bots name, and each table draws one row for each copied bot. One line names the file read, each bot copied and each bot refused with its cause. The same line goes to the log.
 
 Code: `src/gui/paper/paper_trading_tab_surface.py, in load_live_fleet_line`; `src/gui/paper/paper_trading_tab_surface.py, in LOAD_LINE_FORMAT`
+
+The line also counts the paper bots the load cleared. A load that copies no bot says that the paper fleet is unchanged.
+
+Code: `src/gui/paper/paper_trading_tab_surface.py, in LOAD_LINE_FORMAT`; `src/gui/paper/paper_trading_tab_surface.py, in LOAD_KEPT_FORMAT`
+
+### A second press of Load Live Fleet
+
+A load that copies a bot while a paper run is up ends the run first, as Reset does.
+
+Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._load_live_fleet`; `src/gui/paper/paper_react_trading_tab.py, in PaperTradingTabReact._load_live_fleet`
+
+A press while the last load still reads its venues writes one line and loads nothing. So does a press while a run that a Reset or a load ended is still ending. So a second press never starts a second load.
+
+Code: `src/gui/paper/paper_trading_tab_surface.py, in load_refusal`; `src/gui/paper/paper_trading_tab_surface.py, in LOAD_READING_TEXT`
 
 ### +Fleet on the Paper tab
 
@@ -220,6 +243,32 @@ Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._make_fleet`; `src
 The menu draws Load Live Fleet only where its model offers it, and only the Paper tab's model does. The Presets are the ones Live saves, read and never written.
 
 Code: `src/gui/main_tabs/fleet_menu_surface.py, in EXTRA_PARAM`; `src/trading/bot_presets.py, in PresetStore`
+
+### Reset
+
+Reset sits left of +Exchange on each paper venue page, in both builds. It takes the size and the colour of +Exchange, +Bot, +Fleet and Start Run. Live's venue page has no Reset.
+
+Code: `src/gui/paper/paper_exchange_tab.py, in PaperExchangeTab._add_seats`; `src/gui/web/exchange_tab.js, in resetButton`
+
+The news line ends at Reset. The data pool line keeps its width, and runs under the empty place below Reset.
+
+Code: `src/gui/widgets/exchange_tab.py, in ExchangeTab._place_add_buttons`; `src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`
+
+A press asks first, in a Yes and No box that names the count of paper bots and their venues. No writes one line and clears nothing. With no paper bot and no venue, a press writes one line and asks nothing.
+
+Code: `src/gui/paper/paper_trading_tab_surface.py, in reset_question`; `src/gui/paper/paper_trading_tab_surface.py, in RESET_NOTHING_TEXT`
+
+Yes clears every paper bot, every wire, every wire record and every venue the paper fleet holds. Then the paper fleet file is saved, and the tab shows the Get Started card, as it does with no paper fleet. No order reaches an exchange.
+
+Code: `src/paper/fleet_source.py, in PaperFleetSource.clear`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._reset_fleet`; `src/gui/paper/paper_react_trading_tab.py, in PaperTradingTabReact._clear_fleet`
+
+A paper run that is up ends first, at the check it reached. Its last figures, bot figures and wires do not come back to the paper fleet.
+
+Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._drop_run`; `src/gui/paper/paper_react_trading_tab.py, in PaperTradingTabReact._drop_run`
+
+One line names each paper bot cleared and its venues. It goes to the Trading Gate Activity and to the program's log.
+
+Code: `src/gui/paper/paper_trading_tab_surface.py, in reset_line`; `src/gui/paper/paper_trading_tab_surface.py, in RESET_LINE_FORMAT`
 
 ### The paper fleet file
 
@@ -341,9 +390,17 @@ The wizard lists the venues that have a page on the tab, the venue whose + New B
 
 Code: `src/gui/main_tabs/bot_wizard_surface.py, in asked_venue_first`; `src/gui/paper/paper_bot_wizard_surface.py, in venue_markets`
 
-For a sector with groups, the asset page opens on Live's Sub-sector row, in both builds. It offers the groups of the sector active in the square, and it opens on the group pressed there. See [Live's row](../06-trading-tab.md#select-asset-pair-page).
+The asset page asks in Live's grids, in both builds: Exchange, Sector, Sub-sector, Base Currency and Target Asset. Each grid pages as the Exchange Status grid does. The Exchange grid holds the venues that have a page on the tab, because each of those is a venue the tab reads. The Sector grid opens on the class active in the square. For another class, the page lists no market, because the tab reads its venues for the active class alone. See [Live's page](../06-trading-tab.md#select-asset-pair-page).
 
-Code: `src/gui/paper/paper_bot_wizard.py, in PaperAssetSelectionPage`; `src/gui/paper/paper_bot_wizard_surface.py, in view_model`
+Code: `src/gui/paper/paper_bot_wizard.py, in PaperAssetSelectionPage`; `src/gui/pick_grid.py, in PickGridsMixin`
+
+For a sector with groups, the Sub-sector grid offers the groups of the sector active in the square, and it opens on the group pressed there, in both builds.
+
+Code: `src/gui/paper/paper_bot_wizard_surface.py, in view_model`
+
+The mode page offers the variants of the class active in the square, as Live's does, and lists them under the Scrumming row. Finish refuses a market whose variant its class does not offer, and names why. See [Live's Trading Mode page](../06-trading-tab.md#trading-mode-page).
+
+Code: `src/gui/paper/paper_bot_wizard.py, in PaperModeSelectionPage`; `src/gui/paper/paper_bot_wizard.py, in PaperAssetSelectionPage.target_reason`
 
 A product shows its last price where its venue gives one, and no volume. The price is in the pair's own quote currency: two decimal places at one unit or more, else up to eight with trailing zeros cut. A product the venue priced at nothing shows no price.
 
@@ -572,6 +629,10 @@ Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._stop_paper_run`; 
 Then the tab keeps the final figures, and saves the run's wires to the paper fleet file. It writes the ended line, and the button reads Start Run again. The balances, the ledger and the trades stay readable after the end.
 
 Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._take_paper_run`; `src/paper/paper_run.py, in stop`
+
+A run that a Reset or a load ended keeps no figure and saves no wire. Each bot figure it sends after that press is dropped.
+
+Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._drop_run`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._take_bot_stats`
 
 The command bar moves one record's state, and the runner reads that state on each pass. Start Run starts the runner whatever the records read. So a bot you start on the bar during a run is checked from the next pass.
 
@@ -947,6 +1008,10 @@ Code: `src/gui/paper/paper_trading_tab_surface.py, in empty_choice_line`; `src/g
 The chosen venue gets an empty page, and +Bot and +Fleet on that page make paper bots on it. The press asks for no key and never opens Live's venue settings. The paper fleet keeps the venue for this session only. After a restart, a venue shows once the paper fleet holds a bot on it.
 
 Code: `src/paper/fleet_source.py, in PaperFleetSource.add_venue`; `src/paper/fleet_source.py, in PaperFleetSource.exchanges`
+
+A Reset, or a load that copies a bot, clears such a venue with the rest of the paper fleet.
+
+Code: `src/paper/fleet_source.py, in PaperFleetSource.clear`
 
 The line the add writes names how Paper reads the venue: its public market data, a ccxt connection that holds no key, or the connection Live holds signed in for it. The line also says that Paper sends the venue no order. It goes to the Trading Gate Activity and to the program's log.
 

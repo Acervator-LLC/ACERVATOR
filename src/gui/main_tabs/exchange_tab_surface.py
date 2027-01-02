@@ -135,6 +135,10 @@ ADD_LEFTS = "add_lefts"
 ADD_EXCHANGE_KEY = "exchange"
 ADD_BOT_KEY = "bot"
 ADD_FLEET_KEY = "fleet"
+#: The ``ADD_LEFTS`` key of Paper's Reset, one main tab place left of +Exchange.
+ADD_RESET_KEY = "reset"
+#: The ``venue_layout`` key holding the width of the main tab place Reset takes.
+RESET_PLACE = "reset_place"
 BOT_WIZARD_MODULE = "bot_wizard"
 BOT_WIZARD_STRETCH = 1
 
@@ -554,16 +558,17 @@ def filling_rights(edges: list, columns: int) -> list:
 
 
 def venue_layout(edges: Any) -> dict:
-    """Where the Live venue page's lists, command buttons and add buttons end, in the pixels of the main tabs' ``edges``."""
+    """Where the Live venue page's lists, command buttons and add buttons end, and Paper's Reset cell, in the pixels of the main tabs' ``edges``."""
     from .bot_status_table_surface import COLUMN_COUNT as scrum_columns
     from .extractor_bot_table_surface import COLUMN_COUNT as extractor_columns
 
     held = list(edges or [])
     commands = COMMAND_SPAN_COLUMNS * len(COMMAND_BUTTONS)
-    if len(held) < max(scrum_columns, commands, ADD_BLOCK_PLACES) + 1:
+    if len(held) < max(scrum_columns, commands, ADD_BLOCK_PLACES + 1) + 1:
         return {}
     block = held[-1 - ADD_BLOCK_PLACES :]
     places = [right - left for left, right in zip(block, block[1:])]
+    reset_left = held[-2 - ADD_BLOCK_PLACES]
     scrum = filling_rights(held, scrum_columns)
     return {
         SCRUM_RIGHTS: scrum,
@@ -574,12 +579,14 @@ def venue_layout(edges: Any) -> dict:
         ROW_RIGHT: held[-1],
         BLOCK_LEFT: block[0],
         ADD_PLACES: places,
+        RESET_PLACE: block[0] - reset_left,
         ADD_INSET: ADD_CELL_INSET_PX,
         ADD_WIDTH: min(places) - 2 * ADD_CELL_INSET_PX,
         ADD_LEFTS: {
             ADD_EXCHANGE_KEY: block[0] + ADD_CELL_INSET_PX,
             ADD_BOT_KEY: block[1] + ADD_CELL_INSET_PX,
             ADD_FLEET_KEY: block[0] + ADD_CELL_INSET_PX,
+            ADD_RESET_KEY: reset_left + ADD_CELL_INSET_PX,
         },
     }
 

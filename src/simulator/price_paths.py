@@ -27,13 +27,21 @@ DIGEST_CHUNK_BYTES = 1 << 20
 
 TIME_COLUMN = 0
 OPEN_COLUMN = 1
+HIGH_COLUMN = 2
+LOW_COLUMN = 3
 CLOSE_COLUMN = 4
 PRICE_COLUMNS = slice(OPEN_COLUMN, CLOSE_COLUMN + 1)
+#: Rounding steps between a tablet price and its noised log offset, each at most one ulp of the largest log.
+ROUNDING_STEPS = 8
 
 SETTING_REFUSED_FORMAT = (
     "a Back Test takes {least_paths} or more price paths and a noise range from "
     "{least:g} to {most:g} percent, its low end at or under its high end, not "
     "{count!r}, {low!r} and {high!r}"
+)
+NOISE_REFUSED_FORMAT = (
+    "a price path takes a noise range from {least:g} to {most:g} percent, its low "
+    "end at or under its high end, not {low!r} and {high!r}"
 )
 UNREAD_DIGEST = ""
 
@@ -46,6 +54,14 @@ class PathSetting:
     low_pct: float = DEFAULT_NOISE_LOW_PCT
     high_pct: float = DEFAULT_NOISE_HIGH_PCT
 
+    def __post_init__(self) -> None:
+        """Refuse a ``count`` ``count_of`` refuses or a range ``noise_range`` refuses, with ``SETTING_REFUSED_FORMAT``."""
+        if (
+            count_of(self.count) is None
+            or noise_range(self.low_pct, self.high_pct) is None
+        ):
+            raise setting_refused(self.count, self.low_pct, self.high_pct)
+
 
 @dataclass(frozen=True)
 class PricePath:
@@ -56,6 +72,30 @@ class PricePath:
     low_pct: float
     high_pct: float
     turn_ms: int
+
+    def __post_init__(self) -> None:
+        """Refuse a range ``noise_range`` refuses, with ``NOISE_REFUSED_FORMAT``, so each ``factors`` value stays above zero."""
+        if noise_range(self.low_pct, self.high_pct) is None:
+            raise ValueError(
+                NOISE_REFUSED_FORMAT.format(
+                    least=LEAST_NOISE_PCT,
+                    most=MOST_NOISE_PCT,
+                    low=self.low_pct,
+                    high=self.high_pct,
+                )
+            )
+
+
+@dataclass(frozen=True)
+class NoiseReading:
+    """One market's candles read against the tablet's: ``candles`` played, ``noised`` with a move, its share range, ``outside`` it and ``broken`` bounds."""
+
+    candles: int = 0
+    noised: int = 0
+    lowest_pct: float = 0.0
+    highest_pct: float = 0.0
+    outside: int = 0
+    broken: int = 0
 
 
 @dataclass(frozen=True)
@@ -89,12 +129,17 @@ def count_of(value: object) -> Optional[int]:
     return None
 
 
-def path_setting(count: object, low_pct: object, high_pct: object) -> PathSetting:
-    """The ``PathSetting`` of ``count``, ``low_pct`` and ``high_pct``, or ``ValueError`` of ``SETTING_REFUSED_FORMAT``."""
-    paths, low, high = count_of(count), percent_of(low_pct), percent_of(high_pct)
-    if paths is not None and low is not None and high is not None and low <= high:
-        return PathSetting(paths, low, high)
-    raise ValueError(
+def noise_range(low_pct: object, high_pct: object) -> Optional[tuple[float, float]]:
+    """``low_pct`` and ``high_pct`` through ``percent_of``, the low end at or under the high; None for any other."""
+    low, high = percent_of(low_pct), percent_of(high_pct)
+    if low is None or high is None or low > high:
+        return None
+    return low, high
+
+
+def setting_refused(count: object, low_pct: object, high_pct: object) -> ValueError:
+    """The ``ValueError`` of ``SETTING_REFUSED_FORMAT`` for ``count``, ``low_pct`` and ``high_pct``."""
+    return ValueError(
         SETTING_REFUSED_FORMAT.format(
             least_paths=LEAST_PATHS,
             least=LEAST_NOISE_PCT,
@@ -104,6 +149,14 @@ def path_setting(count: object, low_pct: object, high_pct: object) -> PathSettin
             high=high_pct,
         )
     )
+
+
+def path_setting(count: object, low_pct: object, high_pct: object) -> PathSetting:
+    """The ``PathSetting`` of ``count``, ``low_pct`` and ``high_pct``, or ``ValueError`` of ``SETTING_REFUSED_FORMAT``."""
+    paths, held = count_of(count), noise_range(low_pct, high_pct)
+    if paths is None or held is None:
+        raise setting_refused(count, low_pct, high_pct)
+    return PathSetting(paths, *held)
 
 
 def run_seed(run_id: str) -> int:
@@ -131,6 +184,29 @@ def path_end_ms(start_ms: int, turn_ms: int, step_ms: int) -> int:
     return 2 * int(turn_ms) - int(start_ms) + int(step_ms)
 
 
+def mirrored(forward: numpy.ndarray, turn_ms: float, step_ms: int) -> numpy.ndarray:
+    """``forward``, then its rows in reverse order at times mirrored about ``turn_ms``, each with its open and close exchanged."""
+    import numpy
+
+    turn = max(float(turn_ms), float(forward[-1, TIME_COLUMN]) + step_ms)
+    backward = forward[::-1].copy()
+    backward[:, TIME_COLUMN] = 2.0 * turn - backward[:, TIME_COLUMN] - step_ms
+    backward[:, [OPEN_COLUMN, CLOSE_COLUMN]] = backward[:, [CLOSE_COLUMN, OPEN_COLUMN]]
+    return numpy.concatenate([forward, backward])
+
+
+def played_rows(
+    rows: Sequence[Sequence[float]], path: Optional[PricePath], step_ms: int
+) -> numpy.ndarray:
+    """``rows`` as ``path_rows`` plays them before the noise: forward, then ``mirrored`` about ``path.turn_ms``; forward alone with no ``path``."""
+    import numpy
+
+    forward = numpy.asarray(rows, dtype=float)
+    if path is None or not len(forward):
+        return forward
+    return mirrored(forward, path.turn_ms, step_ms)
+
+
 def path_rows(
     rows: Sequence[Sequence[float]],
     path: PricePath,
@@ -138,30 +214,30 @@ def path_rows(
     asset: str,
     step_ms: int,
 ) -> list:
-    """``rows`` forward, then mirrored about ``path.turn_ms``, each move scaled by ``factors``; empty where a price is at or under zero."""
+    """``played_rows`` of ``rows`` on ``path``, each move scaled by ``factors``; empty where a price is at or under zero."""
     import numpy
 
     if not rows:
         return []
-    forward = numpy.asarray(rows, dtype=float)
-    if not bool((forward[:, PRICE_COLUMNS] > 0.0).all()):
+    played = played_rows(rows, path, step_ms)
+    if not bool((played[:, PRICE_COLUMNS] > 0.0).all()):
         return []
-    turn_ms = max(float(path.turn_ms), float(forward[-1, TIME_COLUMN]) + step_ms)
-    backward = forward[::-1].copy()
-    backward[:, TIME_COLUMN] = 2.0 * turn_ms - backward[:, TIME_COLUMN] - step_ms
-    backward[:, [OPEN_COLUMN, CLOSE_COLUMN]] = backward[:, [CLOSE_COLUMN, OPEN_COLUMN]]
-    played = numpy.concatenate([forward, backward])
     logs = numpy.log(played[:, PRICE_COLUMNS])
-    closes = logs[:, -1]
     first = logs[0, 0]
-    before = numpy.concatenate([[first], closes[:-1]])
     scale = factors(len(played), path, market_seed(path, exchange_id, asset))
-    moves = (logs - before[:, None]) * scale[:, None]
+    moves = log_offsets(logs) * scale[:, None]
     ends = first + numpy.cumsum(moves[:, -1])
     starts = numpy.concatenate([[first], ends[:-1]])
     played[:, PRICE_COLUMNS] = numpy.exp(starts[:, None] + moves)
     held: list = played.tolist()
     return held
+
+
+def log_offsets(logs: numpy.ndarray) -> numpy.ndarray:
+    """Each row of ``logs`` less the last column of the row before it; the first row less its own first column."""
+    import numpy
+
+    return logs - numpy.concatenate([logs[:1, :1], logs[:-1, -1:]])
 
 
 def factors(count: int, path: PricePath, seed: int) -> numpy.ndarray:
@@ -172,6 +248,64 @@ def factors(count: int, path: PricePath, seed: int) -> numpy.ndarray:
     shares = draws.uniform(path.low_pct, path.high_pct, count) / PERCENT
     signs = numpy.where(draws.random(count) < EVEN_ODDS, -1.0, 1.0)
     return 1.0 + signs * shares
+
+
+def bounded(prices: numpy.ndarray) -> numpy.ndarray:
+    """By row of ``prices``, open to close, whether its high is at or over its open and close and its low at or under them."""
+    import numpy
+
+    open_, high, low, close = (
+        prices[:, column - OPEN_COLUMN]
+        for column in (OPEN_COLUMN, HIGH_COLUMN, LOW_COLUMN, CLOSE_COLUMN)
+    )
+    return (high >= numpy.maximum(open_, close)) & (low <= numpy.minimum(open_, close))
+
+
+def read_noise(
+    plain: numpy.ndarray, held: numpy.ndarray, low_pct: float, high_pct: float
+) -> tuple[NoiseReading, numpy.ndarray]:
+    """``held``'s prices read against ``plain``'s, the same candles before the noise, and by candle whether its prices differ."""
+    import numpy
+
+    before, after = numpy.log(plain), numpy.log(held)
+    count = len(before)
+    if not count:
+        return NoiseReading(), numpy.zeros(0, dtype=bool)
+    rows = numpy.arange(count)
+    plain_moves = log_offsets(before)
+    widest = numpy.abs(plain_moves).argmax(axis=1)
+    plain_move = plain_moves[rows, widest]
+    noised_move = log_offsets(after)[rows, widest]
+    carries = plain_move != 0.0
+    ulp = numpy.finfo(float).eps * (
+        numpy.abs(before).max(axis=1) + numpy.abs(after).max(axis=1)
+    )
+    divisor = numpy.where(carries, plain_move, 1.0)
+    shares = numpy.abs(noised_move / divisor - 1.0) * PERCENT
+    slack = ROUNDING_STEPS * ulp / numpy.abs(divisor) * PERCENT
+    inside = (shares >= low_pct - slack) & (shares <= high_pct + slack)
+    drift = (ROUNDING_STEPS + rows) * ulp
+    differs = (numpy.abs(after - before) > drift[:, None]).any(axis=1)
+    broken = 0
+    if before.shape[1] == CLOSE_COLUMN - OPEN_COLUMN + 1:
+        broken = int((bounded(plain) & ~bounded(held)).sum())
+    read = shares[carries]
+    reading = NoiseReading(
+        candles=count,
+        noised=int(carries.sum()),
+        lowest_pct=float(read.min()) if read.size else 0.0,
+        highest_pct=float(read.max()) if read.size else 0.0,
+        outside=int((carries & ~inside).sum()),
+        broken=broken,
+    )
+    return reading, differs
+
+
+def rows_digest(rows: object) -> str:
+    """The sha256 of ``rows`` as float64 bytes, row by row."""
+    import numpy
+
+    return hashlib.sha256(numpy.asarray(rows, dtype=float).tobytes()).hexdigest()
 
 
 def file_digest(path: Path) -> str:

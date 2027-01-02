@@ -69,12 +69,14 @@ UNKNOWN_VENUE = "this exchange"
 
 def view_model(params: dict) -> dict:
     """Answer the ``paper_bot_wizard.state`` request with Live's payload under
-    ``METHOD``, offering none of Live's ``DETAILS_OPTIONS`` rows and the active
-    sector's groups on the Sub-sector row."""
+    ``METHOD``, offering none of Live's ``DETAILS_OPTIONS`` rows, opened on the
+    active sector with its groups on the Sub-sector grid."""
     from ..main_tabs.class_filter_surface import active
 
+    asked = dict(params or {})
+    asked.setdefault("sector", active())
     found = live.view_model(
-        params, details_options=(), sub_sector_row=True, group_sector=active()
+        asked, details_options=(), sub_sector_row=True, group_sector=active()
     )
     found["method"] = METHOD
     return found

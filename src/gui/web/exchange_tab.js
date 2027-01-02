@@ -397,6 +397,20 @@
   var BLOCK_ROWS = "1 / 3";
   var BLOCK_ROW_SHARES = "1fr 1fr";
   var LOOSE_PLACES = "auto auto";
+  // With `reset_label`, the block holds Reset left of +Exchange and the data pool line runs under it.
+  var RESET_LABEL = "reset_label";
+  var RESET_TOOLTIP = "reset_tooltip";
+  var RESET_PARAM = "reset_param";
+  var RESET_PART = "reset-button";
+  var RESET_BLOCK_COLUMNS = "2 / 5";
+  var RESET_LOOSE_PLACES = "auto auto auto";
+  var RESET_LOOSE_COLUMNS = "minmax(0, 1fr) auto auto auto";
+  var POOL_UNDER_RESET_COLUMNS = "1 / 3";
+  var SECOND_ROW = "2";
+  var FLEET_CELL = { gridColumn: "2", gridRow: SECOND_ROW };
+  var RUN_CELL = { gridColumn: "3", gridRow: SECOND_ROW };
+  var RELATIVE = "relative";
+  var OVER_BLOCK = "1";
   // bot_status_table.js and extractor_bot_table.js mark each figure cell with its floor and edge room.
   var FIT_ATTR = "data-fit";
   var FIT_PAD_ATTR = "data-fit-pad";
@@ -415,6 +429,7 @@
   var ROW_RIGHT = "row_right";
   var BLOCK_LEFT = "block_left";
   var ADD_PLACES = "add_places";
+  var RESET_PLACE = "reset_place";
   var ADD_INSET = "add_inset";
   var ADD_WIDTH = "add_width";
   // bot_status_table.js and extractor_bot_table.js read these off the list's space.
@@ -893,9 +908,35 @@
       commands: spans(listField(layout, COMMAND_RIGHTS), left),
       feed: layout[BLOCK_LEFT] - left,
       places: listField(layout, ADD_PLACES),
+      reset: typeof layout[RESET_PLACE] === "number" ? layout[RESET_PLACE] : ZERO,
       width: layout[ADD_WIDTH],
       inset: layout[ADD_INSET]
     };
+  }
+
+  // True where the payload names `reset_label`, which Paper's payload does and Live's does not.
+  function hasReset(model) {
+    return Boolean(text(model[RESET_LABEL]));
+  }
+
+  // The feed's column, Reset's place where `reset`, then the two add button places.
+  function headerColumns(local, reset) {
+    var feed = reset ? [local.feed - local.reset, local.reset] : [local.feed];
+    return feed.concat(local.places);
+  }
+
+  // The add block's columns: Reset's place where `reset`, then the two add button places.
+  function blockPlaces(local, reset) {
+    return reset ? [local.reset].concat(local.places) : local.places;
+  }
+
+  // `style` seated in the grid `cell` names, or as it is with no cell.
+  function inCell(style, cell) {
+    if (cell) {
+      style.gridColumn = cell.gridColumn;
+      style.gridRow = cell.gridRow;
+    }
+    return style;
   }
 
   function pixels(value) {
@@ -1006,7 +1047,7 @@
     var model = props.model;
     var buttonProps = {
       className: TAB_CLASS,
-      style: placed(styleOf(model[ADD_BUTTON_STYLE]), props.place),
+      style: inCell(placed(styleOf(model[ADD_BUTTON_STYLE]), props.place), props.cell),
       type: BUTTON_TYPE,
       onClick: askNewFleet
     };
@@ -1032,13 +1073,13 @@
   function Header(props) {
     var model = props.model;
     var local = props.local;
+    var reset = hasReset(model);
+    var loose = reset ? RESET_LOOSE_COLUMNS : LOOSE_COLUMNS;
     var rowProps = {
       style: {
         display: GRID,
         gridTemplateColumns:
-          local === null
-            ? LOOSE_COLUMNS
-            : [local.feed].concat(local.places).map(pixels).join(GAP),
+          local === null ? loose : headerColumns(local, reset).map(pixels).join(GAP),
         alignItems: CENTER,
         paddingTop: ZERO,
         paddingBottom: ZERO,
@@ -1057,23 +1098,25 @@
       DIV_TAG,
       rowProps,
       middle,
-      element(PullRate, { key: PULL_RATE_PART, model: model }),
+      element(PullRate, { key: PULL_RATE_PART, model: model, underReset: reset }),
       element(AddBlock, { key: ADD_BLOCK_PART, model: model, local: local })
     );
   }
 
-  // +Exchange and +Bot over +Fleet, stretched across the feed's row and the data pool line's row.
+  // +Exchange and +Bot over +Fleet across the feed's and data pool line's rows, Reset left where named.
   function AddBlock(props) {
     var model = props.model;
     var local = props.local;
+    var reset = hasReset(model);
     var place = local === null ? null : { width: local.width, inset: local.inset };
+    var loose = reset ? RESET_LOOSE_PLACES : LOOSE_PLACES;
     var blockProps = {
       style: {
         display: GRID,
-        gridColumn: BLOCK_COLUMNS,
+        gridColumn: reset ? RESET_BLOCK_COLUMNS : BLOCK_COLUMNS,
         gridRow: BLOCK_ROWS,
         gridTemplateColumns:
-          local === null ? LOOSE_PLACES : local.places.map(pixels).join(GAP),
+          local === null ? loose : blockPlaces(local, reset).map(pixels).join(GAP),
         gridTemplateRows: BLOCK_ROW_SHARES,
         alignSelf: STRETCH
       }
@@ -1085,16 +1128,22 @@
     return element(
       DIV_TAG,
       blockProps,
+      resetButton(model, place),
       element(AddExchangeButton, { key: ADD_EXCHANGE_PART, model: model, place: place }),
       element(AddBotButton, { key: ADD_BOT_PART, model: model, place: place }),
-      element(AddFleetButton, { key: ADD_FLEET_PART, model: model, place: place }),
-      runButton(model, place)
+      element(AddFleetButton, {
+        key: ADD_FLEET_PART,
+        model: model,
+        place: place,
+        cell: reset ? FLEET_CELL : null
+      }),
+      runButton(model, place, reset ? RUN_CELL : null)
     );
   }
 
   // The block's fourth cell, beside +Fleet: drawn only where the payload names
   // `run_label`, which Paper's payload does and Live's does not.
-  function runButton(model, place) {
+  function runButton(model, place, cell) {
     var RUN_LABEL = "run_label";
     var RUN_TOOLTIP = "run_tooltip";
     var RUN_PARAM = "run_param";
@@ -1105,7 +1154,7 @@
     var buttonProps = {
       key: RUN_PART,
       className: TAB_CLASS,
-      style: placed(styleOf(model[ADD_BUTTON_STYLE]), place),
+      style: inCell(placed(styleOf(model[ADD_BUTTON_STYLE]), place), cell),
       type: BUTTON_TYPE,
       onClick: function () {
         return dispatch(RUN_PART, request(heldModel(), RUN_PARAM, true));
@@ -1117,6 +1166,26 @@
     return element(BUTTON_TAG, buttonProps, text(model[RUN_LABEL]));
   }
 
+  // The block's first cell, left of +Exchange, drawn only where the payload names `reset_label`.
+  function resetButton(model, place) {
+    if (!hasReset(model)) {
+      return null;
+    }
+    var buttonProps = {
+      key: RESET_PART,
+      className: TAB_CLASS,
+      style: placed(styleOf(model[ADD_BUTTON_STYLE]), place),
+      type: BUTTON_TYPE,
+      onClick: function () {
+        return dispatch(RESET_PART, request(heldModel(), RESET_PARAM, true));
+      }
+    };
+    buttonProps.title = label(model[RESET_TOOLTIP]);
+    buttonProps[PART_ATTR] = RESET_PART;
+    buttonProps[SECTOR_ATTR] = text(model[ASSET_CLASS]);
+    return element(BUTTON_TAG, buttonProps, text(model[RESET_LABEL]));
+  }
+
   function PullRate(props) {
     var model = props.model;
     var lineProps = {
@@ -1126,6 +1195,12 @@
     lineProps.style.whiteSpace = NOWRAP;
     lineProps.style.overflow = HIDDEN;
     lineProps.style.textOverflow = ELLIPSIS;
+    if (props.underReset) {
+      lineProps.style.gridColumn = POOL_UNDER_RESET_COLUMNS;
+      lineProps.style.gridRow = SECOND_ROW;
+      lineProps.style.position = RELATIVE;
+      lineProps.style.zIndex = OVER_BLOCK;
+    }
     lineProps[PART_ATTR] = PULL_RATE_PART;
     lineProps[ACTION_ATTR] = text(actionNamed(model, PULL_RATE_TIMEOUT));
     lineProps[INTERVAL_ATTR] = text(model[PULL_RATE_INTERVAL_MS]);

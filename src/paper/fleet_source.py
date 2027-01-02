@@ -12,9 +12,10 @@ holds at its top level, Paper having no run mode to nest them under, and
 candidate names and registers the wires between them, Paper having no run mode
 for a push to leave in force. ``bots``, ``exchanges``, ``statuses`` and ``aggregate`` read
 the held records alone; ``load_live_fleet`` reads a saved fleet file and
-copies every record whole into the held map under its own id with
-``LIVE_ORIGIN``, each written ``loaded_idle``, and ``add_venue`` holds a venue
-with no bot for the session. ``PaperBot`` is a read-only record forked from
+replaces the held map with every record whole under its own id with
+``LIVE_ORIGIN``, each written ``loaded_idle``, ``clear`` empties the fleet for
+Reset and for that load, and ``add_venue`` holds a venue with no bot for the
+session. ``PaperBot`` is a read-only record forked from
 the live bot's config, its stats and its saved state, ``row_status`` answers
 one as the status dict the two bot tables read, ``aggregate_stats`` answers the
 header strip's figures over a list of them, and ``strip_aggregate`` lays the
@@ -1211,19 +1212,23 @@ class PaperFleetSource:
         return sorted(out, key=lambda one: (one.exchange_id, one.symbol, one.bot_id))
 
     def load_live_fleet(self, path: Optional[Path] = None) -> dict:
-        """Copy every bot record of the saved fleet file at ``path``, else ``path()``, into the held records.
+        """Replace the held fleet with every bot record of the saved fleet file at ``path``, else ``path()``.
 
         Each record is copied whole under its own ``bot_id`` with ``origin``
-        ``LIVE_ORIGIN`` and its state ``loaded_idle``, replacing a held record of
-        the same id and keeping every other. ``load_state_file`` reads the file
-        and nothing writes it. Answers ``path``, ``copied`` (each ``PaperBot``
-        by exchange, symbol and id), ``refused`` (each ``(bot_id, cause)``) and
-        ``sealed``, True when no key this session holds opens the file.
+        ``LIVE_ORIGIN`` and its state ``loaded_idle``. A read that copies a
+        record first runs ``clear``, so the held fleet is the copied records
+        alone; a read that copies none leaves the held fleet as it was.
+        ``load_state_file`` reads the file and nothing writes it. Answers
+        ``path``, ``copied`` (each ``PaperBot`` by exchange, symbol and id),
+        ``refused`` (each ``(bot_id, cause)``), ``cleared``, the count ``clear``
+        answered, and ``sealed``, True when no key this session holds opens the
+        file.
         """
         from ..core.state_manager import FLEET_SEALED_NOTE, fleet_sealed
 
         source = Path(path) if path is not None else self.path()
         loaded = self._state(source)
+        read: dict[str, dict] = {}
         copied: list[PaperBot] = []
         refused: list[tuple[str, str]] = []
         sealed = fleet_sealed(loaded)
@@ -1242,10 +1247,18 @@ class PaperFleetSource:
                 continue
             held["bot_id"] = named
             held["origin"] = LIVE_ORIGIN
-            self._records[named] = loaded_idle(held)
+            read[named] = loaded_idle(held)
             copied.append(_held_bot(named, held) or bot)
+        cleared = self.clear() if read else 0
+        self._records.update(read)
         copied.sort(key=lambda one: (one.exchange_id, one.symbol, one.bot_id))
-        return {"path": source, "copied": copied, "refused": refused, "sealed": sealed}
+        return {
+            "path": source,
+            "copied": copied,
+            "refused": refused,
+            "cleared": cleared,
+            "sealed": sealed,
+        }
 
     def add_venue(self, exchange_id: str) -> bool:
         """Hold ``exchange_id`` as a paper venue with no bot for this session; answers whether it was new."""
@@ -1444,13 +1457,15 @@ class PaperFleetSource:
         return held
 
     def clear(self) -> int:
-        """Drop every held record on every exchange, every wire row and every
-        wire ledger row, and answer how many records were held; the paper fleet
-        file loses them on the next ``save``."""
+        """Drop every held record on every exchange, every wire row, every
+        wire ledger row and every ``add_venue`` venue, and answer how many
+        records were held; the paper fleet file loses them on the next
+        ``save``. Reset and ``load_live_fleet`` both clear through it."""
         count = len(self._records)
         self._records = {}
         self._wires = []
         self._wire_ledgers = []
+        self._venues = []
         return count
 
     def wire_rows(self) -> list[dict]:

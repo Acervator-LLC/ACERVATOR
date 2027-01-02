@@ -272,14 +272,16 @@ flowchart LR
 
 ### src/exchange/credential_state.py
 
-Imported by 4. Imports 0.
+Imported by 6. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_exchange_credential_state_py["src/exchange/credential_state.py"]
     n_src_exchange_api_validator_py["src/exchange/api_validator.py"] --> n_src_exchange_credential_state_py
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_exchange_credential_state_py
+    n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_exchange_credential_state_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_credential_state_py
+    n_src_gui_pick_grid_py["src/gui/pick_grid.py"] --> n_src_exchange_credential_state_py
     n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"] --> n_src_exchange_credential_state_py
 ```
 
@@ -726,7 +728,7 @@ flowchart LR
 
 ### src/exchange/public_market.py
 
-Imported by 8. Imports 7.
+Imported by 7. Imports 7.
 
 ```mermaid
 flowchart LR
@@ -734,7 +736,6 @@ flowchart LR
     n_src_exchange_market_record_py["src/exchange/market_record.py"] --> n_src_exchange_public_market_py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_exchange_public_market_py
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_exchange_public_market_py
-    n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_exchange_public_market_py
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_exchange_public_market_py
     n_src_paper_live_feed_source_py["src/paper/live_feed_source.py"] --> n_src_exchange_public_market_py
     n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"] --> n_src_exchange_public_market_py

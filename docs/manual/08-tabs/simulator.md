@@ -610,9 +610,17 @@ MOST_NOISE_PCT = 99.0
 
 Code: `src/simulator/price_paths.py, in factors`; `src/simulator/price_paths.py, in path_rows`
 
+A price path takes a noise range from 0 to 99 percent only, with its low end at or under its high end. A range outside that is refused when the path is made. So each candle's move keeps its direction, and the candle's high and low still bound its open and its close.
+
+Code: `src/simulator/price_paths.py, in PricePath`; `src/simulator/price_paths.py, in noise_range`
+
 Every bot of one path reads the same prices. One function makes the rows of each market, for a Scrumming bot's own market and for each market that an Extractor's account lists. The draws of one market on one path come from four values alone: the run's seed, the path's number, the exchange and the asset. So two bots on one path read the same prices, in one worker or in two. The run's seed comes from the run's name, and a line at the start names it.
 
 Code: `src/simulator/user_back_test.py, in market_rows`; `src/simulator/price_paths.py, in market_seed`; `src/simulator/price_paths.py, in run_seed`
+
+The noise enters in the worker, before any bot of the path starts. The first reader after it is the Simulator's venue, and each bot reads the path's candles only through that venue: its indicators, its gate chain, its Phantom Bots, its ticker and order book, and its fills. In one worker, all the bots of one market read one list of the path's candles. A market that an Extractor lists opens only on candles whose times, closes and volumes equal what its listing read. Otherwise it does not open.
+
+Code: `src/simulator/clone/venue.py, in TabletMarket`; `src/simulator/clone/venue.py, in TabletAccount.market_of`; `src/simulator/clone/venue.py, in ListedMarket.holds`
 
 The noise stays in the worker's memory. A run opens each Stone Tablet to read only, and it writes no tablet. The run also takes the sha256 of each tablet file that it reads, before its workers start and after they end. One line then says that every file reads the same, or names each file that does not. A tablet whose 5-minute file holds a price at or under zero makes no price path, and its bot's line says so.
 
@@ -638,6 +646,18 @@ The Sim tab draws path 1. Each worker of path 1 sends its bots' fills as the cop
 
 Code: `src/simulator/bot_workers.py, in run_back_test_worker`; `src/simulator/bot_workers.py, in CopyFeed.send_stats`; `src/simulator/user_back_test.py, in ShownRelay`
 
+Each worker of path 1 also sends the Sim tab the candles of each market that its bots read, as each closes, once a second and at its end. It sends at most the newest 300 of a market at a time. While the tab holds a run's candles for a market, the Replay chart and the VWAP window draw them in place of the tablet's candles, in both builds. So path 1's fills are marked on the candles that made them. The tab keeps the candles until the next run starts.
+
+Code: `src/simulator/bot_workers.py, in CopyFeed.send_candles`; `src/gui/main_tabs/simulator_tab_surface.py, in run_candles_of`; `src/simulator/run_feed.py, in CHART_CANDLES`
+
+At each worker's end, the worker reads the candles that its venue holds for each market, beside the tablet's candles played the same way with no noise. For each candle, it reads the share by which the noise made the candle's move larger or smaller, and whether the candle's high and low still bound its open and its close. It also finds the newest candle the bots read, the candle of the last fill and the newest candle sent to the chart, and whether each differs from the tablet's candle at its place.
+
+Code: `src/simulator/user_back_test.py, in market_readings`; `src/simulator/price_paths.py, in read_noise`; `src/simulator/user_back_test.py, in opened_reading`
+
+The run then joins the readings of each path. Path 1 gets a line on the Trading Gate Activity, and every path gets a row in the report and in the Simulator's own log. The line and the row name the lowest and the highest noise applied in percent, the candles noised, the candles moved outside the range set, and the noised candles whose high or low no longer bounds the open and the close. For each market of path 1, a line names the sha256 of its candles and the three candles above, each against the tablet's candle. With two or more paths, one more line joins every path. A path with a candle outside the range, a broken candle, or two sets of candles for one market writes its line as a warning.
+
+Code: `src/simulator/user_back_test.py, in path_reading`; `src/simulator/user_back_test.py, in reading_lines`; `src/simulator/user_back_test.py, in run_readings`
+
 | Line on the Trading Gate Activity | When | Code |
 | --- | --- | --- |
 | The bots, the tablet folder, the span and the funding | At the start | `src/simulator/user_back_test.py, in START_FORMAT` |
@@ -646,6 +666,9 @@ Code: `src/simulator/bot_workers.py, in run_back_test_worker`; `src/simulator/bo
 | Why a bot does not run: no settings, no 5-minute tablet, or a market that the venue does not open | At the start | `src/simulator/run_process.py, in COPY_UNSEATED_FORMAT`; `src/simulator/market_rules_reader.py, in UNOPENED_FORMAT` |
 | The bots that run together in one worker | At the start | `src/simulator/user_back_test.py, in JOINED_FORMAT` |
 | Whether each tablet file that the run read holds the same sha256 as at the start | At the end | `src/simulator/user_back_test.py, in tablets_line` |
+| On path 1, the noise applied: its lowest and highest share, the candles noised, those outside the range set and the broken candles | At the end | `src/simulator/user_back_test.py, in NOISE_FORMAT`; `src/simulator/user_back_test.py, in SPLIT_FORMAT`; `src/simulator/user_back_test.py, in UNLINED_FORMAT` |
+| On path 1, for each market, the sha256 of its candles and the newest candle the bots read, the candle of the last fill and the newest candle sent to the chart, each against the tablet's candle | At the end | `src/simulator/user_back_test.py, in READERS_FORMAT`; `src/simulator/user_back_test.py, in LISTED_FORMAT` |
+| With two or more paths, the noise of every path joined | At the end | `src/simulator/user_back_test.py, in ALL_PATHS_FORMAT` |
 | On path 1, each bot's span, sales, buys and refused orders | At the end | `src/simulator/run_process.py, in COPY_END_FORMAT`; `src/simulator/user_back_test.py, in end_lines` |
 | On path 1, each bot's units sold and bought, the cash that its trades moved, and its fees | At the end | `src/simulator/user_back_test.py, in FIGURES_FORMAT`; `src/simulator/user_back_test.py, in EXTRACTOR_FIGURES_FORMAT` |
 | On path 1, each reason that the venue refused an order, with its count | At the end | `src/simulator/user_back_test.py, in REFUSALS_FORMAT` |
@@ -663,6 +686,10 @@ Code: `src/simulator/user_back_test.py, in run_spreads`; `src/simulator/price_pa
 The run writes one report file. Its head names the count of price paths, the noise range, the seed and the stretch of the tablets. Its first table holds one row for each bot of each path. Its second table holds one row for each bot, with its lowest, middle and highest units. The run also writes rows to the Simulator's own log, each naming the run: one for the run, one for each bot of each path, and one for each bot's lowest, middle and highest units.
 
 Code: `src/simulator/user_back_test.py, in report_text`; `src/simulator/user_back_test.py, in spread_rows`; `src/simulator/user_back_test.py, in log_row`
+
+The report's third table holds one row for each path's noise. Its fourth table holds one row for each market of each path, with the candles that its readers read. The Simulator's own log gets one noise row for each path and one reader row for each market of each path.
+
+Code: `src/simulator/user_back_test.py, in noise_rows`; `src/simulator/user_back_test.py, in reader_rows`; `src/simulator/user_back_test.py, in NOISE_ROW`
 
 ```
 ROW_LOG_FORMAT = "User Directed Back Test (run %s): %s %s"
@@ -907,10 +934,15 @@ While the Replay layer is on show, its two windows redraw at most once every two
 
 Code: `src/gui/main_tabs/simulator_tab_surface.py, in replay_feed`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._arm_replay_redraw`
 
+In a Back Test, the two windows and the Replay chart read the candles that path 1's workers send, in place of the tablet's candles, once they arrive. Those are the noised candles that path 1's bots read, as [The User Directed Back Test](#the-user-directed-back-test) says.
+
+Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._take_run_candles`; `src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact._take_run_candles`; `src/simulator/run_feed.py, in held_candles`
+
 ```python
 VOTES = "votes"
 COPY_FILL = "copy_fill"
-FEED_KINDS = (VOTES, COPY_FILL)
+RUN_CANDLES = "run_candles"
+FEED_KINDS = (VOTES, COPY_FILL, RUN_CANDLES)
 ```
 
 Code: `src/simulator/run_feed.py, in FEED_KINDS`
@@ -1359,9 +1391,11 @@ Code: `src/gui/simulator/sim_bot_wizard.py, in SimBotCreationWizard`; `src/gui/s
 
 | Part | What is different from Live | Code |
 | --- | --- | --- |
-| Trading Mode page: Accumulation Trading (Scrumming), Base Currency Extractor (Multi-Target) | The Qt build offers these two on each class. The React build offers Crypto Scrumming and the same Extractor on each class, because it opens with no class, which reads as crypto. See [Live's page](../06-trading-tab.md#trading-mode-page). | `src/gui/simulator/sim_bot_wizard.py, in SimModeSelectionPage`; `src/gui/simulator/sim_react_bot_wizard.py, in SimBotWizardReactDialog.model`; `src/gui/main_tabs/bot_wizard_surface.py, in normalise_sector` |
-| Select Asset Pair page: Exchange | Lists the exchanges shown on the Crypto page, then each other exchange a tablet names. The exchange whose + New Bot you pressed comes first. See [Live's row](../06-trading-tab.md#select-asset-pair-page). | `src/gui/simulator/sim_bot_wizard_surface.py, in wizard_exchanges`; `src/gui/main_tabs/bot_wizard_surface.py, in asked_venue_first`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._create_bot` |
-| Select Asset Pair page: Sub-sector | For a sector with groups, both builds open the page on this row. It offers the groups of the sector active in the square, and it opens on the group pressed there. See [Live's row](../06-trading-tab.md#select-asset-pair-page). | `src/gui/simulator/sim_bot_wizard.py, in SimAssetSelectionPage`; `src/gui/simulator/sim_bot_wizard_surface.py, in view_model` |
+| Trading Mode page | Both builds offer the variants of the class that the square of the Sim tab holds, and list them under the Scrumming row, as Live's page does. See [Live's page](../06-trading-tab.md#trading-mode-page). | `src/gui/simulator/sim_bot_wizard.py, in SimModeSelectionPage`; `src/gui/simulator/sim_bot_wizard_surface.py, in view_model`; `src/gui/main_tabs/bot_wizard_surface.py, in mode_offer` |
+| Select Asset Pair page: grids | Both builds ask in Live's grids, and each grid pages as Live's does. See [Live's page](../06-trading-tab.md#select-asset-pair-page). | `src/gui/simulator/sim_bot_wizard.py, in SimAssetSelectionPage`; `src/gui/pick_grid.py, in PickGridsMixin` |
+| Select Asset Pair page: Exchange | Lists the exchanges shown on the Crypto page, then each other exchange a tablet names. The exchange whose + New Bot you pressed comes first. Each of them shows, because the Simulator reaches no venue whose API could drop. See [Live's row](../06-trading-tab.md#select-asset-pair-page). | `src/gui/simulator/sim_bot_wizard_surface.py, in wizard_exchanges`; `src/gui/main_tabs/bot_wizard_surface.py, in asked_venue_first`; `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._create_bot` |
+| Select Asset Pair page: Sector | Opens on the class that the square of the Sim tab holds. For another class, the page lists no market, because the tab hands in its markets for the class it holds. | `src/gui/simulator/sim_bot_wizard.py, in SimAssetSelectionPage._fetch_markets`; `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.fetch_rows` |
+| Select Asset Pair page: Sub-sector | For a sector with groups, both builds draw this grid. It offers the groups of the sector active in the square, and it opens on the group pressed there. See [Live's row](../06-trading-tab.md#select-asset-pair-page). | `src/gui/simulator/sim_bot_wizard.py, in SimAssetSelectionPage`; `src/gui/simulator/sim_bot_wizard_surface.py, in view_model` |
 | Select Asset Pair page: Base Currency | Both builds list seven fixed currencies. For an exchange with no tablet, the React build adds every other currency that the exchange's recorded crypto markets are quoted in. See [Live's row](../06-trading-tab.md#select-asset-pair-page). | `src/gui/simulator/sim_bot_wizard.py, in SimAssetSelectionPage`; `src/gui/web/sim_bot_wizard.js, in comboItems`; `src/gui/main_tabs/bot_wizard_surface.py, in base_items_for` |
 | Select Asset Pair page: Target Asset | Lists each tablet's asset under every base currency, and asks no exchange. An exchange with no tablet lists nothing in the Qt build. In the React build, it lists the crypto markets that [the market record](../06-trading-tab.md#the-market-record) holds for it. A tablet row carries no volume, so the list keeps the tablets' order, with no volume label. The Qt list marks no market as one that no bot can trade. With no pair, it reads No pairs found. See [Live's row](../06-trading-tab.md#select-asset-pair-page). | `src/gui/simulator/sim_bot_wizard_surface.py, in tablet_markets`; `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.on_exchange_changed` |
 | Select Asset Pair page: Status line | The Qt line counts the pairs, where Live's also counts the pairs that cannot carry a bot. See [Live's row](../06-trading-tab.md#select-asset-pair-page). | `src/gui/simulator/sim_bot_wizard.py, in SimAssetSelectionPage._filter_assets` |
@@ -1373,7 +1407,7 @@ Code: `src/gui/simulator/sim_bot_wizard.py, in SimBotCreationWizard`; `src/gui/s
 | Profit Folding Active, Tranche Despawn Timer, Hunger, Hunger Pace, Accumulation Shadow | Neither build draws them, where Live's wizard does. | `src/gui/simulator/sim_bot_wizard_surface.py, in view_model`; `src/gui/simulator/sim_bot_wizard.py, in SimTradingParamsPage` |
 | Whole-Unit Market group, Contract Expiry group: Open Position At, Expiry Close, Expiry Lead Mode, Lead Fraction, Lead Days, Expiry Horizon | The Qt build draws neither group. The React build draws each one on Live's rule. Finish stores their values, and no walk reads them. See [Live's rows](../06-trading-tab.md#whole-unit-market-and-contract-expiry-rows). | `src/gui/simulator/sim_bot_wizard.py, in SimTradingParamsPage`; `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.set_market_groups` |
 | Unit lines | Neither build draws them. See [Live's row](../06-trading-tab.md#scrumming-settings-rows). | `src/gui/simulator/sim_bot_wizard.py, in SimTradingParamsPage` |
-| Finish on a market no bot can trade | The Qt build takes the market. The React build keeps the wizard open, and its line shows the bare word `market_untradeable`. See [Live's row](../06-trading-tab.md#the-walk-through-the-wizard). | `src/gui/simulator/sim_bot_wizard.py, in SimBotCreationWizard`; `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.finish` |
+| Finish on a market no bot can trade | The Qt build takes the market, and refuses only a market whose variant its class does not offer. The React build keeps the wizard open, and its line shows the bare word `market_untradeable`. See [Live's row](../06-trading-tab.md#the-walk-through-the-wizard). | `src/gui/simulator/sim_bot_wizard.py, in SimBotCreationWizard`; `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.finish` |
 | Phantom Bots page, Next | The Qt build shows no API load box. | `src/gui/simulator/sim_bot_wizard.py, in SimPhantomConfigPage.validatePage` |
 | Pre-flight check | None runs. See [Live's row](../06-trading-tab.md#the-walk-through-the-wizard). | `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._create_bot` |
 | Parent check | Live's rule, over this mode's fleet. See [Live's row](../06-trading-tab.md#the-walk-through-the-wizard). | `src/gui/simulator/sim_bot_wizard_surface.py, in extractor_parent_refusal` |

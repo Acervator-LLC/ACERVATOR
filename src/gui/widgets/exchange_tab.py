@@ -358,6 +358,8 @@ if _HAS_QT:
             plan = venue_layout(self._tab_edges)
             adds = (self._add_exchange_btn, self._add_bot_btn, self._add_fleet_btn)
             if not plan:
+                from ..main_tabs.exchange_tab_surface import ADD_RESET_KEY
+
                 width = max(button.sizeHint().width() for button in adds)
                 place = width + 2 * ADD_CELL_INSET_PX
                 block = self.width() - self._sides[1] - 2 * place
@@ -366,6 +368,7 @@ if _HAS_QT:
                         ADD_EXCHANGE_KEY: block + ADD_CELL_INSET_PX,
                         ADD_BOT_KEY: block + place + ADD_CELL_INSET_PX,
                         ADD_FLEET_KEY: block + ADD_CELL_INSET_PX,
+                        ADD_RESET_KEY: block - place + ADD_CELL_INSET_PX,
                     },
                     width,
                     block,
@@ -428,16 +431,21 @@ if _HAS_QT:
             )
 
         def _place_add_buttons(self, lefts: dict, width, block) -> None:
-            """Seat ``_add_seats`` ``width`` wide at ``lefts`` in two rows filling ``_header_row`` and ``_pool_row``, which end at ``block``."""
-            room = max(0, self.width() - int(block))
-            self._header_row.setContentsMargins(self._sides[0], 0, room, 0)
-            self._pool_row.setContentsMargins(self._sides[0], 0, room, 0)
+            """Seat ``_add_seats`` ``width`` wide at ``lefts`` in two rows filling ``_header_row`` and ``_pool_row``; each row ends at ``block`` or its leftmost seat's place."""
+            seats = self._add_seats()
+            ends = [int(block), int(block)]
+            for _button, name, row in seats:
+                ends[row] = min(ends[row], int(lefts[name]) - ADD_CELL_INSET_PX)
+            for held, end in zip((self._header_row, self._pool_row), ends):
+                held.setContentsMargins(
+                    self._sides[0], 0, max(0, self.width() - end), 0
+                )
             self.layout().activate()
             top = self._header_row.geometry().y()
             pool_row = self._pool_row.geometry()
             gap = self.layout().spacing()
             height = max(1, (pool_row.y() + pool_row.height() - top - gap) // 2)
-            for button, name, row in self._add_seats():
+            for button, name, row in seats:
                 button.setGeometry(
                     int(lefts[name]), top + row * (height + gap), int(width), height
                 )
