@@ -750,8 +750,11 @@ def _guard_qt(calls: dict[str, int], pages: bool) -> None:
 
     QDesktopServices.openUrl = _counted(calls, "QDesktopServices.openUrl", False)
     QApplication.beep = _counted(calls, "QApplication.beep", False)
-    if importlib.util.find_spec("PySide6.QtMultimedia") is not None:
+    try:
         media = importlib.import_module("PySide6.QtMultimedia")
+    except ImportError:
+        media = None
+    if media is not None:
         media.QSoundEffect.play = _counted(calls, "QSoundEffect.play", False)
         media.QMediaPlayer.play = _counted(calls, "QMediaPlayer.play", False)
     QNetworkProxy.setApplicationProxy(
