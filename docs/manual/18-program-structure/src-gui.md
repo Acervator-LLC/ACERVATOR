@@ -506,7 +506,7 @@ flowchart LR
 
 ### src/gui/fleet_creation.py
 
-Imported by 1. Imports 13.
+Imported by 1. Imports 14.
 
 ```mermaid
 flowchart LR
@@ -525,6 +525,7 @@ flowchart LR
     n_src_gui_fleet_creation_py --> n_src_gui_variant_surface_py["src/gui/variant_surface.py"]
     n_src_gui_fleet_creation_py --> n_src_gui_venue_wait_py["src/gui/venue_wait.py"]
     n_src_gui_fleet_creation_py --> n_src_trading_bot_presets_py["src/trading/bot_presets.py"]
+    n_src_gui_fleet_creation_py --> n_src_trading_coin_holder_py["src/trading/coin_holder.py"]
 ```
 
 ### src/gui/fleet_import_dialog.py
@@ -695,7 +696,7 @@ flowchart LR
 
 ### src/gui/main_window.py
 
-Imported by 3. Imports 103.
+Imported by 3. Imports 105.
 
 ```mermaid
 flowchart LR
@@ -773,6 +774,7 @@ flowchart LR
     n_src_gui_main_window_py --> n_src_gui_widgets_api_tester_tab_py["src/gui/widgets/api_tester_tab.py"]
     n_src_gui_main_window_py --> n_src_gui_widgets_bot_selection_py["src/gui/widgets/bot_selection.py"]
     n_src_gui_main_window_py --> n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"]
+    n_src_gui_main_window_py --> n_src_gui_widgets_coin_held_box_py["src/gui/widgets/coin_held_box.py"]
     n_src_gui_main_window_py --> n_src_gui_widgets_dashboard_stat_card_py["src/gui/widgets/dashboard_stat_card.py"]
     n_src_gui_main_window_py --> n_src_gui_widgets_exchange_tab_py["src/gui/widgets/exchange_tab.py"]
     n_src_gui_main_window_py --> n_src_gui_widgets_extractor_bot_table_py["src/gui/widgets/extractor_bot_table.py"]
@@ -792,6 +794,7 @@ flowchart LR
     n_src_gui_main_window_py --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_gui_main_window_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_gui_main_window_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
+    n_src_gui_main_window_py --> n_src_trading_coin_holder_py["src/trading/coin_holder.py"]
     n_src_gui_main_window_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_gui_main_window_py --> n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"]
     n_src_gui_main_window_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]

@@ -116,6 +116,7 @@ class FleetBatch:
 
     def _next(self) -> None:
         """Run the next market's checks, or ``_finish`` once every market is named."""
+        from ..trading.coin_holder import FLEET_PATH
         from .preflight_check import market_check
 
         while not self.ended and self.at < len(self.markets):
@@ -125,6 +126,8 @@ class FleetBatch:
             if not refusal:
                 config = self.model.bot_config(market, self.preset, self.offered)
                 refusal = phantom_load_refusal(self.model.exchange_id, config)
+            if not refusal:
+                refusal = self.window._coin_held(config, FLEET_PATH)
             if refusal:
                 self._refuse(market, refusal)
                 continue
@@ -154,9 +157,10 @@ class FleetBatch:
             self._refuse(market, WARNED_SEPARATOR.join(result.warnings))
         else:
             from ..exchange.api_logger import get_api_log
+            from ..trading.coin_holder import FLEET_PATH
 
             bot_id, refusal = self.window._create_from_config(
-                config, self.model.exchange_id, get_api_log()
+                config, self.model.exchange_id, get_api_log(), FLEET_PATH
             )
             if bot_id:
                 self.model.record_made(market, bot_id)

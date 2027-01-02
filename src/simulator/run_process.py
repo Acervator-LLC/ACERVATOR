@@ -112,6 +112,8 @@ class RunJob:
     weights: Optional[dict] = None
     #: The ``price_paths.PathSetting`` of a Back Test: its count of price paths and its noise range.
     paths: Any = None
+    #: The name of the saved ``BackTestConfiguration`` a Back Test runs; empty for the bots on show.
+    configuration: str = ""
 
 
 @dataclass(frozen=True)

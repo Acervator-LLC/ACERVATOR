@@ -49,7 +49,7 @@ flowchart LR
 
 ### src/trading/container/config.py
 
-Imported by 78. Imports 4.
+Imported by 79. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -104,6 +104,7 @@ flowchart LR
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_container_config_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container_config_py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_trading_container_config_py
+    n_src_trading_coin_holder_py["src/trading/coin_holder.py"] --> n_src_trading_container_config_py
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_container_config_py
     n_src_trading_container_fleet_changes_py["src/trading/container/fleet_changes.py"] --> n_src_trading_container_config_py
     n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"] --> n_src_trading_container_config_py

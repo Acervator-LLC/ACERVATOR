@@ -270,6 +270,28 @@ One line names each paper bot cleared and its venues. It goes to the Trading Gat
 
 Code: `src/gui/paper/paper_trading_tab_surface.py, in reset_line`; `src/gui/paper/paper_trading_tab_surface.py, in RESET_LINE_FORMAT`
 
+### One running paper bot per coin on each exchange
+
+A coin runs at most one paper bot on one exchange, by Live's rule on [the Live page](../06-trading-tab.md#one-running-bot-per-coin-on-each-exchange). The same market on another exchange can run a paper bot of its own.
+
+Code: `src/paper/fleet_source.py, in PaperFleetSource.held_line`; `src/trading/coin_holder.py, in running_holder`
+
++ New Bot's Finish, +Fleet's Create and Push to Paper make no paper bot on a coin that a running paper bot holds on that exchange. A push that names such a coin is refused whole. +Fleet names the refused market, skips it and makes the rest.
+
+Code: `src/paper/fleet_source.py, in PaperFleetSource.create`; `src/paper/fleet_source.py, in PaperFleetSource.push_candidate`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._make_fleet`
+
+Start, Restart and their SHIFT forms start no paper bot on such a coin. The refused bot keeps its state, and SHIFT starts every other bot.
+
+Code: `src/paper/paper_bot_manager.py, in PaperBotManager.start`; `src/paper/paper_bot_manager.py, in PaperBotManager.restart`
+
+Load Live Fleet asks the same question for each bot it copies. It clears the paper fleet and copies every bot idle first, so no paper bot runs when it asks.
+
+Code: `src/paper/fleet_source.py, in PaperFleetSource.load_live_fleet`
+
+Each refusal writes one line in the log, and one pop-up over the tab lists every refusal of the press.
+
+Code: `src/paper/fleet_source.py, in PaperFleetSource.note_held`; `src/gui/widgets/coin_held_box.py, in CoinHeldBox`
+
 ### The paper fleet file
 
 The paper fleet file holds the paper records in the same shape as the live fleet file. Its name is `paper_fleet.json`, in the paper folder that [Where the log lives](#where-the-log-lives) names.

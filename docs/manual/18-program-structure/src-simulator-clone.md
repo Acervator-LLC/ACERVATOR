@@ -6,11 +6,12 @@ Reference. One chart for each of the 2 Python modules the Simulator's copy owns 
 
 ### src/simulator/clone/bubble.py
 
-Imported by 83. Imports 0.
+Imported by 84. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_simulator_clone_bubble_py["src/simulator/clone/bubble.py"]
+    n_src_simulator_back_test_configurations_py["src/simulator/back_test_configurations.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone__variant_py["src/simulator/clone/_variant.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone__version_py["src/simulator/clone/_version.py"] --> n_src_simulator_clone_bubble_py
     n_src_simulator_clone_core_emit_contracts_py["src/simulator/clone/core/emit_contracts.py"] --> n_src_simulator_clone_bubble_py
