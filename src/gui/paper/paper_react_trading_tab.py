@@ -5,9 +5,10 @@
 ``react_trading_tab`` names, and answers their asks from the Paper tab's own
 fleet, adapter, ledger, panel and logs through ``_HOST_SOURCE``.
 Each ``PaperVenue`` holds Live's venue, table and news models over
-``PaperExchange``, with Start Run in the add block's fourth cell.
-+Exchange, +Bot, +Fleet with Load Live Fleet, the command bar and the runner
-reach the same ``PaperFleetSource`` and ``PaperRunner`` the Qt tab reaches.
+``PaperExchange``, with Start Run in the add block's fourth cell and Reset
+left of +Exchange. +Exchange, +Bot, +Fleet with Load Live Fleet, Reset, the
+command bar and the runner reach the same ``PaperFleetSource`` and
+``PaperRunner`` the Qt tab reaches.
 """
 
 from __future__ import annotations
@@ -127,6 +128,7 @@ TABLE_PRESS_PARAMS: tuple[str, ...] = (
 VENUE_PRESS_PARAMS: tuple[str, ...] = (
     *venue_surface.PRESS_PARAMS,
     tab_surface.RUN_PARAM,
+    tab_surface.RESET_PARAM,
 )
 
 #: The ``action`` values that carry a press on the Extractor table.
@@ -402,12 +404,14 @@ class PaperVenue:
         asset_class: Any = None,
         status_log: Any = None,
         on_run: Any = None,
+        on_reset: Any = None,
         **wiring: Any,
     ) -> None:
         self.exchange_id = exchange_id
         self.exchange_name = exchange_name
         self.running = False
         self._on_run = on_run
+        self._on_reset = on_reset
         self.screen = venue_surface.ExchangeTabModel(
             exchange_id,
             exchange_name,
@@ -436,13 +440,17 @@ class PaperVenue:
         self.extractor.exchange_id = exchange_id
 
     def models(self, news: dict) -> dict:
-        """Live's venue, table and news payloads, the venue's carrying ``PAPER_COMMAND_TOOLTIPS`` and ``run_seat``."""
+        """Live's venue, table and news payloads, the venue's carrying ``PAPER_COMMAND_TOOLTIPS``, ``run_seat`` and ``reset_seat``."""
         screen = venue_surface.build_view_model(self.screen)
         screen["command_tooltips"] = dict(venue_surface.PAPER_COMMAND_TOOLTIPS)
         seat = tab_surface.run_seat(self.running)
         screen["run_label"] = seat["text"]
         screen["run_tooltip"] = seat["tooltip"]
         screen["run_param"] = tab_surface.RUN_PARAM
+        reset = tab_surface.reset_seat()
+        screen["reset_label"] = reset["text"]
+        screen["reset_tooltip"] = reset["tooltip"]
+        screen["reset_param"] = tab_surface.RESET_PARAM
         return {
             VENUE_METHOD: screen,
             SCRUM_METHOD: scrum_surface.build_view_model(self.scrum),
@@ -468,12 +476,15 @@ class PaperVenue:
         )
 
     def answer(self, method: str, params: dict) -> bool:
-        """Apply one press the page made on this venue: a bot table press, an add-block or command-bar press, or Start Run."""
+        """Apply one press the page made on this venue: a bot table press, an add-block or command-bar press, Start Run or Reset."""
         if method == VENUE_METHOD:
             if not any(params.get(name) is not None for name in VENUE_PRESS_PARAMS):
                 return False
             if params.get(tab_surface.RUN_PARAM) and callable(self._on_run):
                 self._on_run()
+                return True
+            if params.get(tab_surface.RESET_PARAM) and callable(self._on_reset):
+                self._on_reset()
                 return True
             # The command bar reads screen.scrum_table; the row press reaches
             # self.scrum.
@@ -701,6 +712,10 @@ if _HAS_WEBENGINE:
             self._zone_counts: dict = {}
             self._states: dict = {}
             self._runner: Optional[PaperRunner] = None
+            #: The runner a Reset or a load ended, until its ``run_finished`` lands.
+            self._dropped_runner: Optional[PaperRunner] = None
+            #: The venue read threads the last Load Live Fleet started.
+            self._load_reads: list[threading.Thread] = []
             self._fills: list[PaperTrade] = []
             self._theme = theme
             self._state = tab_surface.PaperTradingTabState()
@@ -885,10 +900,24 @@ if _HAS_WEBENGINE:
             if self._runner is not None:
                 self._runner.stop()
 
+        def _drop_run(self) -> bool:
+            """End the paper run that is up for a Reset or a load: the runner stops at the tick reached and is held as ``_dropped_runner``, so its late figures, stats and wires leave the fleet as it is; answers whether a run was ended."""
+            runner = self._runner
+            if runner is None or not runner.running() or runner is self._dropped_runner:
+                return False
+            self._dropped_runner = runner
+            runner.stop()
+            return True
+
         def _take_paper_run(self, run: PaperRun) -> None:
-            """The runner's end on the GUI thread: the final figures held, the run's wires saved, ``run_ended_line`` written and the run button redrawn Start."""
-            self._figures = run.figures()
-            self._hold_run_wires()
+            """The runner's end on the GUI thread: the final figures held, the run's wires saved, ``run_ended_line`` written and the run button redrawn Start; the run of ``_dropped_runner`` holds no figure and writes no wire."""
+            dropped = self._dropped_runner
+            if dropped is not None and run is dropped.run:
+                self._dropped_runner = None
+                self._figures = {}
+            else:
+                self._figures = run.figures()
+                self._hold_run_wires()
             self.log(tab_surface.run_ended_line(run), "info")
             self._relabel_run(False)
 
@@ -909,7 +938,9 @@ if _HAS_WEBENGINE:
             return held
 
         def _take_figures(self, figures: dict) -> None:
-            """Hold the ledger figures the runner posted, what ``aggregate`` reads."""
+            """Hold the ledger figures the runner posted, what ``aggregate`` reads; none while ``_dropped_runner`` ends."""
+            if self._dropped_runner is not None:
+                return
             self._figures = dict(figures or {})
 
         def _take_trade(self, trade: PaperTrade) -> None:
@@ -926,8 +957,10 @@ if _HAS_WEBENGINE:
         def _take_bot_stats(self, snapshot: Any) -> None:
             """Write one ``BotStatsSnapshot`` into the held record through ``PaperFleetSource.write_stats`` on the GUI thread.
 
-            A ``running`` or ``stopped`` mark moves the bot through ``PaperBotManager`` and redraws at once; every other snapshot arms ``_stats_redraw_timer``.
+            A ``running`` or ``stopped`` mark moves the bot through ``PaperBotManager`` and redraws at once; every other snapshot arms ``_stats_redraw_timer``. A snapshot from ``_dropped_runner`` is dropped.
             """
+            if self._dropped_runner is not None:
+                return
             bot_id = str(getattr(snapshot, "bot_id", ""))
             self._zone_counts[bot_id] = getattr(snapshot, "zone_count", None)
             try:
@@ -1108,11 +1141,18 @@ if _HAS_WEBENGINE:
                 menu.redraw()
 
         def _load_live_fleet(self) -> dict:
-            """Load Live Fleet: copy every bot of the saved fleet file into Paper, asking where one is when none lies at ``PaperFleetSource.path``.
+            """Load Live Fleet: replace the paper fleet with every bot of the saved fleet file, asking where one is when none lies at ``PaperFleetSource.path``.
 
-            One ``load_live_fleet_line`` reaches the Trading Gate Activity and the log, and the file read is never written.
+            A ``load_refusal`` line loads nothing. A load that copies a bot ends the paper run through ``_drop_run``, and its venue reads are held in ``_load_reads``. One ``load_live_fleet_line`` reaches the Trading Gate Activity and the log, and the file read is never written.
             """
             found = self._fleet_source.path()
+            refusal = tab_surface.load_refusal(
+                self._load_reads, self._dropped_runner is not None
+            )
+            if refusal:
+                self.log(refusal, "warning")
+                logger.info(refusal)
+                return {"path": found, "copied": [], "refused": [], "sealed": False}
             source: Optional[Path] = found if found.exists() else None
             if source is None:
                 chosen, _kind = QFileDialog.getOpenFileName(
@@ -1128,16 +1168,60 @@ if _HAS_WEBENGINE:
                     return {"path": found, "copied": [], "refused": [], "sealed": False}
                 source = Path(chosen)
             answer = self._fleet_source.load_live_fleet(source)
-            line = tab_surface.load_live_fleet_line(answer)
+            run_ended = False
+            if answer["copied"]:
+                run_ended = self._drop_run()
+                self._zone_counts = {}
+                self._figures = {}
+            line = tab_surface.load_live_fleet_line(answer, run_ended)
             self.log(line, "success" if answer["copied"] else "warning")
             logger.info(line)
             self.fleet_changed.emit()
             venues: dict = {}
             for bot in answer["copied"]:
                 venues.setdefault(bot.exchange_id, []).append(bot.symbol)
-            for venue, symbols in sorted(venues.items()):
+            reads = [
                 self._read_feed(venue, symbols)
+                for venue, symbols in sorted(venues.items())
+            ]
+            self._load_reads = [one for one in reads if one is not None]
             return answer
+
+        def _reset_fleet(self) -> None:
+            """Reset, one turn later, off the page's console callback."""
+            QTimer.singleShot(0, self._clear_fleet)
+
+        def _clear_fleet(self) -> None:
+            """After Live's Delete box shape under ``RESET_BOX_TITLE``, end the paper run through ``_drop_run``, drop every paper bot, wire and venue through ``PaperFleetSource.clear``, write ``reset_line`` and fire ``fleet_changed``.
+
+            An empty fleet writes ``RESET_NOTHING_TEXT``, and No writes ``RESET_CANCELLED_TEXT``; neither clears.
+            """
+            held = self._fleet_source.bots()
+            venues = self._fleet_source.exchanges()
+            if not held and not venues:
+                self.log(tab_surface.RESET_NOTHING_TEXT, "warning")
+                logger.info(tab_surface.RESET_NOTHING_TEXT)
+                return
+            running = self.run_running() and self._runner is not self._dropped_runner
+            confirm = QMessageBox.question(
+                self,
+                tab_surface.RESET_BOX_TITLE,
+                tab_surface.reset_question(len(held), venues, running),
+                QMessageBox.Yes | QMessageBox.No,
+            )
+            if confirm != QMessageBox.Yes:
+                self.log(tab_surface.RESET_CANCELLED_TEXT, "warning")
+                logger.info(tab_surface.RESET_CANCELLED_TEXT)
+                return
+            run_ended = self._drop_run()
+            self._fleet_source.clear()
+            self._zone_counts = {}
+            self._figures = {}
+            line = tab_surface.reset_line(held, venues, run_ended)
+            self.log(line, "warning")
+            logger.info(line)
+            get_sound_engine().play_state_change()
+            self.fleet_changed.emit()
 
         def push_to_paper(self, candidate: Any) -> dict:
             """Spawn the paper bots one pushed Market Inspector candidate names through ``PaperFleetSource.push_candidate``.
@@ -1161,10 +1245,11 @@ if _HAS_WEBENGINE:
             )
             return answered
 
-        def _read_feed(self, venue: str, symbols: list) -> None:
-            """Run ``read_fleet`` over ``exchange()`` for ``symbols`` through ``_run_feed``."""
-            if symbols:
-                self._run_feed(lambda: read_fleet(self._exchange, venue, symbols))
+        def _read_feed(self, venue: str, symbols: list) -> Optional[threading.Thread]:
+            """Run ``read_fleet`` over ``exchange()`` for ``symbols`` through ``_run_feed``; answers its thread, None with no symbol."""
+            if not symbols:
+                return None
+            return self._run_feed(lambda: read_fleet(self._exchange, venue, symbols))
 
         def _read_added_venue(self, venue: str) -> None:
             """Run ``read_venue`` over ``exchange()`` for ``venue`` through ``_run_feed``."""
@@ -1172,8 +1257,8 @@ if _HAS_WEBENGINE:
 
             self._run_feed(lambda: read_venue(self._exchange, venue))
 
-        def _run_feed(self, read: Any) -> None:
-            """Run ``read`` on one ``FEED_THREAD_NAME`` worker thread; its summary crosses ``feedRead``."""
+        def _run_feed(self, read: Any) -> threading.Thread:
+            """Run ``read`` on one ``FEED_THREAD_NAME`` worker thread, answered; its summary crosses ``feedRead``."""
 
             def run() -> None:
                 summary = read()
@@ -1183,9 +1268,11 @@ if _HAS_WEBENGINE:
                     # The host was deleted while the reads ran; nothing draws the line.
                     return
 
-            threading.Thread(
+            thread = threading.Thread(
                 target=run, name=tab_surface.FEED_THREAD_NAME, daemon=True
-            ).start()
+            )
+            thread.start()
+            return thread
 
         def _on_feed_read(self, summary: dict) -> None:
             """Write one ``feed_summary_line`` for ``summary`` on the Trading Gate Activity and the log."""
@@ -1244,6 +1331,7 @@ if _HAS_WEBENGINE:
                 asset_class=layers[0] if layers else self._asset_class,
                 status_log=self,
                 on_run=self._toggle_run,
+                on_reset=self._reset_fleet,
                 on_bot_clicked=self._on_bot_detail,
                 on_bot_fire=self._on_bot_fire,
                 on_new_bot=self._create_bot,

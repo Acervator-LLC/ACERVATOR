@@ -3,7 +3,7 @@
 ``PaperExchangeTab`` draws Live's news line, data pool line, add block, bot tables
 and command bar; ``_pool_summary`` and ``_venue_call_rate`` read ``pool_reader``
 and ``rate_reader``, ``_report_signal`` sends nothing, and ``_add_seats`` adds
-``_run_btn`` under +Bot beside +Fleet.
+``_run_btn`` under +Bot beside +Fleet and ``_reset_btn`` left of +Exchange.
 """
 
 from __future__ import annotations
@@ -12,10 +12,11 @@ import logging
 
 from ..main_tabs.exchange_tab_surface import (
     ADD_BOT_KEY,
+    ADD_RESET_KEY,
     PAPER_COMMAND_TOOLTIPS,
     add_button_style,
 )
-from .paper_trading_tab_surface import run_seat
+from .paper_trading_tab_surface import reset_seat, run_seat
 
 logger = logging.getLogger("acervator.gui")
 
@@ -48,6 +49,7 @@ if _HAS_QT:
             pool_reader=None,
             rate_reader=None,
             on_run=None,
+            on_reset=None,
             **wiring,
         ):
             self._pool_reader = pool_reader
@@ -58,6 +60,13 @@ if _HAS_QT:
             if on_run:
                 self._run_btn.clicked.connect(lambda: on_run())
             self.show_run(False)
+            seat = reset_seat()
+            self._reset_btn = QPushButton(seat["text"], self)
+            self._reset_btn.setStyleSheet(add_button_style(self.asset_class))
+            self._reset_btn.setAccessibleName(seat["accessible_name"])
+            set_description(self._reset_btn, seat["tooltip"])
+            if on_reset:
+                self._reset_btn.clicked.connect(lambda: on_reset())
 
         def show_run(self, running: bool) -> None:
             """Draw ``run_seat`` of ``running`` on ``_run_btn``."""
@@ -67,10 +76,15 @@ if _HAS_QT:
             set_description(self._run_btn, seat["tooltip"])
 
         def _add_seats(self) -> tuple:
-            """Live's three add buttons, then ``_run_btn`` in ``ADD_BOT_KEY``'s column on the second row."""
+            """Live's three add buttons, ``_run_btn`` in ``ADD_BOT_KEY``'s column on the second row, and ``_reset_btn`` in ``ADD_RESET_KEY``'s column on the first."""
             seats = super()._add_seats()
             run = getattr(self, "_run_btn", None)
-            return seats if run is None else seats + ((run, ADD_BOT_KEY, 1),)
+            if run is not None:
+                seats += ((run, ADD_BOT_KEY, 1),)
+            reset = getattr(self, "_reset_btn", None)
+            if reset is not None:
+                seats += ((reset, ADD_RESET_KEY, 0),)
+            return seats
 
         def _pool_summary(self) -> dict:
             """``pool_reader``'s report, ``PaperExchange.pull_rate_summary`` on the Paper tab."""
