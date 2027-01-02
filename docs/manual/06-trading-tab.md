@@ -2134,7 +2134,7 @@ Code: `src/trading/gate_vocabulary.py, in refused_blocker`; `src/trading/gate_vo
 REFUSED_BLOCKER_FORMAT = "{label}({cause})"
 ```
 
-A scrum or a fold that the gate chain arms, but that sends no order, writes one gate row. Its blocker names why. A fold's blocker reads below_interval(fold), fold-no-deficit, position-ceiling(fold-taper) or hedge-budget-spent(fold). It can also name the open order that holds the fold, or read fold-buy-refused with the cause in brackets. A scrum's blocker reads below-minimum(scrum), names the open order that holds it, or reads scrum-sale-refused with the cause in brackets.
+A scrum or a fold that the gate chain arms, but that sends no order, writes one gate row. Its blocker names why. A fold's blocker reads below_interval(fold), fold-no-deficit, position-ceiling(fold-taper) or hedge-budget-spent(fold). It can also name the open order that holds the fold, or read fold-buy-refused with the cause in brackets. A scrum's blocker reads below-minimum(scrum), names the open order that holds it, or reads scrum-sale-refused with the cause in brackets. A fold that waits for the venue's minimum order reads below-minimum(fold).
 
 Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_scrum_hold`; `src/trading/gate_vocabulary.py, in FOLD_UNDER_INTERVAL`
 
@@ -3007,6 +3007,30 @@ order_usd = smallest_amount_usd(rules, price, rate=rate)
 Each order reads the variant again just before it goes out, with the bot's own Target Balance, interval and quote rate. An order under the venue's minimum is refused for that reason alone.
 
 Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`
+
+A scrum, a fold or a distribution sale that costs less than the venue's minimum order waits. The bot sends no order and tries none. It writes one line in the bot log when the wait begins, and no line at the ticks after. The line names the trade, its side, its units and their cost on the venue's step, the venue's minimum order and the Target Delta. At the first tick its size reaches the minimum, the trade goes out at the size that re-zeroes the Target Delta.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._waits_for_minimum`; `src/trading/scrumming/sizing.py, in MINIMUM_WAIT_FORMAT`
+
+```python
+if not reading.under_minimum:
+    self._minimum_waits.discard(trade)
+    return False
+if trade not in self._minimum_waits:
+    self._minimum_waits.add(trade)
+```
+
+The wait reads the size as the check before an order reads it: on the venue's step, at the price the venue books. The check and the wait read the cost through one function. So a trade that the wait lets go is never refused for the minimum.
+
+Code: `src/trading/scrumming/sizing.py, in minimum_reading`; `src/trading/scrumming/sizing.py, in under_min_cost`
+
+```python
+under = (
+    units <= 0.0
+    or sized.refusal in (BELOW_MINIMUM_AMOUNT, BELOW_ONE_UNIT)
+    or under_min_cost(cost, rules)
+)
+```
 
 A bot on a whole-unit market keeps its class's variant while its interval share covers the smallest order. The venue's step still rounds each of its orders down to whole units.
 

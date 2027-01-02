@@ -3103,6 +3103,93 @@ def sized_order(units: float, rule: Optional[str], rules: Any = None) -> SizedOr
     return SizedOrder(0.0, RULE_SOURCE_NONE, NO_SIZE_RULE)
 
 
+def booked_notional(units: float, price: Any, rules: Any) -> Optional[float]:
+    """``units`` at ``booked_price`` of ``price``, in the quote currency; None while ``price`` is no positive number."""
+    try:
+        held = float(price)
+    except (TypeError, ValueError):
+        return None
+    if not held > 0.0:
+        return None
+    return units * booked_price(rules, held)
+
+
+def under_min_cost(notional: Optional[float], rules: Any) -> bool:
+    """True while a read ``notional`` is under the ``min_cost`` ``rules`` publish."""
+    cost = getattr(rules, "min_cost", None)
+    return cost is not None and notional is not None and notional < cost
+
+
+@dataclass(frozen=True)
+class MinimumReading:
+    """An order's ``units`` on the venue's step, their ``cost`` and the venue's ``minimum`` order in the quote currency, and ``under_minimum``."""
+
+    units: float
+    cost: Optional[float]
+    minimum: Optional[float]
+    under_minimum: bool
+
+
+def minimum_reading(
+    units: float, price: float, rule: Optional[str], rules: Any
+) -> MinimumReading:
+    """``units`` at ``price`` as ``BotContainer.guarded_place_order`` sizes them: ``sized_order`` under ``rule``, then ``under_min_cost`` of their ``booked_notional``.
+
+    A finite count at or under zero reads under the minimum, and a count that is not finite does not.
+    """
+    minimum = smallest_order_cost(rules, price)
+    if not math.isfinite(units):
+        return MinimumReading(units, None, minimum, False)
+    contracts = contracts_for_units(units, rules.contract_size)
+    sized = sized_order(contracts, rule, rules)
+    stepped = units
+    if 0.0 < sized.units < contracts:
+        stepped = units_for_contracts(sized.units, rules.contract_size)
+    cost = booked_notional(stepped, price, rules)
+    under = (
+        units <= 0.0
+        or sized.refusal in (BELOW_MINIMUM_AMOUNT, BELOW_ONE_UNIT)
+        or under_min_cost(cost, rules)
+    )
+    return MinimumReading(stepped, cost, minimum, under)
+
+
+#: The one bot log line a scrum, a fold or a distribution sale writes when its
+#: ``minimum_reading`` wait begins.
+MINIMUM_WAIT_FORMAT = (
+    "{trade} WAITS (under the venue minimum): a {side} of {units:.8f} units at a "
+    "Target Delta of ${delta:+.4f} costs {cost} on the venue's step, and the "
+    "venue's minimum order is {minimum}. No order is sent and none is tried "
+    "until the {trade} reaches that minimum."
+)
+
+#: What ``minimum_wait_line`` names for a cost or a minimum that is not read.
+MINIMUM_FIGURE_UNREAD = "not published"
+
+#: The word ``minimum_wait_line`` names each side's trade by.
+MINIMUM_WAIT_SIDE_WORDS = {SIDE_SELL: "sale", SIDE_BUY: "buy"}
+
+
+def minimum_wait_line(
+    trade: str, side: str, reading: MinimumReading, quote: str, delta: float
+) -> str:
+    """``MINIMUM_WAIT_FORMAT`` over ``reading``, with its cost and minimum in ``quote`` and the Target Delta ``delta``."""
+
+    def _figure(amount: Optional[float]) -> str:
+        if amount is None:
+            return MINIMUM_FIGURE_UNREAD
+        return f"{amount:.4f} {quote}"
+
+    return MINIMUM_WAIT_FORMAT.format(
+        trade=trade,
+        side=MINIMUM_WAIT_SIDE_WORDS.get(side, side),
+        units=reading.units,
+        delta=delta,
+        cost=_figure(reading.cost),
+        minimum=_figure(reading.minimum),
+    )
+
+
 #: The whole units a position opens at under ``WHOLE_UNITS``. One unit cannot
 #: scrum: giving it back closes the position instead of rebalancing it.
 WHOLE_UNIT_POSITION_MINIMUM = 2
@@ -4983,6 +5070,8 @@ __all__ = [
     "market_replaces_market_order",
     "market_unit_rule",
     "mechanic_market",
+    "minimum_reading",
+    "minimum_wait_line",
     "opening_position_minimum",
     "opens_below_position_minimum",
     "opposing_trade_distance_pct",
