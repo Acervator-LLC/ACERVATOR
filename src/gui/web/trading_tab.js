@@ -1431,6 +1431,7 @@
   function PaneLabel(props) {
     var model = objectField(props.pane, LABEL);
     var labelProps = { className: PANE_CLASS, style: styleOf(model[STYLE_SHEET]) };
+    labelProps.style.flex = AUTO;
     labelProps[PART_ATTR] = PANE_LABEL_PART;
     labelProps[SLOT_ATTR] = props.slot;
     return element(DIV_TAG, labelProps, text(model[TEXT]));
@@ -1448,10 +1449,7 @@
         action: action
       });
     }
-    var spacerProps = { key: name, style: { flex: AUTO } };
-    spacerProps[PART_ATTR] = STRETCH_PART;
-    spacerProps[SLOT_ATTR] = slot;
-    return element(DIV_TAG, spacerProps, null);
+    return null;
   }
 
   function HeaderRow(props) {

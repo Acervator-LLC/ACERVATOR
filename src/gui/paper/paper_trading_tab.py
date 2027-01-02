@@ -24,8 +24,6 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
-    QHBoxLayout,
-    QLabel,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -51,7 +49,6 @@ from ...paper.paper_bot_manager import PaperBotManager
 from ...paper.paper_bot_view import PaperBotView
 from ...paper.paper_exchange import PaperExchange, read_fleet
 from ...paper.paper_run import PaperRun, PaperRunner, PaperTrade
-from .. import design_system as ds
 from ..main_tabs import asset_class_surface as acs
 from ..main_tabs import class_filter_surface
 from ..main_tabs.exchange_tab_surface import FLEET_COMMANDS
@@ -61,12 +58,14 @@ from ..main_tabs.trading_tab import (
     LIVE_NOTE_STYLE,
     MAIN_SPLITTER_NAME,
     MAIN_SPLITTER_STYLE,
+    log_header_row,
     make_layer,
     make_unlayered_page,
     unlayered_title,
 )
 from ..main_tabs.trading_tab_surface import (
     ACTIVITY_LABEL_TEXT,
+    API_LABEL_TEXT,
     API_LOG_VIEW,
     BOTTOM_SPLITTER_SIZES_PX,
     LIVE_LEFT_INSET_PX,
@@ -78,6 +77,8 @@ from ..main_tabs.trading_tab_surface import (
     WATCHDOG_INTERVAL_MS,
     WATCHDOG_STAT_FAILURE_FORMAT,
     WatchdogState,
+    activity_pause_button,
+    api_pause_button,
     exchange_display_name,
     exchange_layers,
     venue_tab_tooltip,
@@ -808,23 +809,8 @@ class PaperTradingTab(QWidget):
         activity_layout.setContentsMargins(2, 2, 2, 2)
         activity_layout.setSpacing(2)
         # The pause toggle freezes the spool so the operator can read errors.
-        activity_header_row = QHBoxLayout()
-        activity_label = QLabel(ACTIVITY_LABEL_TEXT)
-        activity_label.setStyleSheet(f"color: {ds.PRIMARY}; font-weight: bold;")
-        activity_header_row.addWidget(activity_label)
-        activity_header_row.addStretch()
-        self._activity_pause_btn = QPushButton("⏸  Pause Console")
-        self._activity_pause_btn.setStyleSheet(
-            f"QPushButton{{background:{ds.MAIN_TOGGLE_SURFACE};color:{ds.WARNING};"
-            f"border:1px solid {ds.WARNING};border-radius:3px;"
-            "padding:3px 10px;font-size:11px;}"
-            f"QPushButton:hover{{background:{ds.MAIN_TOGGLE_HOVER};}}"
-            f"QPushButton:checked{{background:{ds.MAIN_TOGGLE_CHECKED};color:{ds.ERROR};"
-            f"border:1px solid {ds.ERROR};}}"
-        )
-        self._activity_pause_btn.setCheckable(True)
-        set_description(
-            self._activity_pause_btn, TRADING_TAB_DESCRIPTIONS["activity_pause_btn"]
+        activity_header_row, self._activity_pause_btn = log_header_row(
+            ACTIVITY_LABEL_TEXT, activity_pause_button()
         )
 
         def _on_activity_pause_toggled(checked: bool):
@@ -836,7 +822,6 @@ class PaperTradingTab(QWidget):
                 self._activity_pause_btn.setText("⏸  Pause Console")
 
         self._activity_pause_btn.toggled.connect(_on_activity_pause_toggled)
-        activity_header_row.addWidget(self._activity_pause_btn)
         activity_layout.addLayout(activity_header_row)
         self._status_log = PaperStatusLog()
         self._status_log.setMaximumHeight(16777215)  # Remove height limit
@@ -853,20 +838,9 @@ class PaperTradingTab(QWidget):
         api_layout = QVBoxLayout(api_widget)
         api_layout.setContentsMargins(2, 2, 2, 2)
         api_layout.setSpacing(2)
-        api_header_row = QHBoxLayout()
-        api_label = QLabel("API Interaction Log")
-        api_label.setStyleSheet(f"color: {ds.PRIMARY}; font-weight: bold;")
-        api_header_row.addWidget(api_label)
-        api_header_row.addStretch()
-        self._api_pause_btn = QPushButton("⏸  Pause API Log")
-        self._api_pause_btn.setStyleSheet(
-            f"QPushButton{{background:{ds.MAIN_TOGGLE_SURFACE};color:{ds.WARNING};"
-            f"border:1px solid {ds.WARNING};border-radius:3px;"
-            "padding:3px 10px;font-size:11px;}"
-            f"QPushButton:hover{{background:{ds.MAIN_TOGGLE_HOVER};}}"
+        api_header_row, self._api_pause_btn = log_header_row(
+            API_LABEL_TEXT, api_pause_button()
         )
-        self._api_pause_btn.setCheckable(True)
-        set_description(self._api_pause_btn, TRADING_TAB_DESCRIPTIONS["api_pause_btn"])
         # _on_api_event reads this flag; QPlainTextEdit has no PaperStatusLog subclass.
         self._api_log_paused: bool = False
         self._api_log_pause_buffer: list[str] = []
@@ -889,7 +863,6 @@ class PaperTradingTab(QWidget):
                 self._api_pause_btn.setText("⏸  Pause API Log")
 
         self._api_pause_btn.toggled.connect(_on_api_pause_toggled)
-        api_header_row.addWidget(self._api_pause_btn)
         api_layout.addLayout(api_header_row)
         self._api_log_view = QPlainTextEdit()
         self._api_log_view.setReadOnly(True)

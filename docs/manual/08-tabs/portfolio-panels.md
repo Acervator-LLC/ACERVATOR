@@ -346,6 +346,10 @@ One privacy dot sits under each segment that shows figures.
 
 Code: `src/gui/widgets/dashboard_stat_card.py, in StatSegment.attach_privacy_dot`
 
+The money strip and the grey panel each share their whole width across the segments that draw. The first segment starts at the panel's inner edge, so no empty band sits before it, in both builds.
+
+Code: `src/gui/widgets/dashboard_stat_card.py, in SegmentedPanel`; `src/gui/web/header_strip.js, in mountCounterPanel`
+
 ### The ERRORS line
 
 A press on the ERRORS line opens the Error Log, where Reset clears the count. The line's mouse-over says so.

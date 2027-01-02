@@ -2475,6 +2475,10 @@ Code: `main.py, in main`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin.
 | API Interaction Log | Shows one entry for each exchange call. Each entry takes two to seven lines, and each line wraps inside the pane. The pane keeps the newest 2,000 of those lines, so it holds between 285 and 1,000 entries. | `src/gui/main_tabs/main_window_surface.py, in api_event_block`; `src/gui/main_tabs/trading_tab_surface.py, in API_LOG_MAX_BLOCKS` |
 | Pause API Log | Holds new entries until Resume API Log. It holds up to 2,000 entries, and when it is full it drops the oldest. | `src/gui/main_window.py, in MainWindow._on_api_event`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
 
+Each pane's header row holds the pane's title at the left and its Pause button at the right. The title takes all the width between them, so no empty band sits between the title and the button. The Live and Paper tabs draw the row the same way, in both builds.
+
+Code: `src/gui/main_tabs/trading_tab.py, in log_header_row`; `src/gui/web/trading_tab.js, in PaneLabel`
+
 #### The stage word
 
 A bot writes its trade lines to its bot log, and the Trading Gate Activity pane draws them. A trade line carries a stage after the pair, and the pane paints the line in the colour of that stage. A stage the colour table does not name paints in the error colour.

@@ -460,10 +460,11 @@ if _HAS_QT:
             self._segments: list = []
             self.setFrameShape(QFrame.StyledPanel)
             self.setStyleSheet(SEGMENTED_STYLE)
+            self.setAttribute(Qt.WidgetAttribute.WA_LayoutOnEntireRect)
             self._row = QHBoxLayout(self)
             self._row.setSizeConstraint(QLayout.SetNoConstraint)
-            side = PANEL_TEXT_INSET_PX - PANEL_FRAME_BORDER_PX
-            self._row.setContentsMargins(side, 0, side, 0)
+            inset, border = PANEL_TEXT_INSET_PX, PANEL_FRAME_BORDER_PX
+            self._row.setContentsMargins(inset, border, inset, border)
             self._row.setSpacing(0)
             self._trailing = _row_cell(
                 PanelRoom("Header panel room past the last column", self)
