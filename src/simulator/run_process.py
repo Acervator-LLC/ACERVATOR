@@ -114,6 +114,8 @@ class RunJob:
     paths: Any = None
     #: The name of the saved ``BackTestConfiguration`` a Back Test runs; empty for the bots on show.
     configuration: str = ""
+    #: The ``RunJob`` of the second configuration a Back Test sets side by side with this one; None for a run of one.
+    second: Optional["RunJob"] = None
 
 
 @dataclass(frozen=True)
@@ -149,7 +151,15 @@ def sendable(job: RunJob) -> RunJob:
         RunBot(str(bot.bot_id), str(bot.symbol), str(bot.exchange_id), str(bot.asset))
         for bot in job.bots
     )
-    return replace(job, bots=bots)
+    second = None if job.second is None else sendable(job.second)
+    return replace(job, bots=bots, second=second)
+
+
+def job_bots(job: RunJob) -> tuple:
+    """``job``'s bots, its plan bots and the bots of its ``second``, the bots whose tablets and symbols a run reads."""
+    plan_bots = tuple(getattr(job.plan, "bots", ()) or ())
+    second_bots = () if job.second is None else job_bots(job.second)
+    return (*job.bots, *plan_bots, *second_bots)
 
 
 def program_root() -> Path:
@@ -464,9 +474,8 @@ class MessageSender:
 
 
 def job_symbols(job: RunJob) -> dict[str, str]:
-    """Each bot id of ``job``'s bots and plan bots, and its symbol, for the sim log writer."""
-    plan_bots = tuple(getattr(job.plan, "bots", ()) or ())
-    return {str(bot.bot_id): str(bot.symbol) for bot in (*job.bots, *plan_bots)}
+    """Each bot id of ``job_bots`` and its symbol, for the sim log writer."""
+    return {str(bot.bot_id): str(bot.symbol) for bot in job_bots(job)}
 
 
 def seat_config(record: Any) -> tuple[str, Any]:
@@ -1001,15 +1010,11 @@ def logged(send: Callable[..., None]) -> Callable[..., None]:
 
 
 def tape_start_s(job: RunJob) -> Optional[float]:
-    """The first candle, in epoch seconds, of the tablets under ``job.tablet_root`` that ``job``'s bots and plan bots read; None where they read none."""
+    """The first candle, in epoch seconds, of the tablets under ``job.tablet_root`` that ``job_bots`` read; None where they read none."""
     from .clone.trading.stone_tablets.storage import read_manifest
     from .sim_bus import MS_PER_S
 
-    plan_bots = tuple(getattr(job.plan, "bots", ()) or ())
-    wanted = {
-        (str(bot.asset).upper(), str(bot.exchange_id))
-        for bot in (*job.bots, *plan_bots)
-    }
+    wanted = {(str(bot.asset).upper(), str(bot.exchange_id)) for bot in job_bots(job)}
     firsts = [
         int(entry.first_ts_ms)
         for entry in read_manifest(Path(job.tablet_root))

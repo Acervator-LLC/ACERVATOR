@@ -104,6 +104,7 @@ Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._save_configuratio
 | Proposal (each kept proposal of the last finished Validation run; the first) | Picks the proposal that Push to Back Test runs. Each entry names the bot, the missed trade and its candle. Under the row, the chooser shows the changes of the picked proposal. | `src/gui/simulator/sim_proposal_choice.py, in SimProposalChoiceDialog`; `src/gui/simulator/sim_proposal_choice.py, in option_text` |
 | Cost line | Before OK, states what the choice would fetch, by exchange and candle size: the candles, the calls and their size. Or it says that nothing needs fetching. With No venue, it says that no crypto tablet is read. | `src/simulator/portfolio_battery.py, in cost_line` |
 | Configuration (the bots on show, then each saved Back Test Configuration; the bots on show) | Picks what Start Run under Back Test runs. Each saved entry names who made it, its bots, its exchange, its price paths and its noise. A saved pick shows its count of price paths and its noise range in boxes that do not change, and the cost line reads its bots. With no bot on the exchange on show, the row lists the saved configurations only and opens on the first. With no configuration saved, the row does not show. | `src/gui/simulator/sim_price_paths_choice.py, in SimPricePathsChoiceDialog._pick`; `src/simulator/back_test_configurations.py, in choice_text` |
+| Side by side with (None, then each other entry of the Configuration list; None) | Picks a second configuration to run beside the first, over the same price paths. The row shows on Start Run's chooser when the Configuration list holds two or more entries. A change of the first pick sets the row back to None. With a second pick, the cost line reads the bots of both. | `src/gui/simulator/sim_price_paths_choice.py, in SimPricePathsChoiceDialog._fill_second`; `src/gui/simulator/sim_price_paths_choice.py, in SimPricePathsChoiceDialog.picked_second` |
 | Name (Back Test Configuration and the first number that no saved configuration takes) | Shows only when Save Back Test Configuration opens the chooser, and names the configuration. OK stays off while the name is empty. When a configuration of that name is saved, a line under the boxes says that OK replaces it. | `src/gui/simulator/sim_price_paths_choice.py, in SimPricePathsChoiceDialog._name_changed`; `src/simulator/back_test_configurations.py, in free_name` |
 | Price paths (1 to 100,000; the number last used, else 1) | Sets how many price paths a Back Test makes. Start Run under Back Test opens this chooser. | `src/gui/simulator/sim_price_paths_choice.py, in SimPricePathsChoiceDialog`; `src/simulator/price_paths.py, in MOST_PATHS` |
 | Noise from, Noise to (0 to 99 percent each; the range last used, else 10 to 25 percent) | Set the two ends of the noise range of a Back Test. A low end that you raise above the high end raises the high end with it. A high end that you lower under the low end lowers the low end with it. | `src/gui/simulator/sim_price_paths_choice.py, in SimPricePathsChoiceDialog._lift_high`; `src/simulator/price_paths.py, in path_setting` |
@@ -785,6 +786,54 @@ Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._hold_run_wires`; 
 | That no bot is on the exchange on show, so nothing is saved | At Save Back Test Configuration | `src/simulator/back_test_configurations.py, in NO_BOT_FORMAT` |
 | That the save was cancelled | At Cancel on the chooser | `src/simulator/back_test_configurations.py, in SAVE_CANCELLED_TEXT` |
 | The saved configuration that the run runs | At the start of its run | `src/simulator/user_back_test.py, in CONFIGURATION_FORMAT` |
+
+### Two configurations side by side
+
+Start Run under Back Test can set two configurations side by side in one run. The Side by side with row of the chooser picks the second, as [The choosers](#the-choosers) says. With None on that row, the run is a run of one configuration, as above.
+
+Code: `src/gui/simulator/sim_price_paths_choice.py, in SimPricePathsChoiceDialog.picked_second`; `src/simulator/back_test_configurations.py, in run_setups`
+
+Both configurations play the same price paths. The run makes one path plan over the bots of both, so both turn back at the same moment, the latest close that the tablets of either hold. It draws the paths once, from one seed, and it hands the same paths to the workers of both. The noise of one market on one path comes from the seed, the path's number, the exchange and the asset. So on each path, both configurations read the same noised candles of a market.
+
+Code: `src/simulator/user_back_test.py, in run`; `src/simulator/user_back_test.py, in path_plan`; `src/simulator/price_paths.py, in run_paths`
+
+The count of price paths and the noise range are the first pick's. The price paths and the noise that the second configuration was saved with are not used in this run. Each configuration keeps its own bots, Smart Wires, TA Weights and exchange.
+
+Code: `src/simulator/back_test_configurations.py, in run_job`; `src/simulator/run_process.py, in RunJob`
+
+The first configuration runs first, and then the second. Each configuration's bots run in workers of their own, as in a run of one. The second's workers write their log lines under the run's name, with the word second and the path's number after it. The Sim tab draws path 1 of the first configuration. The second's workers send no fill, no vote and no figure to the tab, and the second's wire rows go back to no fleet.
+
+Code: `src/simulator/user_back_test.py, in run_side`; `src/simulator/configuration_pair.py, in SECOND_RUN_FORMAT`
+
+One function reads the units that each bot held at the end of each path that it ran to its end. The lowest, middle and highest figures read that function, and so does the comparison, for both configurations. So the two configurations are measured one way.
+
+Code: `src/simulator/user_back_test.py, in ended_units`; `src/simulator/user_back_test.py, in side_coin_units`
+
+The comparison is by coin. A coin is one currency on one exchange: a Scrumming bot's asset, or an Extractor's base currency. A configuration's units of a coin on a path are the sum of the units of its bots that hold that coin. For each path and each coin that either configuration holds, the run states the units of each configuration, which holds more and by how many units.
+
+Code: `src/simulator/configuration_pair.py, in coin_units`; `src/simulator/configuration_pair.py, in pair_rows`; `src/simulator/configuration_pair.py, in verdict`
+
+A coin that only one configuration trades reads none for the other, and its row says that only the one configuration trades it. Where a bot of the coin did not end the path, its configuration reads not ended, and the row is not compared. Where both hold the same units, the row says so.
+
+```python
+NONE_STATE = "none"
+UNENDED_STATE = "not ended"
+SAME_TEXT = "the same"
+PAIR_ROW = "side_by_side"
+```
+
+Code: `src/simulator/configuration_pair.py, in side_units`; `src/simulator/configuration_pair.py, in PairRow`
+
+The report file holds the first configuration's tables, then the second's tables under a heading of their own. Its last table holds one row for each path and each coin. The Simulator's own log gets one row for each of those rows. In that log, the run's row names the second configuration, and each bot, spread, noise and reader row names its configuration.
+
+Code: `src/simulator/user_back_test.py, in pair_report`; `src/simulator/configuration_pair.py, in pair_table`; `src/simulator/user_back_test.py, in close_run`
+
+| Line on the Trading Gate Activity | When | Code |
+| --- | --- | --- |
+| That two configurations run side by side, with their price paths and noise | At Start Run | `src/simulator/back_test_configurations.py, in SIDE_BY_SIDE_FORMAT` |
+| The two configurations, the seed, the moment the tablets turn back and the noise range | At the start | `src/simulator/configuration_pair.py, in PAIR_FORMAT` |
+| Each line of a run of one, for each configuration, with the configuration's name after the run's | As in a run of one | `src/simulator/configuration_pair.py, in SIDE_HEAD_FORMAT` |
+| For each coin, the paths on which each configuration ended with more units, and the units of each on path 1 | At the end | `src/simulator/configuration_pair.py, in COIN_FORMAT` |
 
 ### The replay with a holding
 
