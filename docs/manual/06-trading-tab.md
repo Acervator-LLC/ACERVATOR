@@ -660,6 +660,10 @@ Artillery size (US dollars) - This determines the individual size of Extractor T
 
 Watch list top-N - This determines the number of Alternate Currency pairs the bot will scan for potential extraction.
 
+The ranking passes over each pair whose coin a running Scrumming bot holds on the same exchange, and the entry scan passes over it too. One log line names each pair passed over and the bot that runs its coin. A pair that holds an open position stays on the list until the position closes.
+
+Code: `src/trading/extractor_bot.py, in ExtractorBot._refresh_watch_list`; `src/trading/extractor_bot.py, in ExtractorBot._pair_passed`; `src/trading/coin_holder.py, in pair_holder`
+
 Watch list refresh - This determines the rate at which the Extractor will scan its watched markets. This rate is the equivalent of a Timeframe for the Extractor but covers multiple pairs.
 
 Now: this row sets how many candles pass before the bot ranks its list again. The bot reads the listed pairs about every five seconds.
@@ -668,7 +672,7 @@ Code: `src/trading/extractor_bot.py, in ExtractorBot._refresh_interval_seconds`
 
 Pool Reserve - To be re-evaluated.
 
-Now: no Pool Reserve row exists. A round fires while the free chunk still holds a round's size, and each exit refills the chunk with its gains.
+Now: no Pool Reserve row exists. A round fires while the free chunk still holds a round's size. Each exit refills the chunk with the round's cost, and its profit raises the parent's Target Balance, as [Extractor Tranches](05-novel-concepts.md#extractor-tranches) states.
 
 Code: `src/trading/extractor_bot.py, in ExtractorBot._has_chunk_capacity`
 
@@ -676,7 +680,7 @@ Exit % - To be re-evaluated.
 
 Max compounding tier - Allows the Extractor to attempt a number of compounding Swing Trades with a given Extractor Tranche with subsequent re-entries based upon the Parent Scrumming Bot’s Minimum Opposing Trade Distance + Trade Fee + Bollinger Band extension settings.
 
-Now: no Max compounding tier row exists. Each exit returns its base currency to the pool, and the pair enters again only on a later bearish signal.
+Now: no Max compounding tier row exists. Each exit returns the round's cost to the pool and hands its profit to the parent, and the pair enters again only on a later bearish signal.
 
 Code: `src/trading/extractor_bot.py, in ExtractorBot._book_exit`
 
@@ -2365,6 +2369,41 @@ START_ENDED_FORMAT = (
 )
 ```
 
+### One running bot per coin on each exchange
+
+A coin runs at most one bot on one exchange. The same market on another exchange can run a bot of its own. A Scrumming bot's coin is its target asset. An Extractor's coin is its base currency, and an Extractor is set beside other Extractors only, so it never blocks the Scrumming bot it sits beside.
+
+Code: `src/trading/coin_holder.py, in running_holder`; `src/trading/coin_holder.py, in coin_bot`
+
+A bot runs its coin from Start until Stop. So a paused bot, an errored bot, a cooling bot and a starting bot each run their coin, and so does a bot whose Start waits for its venue. Each of them goes back to running with no new Start.
+
+Code: `src/trading/coin_holder.py, in HOLDING_STATES`
+
+```python
+HOLDING_STATES = frozenset(
+    state.value for state in BotState if state not in LIVE_FLEET_STATES["start"]
+)
+```
+
+Create Bot's Finish, +Fleet's Create and an adopt from the Inspector make no bot on a coin that another bot runs on that exchange. Start, Restart, Start All, Restart All and the start at launch start no such bot. The check runs at the press and again when the venue has answered.
+
+Code: `src/gui/main_window.py, in MainWindow._coin_held`; `src/gui/main_window.py, in MainWindow._create_from_config`; `src/gui/main_window.py, in MainWindow._finish_start`
+
+Each refusal writes one line on the Trading Gate Activity and one in the log. One pop-up lists every refusal of the press. The line names the press, the refused bot's market and exchange, and the running bot's market and id.
+
+Code: `src/trading/coin_holder.py, in REFUSED_FORMAT`; `src/gui/widgets/coin_held_box.py, in CoinHeldBox`
+
+```python
+REFUSED_FORMAT = (
+    "{path} refused {market} on {exchange}: {held_market} already runs on "
+    "{exchange} as bot {held_id}."
+)
+```
+
+The Start All window lists a refused bot as held, with the line as its hold, and goes on to the next bot. Paper and the Simulator refuse the same way, as [the Paper page](08-tabs/paper-trader.md#one-running-paper-bot-per-coin-on-each-exchange) and [the Sim page](08-tabs/simulator.md#one-running-sim-bot-per-coin-on-each-exchange) say.
+
+Code: `src/gui/main_window.py, in MainWindow.run_fleet_sequence`
+
 ### A bot whose exchange has no keys
 
 A bot waits when Settings holds no API keys for its exchange. The check reads the same stored fields that a Start reads.
@@ -3267,6 +3306,8 @@ Code: `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settin
 | Row | What it shows or does | Code |
 | --- | --- | --- |
 | Live target | The target the bot trades against, its anchor, and the growth it has gained, as they stood when the tab opened. With no growth, the row says the target never compounded. | `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settings_tab` |
+| Extractor Credit Spread (Evenly, Log, Lowest priced or Highest priced; Evenly) | Picks how an Extractor's profit spreads across this bot's pending Stack Tranches as Extractor Credits. It sits under Spacing, in both builds, and the engine reads it at each spread. Paper and the Simulator book no Extractor profit and show no such row. | `src/trading/container/config.py, in BotConfig.extractor_credit_spread`; `src/trading/extractor_credits.py, in spread_extractor_credit` |
+| Log Spread (Shrink toward highest or Shrink toward lowest; Shrink toward highest) | While Extractor Credit Spread reads Log, it names the end whose shares shrink. | `src/trading/container/config.py, in BotConfig.extractor_credit_log_toward`; `src/gui/main_tabs/live_settings_tab_surface.py, in credit_spread_choices` |
 | Surplus past the Cap Room | Fold Surplus that the Cap Room kept out of the Target Balance, added fold by fold. No fold reads it. | `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth` |
 | Cycle growth budget | This cycle's cap, and how much of it the bot has used. | `src/trading/scrumming_bot.py, in ScrummingBot.cycle_growth_cap_usd` |
 | Over-cap tranches | Shows when a Fold Tranche holds more dollars than one cycle's budget. It counts those tranches and adds up their dollars. | `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settings_tab` |
@@ -3292,11 +3333,12 @@ Code: `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settin
 | Fold Tranches: Order, Filter | Order sets the row order. Filter hides the rows that do not match. | `src/gui/live_settings/fold_chrome.py, in build_fold_row_controls` |
 | Fold Tranches: Arbiter button | Flips one label on an Extractor tranche, and moves no money. | `src/gui/live_settings/fold_tranches_tab.py, in FoldTranchesTabMixin._on_arbiter_toggle_clicked` |
 | Stack Tranches | The Stack Tranches and their counters. Clear keeps a tranche that holds an open order. Clear Lifetime Counters asks first. | `src/trading/scrumming_bot.py, in ScrummingBot.clear_stack_tranches` |
-| Stack Tranches: buckets | The Stack-Tranche Cycle Health box shows the Fold, Stack and Total Tranche Budgets, the same rows the Fold Tranches tab shows. Then it shows an Extractor Credits row, which states that none is held, because no part of the program holds one yet. | `src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_budget_rows` |
+| Stack Tranches: buckets | The Stack-Tranche Cycle Health box shows the Fold, Stack and Total Tranche Budgets, the same rows the Fold Tranches tab shows. Then it shows an Extractor Credits row: the dollars of Extractor profit the bot's Stack Tranches hold, and how many hold some, or none yet. | `src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_budget_rows` |
+| Stack Tranches: Extractor Credits column | The dollars of Extractor profit spread onto that Stack Tranche, or a dash while it holds none. The profit already raised the Target Balance, and the credit sends no order. | `src/gui/main_tabs/stack_tranches_tab_surface.py, in credit_cell` |
 | Stack Tranches: Fire | Sells the tranche's open units at market, held to the units above the Target Balance less this bot's open sales. Fire refuses while price sits under the tranche's price, while the hard breaker holds, on a price past its age limit, and while New Trading Rule 1 holds a sale. A refused Fire writes one MANUAL STACK FIRE REFUSED line. | `src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_stack_tranche` |
 | Stack Tranches: Delete | Clears that one tranche the way Clear Stack Tranches does, and asks first. It places no order. A tranche that holds an open order keeps its Delete off. | `src/gui/live_settings/stack_tranches_tab.py, in StackTranchesTabMixin._clear_stack_tranches` |
 | Stack Tranches: Projected Accumulation | The tokens a Stack Tranche's sale gains, when its dollars buy the units back at its price less the Minimum Opposing Trade Distance, after both fees, held to Max Growth Per Cycle. This column comes after Age. A cancelled Stack Tranche and a Shadow Tranche show a dash, and the mouse-over says why. | `src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_projected_accumulation` |
-| Stack Tranches: the table | Each Stack Tranche is one row of a table drawn like the Fold Tranches table. It has the same header, row height, row colour, border and centred cells, in both builds. The columns are #, Target Price, Size, a dollars column, Mode, Status, Fill Price, Age, Projected Accumulation, Re-zero $, Fire and Delete. The dollars column holds the Stack Tranche's dollars at the bot's dollar rate. That is its unfilled units at its Target Price, with those of each order joined to it. It reads $0.0000 once the tranche is filled or cancelled. Re-zero $ is the Stack Tranche's sale price, less the distance the bot re-zeroes at. A Stack Tranche row shows no Surplus, Cap room or Wire Credits. The Status cell shows filled in green and cancelled in light red. | `src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_table`; `src/gui/main_tabs/stack_tranches_tab_surface.py, in STACK_COLUMNS` |
+| Stack Tranches: the table | Each Stack Tranche is one row of a table drawn like the Fold Tranches table. It has the same header, row height, row colour, border and centred cells, in both builds. The columns are #, Target Price, Size, a dollars column, Mode, Status, Fill Price, Age, Projected Accumulation, Re-zero $, Extractor Credits, Fire and Delete. The dollars column holds the Stack Tranche's dollars at the bot's dollar rate. That is its unfilled units at its Target Price, with those of each order joined to it. It reads $0.0000 once the tranche is filled or cancelled. Re-zero $ is the Stack Tranche's sale price, less the distance the bot re-zeroes at. A Stack Tranche row shows no Surplus, Cap room or Wire Credits. The Status cell shows filled in green and cancelled in light red. | `src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_table`; `src/gui/main_tabs/stack_tranches_tab_surface.py, in STACK_COLUMNS` |
 | Stack Tranches: Shadow Tranches | A summary row, and one detail row for each Shadow Tranche the bot holds. | `src/gui/main_tabs/stack_tranches_tab_surface.py, in compose_shadow_rows` |
 | Fold Tranches, Stack Tranches: layout | Every field of a tranche row sits centred, in a column as wide as its widest text. A column name breaks onto more lines at its spaces where its cells are narrower than the name. On both builds, the window opens wide enough to show a whole tranche row, up to the width of the screen. | `src/gui/main_tabs/bot_live_settings_surface.py, in page_open_width_px`; `src/gui/main_tabs/fold_tranches_tab_surface.py, in header_lines`; `src/gui/live_settings/fold_chrome.py, in fit_tranche_headers` |
 | Bot Swarm | Read-only: the wires, the lifetime totals, the pending credits and the recent transfers. You change wires on the main Swarm tab. | `src/gui/live_settings/bot_swarm_tab.py, in BotSwarmTabMixin._create_bot_swarm_tab` |

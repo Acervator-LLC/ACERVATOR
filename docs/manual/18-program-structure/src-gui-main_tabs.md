@@ -1032,7 +1032,7 @@ flowchart LR
 
 ### src/gui/main_tabs/live_settings_tab_surface.py
 
-Imported by 12. Imports 12.
+Imported by 12. Imports 14.
 
 ```mermaid
 flowchart LR
@@ -1057,8 +1057,10 @@ flowchart LR
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
+    n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading_bot_variants_py["src/trading/bot_variants.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading_extractor_credits_py["src/trading/extractor_credits.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
 ```
@@ -1622,7 +1624,7 @@ flowchart LR
 
 ### src/gui/main_tabs/stack_tranches_tab_surface.py
 
-Imported by 6. Imports 10. Loaded by 1.
+Imported by 6. Imports 11. Loaded by 1.
 
 ```mermaid
 flowchart LR
@@ -1640,6 +1642,7 @@ flowchart LR
     n_src_gui_main_tabs_stack_tranches_tab_surface_py --> n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"]
     n_src_gui_main_tabs_stack_tranches_tab_surface_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_gui_main_tabs_stack_tranches_tab_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_gui_main_tabs_stack_tranches_tab_surface_py --> n_src_trading_extractor_credits_py["src/trading/extractor_credits.py"]
     n_src_gui_main_tabs_stack_tranches_tab_surface_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
     n_src_gui_main_tabs_stack_tranches_tab_surface_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_gui_main_tabs_stack_tranches_tab_surface_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]

@@ -42,6 +42,8 @@ SCRUM_READ_TIMEFRAME_DESCRIPTION = "Outside the zone, TA-IVP refreshes once a ca
 """The wizard and settings tab text of Proximity Boost, Cartridge Boost and the read timeframe, both builds."""
 
 SETTINGS_TAB_DESCRIPTIONS = {
+    "extractor_credit_spread": "How an Extractor's profit spreads across this bot's pending Stack Tranches as Extractor Credits: evenly, by log, or all to the lowest or highest priced. The profit raises the Target Balance either way.",
+    "extractor_credit_log_toward": "Used while Extractor Credit Spread reads Log: the end of the Stack Tranches whose shares shrink.",
     "band_travel": "Secondary harvest trigger: % of BB band width price must travel since last fold. 0 disables.",
     "bb_tol": "How close to a Bollinger Band, in percent of price, price must sit to count as at that band.",
     "proximity_boost": PROXIMITY_BOOST_DESCRIPTION,

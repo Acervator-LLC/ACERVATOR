@@ -758,9 +758,9 @@ In development.
 
 The term tranche emerged in Acervator as the concept of placing soft boundaries around where an opposing trade 1) can initially happen in terms of price level, 2) denote the amount of the position expected to be transacted once the price thresholds are met or exceeded, 3) allows wire credits to be fed into Fold Tranches (Buys) and Extractor Tranche profits to be distributed across Stack Tranches (Scrums / Sells) for additional accumulation and profit optimization. For the sake of clarity, Fold Tranches spawn after a Scrum (Sell) occurs; Stack Tranches spawn after a Fold (Buy) occurs; and Extractor Tranches spawn when an Extractor Bot finds a favorable Alternate Currency entry on its chosen timeframe and these tranches remain until the acquired Alternate Currency stack is sold by either the Extractor Bot (Sibling) or its corresponding Scrumming Bot (Parent). All Tranches will persist under a bot’s Details > Tranches Tab.
 
-Now: each Scrum and each Manual Fire sale opens Fold Tranches. A distribution sale opens them while Profit Folding Active is on. A Fold Tranche carries the sale's price, the sale's dollars and the units the sale sold. No Fold Tranche or Stack Tranche sets when a Scrum or a Fold goes out, or how much it trades. Each Scrum and each Fold trades the Target Delta that the gates call for. A Fold pays the Fold Tranches its price reaches, as [How a fold pays Fold Tranches](#how-a-fold-pays-fold-tranches) states. On a Stack Mode bot, every filled buy can open Stack Tranches, not a Fold alone, as [Stack Tranches](#stack-tranches) states. Wire Credits feed only the Fold Tranches whose Min rebuy $ sits below the venue's average entry price for the position. They never feed a Standing Tranche, as [Provenance](#provenance) states. No part of the program spreads Extractor Tranche profits across Stack Tranches. On its exit, an Extractor hands the coin that comes back to its parent bot. The parent raises its Target Balance by that coin's dollar value, as [Extractor Tranches](#extractor-tranches) states. Only that exit closes an Extractor Tranche. The Details window draws Fold Tranches and Extractor Tranches on its Fold Tranches tab, and Stack Tranches on its Stack Tranches tab. On a Whole Unit Scrumming bot, a sale can open a Standing Tranche, as [Standing Tranches and Standing Profits](#standing-tranches-and-standing-profits) states.
+Now: each Scrum and each Manual Fire sale opens Fold Tranches. A distribution sale opens them while Profit Folding Active is on. A Fold Tranche carries the sale's price, the sale's dollars and the units the sale sold. No Fold Tranche or Stack Tranche sets when a Scrum or a Fold goes out, or how much it trades. Each Scrum and each Fold trades the Target Delta that the gates call for. A Fold pays the Fold Tranches its price reaches, as [How a fold pays Fold Tranches](#how-a-fold-pays-fold-tranches) states. On a Stack Mode bot, every filled buy can open Stack Tranches, not a Fold alone, as [Stack Tranches](#stack-tranches) states. Wire Credits feed only the Fold Tranches whose Min rebuy $ sits below the venue's average entry price for the position. They never feed a Standing Tranche, as [Provenance](#provenance) states. On its exit, an Extractor hands the profit it gained to its parent bot. The parent raises its Target Balance by that profit's dollar value, and spreads the profit across its pending Stack Tranches as Extractor Credits, as [Extractor Tranches](#extractor-tranches) states. Only that exit closes an Extractor Tranche. The Details window draws Fold Tranches and Extractor Tranches on its Fold Tranches tab, and Stack Tranches on its Stack Tranches tab. On a Whole Unit Scrumming bot, a sale can open a Standing Tranche, as [Standing Tranches and Standing Profits](#standing-tranches-and-standing-profits) states.
 
-Code: `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_dist_fill`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`; `src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`; `src/trading/scrumming/sizing.py, in wire_landing_shares`; `src/trading/scrumming_bot.py, in ScrummingBot.apply_extractor_tranche_return`; `src/trading/extractor_bot.py, in ExtractorBot._book_exit`; `src/gui/live_settings/fold_tranches_tab.py, in FoldTranchesTabMixin._create_fold_tranches_tab`; `src/gui/live_settings/stack_tranches_tab.py, in StackTranchesTabMixin._create_stack_tranches_tab`
+Code: `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_dist_fill`; `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`; `src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`; `src/trading/scrumming/sizing.py, in wire_landing_shares`; `src/trading/scrumming_bot.py, in ScrummingBot.apply_extractor_tranche_return`; `src/trading/extractor_bot.py, in ExtractorBot._book_exit`; `src/trading/extractor_credits.py, in spread_extractor_credit`; `src/gui/live_settings/fold_tranches_tab.py, in FoldTranchesTabMixin._create_fold_tranches_tab`; `src/gui/live_settings/stack_tranches_tab.py, in StackTranchesTabMixin._create_stack_tranches_tab`
 
 #### What a tranche holds and decides
 
@@ -1000,6 +1000,8 @@ Once, at the first tick after the held units are counted, each bot reads its Sta
 
 Each Stack Tranche carries the identity of the buy that opened it and the two amounts that buy produced. The Stack-Tranche Cycle Health box reads the queued size against what those buys acquired, counts the units a later buy's profit added as produced, and draws red while the queued size passes it (`src/gui/main_tabs/stack_tranches_tab_surface.py, in compose_event_alignment_row`).
 
+A pending Stack Tranche also holds the Extractor Credits its parent spread onto it, in dollars and in base units, as [Extractor Tranches](#extractor-tranches) states. A credit stays on its Stack Tranche once that tranche fills. No sale, cancel or merge reads a credit.
+
 `src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`
 
 ```python
@@ -1031,7 +1033,7 @@ if not clearing:
 
 #### Extractor Tranches
 
-The Extractor opens a position on an alternate pair and names the Extractor Tranche with an id that survives a restart: the bot id, the pair and the time the position opened. It hands the base currency back to the parent Scrumming Bot on exit, and the parent raises its own target by the amount that arrived rather than selling it straight back out as surplus. Shadow Tranches hold the units entry 9 describes.
+The Extractor opens a position on an alternate pair and names the Extractor Tranche with an id that survives a restart: the bot id, the pair and the time the position opened. Shadow Tranches hold the units entry 9 describes.
 
 `src/trading/extractor_bot.py, in ExtractorBot.tranche_id_for_position`
 
@@ -1039,6 +1041,36 @@ The Extractor opens a position on an alternate pair and names the Extractor Tran
 return (
     f"{self.bot_id}|{position.pair}|" f"{float(position.opened_at or 0.0):.6f}"
 )
+```
+
+On each exit, the Extractor works out its profit: the base currency the sale returned, less that share of the position's cost. The cost goes back to the Extractor's pool, and the profit goes to the parent Scrumming Bot. The parent adds the profit's units to its holdings and raises its Target Balance by the profit's dollar value in the same step. So its Target Delta does not move, and it sells none of the profit back out as surplus. A sale at a loss hands nothing to the parent.
+
+The dollar value comes from the venue where the venue states it. Coinbase states a dollar value for each fill of an order in its List Transactions call, so the Extractor reads the exit order's fills there. On every other venue, and where Coinbase has not listed the fill yet, the profit is priced at the venue's own dollar price for the base currency. A base currency pegged to the dollar is priced at 1.
+
+Code: `src/trading/extractor_credits.py, in profit_raise`; `src/exchange/ccxt_connector.py, in ledger_fill_dollars`; `src/trading/scrumming_bot.py, in ScrummingBot.apply_extractor_tranche_return`
+
+`src/trading/extractor_credits.py, in profit_raise`
+
+```python
+usd, units = positive_figure(stated_usd), positive_figure(stated_units)
+if usd is not None and units is not None:
+    return ProfitRaise(
+        profit * usd / units,
+```
+
+The parent spreads the profit across its pending Stack Tranches as Extractor Credits, by its Extractor Credit Spread setting. Evenly gives each the same share. Lowest priced and Highest priced give the whole profit to that one Stack Tranche. Log ranks the Stack Tranches by price and gives rank k a share of log(1 + 1/k) over log(n + 1), so the shares shrink toward one end. The Log Spread setting names that end: the highest priced or the lowest priced. A credit is a figure on its Stack Tranche, and no credit sizes, prices, sends or refuses an order. With no pending Stack Tranche, the Target Balance still rises and no Stack Tranche shows a credit.
+
+One bot log line, EXTRACTOR TRANCHE CONTAINED, names the profit, its dollar value, where that value came from, the Target Balance before and after, and each Stack Tranche's share.
+
+Code: `src/trading/extractor_credits.py, in spread_extractor_credit`; `src/trading/scrumming_bot.py, in ScrummingBot._credit_stack_tranches`
+
+`src/trading/extractor_credits.py, in _spread_weights`
+
+```python
+elif mode == SPREAD_LOG:
+    ranked = rising if toward == TOWARD_HIGHEST else rising[::-1]
+    for rank, at in enumerate(ranked, start=1):
+        weights[at] = math.log1p(1.0 / rank)
 ```
 
 #### The Tranches tabs
@@ -1073,7 +1105,7 @@ if cap_units is not None:
 
 Each Fold Tranches tab draws three budgets from the bot's tranches. The Fold Tranche Budget adds each Fold Tranche's dollars as its row lists them, the wire credits fed into it included. The Stack Tranche Budget adds each Stack Tranche's dollars as its row in the Stack Tranches tab lists them: its unfilled units while it is pending, with those of each pending order joined to it, at its own price, and nothing once it is filled or cancelled. The Total Tranche Budget adds the two as shown, to the cent. A row and its budget read one function per side, at the bot's dollar rate, and the stored Wire Credits and Standing Profits count in none of them (`src/trading/tranche_budget.py, in fold_tranche_usd`, `src/trading/tranche_budget.py, in stack_tranche_usd`).
 
-The Stack Tranches tab's Stack-Tranche Cycle Health box draws the same three budgets from the same rows, then an Extractor Credits row. No part of the program holds an Extractor Credit yet, so that row states that none is held, and that an Extractor's exit adds its coin to the Target Balance. It shows no figure. The box has no Wire Credits, Surplus past the Cap Room or Standing Profits row, because those belong to the Fold side (`src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_budget_rows`).
+The Stack Tranches tab's Stack-Tranche Cycle Health box draws the same three budgets from the same rows, then an Extractor Credits row. That row adds the Extractor Credits the bot's Stack Tranches hold and counts the Stack Tranches holding one, and it reads none yet until an Extractor's profit spreads there. Each Stack Tranche row shows its own credit in the Extractor Credits column, after Re-zero $, in Live, Paper and the Simulator and in both builds (`src/gui/main_tabs/stack_tranches_tab_surface.py, in credit_cell`). The box has no Wire Credits, Surplus past the Cap Room or Standing Profits row, because those belong to the Fold side (`src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_budget_rows`).
 
 A tranche whose dollars cannot be read shows a dash in its row. Each budget adds every other tranche and names that one in its mouse-over, in both builds. The system log names the tranches the fleet read leaves out each time that list changes, and says when every tranche reads again (`src/trading/tranche_budget.py, in log_unread_change`).
 

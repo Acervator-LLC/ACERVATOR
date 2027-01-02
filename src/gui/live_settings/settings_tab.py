@@ -381,6 +381,31 @@ class SettingsTabMixin:
             RESET_RESTORE_DELAY_MS, lambda: self._cb_reset_all_btn.setText(orig)
         )
 
+    def _add_credit_spread_rows(self, mf: Any, cfg: Any) -> None:
+        """Add each ``CREDIT_SPREAD_CONTROLS`` drop-down to the Trading Parameters form ``mf``, as its ``spec_for`` entry declares it."""
+        from ..main_tabs.live_settings_tab_surface import (
+            CREDIT_SPREAD_CONTROLS,
+            TOOLTIPS,
+            spec_for,
+        )
+
+        for _name in CREDIT_SPREAD_CONTROLS:
+            _spec = spec_for(_name)
+            _combo = QComboBox()
+            for _words, _mode in _spec["items"]:
+                _combo.addItem(_words, _mode)
+            _held = _combo.findData(getattr(cfg, _spec["field"], _spec["default"]))
+            _combo.setCurrentIndex(
+                _held if _held >= 0 else _combo.findData(_spec["default"])
+            )
+            set_description(_combo, TOOLTIPS[_name])
+            _combo.currentIndexChanged.connect(
+                lambda _at, _field=_spec["field"], _box=_combo: self._mark_changed(
+                    _field, _box.currentData()
+                )
+            )
+            mf.addRow(_spec["row_label"], _combo)
+
     def _add_expiry_rows(self, rf: Any, cfg: Any) -> None:
         """Add the five ``EXPIRY_CONTROL_NAMES`` rows to the Risk Controls form ``rf``."""
         # Deferred so importing this tab does not pull `src.trading` in.
@@ -729,6 +754,7 @@ class SettingsTabMixin:
             )
         )
         mf.addRow("Spacing:", self._stack_spacing)
+        self._add_credit_spread_rows(mf, cfg)
 
         layout.addWidget(mode_group)
 

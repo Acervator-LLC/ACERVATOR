@@ -221,8 +221,8 @@ class BotRegistryMixin:
         """Return the one ScrummingBot that holds this currency, or None.
 
         ``ScrummingBot.apply_extractor_tranche_return`` raises that bot's
-        target balance by the returned base currency, and this names the bot to
-        call it on. ``exchange_id`` is keyword-only with no default, so a
+        target balance by an Extractor profit's dollar value, and this names the
+        bot to call it on. ``exchange_id`` is keyword-only with no default, so a
         parent on another exchange is never matched. An empty ``holders`` list
         returns None. Two or more returns None and logs the refusal, because
         nothing here can tell which bot earned the return. An ExtractorBot is

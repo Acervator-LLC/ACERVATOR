@@ -49,7 +49,7 @@ flowchart LR
 
 ### src/trading/container/config.py
 
-Imported by 78. Imports 4.
+Imported by 80. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -104,12 +104,14 @@ flowchart LR
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_container_config_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container_config_py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_trading_container_config_py
+    n_src_trading_coin_holder_py["src/trading/coin_holder.py"] --> n_src_trading_container_config_py
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_container_config_py
     n_src_trading_container_fleet_changes_py["src/trading/container/fleet_changes.py"] --> n_src_trading_container_config_py
     n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"] --> n_src_trading_container_config_py
     n_src_trading_container_registry_py["src/trading/container/registry.py"] --> n_src_trading_container_config_py
     n_src_trading_container_restore_py["src/trading/container/restore.py"] --> n_src_trading_container_config_py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_container_config_py
+    n_src_trading_extractor_credits_py["src/trading/extractor_credits.py"] --> n_src_trading_container_config_py
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_container_config_py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_container_config_py
     n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_trading_container_config_py
@@ -135,6 +137,7 @@ flowchart LR
     n_src_trading_container_config_py --> n_src_core_settings_py["src/core/settings.py"]
     n_src_trading_container_config_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_trading_container_config_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
+    n_src_trading_container_config_py --> n_src_trading_extractor_credits_py["src/trading/extractor_credits.py"]
     n_src_trading_container_config_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
 ```
 

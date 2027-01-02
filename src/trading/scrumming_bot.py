@@ -1366,17 +1366,73 @@ class ScrummingBot(
             total += _units
         return total, None
 
+    def _credit_stack_tranches(self, units: float, usd: float) -> str:
+        """Add each pending ``_stack_tranches`` entry's ``spread_extractor_credit`` share of ``units`` and ``usd`` to its credit keys.
+
+        The mode and end are this bot's ``extractor_credit_spread`` and ``extractor_credit_log_toward``, and the answer names each share for the log line.
+        """
+        from .extractor_credits import (
+            CREDIT_UNITS_KEY,
+            CREDIT_USD_KEY,
+            SPREAD_LOG,
+            log_direction,
+            positive_figure,
+            spread_extractor_credit,
+            spread_mode,
+        )
+        from .stack_math import STACK_PRICE_KEY, rung_is_pending
+
+        mode = spread_mode(getattr(self.config, "extractor_credit_spread", None))
+        toward = log_direction(
+            getattr(self.config, "extractor_credit_log_toward", None)
+        )
+        way = f"log toward {toward}" if mode == SPREAD_LOG else mode
+        rungs = [
+            rung
+            for rung in (getattr(self, "_stack_tranches", None) or [])
+            if isinstance(rung, dict)
+            and rung_is_pending(rung)
+            and positive_figure(rung.get(STACK_PRICE_KEY)) is not None
+        ]
+        if not rungs:
+            return f"No pending Stack Tranche takes an Extractor Credit ({way})"
+        prices = [positive_figure(rung.get(STACK_PRICE_KEY)) or 0.0 for rung in rungs]
+        named = []
+        for rung, price, share in zip(
+            rungs, prices, spread_extractor_credit(units, prices, mode, toward)
+        ):
+            if share <= 0.0:
+                continue
+            dollars = usd * share / units
+            rung[CREDIT_UNITS_KEY] = (
+                positive_figure(rung.get(CREDIT_UNITS_KEY)) or 0.0
+            ) + share
+            rung[CREDIT_USD_KEY] = (
+                positive_figure(rung.get(CREDIT_USD_KEY)) or 0.0
+            ) + dollars
+            named.append(f"${price:.8f} +${dollars:.4f}")
+        return (
+            f"Extractor Credits spread {way} across {len(named)} Stack "
+            f"Tranche(s): {', '.join(named)}"
+        )
+
     def apply_extractor_tranche_return(
-        self, usd_value: Any, source: str, base_units: Any, ref: str = ""
+        self,
+        usd_value: Any,
+        source: str,
+        base_units: Any,
+        ref: str = "",
+        value_source: str = "",
     ) -> dict:
-        """Book base currency returned by a child Extractor Tranche, lifting target
-        and anchor atomically.
+        """Book a child Extractor Tranche's profit, lifting holdings, target and anchor
+        atomically, then spread it across pending Stack Tranches as Extractor Credits.
 
         Args:
-          usd_value: USD that landed, already net of every fee the child paid.
+          usd_value: the profit's dollars, the ``ProfitRaise.usd`` of ``profit_raise``.
           source: short tag naming the child, for the log line.
-          base_units: base units that landed alongside it.
+          base_units: the profit's base units, net of every fee the child paid.
           ref: optional reference recorded on the arrival lot.
+          value_source: the ``ProfitRaise.source`` words naming where ``usd_value`` came from.
 
         Returns:
           {"applied": bool, ...}. On refusal nothing is mutated. The arrival
@@ -1593,17 +1649,24 @@ class ScrummingBot(
             else f"ARRIVAL NOT ATOMIC [{_measured}]"
         )
         try:
+            _credit_words = self._credit_stack_tranches(b, u)
+        except Exception as _credit_exc:
+            _credit_words = (
+                f"Extractor Credits not spread: "
+                f"{type(_credit_exc).__name__}: {_credit_exc}"
+            )
+        try:
             self._bus.emit(
                 "bot.log",
                 bot_id=_bot_id,
                 message=(
-                    f"EXTRACTOR TRANCHE CONTAINED: +${u:.4f} from "
-                    f"{src} ({b:.10g} "
-                    f"{getattr(self.config, 'base_currency', '')} "
-                    f"@ ${arrival_price:.8f}). Target ${_t_before:.2f} "
-                    f"-> ${_t_seen:.2f}, uncapped. "
+                    f"EXTRACTOR TRANCHE CONTAINED: profit {b:.10g} "
+                    f"{getattr(self.config, 'target_asset', '')} worth "
+                    f"+${u:.4f}, {value_source or 'dollars the caller gave'}, "
+                    f"from {src} @ ${arrival_price:.8f}. Target "
+                    f"${_t_before:.2f} -> ${_t_seen:.2f}, uncapped. "
                     f"Holdings {_h_before:.8f} -> "
-                    f"{_h_seen:.8f}. Delta shift "
+                    f"{_h_seen:.8f}. {_credit_words}. Delta shift "
                     f"${_delta_shift_usd:+.6f} — {_verdict}. "
                     f"ref={ref}"
                 ),
