@@ -34,7 +34,7 @@ CREDIT_UNITS_KEY = "extractor_credit_units"
 CREDIT_USD_KEY = "extractor_credit_usd"
 
 STATED_SOURCE_FORMAT = "stated by {venue}: ${usd:,.2f} for {units:.8f} {coin}"
-TRANSLATED_SOURCE_FORMAT = "translated at {price_words} ${price:,.2f}"
+TRANSLATED_SOURCE_FORMAT = "translated at {price_words}, ${price:,.2f}"
 
 
 @dataclass(frozen=True)
