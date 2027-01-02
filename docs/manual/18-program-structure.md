@@ -41,7 +41,7 @@ A module loaded by a name built in code gets a loads arrow from the module that 
 | [src-gui.md](18-program-structure/src-gui.md) | 68 modules |
 | [src-paper.md](18-program-structure/src-paper.md) | 12 modules |
 | [src-simulator-clone.md](18-program-structure/src-simulator-clone.md) | 2 modules |
-| [src-simulator.md](18-program-structure/src-simulator.md) | 33 modules |
+| [src-simulator.md](18-program-structure/src-simulator.md) | 34 modules |
 | [src-stocks.md](18-program-structure/src-stocks.md) | 12 modules |
 | [src-trading-container.md](18-program-structure/src-trading-container.md) | 9 modules |
 | [src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | 22 modules |
@@ -51,7 +51,7 @@ A module loaded by a name built in code gets a loads arrow from the module that 
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 95 scripts |
 
-The pages draw 502 Python modules and 95 scripts.
+The pages draw 503 Python modules and 95 scripts.
 
 ## Cycle Groups
 

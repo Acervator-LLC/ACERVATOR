@@ -1342,7 +1342,7 @@ class SimTradingTab(QWidget):
         )
 
     def _start_back_test(self, exchange_id: str) -> str:
-        """Start Run under Back Test: ``ask_price_paths`` over the bots on ``exchange_id`` and the saved setups, then the picked setup's ``run_job`` over the bots ``seated_setup`` keeps."""
+        """Start Run under Back Test: ``ask_price_paths`` over the bots on ``exchange_id`` and the saved setups, then ``run_job`` of the one or two setups ``run_setups`` keeps."""
         from ...simulator import back_test_configurations as saved
         from ...simulator import user_back_test
         from . import sim_price_paths_choice
@@ -1369,16 +1369,19 @@ class SimTradingTab(QWidget):
         if pick is None:
             self._status_log.log(sim_price_paths_choice.CANCELLED_TEXT, "warning")
             return tab_surface.START_OUTCOME_CANCELLED
-        setup = saved.seated_setup(
-            pick.configuration
-            or saved.fleet_setup(self._fleet_source, bots, exchange_id, pick.setting),
+        setups = saved.run_setups(
+            pick,
+            lambda: saved.fleet_setup(
+                self._fleet_source, bots, exchange_id, pick.setting
+            ),
             self._fleet_source.note_held,
         )
-        if setup is None:
+        if not setups:
             self._status_log.log(
                 tab_surface.run_no_bot_line(mode, exchange_id), "warning"
             )
             return tab_surface.START_OUTCOME_NO_BOT
+        setup, second = setups
         run_bots = saved.setup_bots(setup)
         self._run = {
             "mode": mode,
@@ -1399,12 +1402,15 @@ class SimTradingTab(QWidget):
             ),
             "success",
         )
+        if second is not None:
+            self._status_log.log(saved.side_by_side_line(setup, second), "info")
         self._run_process = run_process.RunProcess(
             saved.run_job(
                 setup,
                 self._tablet_source.root(),
                 surface.funding_for(mode),
                 tab_surface.STATS_REDRAW_MS / 1000.0,
+                second,
             ),
             self._run_handlers(mode),
         )
