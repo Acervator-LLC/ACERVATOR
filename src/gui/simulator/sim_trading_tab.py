@@ -715,7 +715,9 @@ class SimTradingTab(QWidget):
         ``_clear_fleet``, Start Run runs ``_start_run_pressed``, Create New
         Bots opens the wizard through ``_create_bot``, Import Live Fleet runs
         ``_import_live_fleet``, Generate From YTD runs ``_generate_from_ytd``,
-        Run Portfolio and Run Every Portfolio run ``_run_battery``; every other
+        Run Portfolio and Run Every Portfolio run ``_run_battery``, Push to
+        Back Test runs ``_push_proposal_pressed``, Save Back Test Configuration
+        runs ``_save_configuration_pressed``; every other
         action asks ``FleetSource`` for it by name, which raises
         ``SendRefused``, and the refusal is logged to the Trading Gate Activity."""
         if action == surface.CLEAR_FLEET_ACTION:
@@ -738,6 +740,9 @@ class SimTradingTab(QWidget):
             return
         if action == tab_surface.PUSH_TO_BACK_TEST_ACTION:
             self._push_proposal_pressed()
+            return
+        if action == tab_surface.SAVE_CONFIGURATION_ACTION:
+            self._save_configuration_pressed()
             return
         try:
             getattr(self._fleet_source, action)
@@ -1058,11 +1063,11 @@ class SimTradingTab(QWidget):
         self.push_to_back_test(dialog.chosen())
 
     def _push_proposal(self, proposal: Any) -> dict:
-        """Start ``proposal``'s Validation Directed Back Test as a ``RunProcess``, or write why the push is refused.
+        """Start ``proposal``'s Validation Directed Back Test as a ``RunProcess`` after ``inject`` saves it, or write why the push is refused.
 
         ``FleetSource.held_line`` refuses the push when another sim bot runs the proposal bot's coin on its exchange.
         """
-        from ...simulator import directed_back_test
+        from ...simulator import back_test_configurations, directed_back_test
         from ...trading.coin_holder import PUSH_TO_BACK_TEST_PATH
 
         refusal = ""
@@ -1101,6 +1106,7 @@ class SimTradingTab(QWidget):
             self._bot_manager.start(bot_id)
         self.fleet_changed.emit()
         self._status_log.log(directed_back_test.pushed_line(configuration), "success")
+        self._status_log.log(*back_test_configurations.inject(configuration))
         self._run_process = run_process.RunProcess(
             directed_back_test.job_of(
                 configuration, tab_surface.STATS_REDRAW_MS / 1000.0
@@ -1269,101 +1275,183 @@ class SimTradingTab(QWidget):
             sink.flush()
 
     def _start_run(self, exchange_id: str, mode: str) -> str:
-        """Start ``mode``'s run over the ``_run_bots`` of ``exchange_id`` that ``FleetSource.seated`` keeps, as a ``RunProcess``, after ``ask_price_paths`` under Back Test; answer its start outcome."""
+        """Start ``mode``'s run over the ``_run_bots`` of ``exchange_id`` that ``FleetSource.seated`` keeps, as a ``RunProcess``, Back Test through ``_start_back_test``; answer its start outcome."""
         from ...trading.coin_holder import START_RUN_PATH
 
+        if mode == surface.MODE_BACK_TEST:
+            return self._start_back_test(exchange_id)
         bots = self._fleet_source.seated(self._run_bots(exchange_id), START_RUN_PATH)
         if not bots:
             self._status_log.log(
                 tab_surface.run_no_bot_line(mode, exchange_id), "warning"
             )
             return tab_surface.START_OUTCOME_NO_BOT
-        paths = None
-        if mode == surface.MODE_BACK_TEST:
-            from ...simulator import user_back_test
-            from . import sim_price_paths_choice
-
-            candles = user_back_test.tape_cost(
-                bots, self._tablet_source.entries()
-            ).candles
-            paths = sim_price_paths_choice.ask_price_paths(self, candles)
-            if paths is None:
-                self._status_log.log(sim_price_paths_choice.CANCELLED_TEXT, "warning")
-                return tab_surface.START_OUTCOME_CANCELLED
-        wires = (
-            run_process.WireRows(
-                tuple(self._fleet_source.wire_rows()),
-                tuple(self._fleet_source.wire_ledger_rows()),
-            )
-            if mode == surface.MODE_BACK_TEST
-            else None
-        )
         self._run = {
             "mode": mode,
             "exchange_id": exchange_id,
             "bot_ids": [one.bot_id for one in bots],
             "stopper": "",
-            "wires": wires,
+            "wires": None,
         }
         self._begin_fills(mode)
-        cost = None
-        if mode == surface.MODE_VALIDATION:
-            for one in bots:
-                self._bot_manager.start(one.bot_id)
-            self.fleet_changed.emit()
-            source = YtdTradeSource()
-            state = source.root_state()
-            if state != ROOT_READY:
-                self._status_log.log(
-                    tab_surface.ytd_root_line(state, source.root()), "warning"
-                )
-        else:
-            from ...simulator import user_back_test
-
-            cost = user_back_test.tape_cost(bots, self._tablet_source.entries())
+        for one in bots:
+            self._bot_manager.start(one.bot_id)
+        self.fleet_changed.emit()
+        source = YtdTradeSource()
+        state = source.root_state()
+        if state != ROOT_READY:
+            self._status_log.log(
+                tab_surface.ytd_root_line(state, source.root()), "warning"
+            )
         self._status_log.log(
             tab_surface.run_started_line(
-                mode, exchange_id, len(bots), back_test.run_budget_usd(bots), cost
+                mode, exchange_id, len(bots), back_test.run_budget_usd(bots), None
             ),
             "success",
         )
-        runner = (
-            run_process.VALIDATION_RUNNER
-            if mode == surface.MODE_VALIDATION
-            else run_process.BACK_TEST_RUNNER
-        )
         self._run_process = run_process.RunProcess(
             run_process.RunJob(
-                runner=runner,
+                runner=run_process.VALIDATION_RUNNER,
                 run=mode,
                 tablet_root=str(self._tablet_source.root()),
                 bots=tuple(bots),
                 exchange_id=exchange_id,
                 funding=surface.funding_for(mode),
-                wires=wires,
                 stats_every_s=tab_surface.STATS_REDRAW_MS / 1000.0,
                 records=tuple(
                     self._fleet_source.record_for(one.bot_id) for one in bots
                 ),
-                weights=(
-                    back_test.run_weights() if mode == surface.MODE_BACK_TEST else None
-                ),
-                paths=paths,
             ),
-            run_process.run_handlers(
-                self._run,
-                self.run_line.emit,
-                self.run_trade.emit,
-                self.bot_stats.emit,
-                self.run_finished.emit,
-                lambda text: tab_surface.run_failed_line(mode, text),
-                self.run_votes.emit,
-                self.run_copy_fill.emit,
-                candles=self.run_candles.emit,
-            ),
+            self._run_handlers(mode),
         )
         self._run_process.start()
         return tab_surface.START_OUTCOME_STARTED
+
+    def _run_handlers(self, mode: str) -> Any:
+        """``run_process.run_handlers`` of ``_run`` for a ``mode`` run, wired to this tab's signals."""
+        return run_process.run_handlers(
+            self._run,
+            self.run_line.emit,
+            self.run_trade.emit,
+            self.bot_stats.emit,
+            self.run_finished.emit,
+            lambda text: tab_surface.run_failed_line(mode, text),
+            self.run_votes.emit,
+            self.run_copy_fill.emit,
+            candles=self.run_candles.emit,
+        )
+
+    def _start_back_test(self, exchange_id: str) -> str:
+        """Start Run under Back Test: ``ask_price_paths`` over the bots on ``exchange_id`` and the saved setups, then the picked setup's ``run_job`` over the bots ``seated_setup`` keeps."""
+        from ...simulator import back_test_configurations as saved
+        from ...simulator import user_back_test
+        from . import sim_price_paths_choice
+
+        mode = surface.MODE_BACK_TEST
+        bots = self._run_bots(exchange_id)
+        held = saved.read_configurations()
+        if held.fault:
+            self._status_log.log(held.fault, "warning")
+        if not bots and not held.configurations:
+            self._status_log.log(
+                tab_surface.run_no_bot_line(mode, exchange_id), "warning"
+            )
+            return tab_surface.START_OUTCOME_NO_BOT
+        entries = self._tablet_source.entries()
+        pick = sim_price_paths_choice.ask_price_paths(
+            self,
+            user_back_test.tape_cost(bots, entries).candles if bots else None,
+            held.configurations,
+            lambda setup: user_back_test.tape_cost(
+                saved.setup_bots(setup), entries
+            ).candles,
+        )
+        if pick is None:
+            self._status_log.log(sim_price_paths_choice.CANCELLED_TEXT, "warning")
+            return tab_surface.START_OUTCOME_CANCELLED
+        setup = saved.seated_setup(
+            pick.configuration
+            or saved.fleet_setup(self._fleet_source, bots, exchange_id, pick.setting),
+            self._fleet_source.note_held,
+        )
+        if setup is None:
+            self._status_log.log(
+                tab_surface.run_no_bot_line(mode, exchange_id), "warning"
+            )
+            return tab_surface.START_OUTCOME_NO_BOT
+        run_bots = saved.setup_bots(setup)
+        self._run = {
+            "mode": mode,
+            "exchange_id": setup.exchange_id,
+            "bot_ids": [one.bot_id for one in run_bots],
+            "stopper": "",
+            "wires": run_process.WireRows(setup.wires, setup.ledgers),
+            "configuration": setup.name,
+        }
+        self._begin_fills(mode)
+        self._status_log.log(
+            tab_surface.run_started_line(
+                mode,
+                setup.exchange_id,
+                len(run_bots),
+                back_test.run_budget_usd(run_bots),
+                user_back_test.tape_cost(run_bots, entries),
+            ),
+            "success",
+        )
+        self._run_process = run_process.RunProcess(
+            saved.run_job(
+                setup,
+                self._tablet_source.root(),
+                surface.funding_for(mode),
+                tab_surface.STATS_REDRAW_MS / 1000.0,
+            ),
+            self._run_handlers(mode),
+        )
+        self._run_process.start()
+        return tab_surface.START_OUTCOME_STARTED
+
+    def _save_configuration_pressed(self) -> None:
+        """Save Back Test Configuration: the in-flight line while a run goes, else ``ask_save`` and ``save_configuration`` of the bots on show."""
+        from ...simulator import back_test_configurations as saved
+        from ...simulator import user_back_test
+        from . import sim_price_paths_choice
+
+        if self.battery_running():
+            self._status_log.log(tab_surface.BATTERY_RUNNING_TEXT, "warning")
+            return
+        if self.run_running():
+            self._status_log.log(
+                tab_surface.run_in_flight_line(
+                    self._run.get("mode", ""),
+                    len(self._run.get("bot_ids", [])),
+                    saved.SAVE_TEXT,
+                ),
+                "warning",
+            )
+            return
+        venue = self._current_venue_id()
+        bots = self._run_bots(venue)
+        if not bots:
+            self._status_log.log(saved.NO_BOT_FORMAT.format(exchange=venue), "warning")
+            return
+        held = saved.read_configurations()
+        if held.fault:
+            self._status_log.log(held.fault, "warning")
+            return
+        candles = user_back_test.tape_cost(bots, self._tablet_source.entries()).candles
+        pick = sim_price_paths_choice.ask_save(
+            self, candles, [one.name for one in held.configurations]
+        )
+        if pick is None:
+            self._status_log.log(saved.SAVE_CANCELLED_TEXT, "warning")
+            return
+        name, paths = pick
+        self._status_log.log(
+            *saved.save_configuration(
+                saved.fleet_setup(self._fleet_source, bots, venue, paths, name)
+            )
+        )
 
     def _stop_run(self, bot_id: str) -> None:
         """Stop on ``bot_id``, a row of the run in flight: Live's stopping
@@ -1417,9 +1505,10 @@ class SimTradingTab(QWidget):
         simulated wire and what it carried survive the next launch; answers the
         row counts held.
 
-        A Validation run holds no rows and nothing is written."""
+        A Validation run, and a run of a saved Back Test Configuration, hold no
+        rows, so nothing is written."""
         rows = self._run.get("wires")
-        if rows is None:
+        if rows is None or self._run.get("configuration"):
             return {"wires": 0, "ledgers": 0}
         held = self._fleet_source.hold_wire_manager(tab_surface.wire_manager_of(rows))
         self._fleet_source.save()

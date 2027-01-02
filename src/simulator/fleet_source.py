@@ -524,6 +524,13 @@ def _held_bot(bot_id: str, record: dict) -> Optional[SimBot]:
     )
 
 
+def record_bot(record: Any) -> Optional[SimBot]:
+    """``_held_bot`` of ``record`` under its own ``bot_id``; None where ``record`` is no dict."""
+    if not isinstance(record, dict):
+        return None
+    return _held_bot(str(record.get("bot_id") or ""), record)
+
+
 def pushed_config(
     asset: str,
     exchange_id: str,
