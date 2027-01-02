@@ -1,6 +1,6 @@
 # Structure Map of src/simulator
 
-Reference. One chart for each of the 33 Python modules in `src/simulator/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 34 Python modules in `src/simulator/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/simulator/__init__.py
 
@@ -83,7 +83,7 @@ flowchart LR
 
 ### src/simulator/back_test_configurations.py
 
-Imported by 4. Imports 9.
+Imported by 4. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -94,6 +94,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"] --> n_src_simulator_back_test_configurations_py
     n_src_simulator_back_test_configurations_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
     n_src_simulator_back_test_configurations_py --> n_src_simulator_clone_bubble_py["src/simulator/clone/bubble.py"]
+    n_src_simulator_back_test_configurations_py --> n_src_simulator_configuration_pair_py["src/simulator/configuration_pair.py"]
     n_src_simulator_back_test_configurations_py --> n_src_simulator_directed_back_test_py["src/simulator/directed_back_test.py"]
     n_src_simulator_back_test_configurations_py --> n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"]
     n_src_simulator_back_test_configurations_py --> n_src_simulator_price_paths_py["src/simulator/price_paths.py"]
@@ -137,6 +138,18 @@ flowchart LR
     n_src_simulator_bot_workers_py --> n_src_simulator_user_back_test_py["src/simulator/user_back_test.py"]
     n_src_simulator_bot_workers_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
     n_src_simulator_bot_workers_py --> n_src_simulator_ytd_snapshot_py["src/simulator/ytd_snapshot.py"]
+```
+
+### src/simulator/configuration_pair.py
+
+Imported by 2. Imports 1.
+
+```mermaid
+flowchart LR
+    n_src_simulator_configuration_pair_py["src/simulator/configuration_pair.py"]
+    n_src_simulator_back_test_configurations_py["src/simulator/back_test_configurations.py"] --> n_src_simulator_configuration_pair_py
+    n_src_simulator_user_back_test_py["src/simulator/user_back_test.py"] --> n_src_simulator_configuration_pair_py
+    n_src_simulator_configuration_pair_py --> n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"]
 ```
 
 ### src/simulator/directed_back_test.py
@@ -611,12 +624,13 @@ flowchart LR
 
 ### src/simulator/tablet_check.py
 
-Imported by 4. Imports 9.
+Imported by 5. Imports 9.
 
 ```mermaid
 flowchart LR
     n_src_simulator_tablet_check_py["src/simulator/tablet_check.py"]
     n_src_simulator_bot_workers_py["src/simulator/bot_workers.py"] --> n_src_simulator_tablet_check_py
+    n_src_simulator_configuration_pair_py["src/simulator/configuration_pair.py"] --> n_src_simulator_tablet_check_py
     n_src_simulator_directed_back_test_py["src/simulator/directed_back_test.py"] --> n_src_simulator_tablet_check_py
     n_src_simulator_run_process_py["src/simulator/run_process.py"] --> n_src_simulator_tablet_check_py
     n_src_simulator_user_back_test_py["src/simulator/user_back_test.py"] --> n_src_simulator_tablet_check_py
@@ -677,7 +691,7 @@ flowchart LR
 
 ### src/simulator/user_back_test.py
 
-Imported by 4. Imports 16.
+Imported by 4. Imports 17.
 
 ```mermaid
 flowchart LR
@@ -696,6 +710,7 @@ flowchart LR
     n_src_simulator_user_back_test_py --> n_src_simulator_clone_trading_stone_tablets_storage_py["src/simulator/clone/trading/stone_tablets/storage.py"]
     n_src_simulator_user_back_test_py --> n_src_simulator_clone_trading_ta_engine_py["src/simulator/clone/trading/ta_engine.py"]
     n_src_simulator_user_back_test_py --> n_src_simulator_clone_venue_py["src/simulator/clone/venue.py"]
+    n_src_simulator_user_back_test_py --> n_src_simulator_configuration_pair_py["src/simulator/configuration_pair.py"]
     n_src_simulator_user_back_test_py --> n_src_simulator_market_rules_reader_py["src/simulator/market_rules_reader.py"]
     n_src_simulator_user_back_test_py --> n_src_simulator_price_paths_py["src/simulator/price_paths.py"]
     n_src_simulator_user_back_test_py --> n_src_simulator_run_process_py["src/simulator/run_process.py"]

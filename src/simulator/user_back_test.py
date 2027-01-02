@@ -1134,22 +1134,34 @@ def reading_lines(
     return lines
 
 
-def run_spreads(
+def ended_units(
     plans: Sequence[Planned], ends: Sequence[Any], spans: dict[str, Any]
-) -> dict[str, Any]:
-    """Each of ``plans``' bot id with ``price_paths.spread`` of its ``units_held`` over the ``ends`` that ``reached_end``."""
-    from .price_paths import spread
-
-    units: dict[str, list[float]] = {one.span.bot_id: [] for one in plans}
+) -> dict[str, dict[int, float]]:
+    """Each of ``plans``' bot id with its ``units_held`` by path number, over the ``ends`` that ``reached_end``."""
+    units: dict[str, dict[int, float]] = {one.span.bot_id: {} for one in plans}
     for end in ends:
         if reached_end(end, spans):
-            units[end.bot_id].append(float(end.units_held))
+            units[end.bot_id][int(end.path)] = float(end.units_held)
+    return units
+
+
+def run_spreads(
+    plans: Sequence[Planned], units: dict[str, dict[int, float]]
+) -> dict[str, Any]:
+    """Each of ``plans``' bot id with ``price_paths.spread`` of its ``ended_units`` in ``units``."""
+    from .price_paths import spread
+
     return {
         one.span.bot_id: spread(
-            one.span.bot_id, one.span.symbol, units[one.span.bot_id]
+            one.span.bot_id, one.span.symbol, list(units[one.span.bot_id].values())
         )
         for one in plans
     }
+
+
+def held_currencies(plans: Sequence[Planned]) -> dict[str, str]:
+    """Each of ``plans``' bot id with the currency its units are held in: an Extractor's base currency, else the bot's asset."""
+    return {one.span.bot_id: one.base if one.extractor else one.asset for one in plans}
 
 
 def spread_lines(
@@ -1344,10 +1356,17 @@ def report_text(
         turn=iso_minute(plan.turn_ms),
         end=iso_minute(plan.end_ms),
     )
+    return head + report_tables(ends, spread_table, readings)
+
+
+def report_tables(
+    ends: Sequence[Any],
+    spread_table: Sequence[Sequence[object]],
+    readings: Optional[RunReadings] = None,
+) -> str:
+    """One configuration's tables: one ``report_row`` for each of ``ends``, ``spread_table``, then ``readings``' noise and reader tables."""
     rows = [list(REPORT_COLUMNS), *(report_row(end) for end in ends)]
-    text = (
-        head + table_text(rows) + "\n" + SPREAD_HEAD + table_text(spread_table) + "\n"
-    )
+    text = table_text(rows) + "\n" + SPREAD_HEAD + table_text(spread_table) + "\n"
     if readings is not None:
         text += NOISE_HEAD + table_text(noise_rows(readings)) + "\n"
         text += READERS_HEAD + table_text(reader_rows(readings)) + "\n"
@@ -1386,8 +1405,9 @@ def worker_jobs(
     run_id: str,
     root: Path,
     paths: Sequence[Any],
+    drawn: bool = True,
 ) -> list:
-    """One ``BackTestJob`` for each of ``paths`` and ``groups``, by path, then the longest span first."""
+    """One ``BackTestJob`` for each of ``paths`` and ``groups``, by path, then the longest span first; path ``SHOWN_PATH`` is shown where ``drawn``."""
     from .bot_workers import BackTestJob
     from .run_process import spans_budget_usd, tape_start_s
     from .validation import record_market
@@ -1408,7 +1428,7 @@ def worker_jobs(
             wires=group_wires(job.wires, group),
             weights=job.weights,
             path=path,
-            shown=path.number == SHOWN_PATH,
+            shown=drawn and path.number == SHOWN_PATH,
         )
         for path in paths
         for group in groups
@@ -1501,11 +1521,13 @@ def run_paths_on_workers(
     plan: PathPlan,
     head: str,
     tools: tuple,
+    paths: Sequence[Any],
+    drawn: bool = True,
 ) -> tuple[list, list, RunReadings]:
-    """Run each path of ``plan`` over ``opened`` through ``bot_workers.run_jobs``; answer each ``BotEnd``, the drawn path's wire rows and the ``RunReadings``."""
+    """Run each of ``paths`` over ``opened`` through ``bot_workers.run_jobs``; answer each ``BotEnd``, the drawn path's wire rows and the ``RunReadings``."""
     from . import bot_workers
     from .clone.trading.stone_tablets.storage import read_manifest
-    from .price_paths import LEAST_PATHS, changed_files, run_paths, tablet_digests
+    from .price_paths import LEAST_PATHS, changed_files, tablet_digests
     from .run_process import LINE_LEVEL, WARNING_LEVEL
 
     run_id, root, tell, stop, writer, shipper, send = tools
@@ -1516,8 +1538,7 @@ def run_paths_on_workers(
             tell(JOINED_FORMAT.format(head=head, bots=", ".join(group)))
     names = tablet_names(opened, read_manifest(root))
     before = tablet_digests(root, names)
-    paths = run_paths(plan.setting, plan.seed, plan.turn_ms)
-    jobs = worker_jobs(job, opened, groups, run_id, root, paths)
+    jobs = worker_jobs(job, opened, groups, run_id, root, paths, drawn)
     relay = ShownRelay(send, plan.setting.count > LEAST_PATHS)
     found = bot_workers.run_jobs(
         jobs, len(opened) * len(paths), writer, tell, stop, shipper, relay
@@ -1538,9 +1559,14 @@ def run_paths_on_workers(
 
 
 def start_lines(
-    job: Any, head: str, root: Path, plans: Sequence[Planned], plan: PathPlan
+    job: Any,
+    head: str,
+    root: Path,
+    plans: Sequence[Planned],
+    plan: PathPlan,
+    drawn: bool = True,
 ) -> list[str]:
-    """The run's opening lines: ``START_FORMAT``, ``PATHS_FORMAT``, and ``WEIGHTS_FORMAT`` where ``job.weights`` holds any."""
+    """The opening lines: ``START_FORMAT``, ``PATHS_FORMAT`` where the tab draws ``job``, and ``WEIGHTS_FORMAT`` where ``job.weights`` holds any."""
     from .run_process import spans_budget_usd
     from .tablet_check import iso_minute
 
@@ -1553,18 +1579,21 @@ def start_lines(
             start=iso_minute(plan.start_ms),
             end=iso_minute(plan.turn_ms),
             funding=funding_text(str(job.funding), budget_usd),
-        ),
-        PATHS_FORMAT.format(
-            head=head,
-            count=plan.setting.count,
-            turn=iso_minute(plan.turn_ms),
-            end=iso_minute(plan.end_ms),
-            low=plan.setting.low_pct,
-            high=plan.setting.high_pct,
-            seed=plan.seed,
-            shown=SHOWN_PATH,
-        ),
+        )
     ]
+    if drawn:
+        lines.append(
+            PATHS_FORMAT.format(
+                head=head,
+                count=plan.setting.count,
+                turn=iso_minute(plan.turn_ms),
+                end=iso_minute(plan.end_ms),
+                low=plan.setting.low_pct,
+                high=plan.setting.high_pct,
+                seed=plan.seed,
+                shown=SHOWN_PATH,
+            )
+        )
     if job.weights:
         from .clone.trading.ta_engine import weights_away_from_default
 
@@ -1578,47 +1607,58 @@ def start_lines(
     return lines
 
 
-def run(
+@dataclass(frozen=True)
+class SideRun:
+    """One configuration's part of a run: its ``plans``, each bot's ``listed`` end, its ``units`` by path, its ``lines`` and its ``wires``."""
+
+    job: Any
+    plans: tuple = ()
+    listed: tuple = ()
+    bot_ids: tuple = ()
+    spreads: Any = None
+    #: ``ended_units`` of ``plans``, which ``run_spreads`` and ``side_coin_units`` both read.
+    units: Any = None
+    readings: Any = None
+    lines: tuple = ()
+    wires: Any = None
+    budget_usd: float = 0.0
+    stopped: bool = False
+
+
+def run_side(
     job: Any,
-    send: Callable[..., None],
-    stop: threading.Event,
-    writer: Any,
-    shipper: Any,
-) -> UserBackTestRun:
-    """Run each price path of ``job.paths`` over ``job.records`` on the copy, no fill laid over, and answer its ``UserBackTestRun``."""
+    seated: tuple,
+    head: str,
+    plan: PathPlan,
+    paths: Sequence[Any],
+    tools: tuple,
+    drawn: bool = True,
+) -> SideRun:
+    """Run ``paths`` over the ``seated`` bots of ``job`` on the copy, no fill laid over, and answer its ``SideRun``."""
     from . import bot_workers
     from .market_rules_reader import fill_record
-    from .price_paths import PathSetting
     from .run_process import (
         COPY_UNSEATED_FORMAT,
-        LINE,
-        LINE_LEVEL,
         UNOPENED_TEXT,
         WARNING_LEVEL,
         spans_budget_usd,
     )
-    from .sim_bus import BACK_TEST, SYSTEM_LOGGER, new_run_id
-    from .validation import MS_PER_S, record_market
+    from .sim_bus import SYSTEM_LOGGER
+    from .validation import record_market
 
-    def tell(text: str, level: str = LINE_LEVEL) -> None:
-        send(LINE, text, level)
-
-    run_id = new_run_id(BACK_TEST)
-    head = HEAD_FORMAT.format(run=RUN_TEXT, run_id=run_id)
-    root = Path(job.tablet_root)
-    setting = job.paths if job.paths is not None else PathSetting()
+    root, tell, stop = tools[1], tools[2], tools[3]
+    setting = plan.setting
     if job.configuration:
         tell(CONFIGURATION_FORMAT.format(head=head, name=job.configuration))
-    plans, unseated = planned(job.records, root)
+    plans, unseated = seated
     for bot_id, reason in unseated.items():
         tell(COPY_UNSEATED_FORMAT.format(bot_id=bot_id, reason=reason), WARNING_LEVEL)
-    plan = path_plan(setting, run_id, plans)
     plans = played(plans, plan)
     spans = {one.span.bot_id: one.span for one in plans}
     budget_usd = spans_budget_usd(list(spans.values()))
     unread: dict = {}
     if plans:
-        for text in start_lines(job, head, root, plans, plan):
+        for text in start_lines(job, head, root, plans, plan, drawn):
             tell(text)
         unread = fill_record(
             [
@@ -1645,9 +1685,8 @@ def run(
     returned: list = []
     readings = RunReadings()
     if opened:
-        tools = (run_id, root, tell, stop, writer, shipper, send)
         ran_ends, returned, readings = run_paths_on_workers(
-            job, opened, plan, head, tools
+            job, opened, plan, head, tools, paths, drawn
         )
         ends.extend(ran_ends)
     stopped = stop.is_set()
@@ -1656,12 +1695,10 @@ def run(
             tell(text, level)
     ran = [one for one in ends if not one.reason]
     bot_ids = [record_market(record)[0] for record in job.records]
-    spreads = run_spreads(plans, ends, spans)
-    currencies = {
-        one.span.bot_id: one.base if one.extractor else one.asset for one in plans
-    }
+    units = ended_units(plans, ends, spans)
+    spreads = run_spreads(plans, units)
     lines = [stopped_line(head, ends, spans)] if stopped else []
-    lines.extend(spread_lines(head, plan, bot_ids, spreads, currencies))
+    lines.extend(spread_lines(head, plan, bot_ids, spreads, held_currencies(plans)))
     lines.append(
         SUMMARY_FORMAT.format(
             head=head,
@@ -1673,7 +1710,7 @@ def run(
         )
     )
     wires = merged_wires(job.wires, returned)
-    if wires is not None and (wires.wires or wires.ledgers):
+    if drawn and wires is not None and (wires.wires or wires.ledgers):
         lines.append(
             WIRES_FORMAT.format(
                 head=head, wires=len(wires.wires), ledgers=len(wires.ledgers)
@@ -1686,41 +1723,177 @@ def run(
         ),
         *ends,
     ]
+    return SideRun(
+        job=job,
+        plans=tuple(plans),
+        listed=tuple(listed),
+        bot_ids=tuple(bot_ids),
+        spreads=spreads,
+        units=units,
+        readings=readings,
+        lines=tuple(lines),
+        wires=wires,
+        budget_usd=budget_usd,
+        stopped=stopped,
+    )
+
+
+def side_coin_units(side: SideRun, numbers: Sequence[int]) -> dict:
+    """``configuration_pair.coin_units`` of ``side``'s plans and ``ended_units`` on the paths ``numbers``."""
+    from .configuration_pair import coin_units
+
+    return coin_units(side.plans, held_currencies(side.plans), side.units, numbers)
+
+
+def log_side(run_id: str, side: SideRun, tag: dict) -> None:
+    """``log_row`` of each bot, spread, noise and reader row of ``side``, each under ``tag``."""
+    for end in side.listed:
+        log_row(run_id, BOT_ROW, {**tag, **asdict(end)})
+    for bot_id in side.bot_ids:
+        held = side.spreads.get(bot_id)
+        row = asdict(held) if held else {"bot_id": bot_id}
+        log_row(run_id, SPREAD_ROW, {**tag, **row})
+    for path_read in side.readings.paths:
+        log_row(run_id, NOISE_ROW, {**tag, **asdict(path_read)})
+    for number, market in side.readings.markets:
+        log_row(run_id, READER_ROW, {**tag, "path": number, **asdict(market)})
+
+
+def pair_report(
+    names: Sequence[str], second: SideRun, plan: PathPlan, rows: Sequence[Any]
+) -> str:
+    """The report's part for two configurations: ``second``'s ``report_tables``, then ``configuration_pair.pair_table`` of ``rows``."""
+    from . import configuration_pair
+
+    text = configuration_pair.SECOND_HEAD_FORMAT.format(
+        name=names[1],
+        funding=funding_text(str(second.job.funding), second.budget_usd),
+    )
+    text += report_tables(
+        second.listed, spread_rows(second.bot_ids, second.spreads), second.readings
+    )
+    text += configuration_pair.PAIR_HEAD_FORMAT.format(
+        first=names[0], second=names[1], seed=plan.seed
+    )
+    return text + table_text(configuration_pair.pair_table(names, rows)) + "\n"
+
+
+def close_run(
+    run_id: str,
+    root: Path,
+    plan: PathPlan,
+    paths: Sequence[Any],
+    sides: Sequence[SideRun],
+    writer: Any,
+) -> UserBackTestRun:
+    """Write the report, the tab's lines and the log rows of ``sides``, with ``configuration_pair.pair_rows`` for two, and answer the ``UserBackTestRun``."""
+    from . import configuration_pair
+    from .validation import MS_PER_S
+
+    head = HEAD_FORMAT.format(run=RUN_TEXT, run_id=run_id)
+    first = sides[0]
+    names = configuration_pair.pair_names([one.job for one in sides])
+    stopped = sides[-1].stopped
+    lines = [line for one in sides for line in one.lines]
     notes = ReportNotes(
         run_id,
         root,
-        funding_text(str(job.funding), budget_usd),
+        funding_text(str(first.job.funding), first.budget_usd),
         stopped,
         int(time.time() * MS_PER_S),
-        str(job.configuration),
+        str(first.job.configuration),
     )
-    text = report_text(notes, plan, listed, spread_rows(bot_ids, spreads), readings)
+    text = report_text(
+        notes,
+        plan,
+        first.listed,
+        spread_rows(first.bot_ids, first.spreads),
+        first.readings,
+    )
+    rows: list = []
+    paired = len(sides) > 1
+    if paired:
+        numbers = [int(one.number) for one in paths]
+        rows = configuration_pair.pair_rows(
+            names,
+            side_coin_units(sides[0], numbers),
+            side_coin_units(sides[1], numbers),
+            numbers,
+        )
+        lines.extend(configuration_pair.coin_lines(head, names, rows, SHOWN_PATH))
+        text += pair_report(names, sides[1], plan, rows)
     lines.append(write_report(writer, head, run_id, text))
     for line in lines:
         logger.info("%s", line)
-    log_row(
-        run_id,
-        RUN_ROW,
-        {
-            "configuration": str(job.configuration),
-            "tablet_root": str(root),
-            "funding": str(job.funding),
-            "budget_usd": budget_usd,
-            "stopped": stopped,
-            "paths": setting.count,
-            "noise_low_pct": setting.low_pct,
-            "noise_high_pct": setting.high_pct,
-            "seed": plan.seed,
-            "turn_ms": plan.turn_ms,
-        },
-    )
-    for end in listed:
-        log_row(run_id, BOT_ROW, asdict(end))
-    for bot_id in bot_ids:
-        held = spreads.get(bot_id)
-        log_row(run_id, SPREAD_ROW, asdict(held) if held else {"bot_id": bot_id})
-    for path_read in readings.paths:
-        log_row(run_id, NOISE_ROW, asdict(path_read))
-    for number, market in readings.markets:
-        log_row(run_id, READER_ROW, {"path": number, **asdict(market)})
-    return UserBackTestRun(run_id, tuple(lines), stopped, wires=wires)
+    setting = plan.setting
+    run_row = {
+        "configuration": str(first.job.configuration),
+        "tablet_root": str(root),
+        "funding": str(first.job.funding),
+        "budget_usd": first.budget_usd,
+        "stopped": stopped,
+        "paths": setting.count,
+        "noise_low_pct": setting.low_pct,
+        "noise_high_pct": setting.high_pct,
+        "seed": plan.seed,
+        "turn_ms": plan.turn_ms,
+    }
+    if paired:
+        run_row[configuration_pair.SECOND_KEY] = names[1]
+    log_row(run_id, RUN_ROW, run_row)
+    for name, side in zip(names, sides):
+        log_side(
+            run_id, side, {configuration_pair.CONFIGURATION_KEY: name} if paired else {}
+        )
+    for row in configuration_pair.log_rows(names, rows):
+        log_row(run_id, configuration_pair.PAIR_ROW, row)
+    return UserBackTestRun(run_id, tuple(lines), stopped, wires=first.wires)
+
+
+def run(
+    job: Any,
+    send: Callable[..., None],
+    stop: threading.Event,
+    writer: Any,
+    shipper: Any,
+) -> UserBackTestRun:
+    """Run each price path of ``job.paths`` over the records of each ``configuration_pair.pair_of`` job, through ``run_side``, and answer ``close_run``.
+
+    ``path_plan`` and ``run_paths`` are called once, over the bots of both jobs, so both play the same paths.
+    """
+    from . import configuration_pair
+    from .price_paths import PathSetting, run_paths
+    from .run_process import LINE, LINE_LEVEL
+    from .sim_bus import BACK_TEST, new_run_id
+
+    def tell(text: str, level: str = LINE_LEVEL) -> None:
+        send(LINE, text, level)
+
+    run_id = new_run_id(BACK_TEST)
+    head = HEAD_FORMAT.format(run=RUN_TEXT, run_id=run_id)
+    root = Path(job.tablet_root)
+    setting = job.paths if job.paths is not None else PathSetting()
+    jobs = configuration_pair.pair_of(job)
+    names = configuration_pair.pair_names(jobs)
+    seated = [planned(one.records, root) for one in jobs]
+    plan = path_plan(setting, run_id, [one for plans, _ in seated for one in plans])
+    paths = run_paths(plan.setting, plan.seed, plan.turn_ms)
+    paired = len(jobs) > 1
+    if paired:
+        tell(configuration_pair.pair_line(head, names, plan, SHOWN_PATH))
+    sides: list[SideRun] = []
+    for place, side_job in enumerate(jobs):
+        drawn = place == 0
+        side_head = head
+        workers_name = run_id
+        if paired:
+            side_head = configuration_pair.SIDE_HEAD_FORMAT.format(
+                head=head, name=names[place]
+            )
+        if not drawn:
+            workers_name = configuration_pair.SECOND_RUN_FORMAT.format(run_id=run_id)
+        tools = (workers_name, root, tell, stop, writer, shipper, send)
+        sides.append(
+            run_side(side_job, seated[place], side_head, plan, paths, tools, drawn)
+        )
+    return close_run(run_id, root, plan, paths, sides, writer)
